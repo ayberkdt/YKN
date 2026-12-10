@@ -22,7 +22,12 @@ FENCE = re.compile(r"^```(\w*)\n(.*?)^```", re.DOTALL | re.MULTILINE)
 
 
 def markdown_files() -> list[Path]:
-    return sorted(p for p in ROOT.rglob("*.md") if ".git" not in p.parts)
+    """Blueprint documents; dot-directories (.git, .github, tool caches) are not part of it."""
+    return sorted(
+        p
+        for p in ROOT.rglob("*.md")
+        if not any(part.startswith(".") for part in p.relative_to(ROOT).parts)
+    )
 
 
 def check_links(defects: list[str]) -> None:
@@ -40,8 +45,6 @@ def check_readme_index(defects: list[str]) -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     for path in markdown_files():
         rel = path.relative_to(ROOT).as_posix()
-        if rel.startswith(".github/"):
-            continue  # GitHub form templates, not blueprint documents
         if rel != "README.md" and f"({rel})" not in readme:
             defects.append(f"README.md: {rel} is not listed")
 

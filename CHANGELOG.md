@@ -12,7 +12,11 @@
 ### Changed
 
 - [README.md](README.md) depo ana sayfası olarak yeniden düzenlendi: hızlı başlangıç, çalıştırılmış örnek, depo haritası.
-- `tools/check_blueprint.py` `.github/` altındaki form şablonlarını README dizini denetiminden muaf tutar.
+- `tools/check_blueprint.py` nokta ile başlayan dizinleri (`.git`, `.github`, araç önbellekleri) belge saymaz.
+
+### Fixed
+
+- İlk CI koşusu kırmızıydı: `pytest` sonrasında oluşan `.pytest_cache/README.md` denetleyicide "README'de listelenmemiş belge" kusuru veriyordu.
 
 ## 0.2 (2026-12-10)
 
