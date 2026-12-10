@@ -8,6 +8,7 @@ Bütün paketi okumak gerekmez. Göreve başlarken bu dosya, [ROADMAP.md](ROADMA
 
 | Görev | Okunacak belgeler |
 |---|---|
+| Bellek notu yazma ve denetleme (M0–M3) | [aksiyomatik notlar](memory/01_axiomatic_notes.md), [kayıt alışkanlığı](memory/02_capture.md), [depo ve erişim](memory/03_store_and_retrieval.md), ADR-0007, 0008, 0009 |
 | P0 iskeleti | [depo düzeni](architecture/01_repository.md), [paketleme ve CI](standards/04_release_security.md), [başlangıç şablonları](templates/01_bootstrap.md), ADR-0001, 0005, 0006 |
 | Dekoratör ve atıf (P1) | [veri modeli](architecture/03_data_model.md), [atıf katmanı](provenance/01_citations.md), ADR-0002, 0004 |
 | Sözleşme ve katalog (P2) | [sözleşme](provenance/02_contracts.md), [katalog](provenance/03_registry.md), ADR-0003 |

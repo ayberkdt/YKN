@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/ykn/note-1.0.schema.json",
+  "title": "Axiomatic memory note",
+  "description": "One declaration of the memory. Standing is derived and never stored; see memory/01_axiomatic_notes.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "kind", "rev", "statement"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,5}$", "maxLength": 128},
+    "kind": {"enum": ["axiom", "definition", "result", "method", "observation", "conjecture", "attempt", "decision", "question"]},
+    "rev": {"type": "integer", "minimum": 1},
+    "statement": {"type": "string", "minLength": 1, "maxLength": 4000, "pattern": "\\S"},
+    "uses": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/pin"}},
+    "gaps": {"type": "array", "maxItems": 32, "items": {"type": "string", "minLength": 1, "maxLength": 1000, "pattern": "\\S"}},
+    "basis": {"enum": ["source", "assumption", "measurement"]},
+    "sources": {"type": "array", "maxItems": 32, "items": {"type": "string", "pattern": "^REF-[A-Z0-9]+(-[A-Z0-9]+)*$"}},
+    "goal": {"$ref": "#/$defs/pin"},
+    "outcome": {"enum": ["pass", "fail", "inconclusive"]}
+  },
+  "allOf": [
+    {"if": {"properties": {"kind": {"const": "axiom"}}},
+     "then": {"required": ["basis"], "properties": {"uses": {"maxItems": 0}, "gaps": {"maxItems": 0}}},
+     "else": {"properties": {"basis": false}}},
+    {"if": {"properties": {"kind": {"enum": ["result", "method"]}}},
+     "then": {"required": ["uses"], "properties": {"uses": {"minItems": 1}}}},
+    {"if": {"properties": {"kind": {"const": "attempt"}}},
+     "then": {"required": ["goal", "outcome"]},
+     "else": {"properties": {"goal": false, "outcome": false}}},
+    {"if": {"required": ["basis"], "properties": {"basis": {"const": "source"}}},
+     "then": {"required": ["sources"], "properties": {"sources": {"minItems": 1}}}}
+  ],
+  "$defs": {
+    "pin": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,5}@[1-9][0-9]*$", "maxLength": 140}
+  }
+}

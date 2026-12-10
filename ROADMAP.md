@@ -29,6 +29,26 @@ flowchart LR
 
 v0.1'e göre iki sıra değişikliği yapılmıştır. Ajan keşif sorguları (`method find`, `method show`) P5'ten P2'ye alınmıştır, çünkü kataloğun ilk tüketicisi bu sorgulardır ve onlar olmadan kataloğun işe yaradığı gösterilemez. E1 deneyinin küçük bir pilotu P2'nin hemen ardına konmuştur: H2 hipotezi için hiçbir sinyal görülmezse P4–P7'ye yatırım yapılmadan önce kapsam daraltılır.
 
+## Bellek fazları
+
+Bellek katmanı ([ADR-0007](decisions/ADR-0007-product-scope.md)) kendi fazlarıyla ilerler. Adları `M` ile başlar; SDK fazlarıyla karışmaz. Öncelik bellektedir: M0 hiçbir SDK fazını beklemez.
+
+| Faz | Teslim | Kabul | Tür |
+|---|---|---|---|
+| M0 | İki hafta düz dosyayla not tutma ve [ölçüm](memory/02_capture.md) | 20–50 not `check_store` ile 0 kusur; 10 sorunun notlu ve notsuz yanıt süreleri kayıtlı; kullanıcı eşiklerini önceden yazmış | Ölçüm |
+| M1 | Not dosyası ayrıştırıcısı ve `check`, `show`, `why`, `impact` komutları | Prototipteki her test paket içinde geçer; bozuk dosya kusuru dosya adıyla verir; ağ erişimi yok | MVP |
+| M2 | Yeniden kurulabilen dizin ve `search`; `method` notunun `method_id` ile kod kataloğuna bağlanması | Dizin silinip kurulunca bütün sorgular aynı yanıtı verir; bayat dizin `index_stale` bildirir | MVP |
+| M3 | [Bağlam paketi](memory/03_store_and_retrieval.md) | Zorunlu dayanak bütçeye sığmadığında paket `partial` olur; aynı girdi aynı paketi üretir | Genişleme |
+
+```mermaid
+flowchart LR
+    M0 -->|fayda ölçüldü| M1 --> M2 --> M3
+    P0 --> M1
+    P2 --> M2
+```
+
+M1 paket iskeletini (P0) bekler. M2'nin kod bağı statik kataloğu (P2) bekler; dizin ve arama beklemez. M0 kapısı geçilmezse not biçimi sadeleştirilir ve ölçüm yinelenir; M1'e yatırım yapılmaz. [Ertelenen teknikler](memory/04_deferred.md) hiçbir faza bağlı değildir; her biri kendi ölçüm koşuluyla açılır.
+
 ## İş paketleri
 
 ### P0: iskelet

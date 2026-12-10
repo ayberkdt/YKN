@@ -105,6 +105,8 @@ def _schema_enums() -> dict[str, list[str]]:
         "bibliographic_check": reference["properties"]["bibliographic_check"]["properties"]["status"]["enum"],
         "match": match["status"]["enum"],
         "support": match["claims"]["additionalProperties"]["enum"],
+        "note_kind": load("note.schema.json")["properties"]["kind"]["enum"],
+        "basis": load("note.schema.json")["properties"]["basis"]["enum"],
     }
 
 
@@ -120,8 +122,13 @@ def check_enums(defects: list[str]) -> None:
             defects.append(f"enum {name}: data model {declared.get(name)} != schema {values}")
     sys.path.insert(0, str(ROOT / "prototypes"))
     import logic3
+    import notes
     import scimeta_shim
 
+    if set(declared["note_kind"]) != set(notes.NOTE_KINDS) or set(declared["basis"]) != set(notes.BASES):
+        defects.append("enum note_kind or basis: data model != prototypes/notes.py")
+    if declared["standing"] != list(notes.STANDINGS):
+        defects.append("enum standing: data model != prototypes/notes.py")
     if set(declared["review"]) != set(scimeta_shim.REVIEW_STATUSES):
         defects.append("enum review: data model != prototypes/scimeta_shim.py")
     if set(declared["relation"]) != set(scimeta_shim.RELATIONS):

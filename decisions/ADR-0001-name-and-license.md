@@ -4,7 +4,7 @@ Durum: Lisans kabul edildi, ad önerildi · Tarih: 2026-12-10 · Karar sahibi: d
 
 ## Karar
 
-Depo sahibi 10 Aralık 2026'da lisansı **BSD-3-Clause** olarak seçti; [LICENSE](../LICENSE) dosyası eklendi ve telif satırı GitHub kullanıcı adını taşır. Belgeler için ayrı bir lisans seçilmedi; deponun tamamı aynı lisans altındadır. Paket adı kararı açıktır.
+Depo sahibi 10 Aralık 2026'da lisansı **BSD-3-Clause** olarak seçti; [LICENSE](../LICENSE) dosyası eklendi ve telif satırı GitHub kullanıcı adını taşır. Belgeler için ayrı bir lisans seçilmedi; deponun tamamı aynı lisans altındadır. Paket adı kararı açıktır. Deponun ve ürünün adı 11 Aralık 2026'da YKN olmuştur; paket adı bu kararla birlikte [ADR-0007](ADR-0007-product-scope.md) içinde yeniden ele alınır.
 
 ## Bağlam
 

@@ -4,6 +4,10 @@
 
 ### Added
 
+- **Ad:** depo ve ürün **YKN (You Know Nothing)** oldu ([ADR-0007](decisions/ADR-0007-product-scope.md)); README, `CITATION.cff` ve depo adresi güncellendi; `assets/banner.svg` eklendi.
+- **Bellek katmanı** (`memory/`): [aksiyomatik notlar](memory/01_axiomatic_notes.md) ve altı kural (`SSS-MEM-001`–`006`), [kayıt alışkanlığı](memory/02_capture.md), [depo ve erişim](memory/03_store_and_retrieval.md), [ertelenenler](memory/04_deferred.md).
+- **Not çekirdeği:** `prototypes/notes.py`, `schemas/note.schema.json` ve örnek bellek; 29 yeni test (toplam 115). Veri modeline `note_kind`, `basis` ve `standing` enumları eklendi ve denetleyiciye bağlandı.
+- **Kararlar:** [ADR-0008](decisions/ADR-0008-notes-as-files.md) (notlar dosyadır), [ADR-0009](decisions/ADR-0009-python-first.md) (önce Python). Yol haritasına M0–M3 bellek fazları eklendi.
 - **Lisans:** BSD-3-Clause ([LICENSE](LICENSE)); ADR-0001'in lisans kısmı karara bağlandı.
 - **Depo dosyaları:** `.gitignore`, `.gitattributes`, `.editorconfig`, `requirements-dev.txt`, `CITATION.cff`.
 - **CI** (`.github/workflows/ci.yml`): prototip testleri ve tutarlılık denetimi; Python 3.11–3.13, Ubuntu ve Windows.
@@ -11,6 +15,7 @@
 
 ### Changed
 
+- 10 Aralık 2026 tarihli ayrı bellek tasarım paketi depoya tek veri modeli üzerinden taşındı: kimlikler, enum değerleri, çıkış kodları ve ADR numaraları depodakilere bağlandı; ölçek odaklı kısımlar ertelendi.
 - [README.md](README.md) depo ana sayfası olarak yeniden düzenlendi: hızlı başlangıç, çalıştırılmış örnek, depo haritası.
 - `tools/check_blueprint.py` nokta ile başlayan dizinleri (`.git`, `.github`, araç önbellekleri) belge saymaz.
 

@@ -4,10 +4,15 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 
 | Terim | İngilizce | Tanım |
 |---|---|---|
+| Aksiyom | axiom | Bellekte türetilmeden kabul edilen not; dayanağı `basis` alanıdır |
 | Altın veri | golden data | Testte beklenen çıktı olarak saklanan veri |
 | Atıf bağlantısı | citation link | Bir yöntemi bir kaynağın belirli konumuna bağlayan kayıt |
 | Bayat | stale | Konu sürümü sorulan sürümle uyuşmayan kanıt |
+| Boşluk | gap | Bir notta gösterilmemiş adım; üzerine kurulan her nota taşınır |
 | Bütünleştirme kipi | integration mode | Bir kütüphanenin SDK'ya bağlanma biçimi: M0, M1, M2 |
+| Dayanak | uses | Bir notun sürümüyle andığı başka not |
+| Dayanak izi | footprint | Bir notun nihayetinde dayandığı aksiyom, gözlem, kaynak ve boşluklar |
+| Deneme | attempt | Bir hedefe yönelik girişimin ve sonucunun kaydı |
 | Destek | support | Bir iddianın kanıt gereksiniminin karşılanma durumu; türetilir |
 | Doğrulama | verification | Denklemin doğru uygulandığının ve hesabın sayısal hatasının gösterilmesi |
 | Geçerleme | validation | Modelin amaçlanan gerçek dünya kullanımıyla uyumunun ölçülmesi |
@@ -24,6 +29,7 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Konum | locator | Kaynak içindeki yer: denklem numarası, bölüm, sayfa |
 | Koşul | condition | Yöntemin uygulanabilirliği için gereken ön koşul ya da varsayım |
 | Muafiyet | exemption | Public bir simgenin bilimsel hesap yapmadığının gerekçeli beyanı |
+| Not | note | Belleğin tek bildirimi: kimlik, tür, sürüm, ifade, dayanaklar |
 | Oracle | oracle | Testte beklenen değerin bağımsız kaynağı |
 | Sertifika | certificate | Bir sınırın bağımsız denetleyiciyle doğrulanabilir kaydı |
 | Shim | shim | Projeye kopyalanan, yalnızca üstveri iliştiren tek dosyalık dekoratör modülü |
@@ -33,6 +39,7 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Uygulama | implementation | Bir yöntemin belirli arka uçtaki kodu; özetle kimliklenir |
 | Uygulanabilirlik | applicability | Kanıtın sorulan sürüm ve kapsam için geçerli olup olmadığı |
 | Üstveri | metadata | Kodun yanında taşınan bildirim |
+| Yapısal durum | standing | Dayanak zincirinin durumu: `grounded`, `incomplete`, `stale`; türetilir |
 | Yan bildirim | sidecar manifest | Kodu değiştirmeden yöntemi bildiren ayrı JSON dosyası |
 | Yöntem | method | `method_id` ile adlandırılan kavramsal matematiksel işlem |
 

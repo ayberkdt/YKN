@@ -1,0 +1,21 @@
+[
+  {"id": "example.stats.iid_sample", "kind": "axiom", "rev": 1, "basis": "assumption",
+   "statement": "X_1, ..., X_n are independent and identically distributed with mean mu and finite variance sigma^2."},
+  {"id": "example.stats.sample_mean", "kind": "definition", "rev": 1,
+   "statement": "The sample mean is m = (X_1 + ... + X_n) / n."},
+  {"id": "example.stats.mean_unbiased", "kind": "result", "rev": 1,
+   "statement": "E[m] = mu.",
+   "uses": ["example.stats.iid_sample@1", "example.stats.sample_mean@1"]},
+  {"id": "example.stats.mean_variance", "kind": "result", "rev": 1,
+   "statement": "Var[m] = sigma^2 / n.",
+   "uses": ["example.stats.iid_sample@1", "example.stats.sample_mean@1"]},
+  {"id": "example.stats.normal_interval", "kind": "result", "rev": 1,
+   "statement": "m +/- 1.96 * sigma / sqrt(n) is an approximate 95% interval for mu.",
+   "uses": ["example.stats.mean_unbiased@1", "example.stats.mean_variance@1"],
+   "gaps": ["Normality of m is assumed for the n in use; no convergence rate is shown."]},
+  {"id": "example.stats.interval_small_n", "kind": "question", "rev": 1,
+   "statement": "Down to which n is the normal interval acceptable for skewed data?"},
+  {"id": "example.stats.try_simulation", "kind": "attempt", "rev": 1,
+   "goal": "example.stats.interval_small_n@1", "outcome": "inconclusive",
+   "statement": "Synthetic illustration, not a real run: a coverage simulation was planned but never executed."}
+]

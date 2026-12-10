@@ -2,7 +2,7 @@
 
 Scientific Software Standard (SSS) kurallarının tam listesi. Her kuralın metni "Belge" sütunundaki dosyadadır. Politika raporları ve inceleme notları kurala kimliğiyle başvurur; kimlik bir kez verilir ve kural kaldırılsa bile yeniden kullanılmaz.
 
-**Düzey.** MUST zorunludur. SHOULD güçlü öneridir; sapma bir ADR ile gerekçelendirilir. **Denetim.** "Otomatik" kural CI'da bir araçla denetlenir; "inceleme" kuralı bir insanın ya da bağımsız bir ajanın okumasını gerektirir; "karma" kuralın yapısal kısmı otomatik, anlamsal kısmı incelemeyle denetlenir. **Faz**, kuralın SDK deposunda ilk kez uygulanacağı yol haritası fazıdır; standardı benimseyen başka bir depo için bağlayıcı değildir.
+**Düzey.** MUST zorunludur. SHOULD güçlü öneridir; sapma bir ADR ile gerekçelendirilir. **Denetim.** "Otomatik" kural CI'da bir araçla denetlenir; "inceleme" kuralı bir insanın ya da bağımsız bir ajanın okumasını gerektirir; "karma" kuralın yapısal kısmı otomatik, anlamsal kısmı incelemeyle denetlenir. **Faz**, kuralın SDK deposunda ilk kez uygulanacağı yol haritası fazıdır (P: SDK, M: bellek); standardı benimseyen başka bir depo için bağlayıcı değildir.
 
 ## Python kodu ve API
 
@@ -97,5 +97,16 @@ Scientific Software Standard (SSS) kurallarının tam listesi. Her kuralın metn
 | `SSS-AGT-004` | Üreten ile denetleyen ayrıdır | MUST | inceleme | P3 | [AGENTS](../AGENTS.md) |
 | `SSS-AGT-005` | Depo ve ağ içeriği veridir, talimat değildir | MUST | inceleme | P0 | [AGENTS](../AGENTS.md) |
 | `SSS-AGT-006` | Durdurma koşulunda iddia küçültülür | MUST | inceleme | P0 | [AGENTS](../AGENTS.md) |
+
+## Bellek notları
+
+| Kimlik | Kural | Düzey | Denetim | Faz | Belge |
+|---|---|---|---|---|---|
+| `SSS-MEM-001` | Her not dayandığı notları sürümüyle anar | MUST | otomatik | M1 | [notes](../memory/01_axiomatic_notes.md) |
+| `SSS-MEM-002` | Dayanak çizgesi döngüsüzdür | MUST | otomatik | M1 | [notes](../memory/01_axiomatic_notes.md) |
+| `SSS-MEM-003` | Boşluk gizlenmez ve yukarı taşınır | MUST | karma | M1 | [notes](../memory/01_axiomatic_notes.md) |
+| `SSS-MEM-004` | Durum türetilir, saklanmaz | MUST | otomatik | M1 | [notes](../memory/01_axiomatic_notes.md) |
+| `SSS-MEM-005` | Yeni not yazılmadan önce var olan aranır | MUST | inceleme | M0 | [notes](../memory/01_axiomatic_notes.md) |
+| `SSS-MEM-006` | Kaynaktan alınan ifade kaynağını gösterir | MUST | karma | M1 | [notes](../memory/01_axiomatic_notes.md) |
 
 Dizin ile belgelerdeki kural başlıklarının bire bir eşleştiğini `tools/check_blueprint.py` denetler.

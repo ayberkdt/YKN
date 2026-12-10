@@ -1,14 +1,15 @@
 cff-version: 1.2.0
 message: "Bu paketi kullanırsanız lütfen aşağıdaki kayıtla atıf yapın."
-title: "Scientific Software Blueprint"
+title: "YKN: You Know Nothing"
 type: software
 version: "0.2"
 date-released: "2026-12-10"
 license: BSD-3-Clause
-repository-code: "https://github.com/ayberkdt/Software-Blueprint"
+repository-code: "https://github.com/ayberkdt/YKN"
 authors:
   - name: "ayberkdt"
 abstract: >-
-  Bilimsel Python depoları için kimlikli kurallardan oluşan bir standart (SSS)
-  ile yöntem üstverisi, kanıt kaydı ve izlenebilirlik için bir SDK tasarımı.
-  Tasarım paketidir; çalışan bir SDK değildir.
+  Aksiyomatik araştırma belleği: her not dayandığı notları sürümüyle anar,
+  boşluklar gizlenmez, durum türetilir. Bilimsel Python için kimlikli bir
+  kural seti (SSS) ve kanıt modeliyle birlikte. Tasarım paketi ve çalıştırılmış
+  belirtimdir; çalışan bir SDK değildir.

@@ -33,8 +33,8 @@ Ortam: Windows 11, Python 3.12.1, pytest 9.0.2, jsonschema 4.22.0, ruff 0.17.2, 
 
 | Kayıt | Komut | Sonuç |
 |---|---|---|
-| V-20 | `python -m pytest prototypes -q` | 86 geçti, çıkış 0 |
-| V-21 | `python -m mypy --strict` (7 prototip modülü) | Sorun yok, çıkış 0 |
+| V-20 | `python -m pytest prototypes -q` | 115 geçti, çıkış 0 |
+| V-21 | `python -m mypy --strict` (8 prototip modülü) | Sorun yok, çıkış 0 |
 | V-22 | `python -m pip install --help` içinde `group` araması | Eşleşme yok (pip 25.0.1) |
 | V-23 | Şablondan iskelet: `python -m build`; wheel'in temiz ortama kurulumu; `pip check`; içe aktarma; 3 test; `ruff check`; `ruff format --check`; `mypy` | Hepsi çıkış 0. `METADATA`: `License-Expression: BSD-3-Clause`, `Requires-Python: >=3.11`. Dosyalar: `dist-info/licenses/LICENSE`, `py.typed`, `resources/vocabulary.json`. `__file__` temiz ortamı gösterdi |
 | V-24 | `python tools/check_blueprint.py` | 0 kusur, çıkış 0 |
@@ -42,7 +42,7 @@ Ortam: Windows 11, Python 3.12.1, pytest 9.0.2, jsonschema 4.22.0, ruff 0.17.2, 
 
 V-23 notları: derleme yalıtılmış ortamda yapıldı ve setuptools'un gereken sürümü PyPI'dan indirildi (makinede kurulu sürüm 70.0.0). Lisans alanları yalnızca bu sınama için geçici bir değerle açıldı; şablonda yorum satırıdır. İskelet dosyaları geçici bir dizinde oluşturuldu ve pakete dahil değildir. İlk koşuda `ruff` bir satır uzunluğu hatası buldu; test düzeltildi ve şablondaki son hâli yeniden koşturuldu.
 
-Prototip testlerinin kapsadıkları: dekoratörün aynı nesneyi döndürmesi ve imzayı koruması; bağlantı sırasından bağımsızlık; geçersiz ve çelişen bildirimlerin reddi; üç değerli bağlaçların dokuz girdi birleşimi; kapsam içerme tablosu; sürüm uyuşmazlığında `stale`; türetilmiş destek durumları; çalışılmış sınır örneğinin kesin değerleri (`0.003`, `0.011`, `0.01405`); sertifika denetleyicisinin altı ret durumu ve kayan noktalı, negatif ya da sayı olmayan beyanın reddi; biçimi bozuk kapsam kısıtının ve boş `all_of`/`any_of` gereksiniminin reddi; yeniden bağlanmış dekoratör adına güvenilmemesi; `metadata_of` kopyası üzerinden üstverinin değiştirilememesi; birden çok biçim taşıyan gereksinimin reddi; sonsuz, NaN, `bool` ve iç içe kapsam değerlerinin reddi; eksik anahtarlı ya da sıfır paydalı çizgenin denetimli kusura dönmesi; niteliği değiştirilen ya da dışarı verilen modül takma adına güvenilmemesi; kanonik JSON'un sıra ve Unicode biçiminden bağımsızlığı; içe aktarmada hata veren modülün çalıştırılmadan taranması; dört şemanın örnekleri kabul, dört tutarsız kaydı reddetmesi.
+Prototip testlerinin kapsadıkları: dekoratörün aynı nesneyi döndürmesi ve imzayı koruması; bağlantı sırasından bağımsızlık; geçersiz ve çelişen bildirimlerin reddi; üç değerli bağlaçların dokuz girdi birleşimi; kapsam içerme tablosu; sürüm uyuşmazlığında `stale`; türetilmiş destek durumları; çalışılmış sınır örneğinin kesin değerleri (`0.003`, `0.011`, `0.01405`); sertifika denetleyicisinin altı ret durumu ve kayan noktalı, negatif ya da sayı olmayan beyanın reddi; biçimi bozuk kapsam kısıtının ve boş `all_of`/`any_of` gereksiniminin reddi; yeniden bağlanmış dekoratör adına güvenilmemesi; `metadata_of` kopyası üzerinden üstverinin değiştirilememesi; birden çok biçim taşıyan gereksinimin reddi; sonsuz, NaN, `bool` ve iç içe kapsam değerlerinin reddi; eksik anahtarlı ya da sıfır paydalı çizgenin denetimli kusura dönmesi; niteliği değiştirilen ya da dışarı verilen modül takma adına güvenilmemesi; kanonik JSON'un sıra ve Unicode biçiminden bağımsızlığı; içe aktarmada hata veren modülün çalıştırılmadan taranması; dört şemanın örnekleri kabul, dört tutarsız kaydı reddetmesi; not çekirdeğinde eksiksiz zincirin `grounded` olması, boşluğun ve gösterilmemiş önerinin yukarı taşınması, dayanağın yeni sürümünde bağımlıların `stale` olması, dayanak izi ve bağımlı sorguları, 21 bozuk notun hem prototip hem şema tarafından reddi, döngü ve yinelenen kimliğin reddi.
 
 Test standardındaki el hesabı (`A = [[1, 2], [0, 1]]`, `P = diag(4, 9)` için `A P Aᵀ = [[40, 18], [18, 9]]`) elle yeniden hesaplanmıştır; kod olarak çalıştırılmamıştır.
 
@@ -60,6 +60,11 @@ Deponun kendi CI'ı (`.github/workflows/ci.yml`) 10 Aralık 2026'da GitHub'da ko
 | README rozetleri ve GitHub görünümü | Depo gönderildi; sayfa tarayıcıda açılıp bakılmadı |
 | Python 3.14 ve 3.15 ile uyum | Koşulmadı. Prototip testleri CI'da 3.11, 3.12 ve 3.13 ile geçti; `mypy`, `ruff` ve şablon derlemesi yalnızca 3.12.1'de koştu |
 | macOS'ta aynı özet | Koşulmadı. Testler Windows ve Ubuntu'da geçti |
+| Bellek katmanının faydası | Ölçülmedi. Not çekirdeği yalnızca yedi notluk yapay örnekle sınandı; gerçek notla M0 ölçümü yapılmadı |
+| `memory/04_deferred.md` içindeki süre ölçümleri | Özgün paketin referans koduyla tek makinede tek koşu; yinelenmedi, 6 saniyelik aykırı değerin nedeni araştırılmadı |
+| Kùzu deposunun arşiv durumu | Bir alt ajanın getirdiği sayfadan; sayfa doğrudan görülmedi |
+| Özgün bellek paketinin 23 kaynağı | Açılıp okunmadı; `REFERENCES.md` içine alınmadı |
+| `assets/banner.svg` görünümü | Edge ile yerelde çizdirilip bakıldı; GitHub'daki görünüm ve Segoe UI olmayan sistemlerdeki yazı tipi denenmedi |
 | `twine check` | Kurulu değil; koşulmadı |
 | PyPI adının alınabilirliği | 404 yalnızca kayıtlı proje olmadığını gösterir; benzer ad kuralları ve marka denetlenmedi |
 | Hata yayılım yinelemesinin ispatı | Kâğıt üzerinde taslak; Lean'de biçimselleştirilmedi |

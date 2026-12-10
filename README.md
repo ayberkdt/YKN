@@ -1,29 +1,36 @@
-# Scientific Software Blueprint
+<p align="center">
+  <img src="assets/banner.svg" alt="YKN: You Know Nothing" width="100%">
+</p>
 
-**Bilimsel Python kodu için kimlikli bir kural seti ve her yöntemin kaynağını, varsayımını ve kanıtını sorgulanabilir kılan bir SDK tasarımı.**
+# YKN
 
-[![CI](https://github.com/ayberkdt/Software-Blueprint/actions/workflows/ci.yml/badge.svg)](https://github.com/ayberkdt/Software-Blueprint/actions/workflows/ci.yml)
+**You Know Nothing: neyi bildiğini, neye dayanarak bildiğini ve neyi henüz bilmediğini kaydeden aksiyomatik araştırma belleği.**
+
+[![CI](https://github.com/ayberkdt/YKN/actions/workflows/ci.yml/badge.svg)](https://github.com/ayberkdt/YKN/actions/workflows/ci.yml)
 [![Lisans: BSD-3-Clause](https://img.shields.io/badge/lisans-BSD--3--Clause-blue.svg)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)
 ![Durum: tasarım v0.2](https://img.shields.io/badge/durum-tasar%C4%B1m%20v0.2-orange.svg)
 
-> **Durum.** Sürüm 0.2, 10 Aralık 2026. Bu depo önerilen bir tasarım, çalıştırılmış belirtim örnekleri ve uygulama talimatlarıdır. Çalışan bir SDK, yürütülmüş bir deney ya da yeni bir bilimsel sonucun ispatı değildir.
+> **Durum.** Sürüm 0.2, 10 Aralık 2026; bellek katmanı 11 Aralık 2026'da eklendi ve yayımlanmamıştır. Bu depo önerilen bir tasarım, çalıştırılmış belirtim örnekleri ve uygulama talimatlarıdır. Çalışan bir ürün, yürütülmüş bir deney ya da yeni bir bilimsel sonucun ispatı değildir.
 
 ## Neden
 
-Bir bilimsel işlev yalnızca bir sayı üretmemelidir. Hangi matematiksel işlemi yaptığı, hangi varsayımlara dayandığı, hangi yayının hangi denklemiyle ilişkili olduğu, nasıl doğrulandığı ve hangi sürümde hangi kapsamda güvenilir olduğu okunabilmeli ve programla sorgulanabilmelidir.
+Araştırmada zamanın büyük kısmı daha önce bulunmuş bir şeyi yeniden bulmaya gider: hangi kaynağın hangi ifadesi kullanılmıştı, bu işlev hangi sonuca dayanıyordu, bu yol daha önce denenip neden bırakılmıştı. YKN'nin başlangıç varsayımı adındadır: kaydedilmemiş ve dayanağı gösterilmemiş hiçbir şey bilinmiyor sayılır.
 
-Depo iki ayrı ürün tanımlar:
+Yöntem Lean'den ödünç alınmıştır. Her not bir bildirimdir, dayandığı notları sürümüyle anar, dayanak çizgesi döngüsüzdür ve gösterilmemiş adım gizlenemez: üzerine kurulan her not onu taşır. Lean'den farkı da açıktır: YKN ispatı değil, notların **yapısını** denetler.
 
-1. **Scientific Software Standard (SSS).** Herhangi bir bilimsel Python deposuna uygulanabilen 59 kimlikli kural: kod ve API, sayısal matematik, test ve V&V, paketleme ve güvenlik, belgeleme, izlenebilirlik, ajan çalışması.
-2. **Scientific Evidence SDK** (geçici içe aktarma adı `scievidence`). Üstveri dekoratörleri, statik katalog, yöntem sözleşmeleri, kanıt kayıtları, yürütme izi ve raporlama.
+Depo üç katmandan oluşur ve hepsi [tek veri modelini](architecture/03_data_model.md) kullanır:
 
-Standardı benimsemek SDK'ya çalışma zamanı bağımlılığı gerektirmez; bunun nasıl sağlandığı [ADR-0002](decisions/ADR-0002-integration-modes.md) içindedir.
+| Katman | Yanıtladığı soru | Yer |
+|---|---|---|
+| **Bellek** | Ne biliyoruz, neye dayanıyor, ne denendi? | [memory/](memory/01_axiomatic_notes.md) |
+| **Kanıt** | Bu iddia hangi sürüm ve kapsamda destekleniyor? | [provenance/](provenance/04_evidence.md) |
+| **Standart (SSS)** | Bilimsel Python kodu nasıl yazılır ve denetlenir? | [standards/](standards/00_rule_index.md) |
 
 ## Hızlı başlangıç
 
 ```powershell
-git clone https://github.com/ayberkdt/Software-Blueprint.git
+git clone https://github.com/ayberkdt/YKN.git
 ```
 
 ```powershell
@@ -38,55 +45,61 @@ python -m pytest prototypes -q
 python tools/check_blueprint.py
 ```
 
-Son iki komut depo kökünde koşulur. Üçüncü komut belirtim örneklerini sınar (86 test). Dördüncüsü belgelerin kendi içinde tutarlı olduğunu denetler ve yalnızca standart kütüphaneyi kullanır.
+Son iki komut depo kökünde koşulur. Üçüncü komut belirtim örneklerini sınar (115 test). Dördüncüsü belgelerin kendi içinde tutarlı olduğunu denetler ve yalnızca standart kütüphaneyi kullanır.
 
 ## Bir örnek
 
-[prototypes/scimeta_shim.py](prototypes/scimeta_shim.py) tek dosyalık, bağımlılıksız bir dekoratör katmanıdır. Bir yöntemi kimliği ve kaynağıyla işaretler; işlevi sarmaz, aynı nesneyi geri verir.
+[prototypes/notes.py](prototypes/notes.py) not çekirdeğidir: bağımlılıksız, tek dosya. Bir sonuç neye dayandığını söyler; durumu saklanmaz, sorulduğunda türetilir.
 
 ```python
-from scimeta_shim import metadata_of, scientific_method, source
+from notes import dependents, footprint, standing
 
+store = [
+    {"id": "example.stats.iid_sample", "kind": "axiom", "rev": 1, "basis": "assumption",
+     "statement": "X_i are i.i.d. with mean mu and finite variance."},
+    {"id": "example.stats.sample_mean", "kind": "definition", "rev": 1,
+     "statement": "m = (X_1 + ... + X_n) / n."},
+    {"id": "example.stats.mean_unbiased", "kind": "result", "rev": 1, "statement": "E[m] = mu.",
+     "uses": ["example.stats.iid_sample@1", "example.stats.sample_mean@1"]},
+]
 
-@scientific_method("example.uq.linear_covariance", operation="uq.covariance.propagate")
-@source("REF-JCGM-100-2008", where=None, review="pending")
-def linear_variance(jacobian, variances):
-    """Bağımsız girdiler için doğrusal varyans yayılımı."""
-    return sum(j * j * v for j, v in zip(jacobian, variances, strict=True))
+standing(store, "example.stats.mean_unbiased")             # ('grounded', [])
+footprint(store, "example.stats.mean_unbiased")["axioms"]  # ['example.stats.iid_sample']
+dependents(store, "example.stats.iid_sample")              # ['example.stats.mean_unbiased']
 
-
-linear_variance([2.0, 3.0], [0.25, 1.0])   # 10.0
-metadata_of(linear_variance)["sources"]
-# (('REF-JCGM-100-2008', None, 'pending', 'implements', ''),)
+store[0]["rev"] = 2                                        # varsayım değişti
+standing(store, "example.stats.mean_unbiased")
+# ('stale', ['example.stats.mean_unbiased pins example.stats.iid_sample@1; current is @2'])
 ```
 
-Kaynağın denklemi okunmadığı için konum `None` ve inceleme durumu `pending` kalır; konumu olmayan bir bağlantıyı `equation_read` diye işaretlemek hata verir. Bu örnek `prototypes/` dizininde Python 3.12.1 ile çalıştırılmıştır.
+`grounded`, dayanak zincirinin eksiksiz yazıldığını söyler; ifadenin doğru olduğunu söylemez. Bu örnek `prototypes/` dizininde Python 3.12.1 ile çalıştırılmıştır. Kurallar ve gerekçeleri [memory/01_axiomatic_notes.md](memory/01_axiomatic_notes.md) içindedir.
 
-## Kendi deponda kullanmak
+## Kendi çalışmanda kullanmak
 
-Standart belirli bir kütüphaneye bağlı değildir. Üç adımda başlanır:
+Hiçbir katman belirli bir kütüphaneye ya da alana bağlı değildir.
 
-1. [Kural dizininden](standards/00_rule_index.md) deponuza uyan kuralları seçin; **MUST** düzeyindekiler çekirdektir.
-2. [Başlangıç şablonlarından](templates/01_bootstrap.md) `pyproject.toml`, CI ve ilk testleri alın.
-3. Yöntemleri işaretlemek için [üç bütünleştirme kipinden](decisions/ADR-0002-integration-modes.md) birini seçin: yan dosya (M0), kopyalanan tek dosyalık shim (M1) ya da SDK bağımlılığı (M2).
+1. **Not tutmaya başlamak.** [Kayıt alışkanlığı](memory/02_capture.md) ne zaman hangi notun yazılacağını ve ilk iki haftada faydanın nasıl ölçüleceğini anlatır. Altyapı bu ölçümden sonra kurulur.
+2. **Kodu bağlamak.** Yöntemleri kimliği ve kaynağıyla işaretlemek için [üç bütünleştirme kipinden](decisions/ADR-0002-integration-modes.md) biri seçilir: yan dosya, kopyalanan tek dosyalık [shim](prototypes/scimeta_shim.py) ya da SDK bağımlılığı.
+3. **Standardı uygulamak.** [Kural dizininden](standards/00_rule_index.md) deponuza uyan kuralları seçin; `pyproject.toml`, CI ve ilk testler [şablonlarda](templates/01_bootstrap.md) hazırdır.
 
-Var olan bir kütüphaneyi geçirmek için sekiz adımlı yordam [adoption/01_migration.md](adoption/01_migration.md) içindedir. Aynı belgedeki ve [vaka çalışmalarındaki](adoption/02_case_studies.md) Kozmos, Uncertis, RPL ve Toporlogy bölümleri yazarın kendi kütüphanelerine ait örneklerdir; kendi deponuz için okumanız gerekmez.
+Var olan bir kütüphaneyi geçirme yordamı [adoption/01_migration.md](adoption/01_migration.md) içindedir. Oradaki ve [vaka çalışmalarındaki](adoption/02_case_studies.md) Kozmos, Uncertis, RPL ve Toporlogy bölümleri yazarın kendi kütüphanelerine ait örneklerdir; kendi deponuz için okumanız gerekmez.
 
 ## Depoda ne var
 
 | Tür | Yer | Durum |
 |---|---|---|
-| Normatif kurallar | `standards/`, `provenance/`, [AGENTS.md](AGENTS.md) | 59 kural, [dizinde](standards/00_rule_index.md) |
-| Veri modeli ve şemalar | [architecture/03_data_model.md](architecture/03_data_model.md), `schemas/` | 4 şema, örnekleriyle doğrulanmış |
-| Çalıştırılmış belirtim | `prototypes/` | 7 modül, 86 test; SDK değildir |
+| Normatif kurallar | `memory/`, `standards/`, `provenance/`, [AGENTS.md](AGENTS.md) | 65 kural, [dizinde](standards/00_rule_index.md) |
+| Veri modeli ve şemalar | [architecture/03_data_model.md](architecture/03_data_model.md), `schemas/` | 5 şema, örnekleriyle doğrulanmış |
+| Çalıştırılmış belirtim | `prototypes/` | 8 modül, 115 test; ürün değildir |
 | Tutarlılık denetimi | `tools/check_blueprint.py` | Bağlantı, kural kimliği, enum ve JSON denetimi |
-| Kararlar | `decisions/` | 6 ADR; lisans kabul edildi, diğerleri "Önerildi" |
-| Plan | [ROADMAP.md](ROADMAP.md) | 9 faz, iş paketleri, kapılar, durdurma ölçütleri |
+| Kararlar | `decisions/` | 9 ADR; lisans ve ad kabul edildi, diğerleri "Önerildi" |
+| Plan | [ROADMAP.md](ROADMAP.md) | Bellek fazları M0–M3, SDK fazları P0–P8 |
 
 ```text
-Software-Blueprint/
-├── standards/      SSS kuralları ve kural dizini
+YKN/
+├── memory/         aksiyomatik notlar, kayıt alışkanlığı, depo ve erişim
 ├── provenance/     atıf, sözleşme, katalog, kanıt, iz
+├── standards/      SSS kuralları ve kural dizini
 ├── architecture/   depo düzeni, SDK tasarımı, veri modeli, tehdit modeli
 ├── decisions/      mimari karar kayıtları (ADR)
 ├── agents/         ajan için keşif ve iş akışı
@@ -98,22 +111,22 @@ Software-Blueprint/
 └── tools/          tutarlılık denetleyicisi
 ```
 
-Neyin gerçekten çalıştırıldığı ya da kaynağından okunduğu, neyin v0.1'den doğrulanmadan aktarıldığı [VERIFICATION.md](VERIFICATION.md) içinde ayrılmıştır. Sürümler arası değişiklikler [CHANGELOG.md](CHANGELOG.md) içindedir.
+Neyin gerçekten çalıştırıldığı ya da kaynağından okunduğu, neyin doğrulanmadan aktarıldığı [VERIFICATION.md](VERIFICATION.md) içinde ayrılmıştır. Sürümler arası değişiklikler [CHANGELOG.md](CHANGELOG.md) içindedir.
 
 ## Okuma yolları
 
-**Standardı kendi deposuna uygulayacak kişi.** [Kural dizini](standards/00_rule_index.md) → `standards/` → [şablonlar](templates/01_bootstrap.md) → [geçiş](adoption/01_migration.md).
+**Not tutmaya başlayacak kişi.** [Aksiyomatik notlar](memory/01_axiomatic_notes.md) → [kayıt alışkanlığı](memory/02_capture.md) → [prototypes/notes.py](prototypes/notes.py).
 
 **Karar verecek kişi.** Bu dosya → [ROADMAP.md](ROADMAP.md) → [decisions/README.md](decisions/README.md) → [VERIFICATION.md](VERIFICATION.md).
 
 **Uygulayacak kişi ya da ajan.** [AGENTS.md](AGENTS.md) içindeki görev tablosu hangi fazda hangi belgelerin okunacağını söyler.
 
-**Araştırmacı.** [İlgili çalışmalar](research/01_related_work.md) → [deney protokolü](research/02_experiments.md) → [yayın stratejisi](research/03_paper.md).
+**Standardı kendi deposuna uygulayacak kişi.** [Kural dizini](standards/00_rule_index.md) → `standards/` → [şablonlar](templates/01_bootstrap.md) → [geçiş](adoption/01_migration.md).
 
 ## Belgeler
 
 <details>
-<summary>Bütün belgelerin dizini (43 belge)</summary>
+<summary>Bütün belgelerin dizini (50 belge)</summary>
 
 | Belge | İçerik |
 |---|---|
@@ -125,6 +138,10 @@ Neyin gerçekten çalıştırıldığı ya da kaynağından okunduğu, neyin v0.
 | [REFERENCES.md](REFERENCES.md) | Kaynaklar ve denetim durumları |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Katkı rehberi |
 | [SECURITY.md](SECURITY.md) | Güvenlik açığı bildirimi |
+| [memory/01_axiomatic_notes.md](memory/01_axiomatic_notes.md) | Not türleri, altı bellek kuralı, türetilen durum |
+| [memory/02_capture.md](memory/02_capture.md) | Ne zaman not yazılır, oturum, ilk ölçüm |
+| [memory/03_store_and_retrieval.md](memory/03_store_and_retrieval.md) | Dosyalar ve dizin, kesin ve yaklaşık yol, bağlam paketi |
+| [memory/04_deferred.md](memory/04_deferred.md) | Ertelenen teknikler ve açılma koşulları |
 | [architecture/01_repository.md](architecture/01_repository.md) | Depo düzeni, bağımlılık katmanları |
 | [architecture/02_sdk_design.md](architecture/02_sdk_design.md) | Bileşen sözleşmeleri, CLI, politikalar |
 | [architecture/03_data_model.md](architecture/03_data_model.md) | Kimlikler, enum değerleri, durum makineleri, tanı kodları |
@@ -136,6 +153,9 @@ Neyin gerçekten çalıştırıldığı ya da kaynağından okunduğu, neyin v0.
 | [decisions/ADR-0004-canonical-json.md](decisions/ADR-0004-canonical-json.md) | Kanonik JSON profili |
 | [decisions/ADR-0005-python-support.md](decisions/ADR-0005-python-support.md) | Python destek matrisi |
 | [decisions/ADR-0006-build-backend.md](decisions/ADR-0006-build-backend.md) | Derleme arka ucu |
+| [decisions/ADR-0007-product-scope.md](decisions/ADR-0007-product-scope.md) | Ürün adı (YKN) ve üç katman |
+| [decisions/ADR-0008-notes-as-files.md](decisions/ADR-0008-notes-as-files.md) | Notlar dosyadır, dizin türevdir |
+| [decisions/ADR-0009-python-first.md](decisions/ADR-0009-python-first.md) | Önce Python; yerel dil ölçümle |
 | [standards/00_rule_index.md](standards/00_rule_index.md) | Bütün SSS kuralları |
 | [standards/01_python.md](standards/01_python.md) | Kod ve API |
 | [standards/02_numerics.md](standards/02_numerics.md) | Sayısal matematik |
@@ -169,16 +189,16 @@ Neyin gerçekten çalıştırıldığı ya da kaynağından okunduğu, neyin v0.
 
 ## Başarı ölçütleri
 
+- Bir sonucun neye dayandığı, bir değişikliğin neyi etkilediği ve bir yolun daha önce denenip denenmediği not okunarak yanıtlanır; yeniden keşfedilmez.
 - Yeni yöntem, var olanı yinelemeden ve açık bir matematiksel sözleşmeyle eklenir.
-- Public API iç uygulamadan ayrılır; wheel ve sdist temiz ortamda doğrulanır.
 - Kaynak kaydı, varsayım, kanıt ve uygulama sürümü otomatik denetlenir.
-- Ajan deponun tamamını okumadan ilgili yöntemleri bulur. Daha az belirteç ve daha yüksek başarı yalnızca denetimli deneyle iddia edilir.
-- Bilinmeyen `unknown` kalır. Hiçbir puan, etiket ya da biçimsel ispat tek başına fiziksel geçerlilik anlamına gelmez.
+- Daha kısa yanıt süresi, daha az belirteç ve daha yüksek başarı yalnızca ölçümle iddia edilir.
+- Bilinmeyen `unknown` kalır. Hiçbir puan, etiket, `grounded` durumu ya da biçimsel ispat tek başına fiziksel geçerlilik anlamına gelmez.
 - Doğrulanmamış bir iddia sürüm özelliği olarak sunulmaz.
 
 ## Yol haritası
 
-SDK henüz yazılmamıştır. Uygulama [ROADMAP.md](ROADMAP.md) içindeki P0–P8 fazlarını izler; P0 için paket adı, Python matrisi ve derleme arka ucu kararları ([decisions/README.md](decisions/README.md)) beklenmektedir. İlk PR yalnızca iskeleti, CI'ı ve kabul edilmiş ADR'leri içerir; birden çok faz tek commit'te birleştirilmez.
+İlk adım yazılım değil ölçümdür: [M0](ROADMAP.md) iki hafta boyunca düz dosyalarla not tutmanın işe yarayıp yaramadığını sınar. Ardından not denetimi komutu (M1), dizin ve arama (M2), bağlam paketi (M3) gelir. SDK fazları P0–P8 bunlara bağlanır; birden çok faz tek commit'te birleştirilmez.
 
 ## Katkı
 

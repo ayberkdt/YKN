@@ -40,7 +40,10 @@ Bir yöntemin üç ayrı kimlik katmanı vardır. `method_id` kavramsal matemati
   "lineage_scope": ["declared", "static_reachable", "executed", "output_lineage"],
   "estimate_kind": ["deterministic_certified", "probabilistic", "empirical", "heuristic"],
   "impact": ["unaffected", "supported", "stale_evidence", "review_required", "unsupported", "violated", "unknown"],
-  "extraction": ["extracted", "unsupported", "unclassified", "error"]
+  "extraction": ["extracted", "unsupported", "unclassified", "error"],
+  "note_kind": ["axiom", "definition", "result", "method", "observation", "conjecture", "attempt", "decision", "question"],
+  "basis": ["source", "assumption", "measurement"],
+  "standing": ["grounded", "incomplete", "stale"]
 }
 ```
 
