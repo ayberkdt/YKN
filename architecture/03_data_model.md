@@ -1,0 +1,143 @@
+# Veri modeli: kimlikler, kayıtlar, durumlar
+
+Paketteki bütün kimlik biçimleri, enum değerleri ve durum geçişleri bu belgede tanımlanır. Başka bir belge burada olmayan bir değer kullanıyorsa hata o belgededir. Aşağıdaki makine tarafından okunur blok `schemas/` ve `prototypes/` ile `tools/check_blueprint.py` tarafından karşılaştırılır.
+
+## Kimlik dilbilgisi
+
+| Kimlik | Biçim | Örnek |
+|---|---|---|
+| `method_id` | `^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,5}$` | `example.uq.linear_covariance` |
+| `operation` | `method_id` ile aynı biçim, sözlükten seçilir | `uq.covariance.propagate` |
+| `reference_id` | `^REF-[A-Z0-9]+(-[A-Z0-9]+)*$` | `REF-JCGM-100-2008` |
+| koşul kimliği | `^[AC]\.[a-z][a-z0-9_]*$` | `C.covariance_psd`, `A.finite_second_moments` |
+| `claim_id` | `<method_id>#<ad>` | `example.uq.linear_covariance#linear_identity` |
+| `evidence_id` | `^EV-[0-9a-f]{16}$`, içerikten türetilir | `EV-3f9a0c1d2b4e5f60` |
+| özet (digest) | `^sha256:[0-9a-f]{64}$` | — |
+| kural kimliği | `^SSS-[A-Z]{3}-[0-9]{3}$` | `SSS-PRV-004` |
+| tanı kodu | `^SE[1-6][0-9]{3}$` | `SE3002` |
+
+`method_id`nin ilk parçası ad alanıdır ve sahibini gösterir (`uncertis`, `kozmos`); `example` ad alanı yalnızca belgelerde ve test verisinde kullanılır. `C.` öneki çalıştırılabilir ön koşulu, `A.` öneki çalıştırılamayan varsayımı (analitik, ampirik, kullanım amacı) gösterir. `evidence_id`, kaydın `evidence_id` dışındaki alanlarının kanonik baytlarının SHA-256 özetinin ilk 16 onaltılık hanesidir; aynı kanıt iki kez kaydedilirse aynı kimliği alır.
+
+Bir yöntemin üç ayrı kimlik katmanı vardır. `method_id` kavramsal matematiksel işlemi adlandırır ve dosya taşınınca değişmez. Uygulama kimliği `method_id`, arka uç, içe aktarma simgesi ve kaynak özetinden oluşur; kod değişince değişir. Çalıştırma kimlikleri (koşu, işlem olayı, çıktı kapısı) her koşuda yeniden üretilir. `revision`, sözleşmenin anlamı değiştiğinde artan bir tamsayıdır; yazım düzeltmesi `revision`ı artırmaz.
+
+## Enum değerleri
+
+```json
+{
+  "review": ["pending", "locator_checked", "equation_read", "mapping_reviewed", "disputed"],
+  "reviewer_independence": ["self", "independent"],
+  "relation": ["implements", "approximates", "adapts", "uses_constants", "background"],
+  "condition_kind": ["executable", "analytic", "empirical", "intended_use"],
+  "check": ["pass", "fail", "unknown", "not_applicable"],
+  "match": ["compatible", "conditional", "incompatible"],
+  "evidence_kind": ["reference_existence", "source_text_review", "equation_to_code_review", "analytic_derivation", "formal_proof", "code_test", "independent_numerical_test", "convergence_study", "certified_numeric_bound", "experimental_validation", "benchmark", "data_license_review"],
+  "outcome": ["pass", "fail", "inconclusive", "not_run", "unavailable"],
+  "applicability": ["applicable", "stale", "out_of_scope", "unknown"],
+  "support": ["supported", "unsupported", "contradicted", "review_required"],
+  "trust": ["self_declared", "ci_attested", "independently_reviewed"],
+  "lifecycle": ["experimental", "stable", "deprecated"],
+  "bibliographic_check": ["unchecked", "confirmed", "conflict", "unresolved", "unavailable"],
+  "lineage_scope": ["declared", "static_reachable", "executed", "output_lineage"],
+  "estimate_kind": ["deterministic_certified", "probabilistic", "empirical", "heuristic"],
+  "impact": ["unaffected", "supported", "stale_evidence", "review_required", "unsupported", "violated", "unknown"],
+  "extraction": ["extracted", "unsupported", "unclassified", "error"]
+}
+```
+
+## Üç ayrı eksen, tek "doğrulandı" alanı yok
+
+Bir kanıt kaydı üç bağımsız soruyu yanıtlar ve yanıtlar ayrı alanlarda tutulur.
+
+| Eksen | Soru | Kim belirler |
+|---|---|---|
+| `outcome` | Denetim çalıştı mı, ne sonuç verdi? | Kaydı üreten koşu ya da inceleme |
+| `applicability` | Bu kanıt, sorulan sürüm ve kapsam için geçerli mi? | Sorgu anında hesaplanır, saklanmaz |
+| `support` | İddianın kanıt gereksinimi karşılanıyor mu? | Sorgu anında türetilir, saklanmaz |
+
+Hiçbir şema `verified` gibi bir alan içermez; `method.schema.json` ek alanları reddeder. `support` her zaman türetilir:
+
+| Gereksinim uygulanabilir `pass` kayıtlarıyla karşılanıyor | Uygulanabilir `fail` var | `support` |
+|---|---|---|
+| evet | hayır | `supported` |
+| evet | evet | `review_required` |
+| hayır | evet | `contradicted` |
+| hayır | hayır | `unsupported` |
+
+`applicability` şu sırayla hesaplanır: kanıtın `subject_revision` değeri sorulan uygulama özetinden farklıysa `stale`; değilse kapsam içerme sonucu `true` ise `applicable`, `false` ise `out_of_scope`, `unknown` ise `unknown`. Kapsam içerme kuralları [provenance/04_evidence.md](../provenance/04_evidence.md) belgesindedir; çalışan karşılığı `prototypes/scope.py` ve `prototypes/claims.py` dosyalarıdır.
+
+## Olgunluk tek bir merdiven değildir
+
+v0.1'deki tek sıralı `maturity` alanı kaldırılmıştır, çünkü kaynak incelemesi, kod doğrulaması ve fiziksel geçerleme birbirinden bağımsız ilerler. Bir yöntemin durumu dört ayrı bilgiden okunur:
+
+- `lifecycle`: API kararlılığı (`experimental`, `stable`, `deprecated`). Elle yazılan tek alandır.
+- Kaynak incelemesi: atıf bağlantılarının `review` ve `reviewer_independence` değerleri.
+- Doğrulama: `code_test`, `independent_numerical_test`, `formal_proof` gibi kanıt türlerine dayanan iddiaların `support` değeri.
+- Geçerleme: `experimental_validation` kanıtına dayanan iddiaların `support` değeri, kullanım amacı kapsamıyla birlikte.
+
+## Kaynak incelemesi durum makinesi
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending
+    pending --> locator_checked: konum kaynakta bulundu
+    locator_checked --> equation_read: denklem okundu
+    equation_read --> mapping_reviewed: denklem-kod eşlemesi incelendi
+    pending --> disputed
+    locator_checked --> disputed
+    equation_read --> disputed
+    mapping_reviewed --> disputed
+    disputed --> pending: inceleme olayıyla
+```
+
+`locator` alanı `null` iken durum yalnızca `pending` olabilir; şema ve `scimeta_shim.source` bunu zorlar. Kaynağın baskısı ya da konumu değişirse durum `pending`e döner. `mapping_reviewed` durumuna `reviewer_independence: self` ile ulaşılabilir, ancak `release` politikası bu durumu bağımsız inceleme saymaz. Eski Kozmos kayıtlarındaki `read` değeri `equation_read` ve `self` olarak aktarılır.
+
+## Tanı kodları ve çıkış kodları
+
+| Kod | Anlam |
+|---|---|
+| `SE1001` | Kayıt şemaya uymuyor |
+| `SE1002` | Yinelenen JSON anahtarı ya da sonlu olmayan sayı |
+| `SE1003` | Boyut, derinlik ya da yol sınırı aşıldı |
+| `SE2001` | Tanımsız `reference_id` |
+| `SE2002` | Aynı kaynak ve konum için çelişen bağlantı |
+| `SE2003` | `release` politikasında konumu olmayan bağlantı |
+| `SE2004` | Bibliyografik kayıt dış kayıtla çelişiyor |
+| `SE3001` | Kaynak dosya ayrıştırılamadı |
+| `SE3002` | Dekoratör bağımsız değişkeni sabit değil; çıkarılamadı |
+| `SE3003` | Sınıflandırılmamış public simge |
+| `SE3004` | Kaynak dosya boyut sınırını aşıyor |
+| `SE3005` | Yinelenen `method_id` |
+| `SE3006` | Katalog özeti çalışma ağacıyla uyuşmuyor |
+| `SE4001` | Kanıt dosyasının özeti kayıtla uyuşmuyor |
+| `SE4002` | Gerekli kanıt eski (`stale`) |
+| `SE4003` | Gerekli kanıt kapsam dışı |
+| `SE4004` | İddia uygulanabilir bir `fail` ile çelişiyor |
+| `SE4005` | Gerekli kanıt yok |
+| `SE5001` | İz eksik; soy kümesi alt sınır değil üst sınır olarak raporlandı |
+| `SE5002` | Değer tutamacı başka bir oturuma ait |
+| `SE6001` | Sertifika aritmetiği ya da yapısı geçersiz |
+| `SE6002` | Sınır hesaplanamadı (sınırsız ya da bilinmiyor) |
+
+CLI çıkış kodları: `0` başarı, `1` politika ihlali, `2` kullanım ya da şema hatası, `3` işlem tamamlanamadı (ağ yok, iz eksik, kaynak erişilemedi). Sorgu başarılıysa içinde `unknown` satırlar olsa bile çıkış kodu `0`dır; `unknown` bulgusunun ihlal sayılıp sayılmayacağını politika belirler.
+
+## Kayıtlar arası ilişkiler
+
+```mermaid
+erDiagram
+    REFERENCE ||--o{ CITATION_LINK : "kaynak gösterilir"
+    METHOD ||--o{ CITATION_LINK : "taşır"
+    METHOD ||--|{ IMPLEMENTATION : "uygulanır"
+    METHOD ||--o{ CONDITION : "gerektirir"
+    METHOD ||--o{ CLAIM : "ileri sürer"
+    CLAIM ||--o{ EVIDENCE : "desteklenir ya da çürütülür"
+    IMPLEMENTATION ||--o{ EVIDENCE : "konu sürümü"
+    RUN ||--|{ OPERATION : "içerir"
+    OPERATION }o--|| IMPLEMENTATION : "çalıştırır"
+    OPERATION ||--o{ VALUE : "üretir"
+```
+
+Şemalar: [method](../schemas/method.schema.json), [evidence](../schemas/evidence.schema.json), [reference](../schemas/reference.schema.json), [find_response](../schemas/find_response.schema.json). Dört şema ve örnekleri `prototypes/test_prototypes.py` içinde `jsonschema` 4.22.0 ile sınanmıştır ([VERIFICATION.md](../VERIFICATION.md)). `Claim`, `Run`, `Operation` ve `Value` kayıtlarının şemaları P3 ve P4'te yazılacaktır; bu sürümde yalnızca alan listeleri vardır.
+
+## Şema evrimi
+
+Kayıt şeması (`schema_version`), paket sürümü ve yöntem `revision`ı birbirinden bağımsız ilerler. Okuyucu tanımadığı bir `schema_version` ya da enum değeriyle karşılaşınca kaydı reddeder; sessizce `pass` saymaz. Uzantı alanları `x_` önekiyle eklenir ve özet hesabına girer. Şema göçü saf ve idempotent bir işlevdir, kaybedilen alanları raporlar ve eski kaydı silmez; önceki sürümlerin sabit örnekleri test verisi olarak saklanır.

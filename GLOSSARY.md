@@ -1,0 +1,39 @@
+# Sözlük
+
+Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerleri ve kimlikler İngilizcedir ve çevrilmez; tam listesi [veri modelindedir](architecture/03_data_model.md).
+
+| Terim | İngilizce | Tanım |
+|---|---|---|
+| Altın veri | golden data | Testte beklenen çıktı olarak saklanan veri |
+| Atıf bağlantısı | citation link | Bir yöntemi bir kaynağın belirli konumuna bağlayan kayıt |
+| Bayat | stale | Konu sürümü sorulan sürümle uyuşmayan kanıt |
+| Bütünleştirme kipi | integration mode | Bir kütüphanenin SDK'ya bağlanma biçimi: M0, M1, M2 |
+| Destek | support | Bir iddianın kanıt gereksiniminin karşılanma durumu; türetilir |
+| Doğrulama | verification | Denklemin doğru uygulandığının ve hesabın sayısal hatasının gösterilmesi |
+| Geçerleme | validation | Modelin amaçlanan gerçek dünya kullanımıyla uyumunun ölçülmesi |
+| Güven düzeyi | trust | Kanıt kaydını kimin ürettiği: elle, CI ya da bağımsız inceleyici |
+| İddia | claim | Bir yöntem, uygulama ya da çıktı hakkında kapsamı belirli önerme |
+| İlgi niceliği | quantity of interest (QoI) | Hata sınırının hedeflediği çıktı |
+| Kanıt | evidence | Tek bir denetimin sürüm ve kapsamla kaydedilmiş sonucu |
+| Kanıt gereksinimi | evidence requirement | Bir iddianın desteklenmesi için gereken kanıt türlerinin ifadesi |
+| Kapı (faz) | gate | Bir fazın kapanma koşulu |
+| Kapı (yöntem) | port | Bir yöntemin anlamsal tipli girdisi ya da çıktısı |
+| Kapsam | scope | Kanıtın ya da isteğin geçerli olduğu boyut–kısıt eşlemesi |
+| Kapsama (aralık) | enclosure | Değerin içinde kaldığı kanıtlanmış küme |
+| Katalog | catalog | Bir deponun yöntem, bağlantı ve uygulama kayıtlarının statik dizini |
+| Konum | locator | Kaynak içindeki yer: denklem numarası, bölüm, sayfa |
+| Koşul | condition | Yöntemin uygulanabilirliği için gereken ön koşul ya da varsayım |
+| Muafiyet | exemption | Public bir simgenin bilimsel hesap yapmadığının gerekçeli beyanı |
+| Oracle | oracle | Testte beklenen değerin bağımsız kaynağı |
+| Sertifika | certificate | Bir sınırın bağımsız denetleyiciyle doğrulanabilir kaydı |
+| Shim | shim | Projeye kopyalanan, yalnızca üstveri iliştiren tek dosyalık dekoratör modülü |
+| Soy | lineage | Belirli bir çıktının bağlı olduğu işlem ve kaynaklar |
+| Sözleşme | contract | Yöntemin işlem, kapı, koşul ve iddia bildirimi (`MethodSpec`) |
+| Tanı | diagnostic | `SE` kodlu, makinece okunur bulgu |
+| Uygulama | implementation | Bir yöntemin belirli arka uçtaki kodu; özetle kimliklenir |
+| Uygulanabilirlik | applicability | Kanıtın sorulan sürüm ve kapsam için geçerli olup olmadığı |
+| Üstveri | metadata | Kodun yanında taşınan bildirim |
+| Yan bildirim | sidecar manifest | Kodu değiştirmeden yöntemi bildiren ayrı JSON dosyası |
+| Yöntem | method | `method_id` ile adlandırılan kavramsal matematiksel işlem |
+
+Kısaltmalar: **SSS** Scientific Software Standard; **ADR** mimari karar kaydı; **RFC** yöntem önerisi; **V&V** doğrulama ve geçerleme; **MVP** en küçük kullanılabilir ürün (P0–P3); **RAG** getirme destekli üretim.

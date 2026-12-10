@@ -1,0 +1,97 @@
+# SDK: public yüzey ve bileşen sözleşmeleri
+
+## Temel karar
+
+Üstveri bildirmek, kaynağı denetlemek, dizin kurmak, test koşturmak ve raporlamak ayrı işlemlerdir ve ayrı zamanlarda çalışır. Dekoratör yalnızca bildirir; geri kalan her şey CLI komutuyla ya da açık bir API çağrısıyla başlar. İzleme, kullanıcının açtığı bir oturumla çalışır ve varsayılan olarak kapalıdır.
+
+```python
+from scievidence import infrastructure, scientific_method, source
+from scievidence.catalog import Catalog
+from scievidence.evidence import EvidencePolicy
+from scievidence.tracing import ScientificSession
+```
+
+Bu adlar öneridir; paket adı geçicidir ([ADR-0001](../decisions/ADR-0001-name-and-license.md)). Kök `__init__.py` yalnızca üç dekoratörü dışa aktarır; diğer sınıflar alan paketlerinin public yüzeyinden alınır.
+
+## Bileşen sözleşmeleri
+
+| Bileşen | Girdi | Çıktı | Yapmaması gereken |
+|---|---|---|---|
+| Atıf deposu | Yerel kaynak kayıtları | Kimlik ve konum | İçe aktarmada ağa çıkmak |
+| Dekoratör | Sabit üstveri | Aynı çağrılabilir nesne | Hesap ya da doğrulama başlatmak |
+| Statik tarayıcı | Kaynak ağacı | Bildirimler ve tanılar | Proje kodunu içe aktarmak |
+| Katalog | Doğrulanmış kayıtlar | Süzülmüş, sürümlü yanıt | Kod ya da test sonucu üretmek |
+| Koşul denetleyicisi | Veri ve iddialar | `pass`, `fail`, `unknown`, `not_applicable` | Sezgiyi güvence olarak sunmak |
+| Kanıt deposu | Özetli dosyalar | Kapsamlı destek ve çelişki | Geçen testten fiziksel doğruluk çıkarmak |
+| İz | Açık işlemler ve tutamaçlar | Koşu olay çizgesi | Kaydetmediği akışı eksiksiz saymak |
+| Güvence | Çizge ve sınırlar | Kapsamlı sonuç durumu | Ampirik hatayı deterministik sınır yapmak |
+| Raporlama | Salt okunur anlık görüntü | JSON, BibTeX, Markdown, RO-Crate | Kanıtı değiştirmek |
+
+## Yapılandırma
+
+Proje ayarları `pyproject.toml` içindedir; ayrı bir yapılandırma dosyası yoktur.
+
+```toml
+[tool.scievidence]
+roots = ["src/uncertis"]              # taranacak kaynak kökleri
+decorator-modules = ["_scimeta"]      # dekoratörlerin geldiği modül adları
+sidecars = ["science/*.method.json"]  # M0 yan bildirimleri
+references = ["bibliography/references.json"]
+policy = "development"                # development | release
+public-manifest = "api_snapshot.json"
+```
+
+## Kalıcılık
+
+İlk fazlarda değişmez veri sınıfları, JSON dosyaları ve belirlenimci sıralama yeterlidir. Bellekteki `dict[str, MethodSpec]` bir görünümdür; yetkili biçim diskteki kanonik şemadır. Kanıt olayları yalnızca eklemeli bir günlükte tutulur; türetilmiş dizinler günlükten yeniden kurulur. Eşzamanlı yazımda dosya atomik yeniden adlandırmayla yerine konur; yarım yazılmış dosya okunmaz.
+
+Salt okunur SQLite modeli ve çizge veritabanı için karar ölçütü [provenance/03_registry.md](../provenance/03_registry.md) içindedir.
+
+## Hatalar
+
+Her hata sınıfı bir tanı kodu taşır ([veri modeli](03_data_model.md)).
+
+| Sınıf | Kodlar | Ne zaman |
+|---|---|---|
+| `SchemaError` | `SE1xxx` | Kayıt biçimi geçersiz |
+| `UnknownReference`, `ConflictingLinks` | `SE2xxx` | Atıf tutarsızlığı |
+| `UnsupportedDeclaration`, `DuplicateMethodId`, `StaleCatalog` | `SE3xxx` | Tarama ve dizin |
+| `EvidenceMismatch` | `SE4xxx` | Kanıt dosyası, sürüm ya da kapsam |
+| `IncompleteTrace` | `SE5xxx` | İz |
+| `InvalidCertificate` | `SE6xxx` | Nicel sınır |
+
+Kullanıcı girdisi hataları `ValueError` ya da `TypeError`dan türer. İsteğe bağlı ekstra kurulu değilse bağdaştırıcı kurulum komutunu söyleyen bir hata verir; taban paketin içe aktarılması başarısız olmaz.
+
+## CLI
+
+```bash
+scievidence catalog build --root . --output .science/catalog.json
+scievidence catalog check
+scievidence check --offline --policy development
+scievidence method find --operation uq.covariance.propagate --limit 8 --json
+scievidence method show example.uq.linear_covariance --detail conditions --json
+scievidence refs verify --online --cache .science/cache
+scievidence evidence audit --policy release --output audit.json
+scievidence impact --changed changed.json --json
+```
+
+Makine çıktısı standart çıktıya JSON, günlük standart hataya yazılır. Her yanıt `schema_version`, `catalog_digest`, `truncated`, `next_cursor` ve `warnings` alanlarını taşır. Çıkış kodları: `0` başarı, `1` politika ihlali, `2` kullanım ya da şema hatası, `3` işlem tamamlanamadı. Ağ kullanan komut bunu bayrağında taşır. Girdi JSON'u için boyut, derinlik, yol ve URL sınırları uygulanır ([SSS-SEC-004](../standards/04_release_security.md)).
+
+Ajan bütünleştirmesi bu CLI ile başlar. MCP sunucusu, CLI kararlı olduktan sonra onun üzerine ince bir bağdaştırıcı olarak eklenebilir; MVP koşulu değildir.
+
+## İki politika
+
+| Denetim | `development` | `release` |
+|---|---|---|
+| Sınıflandırılmamış public simge | Hata | Hata |
+| Tanımsız `reference_id`, yinelenen kimlik | Hata | Hata |
+| Konumu olmayan bağlantı | Uyarı | Hata (`SE2003`) |
+| `review: pending` | Kabul | Sürüm iddia kümesindeki yöntemde hata |
+| Eksik ya da bayat gerekli kanıt | Uyarı | Hata |
+| `self_declared` kanıt | Kabul | Gereksinimi karşılamaz |
+| Koşulu `unknown` yöntem | Kabul | Kabul; `supported` sayılmaz |
+| Kirli çalışma ağacı | Kabul | Hata |
+
+## MVP'de bulunmayanlar
+
+Dekoratör için metasınıf, çizge veritabanı, gömme sunucusu, dağıtık olay yolu, zorunlu LLM bağımlılığı, özel ORM ve web sunucusu MVP'de yoktur. Kanıt motoru yöntemleri kendiliğinden ispatlamaya çalışmaz. SDK'yı kurmayan kullanıcı, dışa aktarılmış statik kataloğu düz JSON olarak okuyabilir.

@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Araç önbellekleri
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Sanal ortamlar
+.venv/
+venv/
+
+# Düzenleyici ve işletim sistemi
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Yerel ajan ayarları
+.claude/

@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/scievidence/method-1.0.schema.json",
+  "title": "MethodSpec",
+  "type": "object",
+  "additionalProperties": false,
+  "patternProperties": {"^x_[a-z0-9_]+$": {}},
+  "required": ["schema_version", "method_id", "revision", "operation", "implementations", "citations", "inputs", "outputs", "conditions", "required_claims", "lifecycle"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "method_id": {"$ref": "#/$defs/dotted_id"},
+    "revision": {"type": "integer", "minimum": 1},
+    "operation": {"$ref": "#/$defs/dotted_id"},
+    "summary": {"type": "string", "minLength": 1, "maxLength": 200},
+    "implementations": {
+      "type": "array", "maxItems": 32,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["symbol", "backend", "source_digest"],
+        "properties": {
+          "symbol": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$", "maxLength": 300},
+          "backend": {"type": "string", "minLength": 1, "maxLength": 40},
+          "source_digest": {"$ref": "#/$defs/digest_or_null"}
+        }
+      }
+    },
+    "citations": {
+      "type": "array", "maxItems": 64,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["reference_id", "locator", "review", "relation"],
+        "properties": {
+          "reference_id": {"type": "string", "pattern": "^REF-[A-Z0-9]+(-[A-Z0-9]+)*$", "maxLength": 80},
+          "locator": {"type": ["string", "null"], "minLength": 1, "maxLength": 200},
+          "review": {"enum": ["pending", "locator_checked", "equation_read", "mapping_reviewed", "disputed"]},
+          "reviewer_independence": {"enum": ["self", "independent"]},
+          "relation": {"enum": ["implements", "approximates", "adapts", "uses_constants", "background"]},
+          "equation_id": {"type": ["string", "null"], "maxLength": 120},
+          "note": {"type": "string", "maxLength": 500}
+        },
+        "if": {"properties": {"locator": {"const": null}}},
+        "then": {"properties": {"review": {"const": "pending"}}}
+      }
+    },
+    "inputs": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/port"}},
+    "outputs": {"type": "array", "minItems": 1, "maxItems": 64, "items": {"$ref": "#/$defs/port"}},
+    "conditions": {
+      "type": "array", "maxItems": 64,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "kind", "description", "checker"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[AC]\\.[a-z][a-z0-9_]*$", "maxLength": 80},
+          "kind": {"enum": ["executable", "analytic", "empirical", "intended_use"]},
+          "description": {"type": "string", "minLength": 1, "maxLength": 500},
+          "checker": {"type": ["string", "null"], "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$", "maxLength": 120}
+        },
+        "if": {"properties": {"kind": {"const": "executable"}}},
+        "then": {"properties": {"checker": {"type": "string"}, "id": {"pattern": "^C\\."}}},
+        "else": {"properties": {"id": {"pattern": "^A\\."}}}
+      }
+    },
+    "capabilities": {
+      "type": "object", "maxProperties": 32,
+      "additionalProperties": {"type": ["boolean", "integer", "string"]}
+    },
+    "limitations": {"type": "array", "maxItems": 32, "items": {"type": "string", "minLength": 1, "maxLength": 500}},
+    "required_claims": {
+      "type": "array", "maxItems": 32,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["claim_id", "proposition", "requirement"],
+        "properties": {
+          "claim_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+#[a-z][a-z0-9_]*$", "maxLength": 200},
+          "proposition": {"type": "string", "minLength": 1, "maxLength": 1000},
+          "requirement": {"$ref": "#/$defs/requirement"}
+        }
+      }
+    },
+    "lifecycle": {"enum": ["experimental", "stable", "deprecated"]}
+  },
+  "$defs": {
+    "dotted_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,5}$", "maxLength": 160},
+    "digest_or_null": {"type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}$"},
+    "port": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "semantic", "shape"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z_][a-z0-9_]*$", "maxLength": 80},
+        "semantic": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$", "maxLength": 160},
+        "shape": {"type": "array", "maxItems": 8, "items": {"type": ["string", "integer"]}},
+        "unit": {"type": ["string", "null"], "maxLength": 40},
+        "frame": {"type": ["string", "null"], "maxLength": 80},
+        "dtype": {"type": ["string", "null"], "maxLength": 40},
+        "mutated": {"type": "boolean"}
+      }
+    },
+    "requirement": {
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["kind"],
+         "properties": {"kind": {"$ref": "evidence-1.0.schema.json#/$defs/evidence_kind"}}},
+        {"type": "object", "additionalProperties": false, "required": ["all_of"],
+         "properties": {"all_of": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/requirement"}}}},
+        {"type": "object", "additionalProperties": false, "required": ["any_of"],
+         "properties": {"any_of": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/requirement"}}}}
+      ]
+    }
+  }
+}

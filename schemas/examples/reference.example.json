@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "reference_id": "REF-SMITH-2016-SOFTWARE-CITATION",
+  "aliases": ["smith2016software"],
+  "kind": "article",
+  "title": "Software citation principles",
+  "authors": ["Arfon M. Smith", "Daniel S. Katz", "Kyle E. Niemeyer", "FORCE11 Software Citation Working Group"],
+  "year": 2016,
+  "edition": null,
+  "identifiers": {"doi": "10.7717/peerj-cs.86"},
+  "license": null,
+  "bibliographic_check": {"status": "confirmed", "checked_at": "2026-12-10", "source": "api.crossref.org/works/10.7717/peerj-cs.86"}
+}

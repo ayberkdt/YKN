@@ -1,0 +1,70 @@
+# Doğrulama defteri
+
+Bu paketteki ifadeler üç gruba ayrılır: 10 Aralık 2026'da kaynağından okunanlar, aynı gün bu makinede çalıştırılanlar ve doğrulanmadan aktarılanlar. Bir ifade ilk iki gruptan birinde değilse doğrulanmamıştır.
+
+## Kaynağından okunanlar
+
+Sayfalar bir alt ajan tarafından getirilmiş ve yalnızca sayfada yazanlar raporlanmıştır; ham sayfa içeriği bu pakette saklanmamıştır. Yayıncı sitelerinin engellediği kayıtlar için Crossref API kullanılmıştır.
+
+| Kayıt | Soru | Okunan adres | Bulgu |
+|---|---|---|---|
+| V-01 | DueCredit kaydı | academic.oup.com (GigaScience) | Başlık, yazarlar, 2016, DOI uyuşuyor |
+| V-02 | In-code citation practices | sciencedirect.com; api.crossref.org | **Okunamadı**: 403 ve 429 |
+| V-03 | Denney ve ark. 2009 | eprints.soton.ac.uk | **Okunamadı**: 403 |
+| V-04 | noWorkflow makalesi | api.crossref.org | Var; Information Systems 145, 102830; sayı tarihi 2027-04, kayıt 2026-11-20 |
+| V-05 | FAIRSCAPE | api.crossref.org | Neuroinformatics 20(1); çevrimiçi 2021, basılı 2022 |
+| V-06 | RO-Crate makalesi | pubmed.ncbi.nlm.nih.gov | **Okunamadı**: çerez ara sayfası |
+| V-07 | Software citation principles | api.crossref.org | Uyuşuyor |
+| V-08 | EDAM | pmc.ncbi.nlm.nih.gov | **Okunamadı**: bot denetimi. Alanlar V-07 kaydının kaynakçasından dolaylı alındı |
+| V-09 | bio.tools 2026 | academic.oup.com (NAR) | Uyuşuyor; DOI 10.1093/nar/gkag420 |
+| V-10 | PyPI'da `scievidence`, `sci-evidence` | pypi.org/pypi/…/json | İkisi de 404 |
+| V-11 | setuptools alt sınırı, lisans alanları | packaging.python.org | `setuptools >= 77.0.3`; `license` SPDX ifadesi; tablo biçimi kullanımdan kalkmış |
+| V-12 | Python sürüm durumları | devguide.python.org/versions | 3.11–3.13 güvenlik; 3.14–3.15 hata düzeltmesi; 3.10 ömrü 2026-10-01'de bitmiş |
+| V-13 | CI eylemlerinin son sürümleri | github.com/actions/…/releases/latest | checkout v7.0.1; setup-python v7.1.0; upload-artifact v7.0.2 |
+| V-14 | NASA-STD-7009 sürümü | standards.nasa.gov | Sürüm B, değişiklik 1; belge tarihi 03/05/2024 |
+| V-15 | RFC 8785 | rfc-editor.org | JSON Canonicalization Scheme; Haziran 2020; Informational |
+| V-16 | pip `--group` | pip.pypa.io (v26.3) | Seçenek belgelenmiş |
+
+V-14 sayfasında "değişiklik tarihi 12/07/2016" da yazmaktadır; bu tarih belge tarihinden eskidir ve anlamı çözülmemiştir.
+
+## Bu makinede çalıştırılanlar
+
+Ortam: Windows 11, Python 3.12.1, pytest 9.0.2, jsonschema 4.22.0, ruff 0.17.2, mypy 2.1.0, build 1.5.0, pip 25.0.1.
+
+| Kayıt | Komut | Sonuç |
+|---|---|---|
+| V-20 | `python -m pytest prototypes -q` | 35 geçti, çıkış 0 |
+| V-21 | `python -m mypy --strict` (7 prototip modülü) | Sorun yok, çıkış 0 |
+| V-22 | `python -m pip install --help` içinde `group` araması | Eşleşme yok (pip 25.0.1) |
+| V-23 | Şablondan iskelet: `python -m build`; wheel'in temiz ortama kurulumu; `pip check`; içe aktarma; 3 test; `ruff check`; `ruff format --check`; `mypy` | Hepsi çıkış 0. `METADATA`: `License-Expression: BSD-3-Clause`, `Requires-Python: >=3.11`. Dosyalar: `dist-info/licenses/LICENSE`, `py.typed`, `resources/vocabulary.json`. `__file__` temiz ortamı gösterdi |
+| V-24 | `python tools/check_blueprint.py` | 0 kusur, çıkış 0 |
+X Çıkış 0 |
+
+V-23 notları: derleme yalıtılmış ortamda yapıldı ve setuptools'un gereken sürümü PyPI'dan indirildi (makinede kurulu sürüm 70.0.0). Lisans alanları yalnızca bu sınama için geçici bir değerle açıldı; şablonda yorum satırıdır. İskelet dosyaları geçici bir dizinde oluşturuldu ve pakete dahil değildir. İlk koşuda `ruff` bir satır uzunluğu hatası buldu; test düzeltildi ve şablondaki son hâli yeniden koşturuldu.
+
+Prototip testlerinin kapsadıkları: dekoratörün aynı nesneyi döndürmesi ve imzayı koruması; bağlantı sırasından bağımsızlık; geçersiz ve çelişen bildirimlerin reddi; üç değerli bağlaçların dokuz girdi birleşimi; kapsam içerme tablosu; sürüm uyuşmazlığında `stale`; türetilmiş destek durumları; çalışılmış sınır örneğinin kesin değerleri (`0.003`, `0.011`, `0.01405`); sertifika denetleyicisinin altı ret durumu; kanonik JSON'un sıra ve Unicode biçiminden bağımsızlığı; içe aktarmada hata veren modülün çalıştırılmadan taranması; dört şemanın örnekleri kabul, dört tutarsız kaydı reddetmesi.
+
+Test standardındaki el hesabı (`A = [[1, 2], [0, 1]]`, `P = diag(4, 9)` için `A P Aᵀ = [[40, 18], [18, 9]]`) elle yeniden hesaplanmıştır; kod olarak çalıştırılmamıştır.
+
+## Doğrulanmayanlar
+
+| Konu | Durum |
+|---|---|
+| Kozmos, Uncertis, RPL ve Toporlogy'nin mevcut kodu, API'si ve politikaları | v0.1'den aktarıldı; depolar açılmadı |
+| İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |
+| V-02, V-03, V-06 kayıtlarının bibliyografik alanları | Sayfalar okunamadı |
+| CI iş akışı | Çalıştırılmadı; `@v7` ana etiketlerinin varlığı ve matris hücrelerinin koşucularda bulunması denetlenmedi |
+| Deponun kendi CI'ı (`.github/workflows/ci.yml`) | YAML olarak ayrıştı; GitHub'da hiç koşmadı. Komutları yalnızca Windows ve Python 3.12.1'de koştu |
+| `CITATION.cff` | YAML olarak ayrıştı; CFF şemasına karşı doğrulanmadı |
+| README rozetleri ve GitHub görünümü | Depo henüz gönderilmediği için sayfa GitHub'da görülmedi |
+| Python 3.11, 3.13, 3.14, 3.15 ile uyum | Yalnızca 3.12.1'de koşuldu |
+| Linux ve macOS'ta aynı özet | Yalnızca Windows'ta koşuldu |
+| `twine check` | Kurulu değil; koşulmadı |
+| PyPI adının alınabilirliği | 404 yalnızca kayıtlı proje olmadığını gösterir; benzer ad kuralları ve marka denetlenmedi |
+| Hata yayılım yinelemesinin ispatı | Kâğıt üzerinde taslak; Lean'de biçimselleştirilmedi |
+| Standart belgelerindeki genel mühendislik bilgisi (örneğin `python -O` ve `assert`, `log1p`, `SeedSequence.spawn`, OIDC ile yayın) | Yaygın bilgiye dayanır; bu sürümde kaynağından okunmadı |
+| Dergi kapsamları (JOSS, JoCS, CiSE, TOMS, SISC) | v0.1'den aktarıldı; denetlenmedi |
+
+## Bu defterin bakımı
+
+Bir ifade doğrulandığında ilgili satır üst tablolardan birine, komutu ya da adresiyle taşınır. Yeniden çalıştırılabilir denetimler (V-20, V-21, V-24, V-25) P0'da CI'a bağlanır; o noktadan sonra geçerli olan CI çıktısıdır, bu tablo değil.

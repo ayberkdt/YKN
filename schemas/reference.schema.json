@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/scievidence/reference-1.0.schema.json",
+  "title": "Reference",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "reference_id", "kind", "title", "authors", "year", "identifiers", "bibliographic_check"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "reference_id": {"type": "string", "pattern": "^REF-[A-Z0-9]+(-[A-Z0-9]+)*$", "maxLength": 80},
+    "aliases": {"type": "array", "maxItems": 16, "items": {"type": "string", "maxLength": 80}},
+    "kind": {"enum": ["article", "book", "standard", "software", "dataset", "thesis", "report", "other"]},
+    "title": {"type": "string", "minLength": 1, "maxLength": 500},
+    "authors": {"type": "array", "maxItems": 200, "items": {"type": "string", "minLength": 1, "maxLength": 200}},
+    "year": {"type": ["integer", "null"], "minimum": 1500, "maximum": 2100},
+    "edition": {"type": ["string", "null"], "maxLength": 80},
+    "identifiers": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "doi": {"type": "string", "pattern": "^10\\.[0-9]{4,9}/\\S+$", "maxLength": 200},
+        "arxiv": {"type": "string", "maxLength": 40},
+        "isbn": {"type": "string", "pattern": "^[0-9Xx-]{10,17}$"},
+        "url": {"type": "string", "pattern": "^https://", "maxLength": 500}
+      }
+    },
+    "license": {"type": ["string", "null"], "maxLength": 80},
+    "bibliographic_check": {
+      "type": "object", "additionalProperties": false,
+      "required": ["status", "checked_at", "source"],
+      "properties": {
+        "status": {"enum": ["unchecked", "confirmed", "conflict", "unresolved", "unavailable"]},
+        "checked_at": {"type": ["string", "null"], "format": "date"},
+        "source": {"type": ["string", "null"], "maxLength": 200}
+      },
+      "if": {"properties": {"status": {"enum": ["confirmed", "conflict"]}}},
+      "then": {"properties": {"checked_at": {"type": "string"}, "source": {"type": "string"}}}
+    }
+  }
+}

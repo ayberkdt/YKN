@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "evidence_id": "EV-0000000000000000",
+  "claim_id": "example.uq.linear_covariance#float64_implementation",
+  "kind": "independent_numerical_test",
+  "outcome": "not_run",
+  "subject_revision": null,
+  "scope": {
+    "backend": {"set": ["numpy"]},
+    "dtype": {"set": ["float64"]},
+    "dimension": {"points": [2]}
+  },
+  "oracle": {"kind": "hand_derivation", "revision": null},
+  "artifact_uri": null,
+  "artifact_digest": null,
+  "trust": "self_declared",
+  "producer": null,
+  "reviewer": null,
+  "executed_at": null
+}

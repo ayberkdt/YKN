@@ -1,0 +1,84 @@
+# Yöntem sözleşmesi
+
+Atıf, bir işlevin hangi kaynağa dayandığını söyler; ne hesapladığını ve hangi koşulda geçerli olduğunu söylemez. Aynı denklemden farklı yaklaşıklıklar uygulanabilir; bir uygulama yalnızca `float64` skaler, bir başkası türevlenebilir ve toplu olabilir. Ajan ya da kullanıcı doğru yöntemi addan çıkaramaz. Sözleşme işlemi, anlamsal girdi ve çıktıyı, uygulanabilirlik koşullarını ve kanıt gereksinimini ayrı alanlarda taşır.
+
+## MethodSpec alanları
+
+| Alan | İçerik |
+|---|---|
+| `method_id`, `revision` | Kavramsal kimlik ve sözleşme sürümü |
+| `operation` | Denetimli sözlükten işlem adı |
+| `implementations` | İçe aktarma simgesi, arka uç, kaynak özeti |
+| `citations` | Kaynak, konum, ilişki, inceleme durumu |
+| `inputs`, `outputs` | Anlamsal tip, biçim eksenleri, birim, çerçeve, `dtype`, girdi değişimi |
+| `conditions` | Koşul kimliği, türü, açıklaması, denetleyicisi |
+| `capabilities` | Belirlenimci, toplu, türevlenebilir, kesinlik derecesi gibi bildirilen özellikler |
+| `limitations` | Desteklenmeyen dağılımlar, tanım kümeleri, tekillikler |
+| `required_claims` | İddia, önermesi ve kanıt gereksinimi |
+| `lifecycle` | `experimental`, `stable`, `deprecated` |
+
+Biçim: [method.schema.json](../schemas/method.schema.json); doğrulanmış örnek: [method.example.json](../schemas/examples/method.example.json). Kuramsal karmaşıklık `capabilities` içinde adlandırılmış girdi boyutlarıyla yazılır; ölçülmüş başarım ayrı bir `benchmark` kanıtıdır.
+
+İşlem sözlüğü hiyerarşiktir, ad alanlıdır ve sürümlenir. `uq.covariance.propagate` ile `probability.pushforward` ilişkilidir ama özdeş değildir; ilişki elle kaydedilir. MVP evrensel bir ontoloji kurmaz. Dış sözlükler (biyoinformatik için EDAM, birimler için QUDT) uygun olduğu alanda eşlenir; bir alan kendisine uymayan ontolojiye zorlanmaz. Gömme (embedding) tabanlı arama yalnızca aday getirir; bilimsel uyumluluğun kanıtı değildir.
+
+## Dört koşul türü
+
+| Tür | Örnek | Nasıl değerlendirilir |
+|---|---|---|
+| `executable` | Kovaryans belgelenmiş tolerans içinde simetrik ve pozitif yarı tanımlı | Denetleyici çalışır |
+| `analytic` | Dönüşüm bölgede türevlenebilir; Lipschitz sabiti geçerli | İspat ya da türetim kanıtı; yoksa `unknown` |
+| `empirical` | Gürültü Gauss dağılımlı; ölçümler bağımsız | Veriyle çelişebilir, veriyle kanıtlanamaz |
+| `intended_use` | Çalışma rejimi, ölçüm belirsizliği, uygulama emniyeti | İnsan incelemesi |
+
+Çalıştırılabilir koşul `C.`, diğerleri `A.` önekini alır. Ampirik varsayım için beş durum ayrı tutulur: bildirildi, değerlendirildi, desteklendi, çelişildi, bilinmiyor. Sonlu örnek bir dağılım ya da bağımsızlık varsayımını çürütebilir ama genel olarak kanıtlayamaz.
+
+### SSS-PRV-003: Bilinmeyen, bilinmeyen olarak kalır
+
+- MUST: Bir koşulun değeri `pass`, `fail`, `unknown` ya da `not_applicable`tır. Eksik bilgi hiçbir zaman `pass` üretmez.
+- MUST: `not_applicable` yalnızca uygulanamazlığı gösteren açık bir kural ve gerekçeyle verilir.
+- MUST: Koşullar şu kurallarla birleştirilir: "ve" bağlacında herhangi bir `fail` sonucu `fail` yapar, uygulanabilir bütün koşullar `pass` ise sonuç `pass`, aksi hâlde `unknown`dur; "veya" bağlacında herhangi bir `pass` sonucu `pass` yapar, uygulanabilir bütün koşullar `fail` ise sonuç `fail`, aksi hâlde `unknown`dur.
+- MUST: Üstverideki ifade çalıştırılmaz (`eval` yok). Denetleyici, izinli kimlik listesinden (`covariance.psd`) seçilir ve güvenilen kodda yaşar; güvenilmeyen katalog yalnızca bildirim taşır.
+- MUST: Zorunlu bir alan boş bırakılmaz; bilinmiyorsa `null` ve gerekçesi yazılır.
+
+Bu kurallar `prototypes/logic3.py` içinde uygulanmış ve dokuz girdi birleşimiyle sınanmıştır.
+
+| Girdiler | "ve" | "veya" |
+|---|---|---|
+| `pass`, `pass` | `pass` | `pass` |
+| `pass`, `fail` | `fail` | `pass` |
+| `pass`, `unknown` | `unknown` | `pass` |
+| `fail`, `unknown` | `fail` | `unknown` |
+| `fail`, `fail` | `fail` | `fail` |
+| `unknown`, `unknown` | `unknown` | `unknown` |
+| `pass`, `not_applicable` | `pass` | `pass` |
+| yalnızca `not_applicable` ya da boş | `not_applicable` | `not_applicable` |
+
+Keşif sorgusu yöntemin koşullarının "ve" sonucunu üç sınıfa çevirir: `pass` ya da `not_applicable` ise `compatible`, `unknown` ise `conditional`, `fail` ise `incompatible`.
+
+## Gereğinden güçlü koşul da hatadır
+
+```python
+@scientific_method(
+    "example.uq.linear_covariance",
+    operation="uq.covariance.propagate",
+)
+def propagate_covariance(jacobian, covariance): ...
+```
+
+Doğrusal dönüşümde `Cov(AX) = A P Aᵀ` özdeşliği sonlu ikinci momenti olan her dağılım için geçerlidir; Gauss varsayımı gerekmez. Doğrusal olmayan dönüşümün birinci mertebe yaklaşıklığı ise yerel doğrusallaştırmanın yeterliliğini gerektirir. İkisi ayrı yöntemler ya da ayrı iddialar olarak kaydedilir; birincisine Gauss koşulu eklemek yöntemi gereksiz yere `conditional` yapar ve yanlış bir bilimsel beyandır.
+
+Sayısal toleransla yapılan pozitif yarı tanımlılık denetimi kesin bir ispat değildir. Denetleyicinin maliyeti çekirdeğinkini aşabilir; bu yüzden üç kip vardır: `off` (varsayılan; yalnızca üstveri), `boundary` (public sınırda ucuz denetimler) ve `audit` (bütün çalıştırılabilir koşullar). API geçerli girdi gerektiriyorsa ucuz korumalar kipten bağımsız olarak zorunludur.
+
+## Anlamsal tipler ve bileşim
+
+Bir kapının tipi anlamsal sınıf, biçim kısıtı, birim, çerçeve, zaman ölçeği, belirsizliğin anlamı ve değişebilirlikten oluşur. `Covariance[StateECI]`, Jacobian ya da dönüşüm olmadan `Covariance[KeplerianElements]` ile uyumlu değildir. Birim dönüşümü çizgede açık bir düğümdür. Gürültü bağıntı grubu ve ortak gizli kaynak kimlikleri veriyle birlikte taşınır.
+
+`FisherInformation` kendiliğinden `ParameterCovariance` değildir: tersinirlik ve yorum (Cramér–Rao alt sınırı mı, örnekleme kovaryansı mı) koşulları sağlanmalıdır. İş akışı bileşimi dönüşüm ya da değerlendirme düğümü önerebilir; aynı biçimdeki iki matrisi hiçbir zaman eş saymaz.
+
+## Değerlendirme arayüzü
+
+`assess(method_id, inputs_summary, assertions, scope)` her koşul için durum, gerekçe ve güvenliyse gözlenen değeri döndürür; ham veri varsayılan olarak döndürülmez. `find` yalnızca bildirilmiş alanları kullanır: `positive_weights=true` isteği, adından çıkarımla değil yöntemin `capabilities` alanıyla eşleşir.
+
+## P2 kabul testleri
+
+Biçim ve çerçeve uyuşmazlığı; `unknown` yayılımı; gerekçesiz `not_applicable` reddi; üstveri ifadesinin çalıştırılmaması; ortak gürültü uyuşmazlığı; seçilen arka uçta türev yeteneği; kesin ve yaklaşık yöntem ayrımı; şema ve sözlük sürümü göçü. Ayrıca bir inceleyici, örneklenen sözleşmeleri kaynak ve kodla karşılaştırır: yanlış bir üstveri beyanı yazım hatası değil bilimsel kusurdur.

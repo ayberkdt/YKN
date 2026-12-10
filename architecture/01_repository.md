@@ -1,0 +1,100 @@
+# Depo düzeni ve bağımlılık mimarisi
+
+## Hedef düzen
+
+```text
+scientific-software-blueprint/
+├── README.md  AGENTS.md  ROADMAP.md  GLOSSARY.md  CHANGELOG.md
+├── pyproject.toml  LICENSE  CITATION.cff
+├── CONTRIBUTING.md  SECURITY.md
+├── .gitignore  .gitattributes  .pre-commit-config.yaml
+├── .github/workflows/         # CI, belge, sürüm
+├── standards/                 # depodan bağımsız normatif kurallar (SSS)
+├── decisions/                 # ADR'ler
+├── src/scievidence/           # dağıtılan tek Python paketi
+│   ├── __init__.py  py.typed
+│   ├── _core/                 # değişmez kayıtlar, kimlikler, hatalar, kanonik JSON
+│   ├── citations/             # kaynak bağlantıları, çevrimdışı denetim
+│   ├── contracts/             # anlamsal kapılar, koşullar, üç değerli mantık
+│   ├── catalog/               # statik tarayıcı, dizin, sorgu
+│   ├── evidence/              # kanıt kayıtları, kapsam, politika
+│   ├── tracing/               # isteğe bağlı oturum ve işlem çizgesi
+│   ├── assurance/             # nicel sınır, etki, yeniden doğrulama (deneysel)
+│   ├── adapters/              # PROV, RO-Crate, DueCredit, proje bağdaştırıcıları
+│   ├── reporting/             # dışa aktarma ve denetim raporu
+│   ├── resources/             # şemalar, işlem sözlüğü
+│   └── cli.py                 # ince komut satırı
+├── tests/
+│   ├── unit/  integration/  properties/  reference/  regression/
+│   ├── architecture/          # içe aktarma kuralları ve API sınırı
+│   ├── packaging/             # temiz kurulum
+│   └── fixtures/              # küçük, lisanslı ya da sentetik veri
+├── schemas/                   # sürümlü JSON şemaları ve örnekleri
+├── formal/                    # Lean ispatları (isteğe bağlı)
+├── benchmarks/
+├── docs/                      # öğretici, nasıl yapılır, başvuru, açıklama
+├── research/                  # protokol, ilgili çalışmalar, deney çıktıları
+├── bibliography/              # proje ve yöntem kaynakları
+└── tools/                     # geliştirme betikleri; pakete girmez
+```
+
+Bu ağaç hedeftir. Bir dizin, içine konacak ilk dosya yazılana kadar oluşturulmaz. Bu pakette şu an var olanlar belgeler, `schemas/`, `prototypes/` ve `tools/` dizinleridir; `prototypes/` P1–P3'te `src/scievidence/` altındaki karşılıklarına taşınır ve silinir. Bilimsel alan paketleri (örneğin Uncertis) bu ağacı kopyalamaz; kendi `src/` ağaçlarında yalnızca üstveri taşırlar.
+
+## Üretilen ve izlenen dosyalar
+
+| Öğe | Git politikası |
+|---|---|
+| `*.egg-info/`, `*.dist-info/`, `__pycache__/`, `.venv/`, `build/`, `dist/` | Yok sayılır |
+| `.pytest_cache/`, `.ruff_cache/`, `.mypy_cache/`, `.hypothesis/` | Yok sayılır |
+| `py.typed`, `pyproject.toml`, `LICENSE`, `CITATION.cff` | İzlenir; ilk ikisi ve lisans wheel'e girer |
+| `schemas/*.json`, `resources/` | İzlenir; wheel'e girer |
+| Yan bildirim dosyaları (M0) | İzlenir; yetkili kaynaktır |
+| `catalog.json` | İzlenmez; CI'da üretilir, sürümle dağıtılır ([ADR-0003](../decisions/ADR-0003-catalog-storage.md)) |
+| `.science/cache/`, `.science/runs/` | Yok sayılır |
+| Sürüm kanıt arşivi | Depo dışında, kararlı adres ve özetle |
+
+`.gitignore` bütün JSON ve BibTeX dosyalarını toptan dışlamaz: yetkili üstveri, şemalar, küçük test verisi ve kilitli araştırma protokolleri sürüm denetimindedir. Paketleme kuralları [SSS-PKG-001](../standards/04_release_security.md)–006 içindedir.
+
+## Bağımlılık katmanları
+
+```mermaid
+flowchart TD
+    CLI[cli / reporting] --> AD[adapters]
+    CLI --> AS[assurance]
+    CLI --> CA[catalog]
+    AD --> TR[tracing]
+    AS --> EV[evidence]
+    AS --> TR
+    EV --> CA
+    TR --> CA
+    CA --> CO[contracts]
+    CA --> CI[citations]
+    CO --> K[_core]
+    CI --> K
+```
+
+Bir katman yalnızca altındakileri içe aktarır.
+
+| Katman | Sorumluluğu | Yapmadığı |
+|---|---|---|
+| `_core` | Kayıtlar, kimlikler, hatalar, kanonik JSON | Standart kütüphane dışına bağımlılık |
+| `citations`, `contracts` | Bağlantı ve koşul kayıtları, mantık | Birbirini içe aktarma; ağ |
+| `catalog` | Tarama, dizin, sorgu | Proje kodunu çalıştırma; ağ |
+| `evidence` | Kapsam, türetilmiş destek, politika | Test koşturma |
+| `tracing` | Oturum ve işlem çizgesi | Matematik |
+| `assurance` | Sınır, etki, plan | Zorunlu çalışma zamanı bağımlılığı olma |
+| `adapters` | Üçüncü taraf biçim ve kütüphaneler | Bağımlılığı çekirdeğe sızdırma |
+| `reporting`, `cli` | Serileştirme; ayrıştır, servisi çağır, çıkış kodu | Hesap ya da kanıt değişikliği |
+
+`_core`, `citations`, `contracts`, `catalog` ve `evidence` yalnızca standart kütüphaneyi kullanır; bu, tabandaki kurulumun bağımlılıksız kalmasını sağlar. `jsonschema` gibi doğrulayıcılar geliştirme bağımlılığıdır: çalışma zamanı doğrulaması elle yazılmış denetimlerle yapılır ve şemayla tutarlılığı testle korunur. Sayısal bağımlılık yalnızca `assurance` ve bağdaştırıcılarda, isteğe bağlı ekstra olarak bulunur.
+
+Katman kuralları statik olarak denetlenir ([SSS-PKG-005](../standards/04_release_security.md)). Alanlar arası ortak tipler `_core`a taşınır; iş mantığı taşınmaz.
+
+## Depo yönetişimi
+
+- Standart ile SDK aynı depoda, ayrı sürümlerle yaşar. Ayrı depolara bölme, ikisinin sürüm takvimleri gerçekten ayrıştığında yapılır; her bileşene baştan ayrı depo açmak bakım maliyetidir.
+- Kural kimlikleri ([kural dizini](../standards/00_rule_index.md)) politika raporlarında kullanılır.
+- Şema, sözlük ve eklenti sürümleri ayrı kimlik taşır; geriye dönük okuma ve bilinmeyen alan davranışı [veri modelinde](03_data_model.md) tanımlıdır.
+- Kütüphane bağımlılıkları uyumlu aralıklarla bildirilir. Kilit dosyası geliştirme ve deney ortamları içindir; kütüphanenin kullanıcılarına sürüm sabitlemesi dayatılmaz.
+
+Kaynaklar: [PyPA src düzeni](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/), [PEP 561](https://peps.python.org/pep-0561/).

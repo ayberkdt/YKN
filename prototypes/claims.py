@@ -1,0 +1,57 @@
+"""Evidence requirement expressions and derived claim status.
+
+See provenance/04_evidence.md. A requirement is one of
+  {"kind": "<evidence kind>"}          leaf
+  {"all_of": [requirement, ...]}
+  {"any_of": [requirement, ...]}
+Evidence items are dicts with ``kind``, ``outcome`` and ``applicability``.
+No field such as ``verified=True`` exists: status is always derived.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+Requirement = dict[str, Any]
+Evidence = dict[str, str]
+
+
+def _counts(item: Evidence) -> bool:
+    return item["applicability"] == "applicable"
+
+
+def satisfied(requirement: Requirement, evidence: list[Evidence]) -> tuple[bool, list[str]]:
+    """Return (satisfied, missing leaf descriptions)."""
+    if "kind" in requirement:
+        kind = requirement["kind"]
+        same = [e for e in evidence if e["kind"] == kind]
+        if any(_counts(e) and e["outcome"] == "pass" for e in same):
+            return True, []
+        if not same:
+            return False, [f"{kind}: missing"]
+        states = sorted({f"{e['outcome']}/{e['applicability']}" for e in same})
+        return False, [f"{kind}: {', '.join(states)}"]
+    if "all_of" in requirement:
+        parts = [satisfied(r, evidence) for r in requirement["all_of"]]
+        return all(ok for ok, _ in parts), [m for ok, miss in parts if not ok for m in miss]
+    if "any_of" in requirement:
+        parts = [satisfied(r, evidence) for r in requirement["any_of"]]
+        if any(ok for ok, _ in parts):
+            return True, []
+        return False, [m for _, miss in parts for m in miss]
+    raise ValueError(f"unknown requirement form: {requirement!r}")
+
+
+def claim_status(requirement: Requirement, evidence: list[Evidence]) -> tuple[str, list[str]]:
+    """Derive support. Applicable negative evidence is never hidden by other support."""
+    ok, missing = satisfied(requirement, evidence)
+    refuted = sorted(
+        e["kind"] for e in evidence if _counts(e) and e["outcome"] == "fail"
+    )
+    if refuted and ok:
+        return "review_required", [f"{k}: applicable fail" for k in refuted]
+    if refuted:
+        return "contradicted", [f"{k}: applicable fail" for k in refuted] + missing
+    if ok:
+        return "supported", []
+    return "unsupported", missing

@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "method_id": "example.uq.linear_covariance",
+  "revision": 1,
+  "operation": "uq.covariance.propagate",
+  "summary": "Covariance of a linear map: A P A^T",
+  "implementations": [
+    {"symbol": "example.uq.propagate_covariance", "backend": "numpy", "source_digest": null}
+  ],
+  "citations": [
+    {"reference_id": "REF-JCGM-100-2008", "locator": null, "review": "pending", "relation": "implements", "equation_id": null, "note": "locator not yet read"}
+  ],
+  "inputs": [
+    {"name": "jacobian", "semantic": "linear_map", "shape": ["m", "n"], "unit": null, "mutated": false},
+    {"name": "covariance", "semantic": "covariance", "shape": ["n", "n"], "unit": null, "mutated": false}
+  ],
+  "outputs": [
+    {"name": "covariance", "semantic": "covariance", "shape": ["m", "m"], "unit": null}
+  ],
+  "conditions": [
+    {"id": "C.shape_compatible", "kind": "executable", "description": "jacobian has n columns and covariance is n by n", "checker": "shape.compatible"},
+    {"id": "C.covariance_psd", "kind": "executable", "description": "covariance is symmetric positive semidefinite within the documented tolerance", "checker": "covariance.psd"},
+    {"id": "A.finite_second_moments", "kind": "analytic", "description": "the input distribution has finite second moments", "checker": null}
+  ],
+  "capabilities": {"deterministic": true, "batched": false, "exact_for_linear_map": true},
+  "limitations": ["does not bound the remainder of a nonlinear map"],
+  "required_claims": [
+    {
+      "claim_id": "example.uq.linear_covariance#linear_identity",
+      "proposition": "For a real matrix A and a random vector X with finite covariance P, Cov(AX) = A P A^T.",
+      "requirement": {"any_of": [{"kind": "analytic_derivation"}, {"kind": "formal_proof"}]}
+    },
+    {
+      "claim_id": "example.uq.linear_covariance#float64_implementation",
+      "proposition": "The float64 implementation agrees with an independent reference within the stated tolerance on the tested points.",
+      "requirement": {"all_of": [{"kind": "independent_numerical_test"}, {"kind": "equation_to_code_review"}]}
+    }
+  ],
+  "lifecycle": "experimental"
+}

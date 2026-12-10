@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "catalog_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "matches": [
+    {
+      "method_id": "example.uq.linear_covariance",
+      "operation": "uq.covariance.propagate",
+      "summary": "Covariance of a linear map: A P A^T",
+      "status": "conditional",
+      "missing": ["A.finite_second_moments"],
+      "conflicts": [],
+      "symbol": "example.uq.propagate_covariance",
+      "location": "src/example/uq/_linear.py:14",
+      "claims": {
+        "example.uq.linear_covariance#linear_identity": "unsupported",
+        "example.uq.linear_covariance#float64_implementation": "unsupported"
+      }
+    }
+  ],
+  "truncated": false,
+  "next_cursor": null,
+  "warnings": ["illustrative response; the digest is a placeholder and no implementation exists"]
+}

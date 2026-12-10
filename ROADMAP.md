@@ -1,0 +1,140 @@
+# Yol haritası
+
+Fazlar bağımlılık sırasına göre dizilmiştir; takvim ya da tamamlanma taahhüdü içermez. Her faz, kabul testleri önceden yazılmış iş paketlerinden oluşur ve bir kapıyla kapanır. Bir fazın testlerinin geçmesi başka bir fazın tamamlandığını göstermez.
+
+## Fazlar
+
+| Faz | Teslim | Sürüm | Tür |
+|---|---|---|---|
+| P0 | Depo iskeleti, CI, karara bağlanmış ADR'ler | — | MVP |
+| P1 | Dekoratör, atıf deposu, çevrimdışı `check` | 0.1 | MVP |
+| P2 | Sözleşme, statik katalog, `find` ve `show` | 0.1 | MVP |
+| P3 | Kanıt kayıtları, kapsam, politika; ilk gerçek pilot | 0.1 | MVP |
+| P4 | Açık işlem çizgesi ve çıktıya özgü soy | 0.2 | Genişleme |
+| P5 | Dışa aktarma, soru üretimi, iş akışı şablonları | 0.2 | Genişleme |
+| P6 | Sertifikalı nicel sınır | deneysel ad alanı | Araştırma |
+| P7 | Etki çözümlemesi ve yeniden doğrulama planı | deneysel ad alanı | Araştırma |
+| P8 | Ön kayıtlı deneyler ve makale | — | Araştırma |
+
+```mermaid
+flowchart LR
+    P0 --> P1 --> P2 --> P3
+    P2 --> E1p[E1 pilot deneyi]
+    E1p -->|sinyal var| P8a[E1 tam deney, Makale A]
+    P3 --> P8a
+    P3 --> P4 --> P5
+    P4 --> P6 --> P7 --> P8b[E4–E5, Makale B]
+    P3 --> P7
+```
+
+v0.1'e göre iki sıra değişikliği yapılmıştır. Ajan keşif sorguları (`method find`, `method show`) P5'ten P2'ye alınmıştır, çünkü kataloğun ilk tüketicisi bu sorgulardır ve onlar olmadan kataloğun işe yaradığı gösterilemez. E1 deneyinin küçük bir pilotu P2'nin hemen ardına konmuştur: H2 hipotezi için hiçbir sinyal görülmezse P4–P7'ye yatırım yapılmadan önce kapsam daraltılır.
+
+## İş paketleri
+
+### P0: iskelet
+
+| Paket | İçerik | Kabul |
+|---|---|---|
+| P0.1 | ADR-0001, 0005, 0006 karara bağlanır | Üç ADR `Kabul edildi` |
+| P0.2 | `pyproject.toml`, `src/scievidence/__init__.py`, `py.typed` | `python -m build` sdist ve wheel üretir |
+| P0.3 | İçe aktarma ve yan etki testi, mimari test iskeleti | Soketi ve dosya yazımı engellenmiş alt süreçte içe aktarma geçer |
+| P0.4 | CI: lint, biçim, tip, test, derleme; temiz kurulum işi | Matristeki her hücre yeşil ya da gerekçeli |
+| P0.5 | `tools/check_blueprint.py` CI'a bağlanır | Belgelerde 0 kusur |
+
+### P1: atıf
+
+| Paket | İçerik | Kabul |
+|---|---|---|
+| P1.1 | `_core`: kayıtlar, kimlik doğrulama, hatalar, kanonik JSON | Prototip testleri `src/` altında geçer; `prototypes/canon.py` silinir |
+| P1.2 | Dekoratörler ve destek matrisi | [atıf katmanı](provenance/01_citations.md) tablosundaki her durum sınanmış |
+| P1.3 | Kaynak deposu ve çevrimdışı denetim | Tanımsız anahtar, yinelenen, çelişen kayıt ayrı tanı üretir |
+| P1.4 | `scievidence check --offline` | Ağ engelliyken geçer; çıkış kodları belgelendiği gibi |
+| P1.5 | Çevrimiçi `refs verify` | Kesinti `unavailable`, çözülmeyen `unresolved` üretir; önbellek tarihli |
+| P1.6 | Kozmos pilotu: 5–10 yöntem, kip M1 | Mevcut sayısal testler değişmeden geçer; `read` ve `pending` bilgisi korunur |
+
+### P2: sözleşme ve katalog
+
+| Paket | İçerik | Kabul |
+|---|---|---|
+| P2.1 | `MethodSpec` kaydı ve çapraz alan doğrulaması | Şema ile elle yazılmış doğrulayıcı aynı örnekleri kabul ve reddeder |
+| P2.2 | Statik tarayıcı | [katalog](provenance/03_registry.md) belgesindeki tablo ve eksik listesi kapanır |
+| P2.3 | Dizin kurucu ve `catalog build`, `catalog check` | İki işletim sisteminde aynı özet |
+| P2.4 | Üç değerli mantık ve denetleyici kaydı | Üstveri ifadesi çalıştırılmaz; izinli olmayan denetleyici reddedilir |
+| P2.5 | `method find`, `show`, `compare` | Yanıtlar şemaya uyar; sayfalama kararlı |
+| P2.6 | Ölçek kıyaslaması | Dört boyutta ölçüm raporu |
+| P2.7 | E1 pilotu: 8–12 görev, A ve D kolları | Protokol önceden yazılmış; sonuç ve açıklama maliyeti raporlanmış |
+
+### P3: kanıt
+
+| Paket | İçerik | Kabul |
+|---|---|---|
+| P3.1 | `Claim`, `Evidence`, `EvidenceEvent` kayıtları ve şemaları | Örnekler doğrulanır; `pass` kaydı dosyasız reddedilir |
+| P3.2 | Kapsam cebiri | [kanıt](provenance/04_evidence.md) belgesindeki tablo ve sürüm aralığı kısıtı |
+| P3.3 | Türetilmiş destek ve tanılar | On durumun her biri ayrı tanı |
+| P3.4 | pytest eklentisi: testi `claim_id` ve kapsamla eşleyen bildirim, kanıt üretimi | Kayıt gerçek koşudan üretilir; elle yazılan kayıt `self_declared` |
+| P3.5 | `evidence audit` ve iki politika | [SDK tasarımı](architecture/02_sdk_design.md) politika tablosu sınanmış |
+| P3.6 | Uncertis pilotu: bir alan, kip M1 | Gerçek kanıt kayıtlarıyla `release` denetimi koşar |
+
+### P4–P8
+
+| Paket | İçerik | Kabul |
+|---|---|---|
+| P4.1 | `ScientificSession`, `ValueHandle`, olay şeması | Elle yazılmış beklenen çizgelerle eşleşme |
+| P4.2 | Çıktıya özgü soy ve eksiksizlik etiketi | Çağrı düzeyi taban çizgisinden ölçülmüş fark |
+| P4.3 | Dört kipte ek yük kıyaslaması | Rapor |
+| P5.1 | Dışa aktarma paketi; PROV ve RO-Crate eşlemesi | Dış doğrulayıcılardan geçer ya da "kısmi" etiketlenir |
+| P5.2 | Soru üretimi ve elle yazılmış iş akışı şablonları | Bilinen girdi yeniden sorulmaz |
+| P6.1 | Yinelemenin Lean ispatı | `sorry` yok; aksiyom listesi kayıtlı |
+| P6.2 | Sertifika biçimi ve bağımsız denetleyici | Olumsuz testlerin tamamı |
+| P7.1 | Olay modeli ve korumacı etki algoritması | Eklenmiş hata kümesinde kritik kaçırma sayısı raporlanmış |
+| P7.2 | Plan kurucu: açgözlü ve kesin | Taban çizgileriyle karşılaştırma |
+| P8.1 | Ön kayıt, kilitli görev kümesi, değerlendirici | Protokol özeti zaman damgalı |
+| P8.2 | Deneyler ve çözümleme | Çıktılar tek komutla yeniden üretilir |
+
+## Kapılar
+
+| Kapı | Koşul |
+|---|---|
+| G0 | Wheel ve sdist temiz ortamda kurulur; lint, tip ve test yeşil; içe aktarmanın yan etkisi yok; ad ve lisans kararı kayıtlı |
+| G1 | Dekoratör aynı nesneyi döndürür ve imzayı korur; en az bir olumsuz test her tanı için var; sıcak yol ek yükü ölçülmüş ve raporlanmış; pilot bulguları yazılmış |
+| G2 | Tarayıcı içe aktarmada hata veren modülü çalıştırmadan dizinler; özet uyuşmazlığı yakalanır; desteklenmeyen bildirim `unsupported` olur; `unknown` hiçbir yolda `compatible` üretmez |
+| G3 | Sürüm ya da özet uyuşmazlığında kanıt `stale`; test dosyasının varlığı kanıt sayılmaz; bir pilot projede gerçek kayıtlarla denetim koşmuş |
+| G4 | Dallanma ve kullanılmayan çağrı durumlarında çağrı düzeyi iz ile çıktı soyu arasındaki fark ölçülmüş; kapsam dışı Python için `incomplete` |
+| G5 | Dışa aktarılan paket dış doğrulayıcıdan geçer ya da kısmi olarak etiketlidir; gidiş-dönüşte kimlik, sayı ve iptal bilgisi korunur; yanıtlar sınır ve sayfalama taşır |
+| G6 | Sertifikalı sınırın bütün ön koşulları açık; belirsiz dal ya da tanım kümesinde `unknown`; denetleyici olumsuz testlerin tamamını reddeder |
+| G7 | Seçilen test kümesi geçse de destek yoksa yeşil durum yok; zorunlu tam takım taban çizgisi korunur; sertifikalı profilde yanlış negatif yok |
+| G8 | Ölçülen başarısızlıklar, ek yük ve olumsuz sonuçlar raporda; özgünlük iddiaları literatür taramasıyla sınırlı; en az iki alan ve bir dış paket |
+
+v0.1'de G5 tanımlı değildi.
+
+## Daraltma ve durdurma ölçütleri
+
+Aşağıdaki gözlemlerden biri yapılırsa ilgili iş durdurulur ya da kapsamı daraltılır; karar bir ADR ile kaydedilir.
+
+| Gözlem | Karar |
+|---|---|
+| P1.6 pilotunda dekoratör, hedef kütüphanenin mevcut testlerini ya da içe aktarma davranışını bozuyor | O kütüphanede M0'a dönülür |
+| P2.7 pilotunda D kolu A koluna göre ne başarıda ne belirteç tüketiminde fark gösteriyor ve yöntem başına açıklama maliyeti yüksek | H2 daraltılır; P5.2 ve tam E1 ertelenir; SDK denetim aracı olarak konumlanır |
+| P3.6 pilotunda yöntemlerin çoğu için bağımsız oracle üretilemiyor | Kanıt gereksinimleri yeniden tasarlanır; `release` politikası yalnızca kapsanan alt küme için uygulanır |
+| P4.2'de açık çizge kurmak gerçek bir hesapta kullanılamayacak kadar zahmetli | P4 araştırma ad alanına alınır; P6–P7 yalnızca sentetik çizgelerde sürer |
+| P6.1'de ispat makul çabayla kapanmıyor | Sınır `heuristic` olarak sunulur; sertifika iddiası bırakılır |
+| Literatür taraması H3 ya da H4'ün karşılandığını gösteriyor | Makale B bırakılır ya da açık kalan dar soruya indirilir |
+
+"Yüksek", "çoğu" ve "makul" eşikleri ilgili iş paketi başlamadan önce sayıyla yazılır; sonuç görüldükten sonra belirlenmez.
+
+## İlk sürüm ve ertelenenler
+
+0.1 sürümü P1–P3'ü içerir: atıf, statik katalog, sözleşme, kanıt denetimi. 0.2 sürümü izleme ve dışa aktarmayı ekler. Nicel sınır ve plan kurucu `scievidence.experimental` ad alanında kalır ve kararlılık sözü taşımaz.
+
+MVP koşulu olmayanlar: keyfî Python için program dilimleme, CUDA ve JAX izi, otomatik fizik ispatı, tam anlamsal planlayıcı, dağıtık soy, evrensel ontoloji, geri çekme izleme ve MCP sunucusu. Bunlar gerçek kullanıcı ihtiyacı ve güvenilirlik kanıtı ortaya çıktığında değerlendirilir.
+
+## Riskler
+
+| Risk | Erken işaret | Azaltma |
+|---|---|---|
+| Açıklama (annotation) maliyeti faydayı aşar | Pilotta yöntem başına süre | Maliyet P1.6'dan itibaren ölçülür; M0 ile kademeli başlanır |
+| Üstveri koddan kayar | `catalog check` uyuşmazlıkları | Özet denetimi CI'da; sözleşme ile docstring tutarlılık testi |
+| Yanlış üstveri güven yaratır | İncelemede bulunan hatalı sözleşmeler | Örneklemeli bağımsız inceleme; güven düzeyleri |
+| Tek geliştirici, kendi depoları | Dış pakette uyarlama güçlüğü | P3'ten sonra bir dış paket pilotu |
+| Ajan modelleri deney sırasında değişir | Kollar arasında sürüm farkı | Model kimliği sabitlenir; koşular kısa pencerede yapılır |
+| Araştırma hedefleri MVP'yi geciktirir | P4–P7 işleri P1–P3'e sızar | Deneysel ad alanı; 0.1 kapsamı sabit |

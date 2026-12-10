@@ -1,0 +1,63 @@
+# Değişiklik kaydı
+
+## Yayımlanmamış
+
+### Added
+
+- **Lisans:** BSD-3-Clause ([LICENSE](LICENSE)); ADR-0001'in lisans kısmı karara bağlandı.
+- **Depo dosyaları:** `.gitignore`, `.gitattributes`, `.editorconfig`, `requirements-dev.txt`, `CITATION.cff`.
+- **CI** (`.github/workflows/ci.yml`): prototip testleri ve tutarlılık denetimi; Python 3.11–3.13, Ubuntu ve Windows.
+- **Katkı belgeleri:** [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), issue ve PR şablonları.
+
+### Changed
+
+- [README.md](README.md) depo ana sayfası olarak yeniden düzenlendi: hızlı başlangıç, çalıştırılmış örnek, depo haritası.
+- `tools/check_blueprint.py` `.github/` altındaki form şablonlarını README dizini denetiminden muaf tutar.
+
+## 0.2 (2026-12-10)
+
+v0.1 paketinin (26 Markdown dosyası) bütünü okunarak hazırlanmıştır. v0.1'in dürüstlük ilkeleri, iki ürün ayrımı, faz sırası ve bilimsel içeriği korunmuştur.
+
+### Added
+
+- **Veri modeli** ([architecture/03_data_model.md](architecture/03_data_model.md)): kimlik dilbilgisi, 17 enum, durum makinesi, tanı kodları. v0.1'de bu değerler belgelere dağılmıştı.
+- **JSON şemaları** (`schemas/`): yöntem, kanıt, kaynak ve keşif yanıtı; dört geçerli ve bir bilerek geçersiz örnek.
+- **Çalıştırılmış belirtim** (`prototypes/`): üstveri dekoratörleri, üç değerli mantık, kapsam içerme, türetilmiş destek, kesin rasyonel sınır yayılımı ve sertifika denetimi, kanonik JSON, içe aktarmasız tarayıcı; 35 test.
+- **Tutarlılık denetimi** (`tools/check_blueprint.py`).
+- **Kural dizini** ([standards/00_rule_index.md](standards/00_rule_index.md)): 59 kural; düzey, denetim biçimi ve faz.
+- **Altı ADR** (`decisions/`).
+- **Tehdit modeli** ([architecture/04_threat_model.md](architecture/04_threat_model.md)).
+- **Doğrulama defteri** ([VERIFICATION.md](VERIFICATION.md)), sözlük ([GLOSSARY.md](GLOSSARY.md)).
+- Yol haritasına iş paketleri, G5 kapısı, durdurma ölçütleri ve risk tablosu.
+- Kapsam cebiri ve türetilmiş destek tablosu ([provenance/04_evidence.md](provenance/04_evidence.md)).
+- Hata yayılım yinelemesinin hipotezleri (H1–H4) ve ispat taslağı ([provenance/06_quantitative.md](provenance/06_quantitative.md)).
+- Geçiş için sekiz adımlı ortak yordam ([adoption/01_migration.md](adoption/01_migration.md)).
+- Test–iddia bildirimi biçimi ve teslim kaydı şablonu ([templates/02_records.md](templates/02_records.md)).
+
+### Changed
+
+- **Dil.** Belgeler tutarlı Türkçeye çevrilmiş ve telgraf biçimindeki paragraflar tam cümlelerle yazılmıştır. Ajan istemleri, alan adları ve enum değerleri İngilizce kalmıştır.
+- **Tek sıralı `maturity` alanı kaldırıldı.** Yerine `lifecycle` ile türetilmiş kaynak incelemesi, doğrulama ve geçerleme durumları geldi. v0.1 bu boyutların bağımsız olduğunu söylüyor ama tek enum tanımlıyordu.
+- **`verified` benzeri hiçbir alan yok.** Destek durumu her zaman türetilir.
+- **Kimlikler birleştirildi.** Koşul kimlikleri `C.` ve `A.` önekini alır (v0.1'de `A.local_linearization_valid` ile `A-linearization` birlikte kullanılıyordu). İşlem adı `uq.covariance.propagate` olarak sabitlendi (v0.1'de `uq.propagate` de geçiyordu). `revision` tamsayıdır.
+- **Atıf inceleme durumu.** Dekoratör örneğindeki `read`/`pending` ile inceleme bölümündeki beş değerli liste tek enumda birleşti; inceleyenin bağımsızlığı ayrı alandır.
+- **Ajan keşif sorguları P5'ten P2'ye alındı**; E1 pilotu P2'nin sonuna eklendi.
+- **Python matrisi** 3.11–3.13'ten 3.11–3.15'e genişletildi.
+- **`pyproject.toml` şablonu**: setuptools alt sınırı `77.0.3`; `benchmark` işareti; `xfail_strict`; `twine` çıkarıldı; `jsonschema` eklendi.
+- **CI şablonu**: eylem sürümleri v4/v5'ten v7'ye; ayrı temiz kurulum işi.
+- **Kanonik JSON**: "JCS ya da kısıtlı kodlama" seçeneği kısıtlı profil lehine karara bağlandı (öneri).
+- Güvenlik notları tehdit modelinde, kayıt örnekleri `schemas/examples/` altında toplandı; belgelerdeki yinelenen örnekler kaldırıldı.
+
+### Fixed
+
+- **noWorkflow makalesinin yılı.** v0.1 "2026" yazıyordu; Crossref kaydında sayı tarihi 2027-04'tür ([REFERENCES.md](REFERENCES.md)).
+- **G5 kapısı** v0.1'de tanımlı değildi.
+- **Standart–SDK bağımsızlığı çelişkisi.** v0.1 hem çalışma zamanı bağımlılığı gerekmediğini söylüyor hem dekoratörleri SDK'dan içe aktarıyordu; üç kiple çözüldü.
+
+### Doğrulanmadan aktarılanlar
+
+Hedef kütüphanelerin (Kozmos, Uncertis, RPL, Toporlogy) betimlemeleri, ilgili çalışmaların "katkı" özetleri ve dört kaynağın bibliyografik kaydı v0.1'den olduğu gibi alınmıştır. Ayrıntı: [VERIFICATION.md](VERIFICATION.md).
+
+## 0.1 (2026-12-10)
+
+İlk tasarım paketi.
