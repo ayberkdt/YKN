@@ -2,54 +2,38 @@
   <img src="assets/banner.svg" alt="YKN: You Know Nothing" width="100%">
 </p>
 
-# YKN
+<p align="center">
+  <b>An axiomatic research memory.</b><br>
+  Every note declares what it rests on. Nothing unrecorded counts as known.
+</p>
 
-**You Know Nothing: neyi bildiğini, neye dayanarak bildiğini ve neyi henüz bilmediğini kaydeden aksiyomatik araştırma belleği.**
+<p align="center">
+  <a href="https://github.com/ayberkdt/YKN/actions/workflows/ci.yml"><img src="https://github.com/ayberkdt/YKN/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-BSD--3--Clause-blue.svg" alt="License: BSD-3-Clause"></a>
+  <img src="https://img.shields.io/badge/python-3.11%2B-blue.svg" alt="Python 3.11+">
+  <img src="https://img.shields.io/badge/status-design%20%2B%20executable%20spec-orange.svg" alt="Status: design and executable specification">
+</p>
 
-[![CI](https://github.com/ayberkdt/YKN/actions/workflows/ci.yml/badge.svg)](https://github.com/ayberkdt/YKN/actions/workflows/ci.yml)
-[![Lisans: BSD-3-Clause](https://img.shields.io/badge/lisans-BSD--3--Clause-blue.svg)](LICENSE)
-![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)
-![Durum: tasarım v0.2](https://img.shields.io/badge/durum-tasar%C4%B1m%20v0.2-orange.svg)
+---
 
-> **Durum.** Sürüm 0.2, 10 Aralık 2026; bellek katmanı 11 Aralık 2026'da eklendi ve yayımlanmamıştır. Bu depo önerilen bir tasarım, çalıştırılmış belirtim örnekleri ve uygulama talimatlarıdır. Çalışan bir ürün, yürütülmüş bir deney ya da yeni bir bilimsel sonucun ispatı değildir.
+## Overview
 
-## Neden
+Research loses time to rediscovery. Which statement of which source did this function come from? What does this result actually depend on? Was this approach tried before, and why was it dropped?
 
-Araştırmada zamanın büyük kısmı daha önce bulunmuş bir şeyi yeniden bulmaya gider: hangi kaynağın hangi ifadesi kullanılmıştı, bu işlev hangi sonuca dayanıyordu, bu yol daha önce denenip neden bırakılmıştı. YKN'nin başlangıç varsayımı adındadır: kaydedilmemiş ve dayanağı gösterilmemiş hiçbir şey bilinmiyor sayılır.
+YKN answers those questions by borrowing the working discipline of a proof assistant and applying it to research notes:
 
-Yöntem Lean'den ödünç alınmıştır. Her not bir bildirimdir, dayandığı notları sürümüyle anar, dayanak çizgesi döngüsüzdür ve gösterilmemiş adım gizlenemez: üzerine kurulan her not onu taşır. Lean'den farkı da açıktır: YKN ispatı değil, notların **yapısını** denetler.
+- **Explicit dependencies.** A note names every note it rests on, pinned to a revision (`id@rev`).
+- **Well-founded.** The dependency graph is acyclic. Two notes that justify each other justify nothing.
+- **No hidden holes.** An unproven step is recorded as a gap, and every note built on it inherits the gap.
+- **Derived, never stored.** Whether a note is `grounded`, `incomplete` or `stale` is computed on demand. No field says "verified".
 
-Depo üç katmandan oluşur ve hepsi [tek veri modelini](architecture/03_data_model.md) kullanır:
+Unlike a proof assistant, YKN checks the **structure** of what you wrote, not its truth. `grounded` means the chain of dependencies is complete and current. Whether a statement is correct is a separate question, answered by evidence.
 
-| Katman | Yanıtladığı soru | Yer |
-|---|---|---|
-| **Bellek** | Ne biliyoruz, neye dayanıyor, ne denendi? | [memory/](memory/01_axiomatic_notes.md) |
-| **Kanıt** | Bu iddia hangi sürüm ve kapsamda destekleniyor? | [provenance/](provenance/04_evidence.md) |
-| **Standart (SSS)** | Bilimsel Python kodu nasıl yazılır ve denetlenir? | [standards/](standards/00_rule_index.md) |
+> **Status.** This repository is a design, an executable specification and implementation guidance. It is not a released package. The note core is implemented as a tested prototype; the command-line tool, index and search are not written yet. See [Project status](#project-status).
 
-## Hızlı başlangıç
+## Example
 
-```powershell
-git clone https://github.com/ayberkdt/YKN.git
-```
-
-```powershell
-python -m pip install -r requirements-dev.txt
-```
-
-```powershell
-python -m pytest prototypes -q
-```
-
-```powershell
-python tools/check_blueprint.py
-```
-
-Son iki komut depo kökünde koşulur. Üçüncü komut belirtim örneklerini sınar (130 test). Dördüncüsü belgelerin kendi içinde tutarlı olduğunu denetler ve yalnızca standart kütüphaneyi kullanır.
-
-## Bir örnek
-
-[prototypes/notes.py](prototypes/notes.py) not çekirdeğidir: bağımlılıksız, tek dosya. Bir sonuç neye dayandığını söyler; durumu saklanmaz, sorulduğunda türetilir.
+[`prototypes/notes.py`](prototypes/notes.py) is the note core: one file, standard library only.
 
 ```python
 from notes import dependents, footprint, standing
@@ -67,143 +51,156 @@ standing(store, "example.stats.mean_unbiased")             # ('grounded', [])
 footprint(store, "example.stats.mean_unbiased")["axioms"]  # ['example.stats.iid_sample@1']
 dependents(store, "example.stats.iid_sample")              # ['example.stats.mean_unbiased']
 
-store.append({**store[0], "rev": 2, "statement": "X_i are exchangeable."})  # yeni sürüm; eskisi durur
+# The assumption changes. A revision is immutable: the new one is added, the old one stays.
+store.append({**store[0], "rev": 2, "statement": "X_i are exchangeable."})
 standing(store, "example.stats.mean_unbiased")
 # ('stale', ['example.stats.mean_unbiased@1 pins example.stats.iid_sample@1; current is @2'])
 ```
 
-`grounded`, dayanak zincirinin eksiksiz yazıldığını söyler; ifadenin doğru olduğunu söylemez. Bu örnek `prototypes/` dizininde Python 3.12.1 ile çalıştırılmıştır. Kurallar ve gerekçeleri [memory/01_axiomatic_notes.md](memory/01_axiomatic_notes.md) içindedir.
+Three queries carry most of the value:
 
-## Kendi çalışmanda kullanmak
-
-Hiçbir katman belirli bir kütüphaneye ya da alana bağlı değildir.
-
-1. **Not tutmaya başlamak.** [Kayıt alışkanlığı](memory/02_capture.md) ne zaman hangi notun yazılacağını ve ilk iki haftada faydanın nasıl ölçüleceğini anlatır. Altyapı bu ölçümden sonra kurulur.
-2. **Kodu bağlamak.** Yöntemleri kimliği ve kaynağıyla işaretlemek için [üç bütünleştirme kipinden](decisions/ADR-0002-integration-modes.md) biri seçilir: yan dosya, kopyalanan tek dosyalık [shim](prototypes/scimeta_shim.py) ya da SDK bağımlılığı.
-3. **Standardı uygulamak.** [Kural dizininden](standards/00_rule_index.md) deponuza uyan kuralları seçin; `pyproject.toml`, CI ve ilk testler [şablonlarda](templates/01_bootstrap.md) hazırdır.
-
-Var olan bir kütüphaneyi geçirme yordamı [adoption/01_migration.md](adoption/01_migration.md) içindedir. Oradaki ve [vaka çalışmalarındaki](adoption/02_case_studies.md) Kozmos, Uncertis, RPL ve Toporlogy bölümleri yazarın kendi kütüphanelerine ait örneklerdir; kendi deponuz için okumanız gerekmez.
-
-## Depoda ne var
-
-| Tür | Yer | Durum |
+| Question | Query | Proof-assistant analogue |
 |---|---|---|
-| Normatif kurallar | `memory/`, `standards/`, `provenance/`, [AGENTS.md](AGENTS.md) | 65 kural, [dizinde](standards/00_rule_index.md) |
-| Veri modeli ve şemalar | [architecture/03_data_model.md](architecture/03_data_model.md), `schemas/` | 5 şema, örnekleriyle doğrulanmış |
-| Çalıştırılmış belirtim | `prototypes/` | 8 modül, 130 test; ürün değildir |
-| Tutarlılık denetimi | `tools/check_blueprint.py` | Bağlantı, kural kimliği, enum ve JSON denetimi |
-| Kararlar | `decisions/` | 9 ADR; lisans ve ad kabul edildi, diğerleri "Önerildi" |
-| Plan | [ROADMAP.md](ROADMAP.md) | Bellek fazları M0–M3, SDK fazları P0–P8 |
+| What does this result ultimately rest on? | `footprint` | Listing the axioms of a theorem |
+| What must be rechecked if this changes? | `dependents` | What recompiles when a definition changes |
+| Has this been tried before? | `attempts_for` | None; this is the research log |
+
+Failed and inconclusive attempts are first-class records. A derived result cannot rest on an attempt; what the attempt found is recorded as an observation, and the result rests on that.
+
+## Architecture
+
+YKN has three layers that share [one data model](architecture/03_data_model.md): one identifier grammar, one set of enumerations, one set of exit codes.
+
+| Layer | Question it answers | Where |
+|---|---|---|
+| **Memory** | What do we know, what does it rest on, what was tried? | [`memory/`](memory/01_axiomatic_notes.md) |
+| **Evidence** | In which version and scope is this claim supported? | [`provenance/`](provenance/04_evidence.md) |
+| **Standard (SSS)** | How is scientific Python code written and checked? | [`standards/`](standards/00_rule_index.md) |
+
+Two derived axes are kept apart on purpose. **Standing** is structural: does the note say completely what it rests on? **Support** is evidential: did the required checks pass for this version and scope? A result can be `grounded` and still `unsupported`, and neither word means "true".
+
+Notes are plain files under version control; any index or search database is a derived artifact that can be deleted and rebuilt ([ADR-0008](decisions/ADR-0008-notes-as-files.md)). The implementation is Python first, with native code considered only for a measured bottleneck ([ADR-0009](decisions/ADR-0009-python-first.md)).
+
+## Quick start
+
+Requires Python 3.11 or newer.
+
+```sh
+git clone https://github.com/ayberkdt/YKN.git
+cd YKN
+python -m pip install -r requirements-dev.txt
+python -m pytest prototypes -q
+python tools/check_blueprint.py
+```
+
+`pytest` runs the executable specification (130 tests). `check_blueprint.py` verifies that the documents, schemas and prototypes agree with each other: links, rule identifiers, enumerations and JSON blocks. It uses the standard library only.
+
+## Project status
+
+| Component | State |
+|---|---|
+| Note core: kinds, pinned dependencies, gaps, derived standing, three queries | Prototype, tested |
+| Evidence model: claims, scope algebra, three-valued logic, certified bounds | Prototype, tested |
+| Static scanner and metadata decorator shim | Prototype, tested |
+| JSON schemas (5) with accepted and rejected examples | Validated in tests |
+| Scientific Software Standard: 65 identified rules | Written; enforcement tooling partial |
+| Note file parser and CLI (`check`, `show`, `why`, `impact`) | Not written (phase M1) |
+| Index and full-text search | Not written (phase M2) |
+| Context bundles for language models | Not written (phase M3) |
+| Benefit in real research use | Not measured (phase M0) |
+
+What was actually run or read from its source, and what was carried over unverified, is separated in [VERIFICATION.md](VERIFICATION.md). No performance or productivity claim is made without a measurement.
+
+## Roadmap
+
+The first step is a measurement, not software. **M0** tests whether keeping notes in this form pays for itself over two weeks of real work. Then come the note checker (**M1**), the index and search (**M2**) and context bundles (**M3**). The evidence SDK follows its own phases **P0–P8**. Techniques that only matter at scale, such as compressed graphs, approximate nearest-neighbour search and a native core, are [deferred](memory/04_deferred.md) until a measurement calls for them.
+
+Details, acceptance tests and stop criteria are in [ROADMAP.md](ROADMAP.md).
+
+## Repository layout
 
 ```text
 YKN/
-├── memory/         aksiyomatik notlar, kayıt alışkanlığı, depo ve erişim
-├── provenance/     atıf, sözleşme, katalog, kanıt, iz
-├── standards/      SSS kuralları ve kural dizini
-├── architecture/   depo düzeni, SDK tasarımı, veri modeli, tehdit modeli
-├── decisions/      mimari karar kayıtları (ADR)
-├── agents/         ajan için keşif ve iş akışı
-├── research/       ilgili çalışmalar, deney protokolü, yayın planı
-├── adoption/       geçiş yordamı ve vakalar
-├── templates/      pyproject, CI, kayıt ve istem şablonları
-├── schemas/        JSON şemaları ve örnek kayıtlar
-├── prototypes/     çalıştırılmış belirtim ve testleri
-└── tools/          tutarlılık denetleyicisi
+├── memory/         axiomatic notes, capture habit, store and retrieval
+├── provenance/     citations, contracts, catalog, evidence, tracing
+├── standards/      SSS rules and the rule index
+├── architecture/   repository layout, SDK design, data model, threat model
+├── decisions/      architecture decision records (ADR)
+├── agents/         discovery and workflow for coding agents
+├── research/       related work, experiment protocol, publication plan
+├── adoption/       migration procedure and case studies
+├── templates/      pyproject, CI, record and prompt templates
+├── schemas/        JSON schemas and example records
+├── prototypes/     executable specification and its tests
+└── tools/          consistency checker
 ```
 
-Neyin gerçekten çalıştırıldığı ya da kaynağından okunduğu, neyin doğrulanmadan aktarıldığı [VERIFICATION.md](VERIFICATION.md) içinde ayrılmıştır. Sürümler arası değişiklikler [CHANGELOG.md](CHANGELOG.md) içindedir.
+## Documentation
 
-## Okuma yolları
-
-**Not tutmaya başlayacak kişi.** [Aksiyomatik notlar](memory/01_axiomatic_notes.md) → [kayıt alışkanlığı](memory/02_capture.md) → [prototypes/notes.py](prototypes/notes.py).
-
-**Karar verecek kişi.** Bu dosya → [ROADMAP.md](ROADMAP.md) → [decisions/README.md](decisions/README.md) → [VERIFICATION.md](VERIFICATION.md).
-
-**Uygulayacak kişi ya da ajan.** [AGENTS.md](AGENTS.md) içindeki görev tablosu hangi fazda hangi belgelerin okunacağını söyler.
-
-**Standardı kendi deposuna uygulayacak kişi.** [Kural dizini](standards/00_rule_index.md) → `standards/` → [şablonlar](templates/01_bootstrap.md) → [geçiş](adoption/01_migration.md).
-
-## Belgeler
+The design documents are currently written in Turkish. Identifiers, field names, enumeration values, schemas and code are in English throughout. [AGENTS.md](AGENTS.md) is the entry point for coding agents and maps each task to the documents it needs.
 
 <details>
-<summary>Bütün belgelerin dizini (50 belge)</summary>
+<summary>Index of all documents (50)</summary>
 
-| Belge | İçerik |
+| Document | Contents |
 |---|---|
-| [AGENTS.md](AGENTS.md) | Ajan kuralları, görev–belge eşlemesi, durdurma koşulları |
-| [ROADMAP.md](ROADMAP.md) | Fazlar, iş paketleri, kapılar, durdurma ölçütleri, riskler |
-| [GLOSSARY.md](GLOSSARY.md) | Terimler ve İngilizce karşılıkları |
-| [CHANGELOG.md](CHANGELOG.md) | Sürümler arası değişiklikler |
-| [VERIFICATION.md](VERIFICATION.md) | Doğrulama defteri |
-| [REFERENCES.md](REFERENCES.md) | Kaynaklar ve denetim durumları |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Katkı rehberi |
-| [SECURITY.md](SECURITY.md) | Güvenlik açığı bildirimi |
-| [memory/01_axiomatic_notes.md](memory/01_axiomatic_notes.md) | Not türleri, altı bellek kuralı, türetilen durum |
-| [memory/02_capture.md](memory/02_capture.md) | Ne zaman not yazılır, oturum, ilk ölçüm |
-| [memory/03_store_and_retrieval.md](memory/03_store_and_retrieval.md) | Dosyalar ve dizin, kesin ve yaklaşık yol, bağlam paketi |
-| [memory/04_deferred.md](memory/04_deferred.md) | Ertelenen teknikler ve açılma koşulları |
-| [architecture/01_repository.md](architecture/01_repository.md) | Depo düzeni, bağımlılık katmanları |
-| [architecture/02_sdk_design.md](architecture/02_sdk_design.md) | Bileşen sözleşmeleri, CLI, politikalar |
-| [architecture/03_data_model.md](architecture/03_data_model.md) | Kimlikler, enum değerleri, durum makineleri, tanı kodları |
-| [architecture/04_threat_model.md](architecture/04_threat_model.md) | Varlıklar, güven sınırları, tehditler ve önlemler |
-| [decisions/README.md](decisions/README.md) | ADR dizini |
-| [decisions/ADR-0001-name-and-license.md](decisions/ADR-0001-name-and-license.md) | Paket adı ve lisans |
-| [decisions/ADR-0002-integration-modes.md](decisions/ADR-0002-integration-modes.md) | Üç bütünleştirme kipi |
-| [decisions/ADR-0003-catalog-storage.md](decisions/ADR-0003-catalog-storage.md) | Kataloğun saklanması |
-| [decisions/ADR-0004-canonical-json.md](decisions/ADR-0004-canonical-json.md) | Kanonik JSON profili |
-| [decisions/ADR-0005-python-support.md](decisions/ADR-0005-python-support.md) | Python destek matrisi |
-| [decisions/ADR-0006-build-backend.md](decisions/ADR-0006-build-backend.md) | Derleme arka ucu |
-| [decisions/ADR-0007-product-scope.md](decisions/ADR-0007-product-scope.md) | Ürün adı (YKN) ve üç katman |
-| [decisions/ADR-0008-notes-as-files.md](decisions/ADR-0008-notes-as-files.md) | Notlar dosyadır, dizin türevdir |
-| [decisions/ADR-0009-python-first.md](decisions/ADR-0009-python-first.md) | Önce Python; yerel dil ölçümle |
-| [standards/00_rule_index.md](standards/00_rule_index.md) | Bütün SSS kuralları |
-| [standards/01_python.md](standards/01_python.md) | Kod ve API |
-| [standards/02_numerics.md](standards/02_numerics.md) | Sayısal matematik |
-| [standards/03_testing_vv.md](standards/03_testing_vv.md) | Test, doğrulama, geçerleme |
-| [standards/04_release_security.md](standards/04_release_security.md) | Paketleme, CI, sürüm, güvenlik |
-| [standards/05_docs_governance.md](standards/05_docs_governance.md) | Belgeleme, ADR, veri, yönetişim |
-| [provenance/01_citations.md](provenance/01_citations.md) | Dekoratör ve atıf katmanı |
-| [provenance/02_contracts.md](provenance/02_contracts.md) | Yöntem sözleşmesi, üç değerli mantık |
-| [provenance/03_registry.md](provenance/03_registry.md) | Statik tarama, katalog, sorgu |
-| [provenance/04_evidence.md](provenance/04_evidence.md) | İddia, kanıt, kapsam cebiri |
-| [provenance/05_tracing.md](provenance/05_tracing.md) | Çıktıya özgü soy |
-| [provenance/06_quantitative.md](provenance/06_quantitative.md) | Sertifikalı hata sınırı (araştırma) |
-| [provenance/07_revalidation.md](provenance/07_revalidation.md) | Geçersizleşme ve yeniden doğrulama (araştırma) |
-| [provenance/08_interop.md](provenance/08_interop.md) | PROV, RO-Crate, CFF, rapor |
-| [agents/01_discovery.md](agents/01_discovery.md) | Ajan için yöntem keşfi |
-| [agents/02_workflow.md](agents/02_workflow.md) | Roller, görev döngüsü, izinler |
-| [research/01_related_work.md](research/01_related_work.md) | İlgili çalışmalar, hipotezler, tarama protokolü |
-| [research/02_experiments.md](research/02_experiments.md) | E1–E5 deneyleri |
-| [research/03_paper.md](research/03_paper.md) | Makale hedefleri ve iddia kaydı |
-| [adoption/01_migration.md](adoption/01_migration.md) | Kütüphanelere geçiş adımları |
-| [adoption/02_case_studies.md](adoption/02_case_studies.md) | Dört bilimsel vaka |
-| [templates/01_bootstrap.md](templates/01_bootstrap.md) | `pyproject.toml`, CI, ilk testler |
-| [templates/02_records.md](templates/02_records.md) | ADR, RFC, PR ve teslim şablonları |
-| [templates/03_agent_prompts.md](templates/03_agent_prompts.md) | Altı ajan istemi |
+| [AGENTS.md](AGENTS.md) | Agent rules, task-to-document map, stop conditions |
+| [ROADMAP.md](ROADMAP.md) | Phases, work packages, gates, stop criteria, risks |
+| [GLOSSARY.md](GLOSSARY.md) | Terms and their English equivalents |
+| [CHANGELOG.md](CHANGELOG.md) | Changes between versions |
+| [VERIFICATION.md](VERIFICATION.md) | Verification log |
+| [REFERENCES.md](REFERENCES.md) | Sources and their review status |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Contribution guide |
+| [SECURITY.md](SECURITY.md) | Reporting a vulnerability |
+| [memory/01_axiomatic_notes.md](memory/01_axiomatic_notes.md) | Note kinds, six memory rules, derived standing |
+| [memory/02_capture.md](memory/02_capture.md) | When to write a note, sessions, the first measurement |
+| [memory/03_store_and_retrieval.md](memory/03_store_and_retrieval.md) | Files and index, exact and approximate paths, context bundles |
+| [memory/04_deferred.md](memory/04_deferred.md) | Deferred techniques and the conditions that reopen them |
+| [architecture/01_repository.md](architecture/01_repository.md) | Repository layout, dependency layers |
+| [architecture/02_sdk_design.md](architecture/02_sdk_design.md) | Component contracts, CLI, policies |
+| [architecture/03_data_model.md](architecture/03_data_model.md) | Identifiers, enumerations, state machines, diagnostic codes |
+| [architecture/04_threat_model.md](architecture/04_threat_model.md) | Assets, trust boundaries, threats and mitigations |
+| [decisions/README.md](decisions/README.md) | ADR index |
+| [decisions/ADR-0001-name-and-license.md](decisions/ADR-0001-name-and-license.md) | Package name and license |
+| [decisions/ADR-0002-integration-modes.md](decisions/ADR-0002-integration-modes.md) | Three integration modes |
+| [decisions/ADR-0003-catalog-storage.md](decisions/ADR-0003-catalog-storage.md) | Where the catalog is stored |
+| [decisions/ADR-0004-canonical-json.md](decisions/ADR-0004-canonical-json.md) | Canonical JSON profile |
+| [decisions/ADR-0005-python-support.md](decisions/ADR-0005-python-support.md) | Python support matrix |
+| [decisions/ADR-0006-build-backend.md](decisions/ADR-0006-build-backend.md) | Build backend |
+| [decisions/ADR-0007-product-scope.md](decisions/ADR-0007-product-scope.md) | Product name (YKN) and the three layers |
+| [decisions/ADR-0008-notes-as-files.md](decisions/ADR-0008-notes-as-files.md) | Notes are files; the index is derived |
+| [decisions/ADR-0009-python-first.md](decisions/ADR-0009-python-first.md) | Python first; native code only when measured |
+| [standards/00_rule_index.md](standards/00_rule_index.md) | All SSS rules |
+| [standards/01_python.md](standards/01_python.md) | Code and API |
+| [standards/02_numerics.md](standards/02_numerics.md) | Numerical mathematics |
+| [standards/03_testing_vv.md](standards/03_testing_vv.md) | Testing, verification, validation |
+| [standards/04_release_security.md](standards/04_release_security.md) | Packaging, CI, releases, security |
+| [standards/05_docs_governance.md](standards/05_docs_governance.md) | Documentation, ADRs, data, governance |
+| [provenance/01_citations.md](provenance/01_citations.md) | Decorator and citation layer |
+| [provenance/02_contracts.md](provenance/02_contracts.md) | Method contracts, three-valued logic |
+| [provenance/03_registry.md](provenance/03_registry.md) | Static scanning, catalog, queries |
+| [provenance/04_evidence.md](provenance/04_evidence.md) | Claims, evidence, scope algebra |
+| [provenance/05_tracing.md](provenance/05_tracing.md) | Output-specific lineage |
+| [provenance/06_quantitative.md](provenance/06_quantitative.md) | Certified error bounds (research) |
+| [provenance/07_revalidation.md](provenance/07_revalidation.md) | Invalidation and revalidation (research) |
+| [provenance/08_interop.md](provenance/08_interop.md) | PROV, RO-Crate, CFF, reports |
+| [agents/01_discovery.md](agents/01_discovery.md) | Method discovery for agents |
+| [agents/02_workflow.md](agents/02_workflow.md) | Roles, task loop, permissions |
+| [research/01_related_work.md](research/01_related_work.md) | Related work, hypotheses, search protocol |
+| [research/02_experiments.md](research/02_experiments.md) | Experiments E1–E5 |
+| [research/03_paper.md](research/03_paper.md) | Publication targets and claim register |
+| [adoption/01_migration.md](adoption/01_migration.md) | Migrating an existing library |
+| [adoption/02_case_studies.md](adoption/02_case_studies.md) | Four scientific case studies |
+| [templates/01_bootstrap.md](templates/01_bootstrap.md) | `pyproject.toml`, CI, first tests |
+| [templates/02_records.md](templates/02_records.md) | ADR, RFC, PR and delivery templates |
+| [templates/03_agent_prompts.md](templates/03_agent_prompts.md) | Six agent prompts |
 
 </details>
 
-## Normatif sözcükler
+## Contributing
 
-**MUST** zorunludur. **SHOULD** güçlü öneridir; sapma bir ADR ile gerekçelendirilir. **MAY** isteğe bağlıdır. Önerilen API ve komutlar uygulama hedefidir; `prototypes/` dışındaki kod örnekleri çalıştırılmamış tasarım örnekleridir.
+Bug reports, rule proposals and corrections are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues through the channel described in [SECURITY.md](SECURITY.md).
 
-## Başarı ölçütleri
+## Citation and license
 
-- Bir sonucun neye dayandığı, bir değişikliğin neyi etkilediği ve bir yolun daha önce denenip denenmediği not okunarak yanıtlanır; yeniden keşfedilmez.
-- Yeni yöntem, var olanı yinelemeden ve açık bir matematiksel sözleşmeyle eklenir.
-- Kaynak kaydı, varsayım, kanıt ve uygulama sürümü otomatik denetlenir.
-- Daha kısa yanıt süresi, daha az belirteç ve daha yüksek başarı yalnızca ölçümle iddia edilir.
-- Bilinmeyen `unknown` kalır. Hiçbir puan, etiket, `grounded` durumu ya da biçimsel ispat tek başına fiziksel geçerlilik anlamına gelmez.
-- Doğrulanmamış bir iddia sürüm özelliği olarak sunulmaz.
-
-## Yol haritası
-
-İlk adım yazılım değil ölçümdür: [M0](ROADMAP.md) iki hafta boyunca düz dosyalarla not tutmanın işe yarayıp yaramadığını sınar. Ardından not denetimi komutu (M1), dizin ve arama (M2), bağlam paketi (M3) gelir. SDK fazları P0–P8 bunlara bağlanır; birden çok faz tek commit'te birleştirilmez.
-
-## Katkı
-
-Hata bildirimi, kural önerisi ve düzeltmeler için [CONTRIBUTING.md](CONTRIBUTING.md) belgesine bakın. Güvenlik açıkları [SECURITY.md](SECURITY.md) içindeki yolla bildirilir.
-
-## Atıf ve lisans
-
-Atıf bilgisi [CITATION.cff](CITATION.cff) dosyasındadır; GitHub bunu deponun sağ sütununda "Cite this repository" olarak gösterir. Depo [BSD-3-Clause](LICENSE) lisansı altındadır.
+Citation metadata is in [CITATION.cff](CITATION.cff); GitHub shows it as "Cite this repository". YKN is released under the [BSD 3-Clause License](LICENSE).
