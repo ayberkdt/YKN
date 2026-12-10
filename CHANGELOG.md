@@ -23,6 +23,14 @@ Dış kaynak kodu incelemesinin altı tespiti kaynakta doğrulandı ve her biri 
 - `claims.py`: boş `all_of` hiç kanıt olmadan karşılanmış sayılıyordu; boş `all_of` ve `any_of` reddedilir.
 - `scan.py`: sonradan yeniden bağlanan dekoratör ve modül adlarına güvenilmez; kayıt `SE3002` ile `unsupported` olur.
 - `scimeta_shim.py`: `metadata_of` derin kopya döndürür ve bildirimdeki değişebilir değerler kopyalanarak saklanır.
+İkinci dış incelemenin beş tespiti çalıştırılarak doğrulandı (37 yeni test, toplam 86):
+
+- `claims.py`: bir gereksinim düğümü tek biçim taşır; `kind` ile `all_of` birlikte yazıldığında `all_of` sessizce yok sayılıyordu.
+- `scope.py`: `NaN`, sonsuz, `bool` ve iç içe değerler reddedilir; `True` artık `1` ile eşleşmez.
+- `bounds.py`: eksik anahtar, sözlük olmayan düğüm ve sıfır payda `KeyError`, `AttributeError` ve `ZeroDivisionError` olarak dışarı sızıyordu; artık denetimli kusurdur.
+- `scan.py`: niteliği değiştirilen ya da düz nitelik okuması dışında kullanılan modül takma adına güvenilmez.
+- `scimeta_shim.py`: kod değişmedi. `_scimeta` özniteliğinin doğrudan değiştirilmesi engellenemez; güven sınırı belgelendi ([provenance/01_citations.md](provenance/01_citations.md)).
+
 - [VERIFICATION.md](VERIFICATION.md): CI sonuçlarıyla çelişen dört satır güncellendi; ilk commit'ten beri bozuk olan V-25 satırı onarıldı.
 - İlk CI koşusu kırmızıydı: `pytest` sonrasında oluşan `.pytest_cache/README.md` denetleyicide "README'de listelenmemiş belge" kusuru veriyordu.
 

@@ -415,3 +415,106 @@ def test_metadata_cannot_be_mutated_through_returned_or_passed_objects() -> None
     again = metadata_of(f)
     assert again is not None
     assert again["method"] == {"method_id": "example.a.b", "operation": "x.y", "conditions": ["C.finite"]}
+
+
+# --- regressions from the second external review of 2026-12-10 ---------------
+
+INF, NAN = float("inf"), float("nan")
+
+
+@pytest.mark.parametrize(
+    "requirement",
+    [
+        {"kind": "code_test", "all_of": [{"kind": "formal_proof"}]},
+        {"all_of": [{"kind": "code_test"}], "any_of": [{"kind": "formal_proof"}]},
+        {"kind": "code_test", "typo_all_of": []},
+        {"kind": 3},
+        {"kind": ""},
+        {"all_of": [["kind", "code_test"]]},
+        {},
+    ],
+)
+def test_a_requirement_has_exactly_one_well_formed_form(requirement: dict[str, object]) -> None:
+    passing = [{"kind": "code_test", "outcome": "pass", "applicability": "applicable"}]
+    with pytest.raises(ValueError):
+        claim_status(requirement, passing)
+
+
+@pytest.mark.parametrize(
+    "constraint",
+    [
+        {"interval": [0, INF]},
+        {"interval": [-INF, 0]},
+        {"interval": [NAN, 1]},
+        {"interval": [False, True]},
+        {"points": [NAN]},
+        {"points": [INF]},
+        {"set": [True]},
+        {"set": [[1]]},
+        {"set": [None]},
+        {"points": [1, {"a": 1}]},
+    ],
+)
+def test_scope_values_are_finite_scalars(constraint: dict[str, object]) -> None:
+    with pytest.raises(ValueError):
+        contains({"x": constraint}, {"x": {"set": [1]}})  # type: ignore[dict-item]
+    with pytest.raises(ValueError):
+        contains({"x": {"set": [1]}}, {"x": constraint})  # type: ignore[dict-item]
+
+
+def test_scope_equality_is_numeric_for_numbers_and_never_crosses_types() -> None:
+    assert contains({"x": {"set": [1]}}, {"x": {"set": [1.0]}}) == "true"
+    assert contains({"x": {"set": [1]}}, {"x": {"set": ["1"]}}) == "false"
+    assert contains({"x": {"set": ["1"]}}, {"x": {"points": [1]}}) == "false"
+    assert contains({"x": {"interval": [0, 2]}}, {"x": {"set": ["1"]}}) == "unknown"
+
+
+@pytest.mark.parametrize(
+    "graph",
+    [
+        {"a": {"parents": {}}},
+        {"a": {"eps": "0"}},
+        {"a": {}},
+        {"a": 3},
+        {"a": {"error": "1/0"}},
+        {"a": {"error": "0"}, "b": {"eps": "0", "parents": ["a"]}},
+        {"a": {"error": "0", "note": "x"}},
+        {"a": {"error": "0"}, "b": {"eps": "0", "parents": {"a": "1/0"}}},
+        ["a"],
+    ],
+)
+def test_malformed_graphs_are_controlled_defects(graph: object) -> None:
+    defects = check_certificate(graph, {"a": "0", "b": "0"})  # type: ignore[arg-type]
+    assert len(defects) == 1 and defects[0].startswith("invalid graph: ")
+    with pytest.raises((TypeError, ValueError)):
+        compute_bounds(graph)  # type: ignore[arg-type]
+
+
+def test_claims_that_are_not_a_mapping_are_a_controlled_defect() -> None:
+    assert check_certificate({"a": {"error": "0"}}, ["a"]) == ["claims: not a mapping"]  # type: ignore[arg-type]
+    assert check_certificate({"a": {"error": "0"}}, {"a": "1/0"}) == ["a: invalid claimed bound"]
+
+
+@pytest.mark.parametrize(
+    "tamper",
+    [
+        "sm.source = print",
+        "del sm.source",
+        "setattr(sm, 'source', print)",
+        "vars(sm)['source'] = print",
+        "sm.__dict__['source'] = print",
+        "patch(sm)",
+        "other = sm",
+        "def g():\n    sm.source = print",
+    ],
+)
+def test_scanner_does_not_trust_a_module_alias_that_escapes(tamper: str) -> None:
+    text = f"import scimeta as sm\n{tamper}\n@sm.source('REF-X', where='eq. 1')\ndef f(): ...\n"
+    record = next(r for r in scan_source(text, "m.py") if r["symbol"] == "f")
+    assert (record["status"], record["code"], record["declarations"]) == ("unsupported", "SE3002", [])
+
+
+def test_plain_attribute_use_of_a_module_alias_stays_trusted() -> None:
+    text = "import scimeta as sm\nV = sm.PROTOCOL_VERSION\n@sm.source('REF-X', where='eq. 1')\ndef f(): ...\n"
+    record = next(r for r in scan_source(text, "m.py") if r["symbol"] == "f")
+    assert record["status"] == "extracted"

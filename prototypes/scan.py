@@ -65,8 +65,9 @@ def _rebound(tree: ast.Module, known: set[str]) -> set[str]:
     The shim import is the one expected module-level binding of each name; any
     other binding (assignment, def, class, second import, loop target, ``del``,
     ``global``) makes the name untrusted for the whole module, regardless of
-    statement order. Not covered: ``exec``, ``globals()`` writes, monkeypatching
-    from another module. Those need a runtime check, which this scanner never does.
+    statement order. Not covered, and not coverable statically: ``exec``/``eval``,
+    ``globals()`` or ``sys.modules`` writes, and patching from another module.
+    The scanner reports what the source declares; it never claims what runs.
     """
     bound = _bindings(tree.body)
     suspect = {name for name in known if bound.count(name) != 1}
@@ -75,6 +76,30 @@ def _rebound(tree: ast.Module, known: set[str]) -> set[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Global):
             suspect |= known & set(node.names)
+    return suspect
+
+
+def _escaped(tree: ast.Module, modules: set[str]) -> set[str]:
+    """Module aliases used in any way other than reading a plain attribute.
+
+    ``sm.source`` (load) is the only trusted use. Writing or deleting an
+    attribute, reading a dunder such as ``sm.__dict__``, and every bare use of
+    the alias (``setattr(sm, ...)``, ``vars(sm)``, ``other = sm``, passing it to
+    a call) may change what ``sm.source`` means, so the alias stops being trusted.
+    """
+    plain: set[int] = set()
+    suspect: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            if node.value.id not in modules:
+                continue
+            if isinstance(node.ctx, ast.Load) and not node.attr.startswith("__"):
+                plain.add(id(node.value))
+            else:
+                suspect.add(node.value.id)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id in modules and isinstance(node.ctx, ast.Load):
+            suspect |= set() if id(node) in plain else {node.id}
     return suspect
 
 
@@ -164,5 +189,5 @@ def scan_source(
                 record["status"], record["code"] = "unclassified", "SE3003"
             records.append(record)
 
-    visit(tree.body, "", True, _rebound(tree, known))
+    visit(tree.body, "", True, _rebound(tree, known) | _escaped(tree, modules))
     return sorted(records, key=lambda r: (r["line"], r["symbol"] or ""))

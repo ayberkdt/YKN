@@ -4,6 +4,11 @@ Executable specification, not the SDK. A project may copy this single file
 (as ``_scimeta.py``) to annotate methods without a runtime dependency.
 Decorators return the *same* callable; nothing is wrapped, imported, read
 from disk or sent over the network. See provenance/01_citations.md.
+
+Trust boundary: ``metadata_of`` returns an independent copy, but the
+``_scimeta`` attribute itself is ordinary Python state and any code in the
+process can overwrite it. Runtime metadata is a convenience for introspection,
+never evidence; the authoritative record is the static catalog built from source.
 """
 
 from __future__ import annotations

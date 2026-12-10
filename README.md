@@ -38,7 +38,7 @@ python -m pytest prototypes -q
 python tools/check_blueprint.py
 ```
 
-Son iki komut depo kökünde koşulur. Üçüncü komut belirtim örneklerini sınar (49 test). Dördüncüsü belgelerin kendi içinde tutarlı olduğunu denetler ve yalnızca standart kütüphaneyi kullanır.
+Son iki komut depo kökünde koşulur. Üçüncü komut belirtim örneklerini sınar (86 test). Dördüncüsü belgelerin kendi içinde tutarlı olduğunu denetler ve yalnızca standart kütüphaneyi kullanır.
 
 ## Bir örnek
 
@@ -78,7 +78,7 @@ Var olan bir kütüphaneyi geçirmek için sekiz adımlı yordam [adoption/01_mi
 |---|---|---|
 | Normatif kurallar | `standards/`, `provenance/`, [AGENTS.md](AGENTS.md) | 59 kural, [dizinde](standards/00_rule_index.md) |
 | Veri modeli ve şemalar | [architecture/03_data_model.md](architecture/03_data_model.md), `schemas/` | 4 şema, örnekleriyle doğrulanmış |
-| Çalıştırılmış belirtim | `prototypes/` | 7 modül, 49 test; SDK değildir |
+| Çalıştırılmış belirtim | `prototypes/` | 7 modül, 86 test; SDK değildir |
 | Tutarlılık denetimi | `tools/check_blueprint.py` | Bağlantı, kural kimliği, enum ve JSON denetimi |
 | Kararlar | `decisions/` | 6 ADR; lisans kabul edildi, diğerleri "Önerildi" |
 | Plan | [ROADMAP.md](ROADMAP.md) | 9 faz, iş paketleri, kapılar, durdurma ölçütleri |

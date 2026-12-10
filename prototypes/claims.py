@@ -22,8 +22,13 @@ def _counts(item: Evidence) -> bool:
 
 def satisfied(requirement: Requirement, evidence: list[Evidence]) -> tuple[bool, list[str]]:
     """Return (satisfied, missing leaf descriptions)."""
+    # Exactly one form per node: a second key would be silently ignored otherwise.
+    if not isinstance(requirement, dict) or len(requirement) != 1:
+        raise ValueError(f"a requirement has exactly one of kind, all_of, any_of: {requirement!r}")
     if "kind" in requirement:
         kind = requirement["kind"]
+        if not isinstance(kind, str) or not kind:
+            raise ValueError(f"'kind' is a nonempty string: {kind!r}")
         same = [e for e in evidence if e["kind"] == kind]
         if any(_counts(e) and e["outcome"] == "pass" for e in same):
             return True, []

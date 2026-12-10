@@ -12,6 +12,7 @@ case the request asks about? The answer is "true", "false" or "unknown".
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 Scope = dict[str, dict[str, Any]]
@@ -30,16 +31,24 @@ def _kind(constraint: dict[str, Any]) -> str:
             raise ValueError("'any' admits only the value true; omit the dimension otherwise")
     elif kind == "interval":
         if not isinstance(value, (list, tuple)) or len(value) != 2 or not _numeric(list(value)):
-            raise ValueError("an interval is a pair of numbers")
-        if not value[0] <= value[1]:  # also rejects NaN
+            raise ValueError("an interval is a pair of finite numbers")
+        if not value[0] <= value[1]:
             raise ValueError("interval bounds are ordered")
     elif not isinstance(value, (list, tuple)) or not value:
         raise ValueError(f"'{kind}' is a nonempty list of values")
+    elif not all(isinstance(v, str) or _numeric([v]) for v in value):
+        raise ValueError(f"'{kind}' holds strings and finite numbers only")
     return kind
 
 
 def _numeric(values: list[Any]) -> bool:
-    return all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values)
+    """Finite int or float. bool is excluded (True == 1), and so are NaN and infinities,
+
+    which JSON cannot carry and for which equality or ordering is not meaningful here.
+    """
+    return all(
+        isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in values
+    )
 
 
 def _dimension(ev: dict[str, Any] | None, req: dict[str, Any] | None) -> str:

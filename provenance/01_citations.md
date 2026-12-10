@@ -58,7 +58,7 @@ def propagate_covariance(jacobian, covariance):
 
 Henüz sınanmamış ve P1'de destek matrisine girecek durumlar: `staticmethod` ve `classmethod` ile sıralama, `property`, `functools.partial`, `async` işlev ve üreteç, `typing.overload`, çağrılabilir örnek, modülün yeniden yüklenmesi, çok iş parçacıklı içe aktarma. Desteklenmeyen her durum açık bir tanı üretir; dekoratör hiçbir durumda gizlice sarmalamaz.
 
-Üstveri `_scimeta` adlı tek bir öznitelikte tutulur ve bu ad genişletme protokolünün parçasıdır. Çalışma zamanı kayıt defteri yalnızca yüklenmiş modülleri kapsar; yetkili envanter statik katalogdur ([03_registry.md](03_registry.md)).
+Üstveri `_scimeta` adlı tek bir öznitelikte tutulur ve bu ad genişletme protokolünün parçasıdır. Çalışma zamanı kayıt defteri yalnızca yüklenmiş modülleri kapsar; yetkili envanter statik katalogdur ([03_registry.md](03_registry.md)). `metadata_of` bağımsız bir kopya döndürür, ama `_scimeta` özniteliğinin kendisi sıradan Python durumudur ve süreçteki her kod onu değiştirebilir. Çalışma zamanı üstverisi iç gözlem kolaylığıdır, kanıt değildir; hiçbir politika kararı ona dayanmaz.
 
 Üç bütünleştirme kipi aynı kataloğu üretir: kodu değiştirmeyen yan bildirim (M0), projeye kopyalanan tek dosyalık shim (M1) ve SDK'ya çalışma zamanı bağımlılığı (M2). Seçim ölçütleri [ADR-0002](../decisions/ADR-0002-integration-modes.md) içindedir.
 
