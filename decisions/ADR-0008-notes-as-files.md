@@ -26,7 +26,7 @@ Durum: Önerildi · Tarih: 2026-12-11 · Karar sahibi: depo sahibi
 
 ## Sonuçlar
 
-Eşzamanlı yazma Git'in birleştirme kurallarına kalır; tek kullanıcı için sorun değildir. Çok büyük not sayılarında dizin kurma süresi ölçülmelidir. Notun anlamı değiştiğinde `rev` alanını artırmak insana kalır; unutulursa bayatlama görülmez. Bunu azaltmak için `check`, ifadesi değişmiş ama `rev` değeri aynı kalmış notu Git farkından bulup uyarmalıdır; bu denetim henüz yazılmamıştır.
+Eşzamanlı yazma Git'in birleştirme kurallarına kalır; tek kullanıcı için sorun değildir. Çok büyük not sayılarında dizin kurma süresi ölçülmelidir. Her sürüm ayrı ve değişmez bir kayıttır; eski sürümler silinmez, dosya sayısı sürüm sayısıyla büyür. Yeni sürüm açmak insana kalır: var olan bir sürümün ifadesi yerinde değiştirilirse bayatlama görülmez. Bunu azaltmak için `check`, işlenmiş bir sürüm dosyasının Git farkında değiştiğini bulup reddetmelidir; bu denetim henüz yazılmamıştır.
 
 ## Kabul testi
 

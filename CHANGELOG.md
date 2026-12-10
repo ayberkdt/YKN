@@ -28,6 +28,14 @@ Dış kaynak kodu incelemesinin altı tespiti kaynakta doğrulandı ve her biri 
 - `claims.py`: boş `all_of` hiç kanıt olmadan karşılanmış sayılıyordu; boş `all_of` ve `any_of` reddedilir.
 - `scan.py`: sonradan yeniden bağlanan dekoratör ve modül adlarına güvenilmez; kayıt `SE3002` ile `unsupported` olur.
 - `scimeta_shim.py`: `metadata_of` derin kopya döndürür ve bildirimdeki değişebilir değerler kopyalanarak saklanır.
+Üçüncü dış incelemenin not çekirdeğine ilişkin altı tespiti çalıştırılarak doğrulandı (15 yeni test, toplam 130):
+
+- `notes.py`: sürüm artık değişmez bir kayıttır ve eski sürümler bellekte kalır. Kaydı olmayan sürüme sabitleme reddedilir; önceden güncel sürümden küçük her sayı kabul ediliyordu.
+- `notes.py`: `footprint` ve `standing` sabitlenen sürümün kaydını izler; önceden eski sürüme sabitlenmiş dayanak için güncel kayıt okunuyordu.
+- `notes.py`: `result`, `method`, `definition` ve `observation` bir `attempt` notuna dayanamaz; başarısız bir denemeye dayanan sonuç `grounded` çıkıyordu.
+- `notes.py`: liste ya da sözlük verilen `kind`, `basis` ve `outcome` ile karışık tipli anahtarlar `TypeError` yerine kusur verir.
+- `notes.py`: döngü denetimi açık yığınla yürür; `dependents` ters çizgede tek geçiş yapar (2000 notluk zincirde 20 s sürüyordu).
+
 İkinci dış incelemenin beş tespiti çalıştırılarak doğrulandı (37 yeni test, toplam 86):
 
 - `claims.py`: bir gereksinim düğümü tek biçim taşır; `kind` ile `all_of` birlikte yazıldığında `all_of` sessizce yok sayılıyordu.

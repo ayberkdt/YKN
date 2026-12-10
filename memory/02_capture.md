@@ -32,7 +32,7 @@ Türetim: bağımsızlık altında varyanslar toplanır; n terim, her biri sigma
 
 Başlık [note.schema.json](../schemas/note.schema.json) şemasına uyar ve denetimlerin tek girdisidir. Gövde insan içindir: türetim, şekil, bağlantı. Gövdedeki metin durum hesabına girmez; bir dayanak gövdede anılıp `uses` listesine yazılmamışsa yoktur ([SSS-MEM-001](01_axiomatic_notes.md)). Başlık biçimi olarak JSON seçilmiştir, çünkü standart kütüphaneyle ayrıştırılır ve depodaki kanonik kodlamayla özetlenebilir ([ADR-0004](../decisions/ADR-0004-canonical-json.md)). Dosya ayrıştırıcısı henüz yazılmamıştır; prototip başlığı sözlük olarak alır.
 
-Sürüm kuralı: ifadenin anlamı değişince `rev` artar; yazım düzeltmesi artırmaz. Dosyanın eski hâli Git geçmişinde kalır.
+Sürüm kuralı: ifadenin anlamı değişince bir sonraki `rev` ile yeni bir dosya yazılır; yazım düzeltmesi yeni sürüm açmaz. Eski sürümün dosyası silinmez, çünkü başka notlar ona sabitlenmiş olabilir ve denetim, anılan her sürümün kaydını ister. Dosya adının sürümü nasıl taşıyacağı M1'de belirlenecektir.
 
 ## Oturum
 

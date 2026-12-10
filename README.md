@@ -45,7 +45,7 @@ python -m pytest prototypes -q
 python tools/check_blueprint.py
 ```
 
-Son iki komut depo kökünde koşulur. Üçüncü komut belirtim örneklerini sınar (115 test). Dördüncüsü belgelerin kendi içinde tutarlı olduğunu denetler ve yalnızca standart kütüphaneyi kullanır.
+Son iki komut depo kökünde koşulur. Üçüncü komut belirtim örneklerini sınar (130 test). Dördüncüsü belgelerin kendi içinde tutarlı olduğunu denetler ve yalnızca standart kütüphaneyi kullanır.
 
 ## Bir örnek
 
@@ -64,12 +64,12 @@ store = [
 ]
 
 standing(store, "example.stats.mean_unbiased")             # ('grounded', [])
-footprint(store, "example.stats.mean_unbiased")["axioms"]  # ['example.stats.iid_sample']
+footprint(store, "example.stats.mean_unbiased")["axioms"]  # ['example.stats.iid_sample@1']
 dependents(store, "example.stats.iid_sample")              # ['example.stats.mean_unbiased']
 
-store[0]["rev"] = 2                                        # varsayım değişti
+store.append({**store[0], "rev": 2, "statement": "X_i are exchangeable."})  # yeni sürüm; eskisi durur
 standing(store, "example.stats.mean_unbiased")
-# ('stale', ['example.stats.mean_unbiased pins example.stats.iid_sample@1; current is @2'])
+# ('stale', ['example.stats.mean_unbiased@1 pins example.stats.iid_sample@1; current is @2'])
 ```
 
 `grounded`, dayanak zincirinin eksiksiz yazıldığını söyler; ifadenin doğru olduğunu söylemez. Bu örnek `prototypes/` dizininde Python 3.12.1 ile çalıştırılmıştır. Kurallar ve gerekçeleri [memory/01_axiomatic_notes.md](memory/01_axiomatic_notes.md) içindedir.
@@ -90,7 +90,7 @@ Var olan bir kütüphaneyi geçirme yordamı [adoption/01_migration.md](adoption
 |---|---|---|
 | Normatif kurallar | `memory/`, `standards/`, `provenance/`, [AGENTS.md](AGENTS.md) | 65 kural, [dizinde](standards/00_rule_index.md) |
 | Veri modeli ve şemalar | [architecture/03_data_model.md](architecture/03_data_model.md), `schemas/` | 5 şema, örnekleriyle doğrulanmış |
-| Çalıştırılmış belirtim | `prototypes/` | 8 modül, 115 test; ürün değildir |
+| Çalıştırılmış belirtim | `prototypes/` | 8 modül, 130 test; ürün değildir |
 | Tutarlılık denetimi | `tools/check_blueprint.py` | Bağlantı, kural kimliği, enum ve JSON denetimi |
 | Kararlar | `decisions/` | 9 ADR; lisans ve ad kabul edildi, diğerleri "Önerildi" |
 | Plan | [ROADMAP.md](ROADMAP.md) | Bellek fazları M0–M3, SDK fazları P0–P8 |

@@ -54,12 +54,12 @@ def test_resting_on_a_conjecture_or_question_is_incomplete() -> None:
         {"id": P + "built", "kind": "result", "rev": 1, "statement": "s", "uses": [P + "guess@1"]},
     ]
     state, reasons = standing(store, P + "built")
-    assert state == "incomplete" and reasons == [P + "guess: a conjecture is not established"]
+    assert state == "incomplete" and reasons == [P + "guess@1: a conjecture is not established"]
     assert standing(STORE, P + "interval_small_n")[0] == "incomplete"
 
 
 def test_a_new_revision_of_a_dependency_makes_every_dependent_stale() -> None:
-    store = edited("iid_sample", rev=2, statement="X_i are exchangeable with finite variance.")
+    store = revised("iid_sample", statement="X_i are exchangeable with finite variance.")
     for name in ("mean_unbiased", "mean_variance", "normal_interval"):
         state, reasons = standing(store, P + name)
         assert state == "stale", name
@@ -72,10 +72,10 @@ def test_a_new_revision_of_a_dependency_makes_every_dependent_stale() -> None:
 def test_footprint_lists_what_a_result_ultimately_rests_on() -> None:
     sourced = edited("iid_sample", basis="source", sources=["REF-JCGM-100-2008"])
     found = footprint(sourced, P + "normal_interval")
-    assert found["axioms"] == [P + "iid_sample"]
+    assert found["axioms"] == [P + "iid_sample@1"]
     assert found["sources"] == ["REF-JCGM-100-2008"]
     assert found["observations"] == [] and found["unestablished"] == []
-    assert found["gaps"] == [P + "normal_interval: " + STORE[4]["gaps"][0]]
+    assert found["gaps"] == [P + "normal_interval@1: " + STORE[4]["gaps"][0]]
     assert footprint(STORE, P + "sample_mean")["axioms"] == []
 
 
@@ -93,7 +93,7 @@ def test_dependents_and_attempts_answer_what_to_recheck_and_what_was_tried() -> 
     [
         ("mean_unbiased", {"uses": []}, "declares what it uses"),
         ("mean_unbiased", {"uses": [P + "nowhere@1"]}, "uses undeclared"),
-        ("mean_unbiased", {"uses": [P + "iid_sample@2"]}, "does not exist yet"),
+        ("mean_unbiased", {"uses": [P + "iid_sample@2"]}, "not on record"),
         ("mean_unbiased", {"uses": [P + "iid_sample"]}, "pins"),
         ("mean_unbiased", {"uses": [P + "iid_sample@1", P + "iid_sample@1"]}, "distinct"),
         ("mean_unbiased", {"statement": "  "}, "statement"),
@@ -120,7 +120,7 @@ def test_malformed_notes_are_rejected_by_both_checkers(name: str, changes: dict[
     assert any(fragment in d for d in defects), defects
     with pytest.raises(ValueError):
         standing(store, P + name)
-    cross_note = fragment in {"uses undeclared", "does not exist yet"}  # needs the whole store
+    cross_note = fragment in {"uses undeclared", "not on record"}  # needs the whole store
     note = next(n for n in store if n["id"] == P + name)
     assert cross_note or list(SCHEMA.iter_errors(note)), "schema accepts what the prototype rejects"
 
@@ -130,9 +130,9 @@ def test_circular_and_duplicate_declarations_are_rejected() -> None:
         {"id": P + "a", "kind": "result", "rev": 1, "statement": "s", "uses": [P + "b@1"]},
         {"id": P + "b", "kind": "result", "rev": 1, "statement": "s", "uses": [P + "a@1"]},
     ]
-    assert check_store(loop) == [f"circular dependency: {P}a -> {P}b -> {P}a"]
+    assert check_store(loop) == [f"circular dependency: {P}a@1 -> {P}b@1 -> {P}a@1"]
     self_use = [{"id": P + "a", "kind": "result", "rev": 1, "statement": "s", "uses": [P + "a@1"]}]
-    assert check_store(self_use) == [f"circular dependency: {P}a -> {P}a"]
+    assert check_store(self_use) == [f"circular dependency: {P}a@1 -> {P}a@1"]
     assert any("more than once" in d for d in check_store([*STORE, STORE[0]]))
     assert check_store({"not": "a list"}) == ["store: not a list of notes"]
     assert check_store([3]) == ["3: invalid id"]
@@ -142,3 +142,106 @@ def test_circular_and_duplicate_declarations_are_rejected() -> None:
 def test_standing_values_are_the_documented_ones() -> None:
     model = (ROOT / "architecture/03_data_model.md").read_text(encoding="utf-8")
     assert json.dumps(list(STANDINGS)) in model
+
+
+# --- Regressions for the third external review -------------------------------------------------
+
+
+def note(name: str, kind: str = "result", rev: int = 1, **fields: Any) -> dict[str, Any]:
+    return {"id": P + name, "kind": kind, "rev": rev, "statement": "s", **fields}
+
+
+def revised(name: str, **changes: Any) -> list[dict[str, Any]]:
+    """The example store plus a new revision of one note; the old revision stays on record."""
+    old = next(n for n in STORE if n["id"] == P + name)
+    return [*copy.deepcopy(STORE), {**copy.deepcopy(old), "rev": old["rev"] + 1, **changes}]
+
+
+def test_a_pin_names_a_revision_that_is_on_record() -> None:
+    store = [note("a", "axiom", rev=5, basis="assumption"), note("r", uses=[P + "a@3"])]
+    assert check_store(store) == [f"{P}r: pins {P}a@3, which is not on record"]
+    assert check_store([*store, note("a", "axiom", rev=3, basis="assumption")]) == []
+    twice = [note("a", "axiom", basis="assumption"), note("a", "axiom", basis="assumption")]
+    assert check_store(twice) == [f"{P}a@1: declared more than once"]
+
+
+def test_footprint_follows_the_pinned_revision_not_the_current_one() -> None:
+    store = [
+        note("a", "axiom", rev=1, basis="source", sources=["REF-OLD"]),
+        note("a", "axiom", rev=2, basis="source", sources=["REF-NEW"]),
+        note("r", uses=[P + "a@1"]),
+    ]
+    found = footprint(store, P + "r")
+    assert found["sources"] == ["REF-OLD"] and found["axioms"] == [P + "a@1"]
+    assert standing(store, P + "r") == ("stale", [f"{P}r@1 pins {P}a@1; current is @2"])
+    assert footprint(store, P + "a")["sources"] == ["REF-NEW"]
+    assert footprint(store, P + "a", rev=1)["sources"] == ["REF-OLD"]
+    with pytest.raises(KeyError):
+        footprint(store, P + "a", rev=7)
+
+
+def test_a_derived_note_cannot_rest_on_an_attempt() -> None:
+    base = [note("q", "question"), note("t", "attempt", goal=P + "q@1", outcome="fail")]
+    for kind in ("result", "method", "definition", "observation"):
+        defects = check_store([*base, note("r", kind, uses=[P + "t@1"])])
+        assert defects == [f"{P}r: a {kind} cannot rest on an attempt; record what was found as an observation"]
+    decided = [*base, note("d", "decision", uses=[P + "t@1"])]
+    assert check_store(decided) == []
+    assert standing(decided, P + "d") == ("grounded", [])
+    assert footprint(decided, P + "d")["attempts"] == [f"{P}t@1: fail"]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"kind": []},
+        {"kind": "axiom", "basis": []},
+        {"kind": "attempt", "goal": P + "x@1", "outcome": {}},
+        {"kind": "axiom", "basis": "assumption", 3: 1, "z": 1},
+        {"kind": "result", "uses": [[P + "a@1"]]},
+        {"kind": "result", "uses": P + "a@1"},
+        {"kind": "axiom", "basis": "source", "sources": [["REF-A"]]},
+        {"kind": "result", "rev": 1.5, "uses": [P + "a@1"]},
+        {"kind": "result", "statement": ["s"], "uses": [P + "a@1"]},
+    ],
+)
+def test_wrong_types_are_reported_as_defects_never_raised(bad: dict[Any, Any]) -> None:
+    defects = check_store([{"id": P + "x", "kind": "result", "rev": 1, "statement": "s", **bad}])
+    assert defects and all(isinstance(d, str) for d in defects)
+
+
+def test_a_deep_chain_does_not_exhaust_the_stack() -> None:
+    depth = 5000  # names sort deepest first, so a recursive walk would start at the far end
+    chain = [note(f"n{depth - i:05d}", uses=[f"{P}n{depth - i + 1:05d}@1"]) for i in range(1, depth)]
+    chain.append(note(f"n{depth:05d}", "axiom", basis="assumption"))
+    assert check_store(chain) == []
+    assert standing(chain, f"{P}n00001") == ("grounded", [])
+    assert footprint(chain, f"{P}n00001")["axioms"] == [f"{P}n{depth:05d}@1"]
+    assert len(dependents(chain, f"{P}n{depth:05d}")) == depth - 1
+
+
+def test_dependents_follow_old_revisions_and_report_current_notes_only() -> None:
+    store = [
+        note("a", "axiom", rev=1, basis="assumption"),
+        note("a", "axiom", rev=2, basis="assumption"),
+        note("b", uses=[P + "a@1"]),
+        note("c", rev=1, uses=[P + "b@1"]),
+        note("c", rev=2, uses=[P + "a@2"]),
+        note("d", uses=[P + "c@1"]),
+    ]
+    assert check_store(store) == []
+    assert dependents(store, P + "a") == [P + "b", P + "c", P + "d"]
+    assert dependents(store, P + "b") == [P + "d"], "c@2 no longer rests on b; d still does through c@1"
+    assert standing(store, P + "d")[0] == "stale"
+
+
+def test_a_conjecture_promoted_to_a_result_leaves_its_users_stale_not_incomplete() -> None:
+    store = [
+        note("a", "axiom", basis="assumption"),
+        note("g", "conjecture", rev=1),
+        note("g", "result", rev=2, uses=[P + "a@1"]),
+        note("r", uses=[P + "g@1"]),
+    ]
+    state, reasons = standing(store, P + "r")
+    assert state == "stale" and f"{P}g@1: a conjecture is not established" in reasons
+    assert standing([*store, note("r", rev=2, uses=[P + "g@2"])], P + "r") == ("grounded", [])

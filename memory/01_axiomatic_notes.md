@@ -28,9 +28,10 @@ Bir aksiyomun `basis` alanı neden kabul edildiğini söyler: `source` (bir kayn
 
 - MUST: Bir not başka bir nota dayanıyorsa onu `uses` listesinde `kimlik@sürüm` biçiminde yazar. Listede olmayan bir nota metin içinde dayanılmaz.
 - MUST: `result` ve `method` türündeki notun `uses` listesi boş olamaz.
-- MUST: Anılan her kimlik bellekte tanımlıdır ve anılan sürüm var olan bir sürümdür.
+- MUST: Anılan her kimlik bellekte tanımlıdır ve anılan sürümün kaydı bellekte durur.
+- MUST: Bir sürüm değiştirilmez. İfadenin anlamı değişince bir sonraki `rev` ile yeni kayıt eklenir; eski kayıt silinmez.
 
-Sürüm sabitlemesi, bir koşunun ya da sonucun dayanağının **hangi hâline** dayandığını kaydeder. Bu olmadan dayanak değiştiğinde eski sonucun hâlâ geçerli olup olmadığı sorulamaz.
+Sürüm sabitlemesi, bir koşunun ya da sonucun dayanağının **hangi hâline** dayandığını kaydeder. Bu olmadan dayanak değiştiğinde eski sonucun hâlâ geçerli olup olmadığı sorulamaz. Eski kayıt yerinde durduğu için `footprint` bir sonucun dayandığı sürümü okur, sonradan yazılanı değil: kaynağı değişmiş bir aksiyoma eski sürümünden dayanan sonuç, eski kaynağı gösterir ve `stale` olur.
 
 ### SSS-MEM-002: Dayanak çizgesi döngüsüzdür
 
@@ -60,6 +61,7 @@ Sürüm sabitlemesi, bir koşunun ya da sonucun dayanağının **hangi hâline**
 
 - MUST: Bir sonucu türetmeye ya da bir yöntemi yazmaya başlamadan önce aynı hedef için kayıtlı `attempt`, `result` ve `decision` notları okunur.
 - MUST: Başarısız ve sonuçsuz denemeler de kaydedilir. Bir denemenin `outcome` değeri `fail` ya da `inconclusive` ise neden öyle olduğu `statement` alanına yazılır.
+- MUST: Deneme dayanak değildir. `result`, `method`, `definition` ve `observation` türündeki not bir `attempt` notuna dayanamaz; denemede görülen olgu ayrı bir `observation` olarak kaydedilir ve sonuç ona dayanır. Yalnızca `decision`, `question`, `conjecture` ve başka bir `attempt` bir denemeyi anabilir.
 
 Bu kural [SSS-AGT-002](../AGENTS.md) kuralının bellek karşılığıdır. Aynı şeyi yeniden keşfetmenin önündeki tek engel, önceki denemenin bulunabilir olmasıdır.
 
@@ -74,8 +76,8 @@ Kurallar üç soruyu ucuz kılmak için vardır.
 
 | Soru | Sorgu | Lean'deki karşılığı |
 |---|---|---|
-| Bu sonuç nihayetinde neye dayanıyor? | `footprint`: aksiyomlar, gözlemler, kaynaklar, boşluklar | Bir teoremin aksiyomlarını listelemek |
-| Bunu değiştirirsem ne etkilenir? | `dependents`: doğrudan ve dolaylı dayananlar | Bir tanım değişince yeniden derlenenler |
+| Bu sonuç nihayetinde neye dayanıyor? | `footprint`: sabitlenen sürümleriyle aksiyomlar, gözlemler, kaynaklar, boşluklar, anılan denemeler | Bir teoremin aksiyomlarını listelemek |
+| Bunu değiştirirsem ne etkilenir? | `dependents`: herhangi bir sürümüne doğrudan ya da dolaylı dayanan güncel notlar | Bir tanım değişince yeniden derlenenler |
 | Bunu daha önce denedik mi? | `attempts_for`: hedefe yönelik denemeler ve sonuçları | Karşılığı yok; araştırma günlüğü |
 
 İkinci sütundaki üç işlev ve yukarıdaki altı kural `prototypes/notes.py` içinde çalışır; örnek bellek `schemas/examples/notes.example.json`, şema [note.schema.json](../schemas/note.schema.json) dosyasıdır. Şema tek notun biçimini, `check_store` notlar arası kuralları (tanımsız dayanak, olmayan sürüm, döngü, yinelenen kimlik) denetler.
@@ -94,7 +96,7 @@ flowchart BT
     V --> N
 ```
 
-`mean_unbiased` için durum `grounded`dir. `normal_interval` notu yakınsama hızını göstermediğini `gaps` alanında söyler ve `incomplete` olur; ona dayanan her not da öyle olur. `iid_sample` aksiyomu ikinci sürüme geçtiğinde üç sonuç birden `stale` olur, `sample_mean` tanımı etkilenmez. Bu davranışların hepsi `prototypes/test_notes.py` içinde sınanmıştır.
+`mean_unbiased` için durum `grounded`dir. `normal_interval` notu yakınsama hızını göstermediğini `gaps` alanında söyler ve `incomplete` olur; ona dayanan her not da öyle olur. `iid_sample` aksiyomunun ikinci sürümü eklendiğinde üç sonuç birden `stale` olur, `sample_mean` tanımı etkilenmez. Bu davranışların hepsi `prototypes/test_notes.py` içinde sınanmıştır.
 
 ## Yapı ekseni ile kanıt ekseni
 
