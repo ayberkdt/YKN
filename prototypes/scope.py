@@ -18,14 +18,24 @@ Scope = dict[str, dict[str, Any]]
 
 
 def _kind(constraint: dict[str, Any]) -> str:
+    """Validate one constraint and return its kind; malformed input is never widened."""
+    if not isinstance(constraint, dict):
+        raise ValueError(f"a constraint is a mapping: {constraint!r}")  # noqa: TRY004 - one error type
     kinds = [k for k in ("any", "set", "interval", "points") if k in constraint]
     if len(kinds) != 1 or len(constraint) != 1:
         raise ValueError(f"a constraint has exactly one kind: {constraint!r}")
-    if kinds[0] == "interval":
-        lo, hi = constraint["interval"]
-        if not lo <= hi:
+    kind, value = kinds[0], constraint[kinds[0]]
+    if kind == "any":
+        if value is not True:
+            raise ValueError("'any' admits only the value true; omit the dimension otherwise")
+    elif kind == "interval":
+        if not isinstance(value, (list, tuple)) or len(value) != 2 or not _numeric(list(value)):
+            raise ValueError("an interval is a pair of numbers")
+        if not value[0] <= value[1]:  # also rejects NaN
             raise ValueError("interval bounds are ordered")
-    return kinds[0]
+    elif not isinstance(value, (list, tuple)) or not value:
+        raise ValueError(f"'{kind}' is a nonempty list of values")
+    return kind
 
 
 def _numeric(values: list[Any]) -> bool:
@@ -33,14 +43,14 @@ def _numeric(values: list[Any]) -> bool:
 
 
 def _dimension(ev: dict[str, Any] | None, req: dict[str, Any] | None) -> str:
-    if ev is None:
+    ev_kind = None if ev is None else _kind(ev)  # both sides are validated before any answer
+    req_kind = None if req is None else _kind(req)
+    if ev is None or ev_kind is None:
         return "unknown"  # the evidence is silent on this dimension
-    ev_kind = _kind(ev)
     if ev_kind == "any":
         return "true"
-    if req is None:
+    if req is None or req_kind is None:
         return "unknown"  # the request did not restrict what the evidence restricts
-    req_kind = _kind(req)
     if req_kind == "any":
         return "false"
     if req_kind == "interval":

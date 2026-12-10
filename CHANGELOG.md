@@ -16,6 +16,14 @@
 
 ### Fixed
 
+Dış kaynak kodu incelemesinin altı tespiti kaynakta doğrulandı ve her biri için önce kalan bir test yazıldı (14 yeni test, toplam 49):
+
+- `bounds.py`: sertifikada beyan edilen sınır artık girdi katsayılarıyla aynı kurala tabidir; kayan noktalı, negatif ya da sayı olmayan beyan reddedilir.
+- `scope.py`: `{"any": false}` bütün kapsamı temsil ediyordu. Biçimi bozuk kısıt artık hata verir; kısıtlar yanıt üretilmeden önce iki tarafta da doğrulanır.
+- `claims.py`: boş `all_of` hiç kanıt olmadan karşılanmış sayılıyordu; boş `all_of` ve `any_of` reddedilir.
+- `scan.py`: sonradan yeniden bağlanan dekoratör ve modül adlarına güvenilmez; kayıt `SE3002` ile `unsupported` olur.
+- `scimeta_shim.py`: `metadata_of` derin kopya döndürür ve bildirimdeki değişebilir değerler kopyalanarak saklanır.
+- [VERIFICATION.md](VERIFICATION.md): CI sonuçlarıyla çelişen dört satır güncellendi; ilk commit'ten beri bozuk olan V-25 satırı onarıldı.
 - İlk CI koşusu kırmızıydı: `pytest` sonrasında oluşan `.pytest_cache/README.md` denetleyicide "README'de listelenmemiş belge" kusuru veriyordu.
 
 ## 0.2 (2026-12-10)

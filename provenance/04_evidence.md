@@ -23,7 +23,7 @@ C1, uygulama bağı kurulmadan C2'yi vermez; C2, C3 hakkında bir şey söylemez
 ### SSS-PRV-005: Destek durumu türetilir, elle yazılmaz
 
 - MUST: Hiçbir kayıt `verified` ya da eşdeğeri bir alan taşımaz. `support` sorgu anında, kanıt gereksinimi ile uygulanabilir kanıtlardan hesaplanır.
-- MUST: Kanıt gereksinimi açık ve sürümlüdür: yaprak bir kanıt türüdür; `all_of` ve `any_of` iç içe kullanılabilir.
+- MUST: Kanıt gereksinimi açık ve sürümlüdür: yaprak bir kanıt türüdür; `all_of` ve `any_of` iç içe kullanılabilir. İkisi de boş olamaz: boş bir `all_of` hiç kanıt olmadan karşılanmış sayılırdı. Şema ve `prototypes/claims.py` boş listeyi reddeder.
 - MUST: Uygulanabilir olumsuz kanıt, başka destek bulunsa da görünür kalır. Gereksinim karşılanıyor ve uygulanabilir bir `fail` varsa durum `review_required`dir; `supported` değildir.
 - MUST: `pass`, `fail` ya da `inconclusive` sonuçlu kayıt konu sürümünü, dosya özetini, üreteni ve zamanı taşır; şema bunu zorlar.
 
@@ -50,6 +50,8 @@ Kapsam, boyut adından kısıta bir eşlemedir. Dört kısıt türü vardır.
 | `{"set": [...]}` | Kesin ayrık üyelik | `{"set": ["numpy"]}` |
 | `{"interval": [a, b]}` | Kapalı aralık; teorem ya da kapsama kanıtıyla | `{"interval": [0, 1]}` |
 | `{"points": [...]}` | Sınanmış noktalar | `{"points": [2, 3, 6]}` |
+
+Biçimi bozuk kısıt hiçbir zaman genişletilmez; hata verir. `{"any": false}`, boş ya da liste olmayan `set` ve `points`, iki sayıdan oluşmayan `interval` reddedilir. Bir boyutu kısıtlamamak için boyut yazılmaz.
 
 `contains(kanıt, istek)` her boyut için ayrı hesaplanır.
 

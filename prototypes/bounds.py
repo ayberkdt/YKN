@@ -20,6 +20,8 @@ Graph = dict[str, dict[str, Any]]
 def _fraction(name: str, value: Any) -> Fraction:
     if isinstance(value, float):
         raise TypeError(f"{name}: binary floats are not accepted; pass a string or Fraction")
+    if isinstance(value, bool) or not isinstance(value, (int, str, Fraction)):
+        raise TypeError(f"{name}: expected an int, a decimal or rational string, or a Fraction")
     result = Fraction(value)
     if result < 0:
         raise ValueError(f"{name} must be nonnegative")
@@ -67,6 +69,12 @@ def check_certificate(graph: Graph, claimed: dict[str, Any]) -> list[str]:
             defects.append(f"{name}: no claimed bound")
         elif name not in computed:
             defects.append(f"{name}: not in graph")
-        elif Fraction(claimed[name]) < computed[name]:
-            defects.append(f"{name}: claimed {claimed[name]} < required {computed[name]}")
+        else:
+            try:  # a claimed bound obeys the same input rules as the graph coefficients
+                claim = _fraction(name, claimed[name])
+            except (TypeError, ValueError, ZeroDivisionError):
+                defects.append(f"{name}: invalid claimed bound")
+                continue
+            if claim < computed[name]:
+                defects.append(f"{name}: claimed {claimed[name]} < required {computed[name]}")
     return defects

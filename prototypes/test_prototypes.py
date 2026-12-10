@@ -318,3 +318,100 @@ def test_method_schema_rejects_inconsistent_records() -> None:
     assert list(validator.iter_errors(executable_without_checker))
     verified_flag = {**base, "verified": True}
     assert list(validator.iter_errors(verified_flag))
+
+
+# --- regressions from the external source review of 2026-12-10 ---------------
+
+
+def test_certificate_rejects_float_and_negative_claims() -> None:
+    exact = {k: str(v) for k, v in compute_bounds(GRAPH).items()}
+    assert check_certificate(GRAPH, exact) == []
+    # 0.5 is an exact binary float and far above the required bound; it is still not accepted.
+    assert check_certificate(GRAPH, {**exact, "z": 0.5}) == ["z: invalid claimed bound"]
+    assert check_certificate(GRAPH, {**exact, "z": "not a number"}) == ["z: invalid claimed bound"]
+    assert check_certificate(GRAPH, {**exact, "z": None}) == ["z: invalid claimed bound"]
+    assert check_certificate({"r": {"error": "0"}}, {"r": "-1"}) == ["r: invalid claimed bound"]
+
+
+@pytest.mark.parametrize(
+    "constraint",
+    [{"any": False}, {"any": 1}, {"set": "abc"}, {"points": 3}, {"interval": [1]}, {"interval": ["a", "b"]}, {}],
+)
+def test_malformed_constraints_are_rejected(constraint: dict[str, object]) -> None:
+    with pytest.raises(ValueError):
+        contains({"x": constraint}, {"x": {"set": [1]}})  # type: ignore[dict-item]
+    with pytest.raises(ValueError):
+        contains({"x": {"set": [1]}}, {"x": constraint})  # type: ignore[dict-item]
+
+
+@pytest.mark.parametrize("requirement", [{"all_of": []}, {"any_of": []}, {"all_of": [{"any_of": []}]}])
+def test_empty_requirements_are_rejected(requirement: dict[str, object]) -> None:
+    with pytest.raises(ValueError):
+        claim_status(requirement, [])
+
+
+REBOUND = '''
+from scimeta import source, scientific_method
+import scimeta as sm
+
+def source(*a, **k):
+    return lambda f: f
+
+sm = object()
+
+@source("REF-X", where="eq. 1")
+def a(): ...
+
+@sm.source("REF-X", where="eq. 1")
+def b(): ...
+
+@scientific_method("example.a.b", operation="x.y")
+def c(): ...
+
+class K:
+    scientific_method = staticmethod(lambda *a, **k: (lambda f: f))
+
+    @scientific_method("example.a.c", operation="x.y")
+    def d(self): ...
+
+def helper():
+    source = 1  # a local in a function body rebinds nothing at module scope
+    return source
+'''
+
+
+def test_scanner_does_not_trust_rebound_decorator_names() -> None:
+    records = {r["symbol"]: r for r in scan_source(REBOUND, "m.py")}
+    for symbol in ("a", "b", "K.d"):
+        assert records[symbol]["status"] == "unsupported", symbol
+        assert records[symbol]["code"] == "SE3002"
+        assert records[symbol]["declarations"] == []
+    assert records["c"]["status"] == "extracted"
+    assert records["c"]["declarations"][0]["decorator"] == "scientific_method"
+
+
+def test_local_names_in_function_bodies_do_not_shadow() -> None:
+    text = (
+        "from scimeta import source\n"
+        "def helper():\n    source = 1\n    return source\n"
+        "@source('REF-X', where='eq. 1')\ndef f(): ...\n"
+    )
+    record = next(r for r in scan_source(text, "m.py") if r["symbol"] == "f")
+    assert record["status"] == "extracted"
+
+
+def test_metadata_cannot_be_mutated_through_returned_or_passed_objects() -> None:
+    conditions = ["C.finite"]
+
+    @scientific_method("example.a.b", operation="x.y", conditions=conditions)
+    @source("REF-X", where="eq. 1")
+    def f() -> None: ...
+
+    conditions.append("C.injected")
+    view = metadata_of(f)
+    assert view is not None
+    view["method"]["operation"] = "tampered"
+    view["method"]["conditions"].append("C.tampered")
+    again = metadata_of(f)
+    assert again is not None
+    assert again["method"] == {"method_id": "example.a.b", "operation": "x.y", "conditions": ["C.finite"]}

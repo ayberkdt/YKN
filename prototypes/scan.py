@@ -31,18 +31,68 @@ def _aliases(tree: ast.Module, shim_modules: frozenset[str]) -> tuple[dict[str, 
     return names, modules
 
 
-def _decorator_name(node: ast.expr, names: dict[str, str], modules: set[str]) -> str | None:
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+
+def _bindings(body: list[ast.stmt]) -> list[str]:
+    """Names bound in one scope, one entry per binding; nested scopes are not entered."""
+    found: list[str] = []
+    stack: list[ast.AST] = list(body)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            found.append(node.name)
+            continue
+        if isinstance(node, (ast.Lambda, *_COMPREHENSIONS)):
+            continue
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                found.append("*" if alias.name == "*" else alias.asname or alias.name.split(".")[0])
+            continue
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            found.append(node.id)
+        elif isinstance(node, ast.ExceptHandler) and node.name or isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+            found.append(node.name)
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            found.append(node.rest)
+        stack.extend(ast.iter_child_nodes(node))
+    return found
+
+
+def _rebound(tree: ast.Module, known: set[str]) -> set[str]:
+    """Known decorator or module names that no longer provably refer to the shim.
+
+    The shim import is the one expected module-level binding of each name; any
+    other binding (assignment, def, class, second import, loop target, ``del``,
+    ``global``) makes the name untrusted for the whole module, regardless of
+    statement order. Not covered: ``exec``, ``globals()`` writes, monkeypatching
+    from another module. Those need a runtime check, which this scanner never does.
+    """
+    bound = _bindings(tree.body)
+    suspect = {name for name in known if bound.count(name) != 1}
+    if "*" in bound:
+        suspect |= known  # a star import may rebind anything
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Global):
+            suspect |= known & set(node.names)
+    return suspect
+
+
+def _decorator_name(
+    node: ast.expr, names: dict[str, str], modules: set[str], rebound: set[str]
+) -> tuple[str | None, bool]:
+    """Return (decorator name, trusted). An untrusted name is reported, never extracted."""
     target = node.func if isinstance(node, ast.Call) else node
-    if isinstance(target, ast.Name):
-        return names.get(target.id)
+    if isinstance(target, ast.Name) and target.id in names:
+        return names[target.id], target.id not in rebound
     if (
         isinstance(target, ast.Attribute)
         and isinstance(target.value, ast.Name)
         and target.value.id in modules
         and target.attr in DECORATORS
     ):
-        return target.attr
-    return None
+        return target.attr, target.value.id not in rebound
+    return None, True
 
 
 def _literal_call(node: ast.expr) -> dict[str, Any] | None:
@@ -77,12 +127,15 @@ def scan_source(
             {"path": path, "symbol": None, "line": exc.lineno or 0, "status": "error", "code": "SE3001"}
         ]
     names, modules = _aliases(tree, shim_modules)
+    known = set(names) | modules
     records: list[dict[str, Any]] = []
 
-    def visit(body: list[ast.stmt], prefix: str, public_scope: bool) -> None:
+    def visit(body: list[ast.stmt], prefix: str, public_scope: bool, rebound: set[str]) -> None:
         for node in body:
             if isinstance(node, ast.ClassDef):
-                visit(node.body, f"{prefix}{node.name}.", public_scope and not node.name.startswith("_"))
+                inner = rebound | (known & set(_bindings(node.body)))
+                public = public_scope and not node.name.startswith("_")
+                visit(node.body, f"{prefix}{node.name}.", public, inner)
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             record: dict[str, Any] = {
@@ -95,10 +148,10 @@ def scan_source(
                 "code": None,
             }
             for decorator in node.decorator_list:
-                name = _decorator_name(decorator, names, modules)
+                name, trusted = _decorator_name(decorator, names, modules, rebound)
                 if name is None:
                     continue
-                literal = _literal_call(decorator)
+                literal = _literal_call(decorator) if trusted else None
                 if literal is None:
                     record["status"], record["code"] = "unsupported", "SE3002"
                 else:
@@ -111,5 +164,5 @@ def scan_source(
                 record["status"], record["code"] = "unclassified", "SE3003"
             records.append(record)
 
-    visit(tree.body, "", True)
+    visit(tree.body, "", True, _rebound(tree, known))
     return sorted(records, key=lambda r: (r["line"], r["symbol"] or ""))

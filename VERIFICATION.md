@@ -33,16 +33,16 @@ Ortam: Windows 11, Python 3.12.1, pytest 9.0.2, jsonschema 4.22.0, ruff 0.17.2, 
 
 | Kayıt | Komut | Sonuç |
 |---|---|---|
-| V-20 | `python -m pytest prototypes -q` | 35 geçti, çıkış 0 |
+| V-20 | `python -m pytest prototypes -q` | 49 geçti, çıkış 0 |
 | V-21 | `python -m mypy --strict` (7 prototip modülü) | Sorun yok, çıkış 0 |
 | V-22 | `python -m pip install --help` içinde `group` araması | Eşleşme yok (pip 25.0.1) |
 | V-23 | Şablondan iskelet: `python -m build`; wheel'in temiz ortama kurulumu; `pip check`; içe aktarma; 3 test; `ruff check`; `ruff format --check`; `mypy` | Hepsi çıkış 0. `METADATA`: `License-Expression: BSD-3-Clause`, `Requires-Python: >=3.11`. Dosyalar: `dist-info/licenses/LICENSE`, `py.typed`, `resources/vocabulary.json`. `__file__` temiz ortamı gösterdi |
 | V-24 | `python tools/check_blueprint.py` | 0 kusur, çıkış 0 |
-X Çıkış 0 |
+| V-25 | `python -m ruff check prototypes tools --line-length 110` | Çıkış 0 |
 
 V-23 notları: derleme yalıtılmış ortamda yapıldı ve setuptools'un gereken sürümü PyPI'dan indirildi (makinede kurulu sürüm 70.0.0). Lisans alanları yalnızca bu sınama için geçici bir değerle açıldı; şablonda yorum satırıdır. İskelet dosyaları geçici bir dizinde oluşturuldu ve pakete dahil değildir. İlk koşuda `ruff` bir satır uzunluğu hatası buldu; test düzeltildi ve şablondaki son hâli yeniden koşturuldu.
 
-Prototip testlerinin kapsadıkları: dekoratörün aynı nesneyi döndürmesi ve imzayı koruması; bağlantı sırasından bağımsızlık; geçersiz ve çelişen bildirimlerin reddi; üç değerli bağlaçların dokuz girdi birleşimi; kapsam içerme tablosu; sürüm uyuşmazlığında `stale`; türetilmiş destek durumları; çalışılmış sınır örneğinin kesin değerleri (`0.003`, `0.011`, `0.01405`); sertifika denetleyicisinin altı ret durumu; kanonik JSON'un sıra ve Unicode biçiminden bağımsızlığı; içe aktarmada hata veren modülün çalıştırılmadan taranması; dört şemanın örnekleri kabul, dört tutarsız kaydı reddetmesi.
+Prototip testlerinin kapsadıkları: dekoratörün aynı nesneyi döndürmesi ve imzayı koruması; bağlantı sırasından bağımsızlık; geçersiz ve çelişen bildirimlerin reddi; üç değerli bağlaçların dokuz girdi birleşimi; kapsam içerme tablosu; sürüm uyuşmazlığında `stale`; türetilmiş destek durumları; çalışılmış sınır örneğinin kesin değerleri (`0.003`, `0.011`, `0.01405`); sertifika denetleyicisinin altı ret durumu ve kayan noktalı, negatif ya da sayı olmayan beyanın reddi; biçimi bozuk kapsam kısıtının ve boş `all_of`/`any_of` gereksiniminin reddi; yeniden bağlanmış dekoratör adına güvenilmemesi; üstverinin dışarıdan değiştirilememesi; kanonik JSON'un sıra ve Unicode biçiminden bağımsızlığı; içe aktarmada hata veren modülün çalıştırılmadan taranması; dört şemanın örnekleri kabul, dört tutarsız kaydı reddetmesi.
 
 Test standardındaki el hesabı (`A = [[1, 2], [0, 1]]`, `P = diag(4, 9)` için `A P Aᵀ = [[40, 18], [18, 9]]`) elle yeniden hesaplanmıştır; kod olarak çalıştırılmamıştır.
 
@@ -55,11 +55,11 @@ Deponun kendi CI'ı (`.github/workflows/ci.yml`) 10 Aralık 2026'da GitHub'da ko
 | Kozmos, Uncertis, RPL ve Toporlogy'nin mevcut kodu, API'si ve politikaları | v0.1'den aktarıldı; depolar açılmadı |
 | İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |
 | V-02, V-03, V-06 kayıtlarının bibliyografik alanları | Sayfalar okunamadı |
-| CI iş akışı | Çalıştırılmadı; `@v7` ana etiketlerinin varlığı ve matris hücrelerinin koşucularda bulunması denetlenmedi |
+| [Şablondaki](templates/01_bootstrap.md) CI iş akışı | Çalıştırılmadı. Bu deponun CI'ı `checkout@v7` ve `setup-python@v7` etiketlerini 3.11–3.13 ile kullandı; şablonun 3.14–3.15 hücreleri, `upload-artifact@v7` ve derleme işi denenmedi |
 | `CITATION.cff` | YAML olarak ayrıştı; CFF şemasına karşı doğrulanmadı |
-| README rozetleri ve GitHub görünümü | Depo henüz gönderilmediği için sayfa GitHub'da görülmedi |
-| Python 3.11, 3.13, 3.14, 3.15 ile uyum | Yalnızca 3.12.1'de koşuldu |
-| Linux ve macOS'ta aynı özet | Yalnızca Windows'ta koşuldu |
+| README rozetleri ve GitHub görünümü | Depo gönderildi; sayfa tarayıcıda açılıp bakılmadı |
+| Python 3.14 ve 3.15 ile uyum | Koşulmadı. Prototip testleri CI'da 3.11, 3.12 ve 3.13 ile geçti; `mypy`, `ruff` ve şablon derlemesi yalnızca 3.12.1'de koştu |
+| macOS'ta aynı özet | Koşulmadı. Testler Windows ve Ubuntu'da geçti |
 | `twine check` | Kurulu değil; koşulmadı |
 | PyPI adının alınabilirliği | 404 yalnızca kayıtlı proje olmadığını gösterir; benzer ad kuralları ve marka denetlenmedi |
 | Hata yayılım yinelemesinin ispatı | Kâğıt üzerinde taslak; Lean'de biçimselleştirilmedi |
@@ -68,4 +68,4 @@ Deponun kendi CI'ı (`.github/workflows/ci.yml`) 10 Aralık 2026'da GitHub'da ko
 
 ## Bu defterin bakımı
 
-Bir ifade doğrulandığında ilgili satır üst tablolardan birine, komutu ya da adresiyle taşınır. Yeniden çalıştırılabilir denetimler (V-20, V-21, V-24, V-25) P0'da CI'a bağlanır; o noktadan sonra geçerli olan CI çıktısıdır, bu tablo değil.
+Bir ifade doğrulandığında ilgili satır üst tablolardan birine, komutu ya da adresiyle taşınır. V-20 ve V-24 bu deponun CI'ına bağlıdır; onlar için geçerli olan CI çıktısıdır, bu tablo değil. V-21 ve V-25 CI'da koşmaz; P0'da bağlanır.

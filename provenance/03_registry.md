@@ -21,12 +21,13 @@ Katalog, bir deponun bütün yöntem sözleşmelerinin, atıf bağlantılarını
 | `import scimeta as sm` ve `@sm.infrastructure(...)` | Modül takma adı çözülür |
 | Sınıf içindeki metot | `Model.density` olarak kaydedilir |
 | Değişkenle verilen anahtar (`@src(KEY, ...)`) | `unsupported`, `SE3002` |
+| Dekoratör adı modülde ya da sınıf gövdesinde yeniden bağlanmış (atama, `def`, ikinci içe aktarma, `global`, yıldızlı içe aktarma) | `unsupported`, `SE3002`; bildirim çıkarılmaz |
 | Dekoratörsüz public işlev | `unclassified`, `SE3003` |
 | `_` ile başlayan dekoratörsüz işlev | Kaydedilmez |
 | Sözdizimi hatası | `error`, `SE3001` |
 | 2 MB'ı aşan dosya | `error`, `SE3004` |
 
-Taslağın kapsamadığı ve P2'de yazılacak durumlar: `__all__` ve yeniden dışa aktarma zincirinin çözülmesi, yan bildirim (M0) ile dekoratör kayıtlarının birleştirilmesi, ad alanı paketleri, `typing.overload`, sembolik bağ ve dizin dışına çıkan yol denetimi, sabit kayıt nesnesine başvuru (`@source(JCGM_EQ_13)`). Hangi dekoratör ve modül adlarının tanınacağı `pyproject.toml` içindeki `[tool.scievidence]` bölümünden okunur.
+Yeniden bağlama denetimi korumacıdır: ifade sırasına bakmaz ve aynı adın iki kez içe aktarılmasını da güvenilmez sayar. `exec`, `globals()` üzerinden yazma ve başka modülden yamalama statik olarak görülemez. Taslağın kapsamadığı ve P2'de yazılacak durumlar: `__all__` ve yeniden dışa aktarma zincirinin çözülmesi, yan bildirim (M0) ile dekoratör kayıtlarının birleştirilmesi, ad alanı paketleri, `typing.overload`, sembolik bağ ve dizin dışına çıkan yol denetimi, sabit kayıt nesnesine başvuru (`@source(JCGM_EQ_13)`). Hangi dekoratör ve modül adlarının tanınacağı `pyproject.toml` içindeki `[tool.scievidence]` bölümünden okunur.
 
 ## Dizinin kurulması
 

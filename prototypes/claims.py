@@ -31,6 +31,10 @@ def satisfied(requirement: Requirement, evidence: list[Evidence]) -> tuple[bool,
             return False, [f"{kind}: missing"]
         states = sorted({f"{e['outcome']}/{e['applicability']}" for e in same})
         return False, [f"{kind}: {', '.join(states)}"]
+    for form in ("all_of", "any_of"):
+        # An empty conjunction would be vacuously satisfied: support with no evidence at all.
+        if form in requirement and not (isinstance(requirement[form], list) and requirement[form]):
+            raise ValueError(f"'{form}' is a nonempty list of requirements")
     if "all_of" in requirement:
         parts = [satisfied(r, evidence) for r in requirement["all_of"]]
         return all(ok for ok, _ in parts), [m for ok, miss in parts if not ok for m in miss]

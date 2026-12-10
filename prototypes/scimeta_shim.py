@@ -9,6 +9,7 @@ from disk or sent over the network. See provenance/01_citations.md.
 from __future__ import annotations
 
 from collections.abc import Callable
+from copy import deepcopy
 from typing import Any, TypeVar
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -96,7 +97,7 @@ def scientific_method(method_id: str, *, operation: str, **spec: Any) -> Callabl
             raise ValueError("a callable declares exactly one method_id")
         if meta["infrastructure"] is not None:
             raise ValueError("an infrastructure exemption cannot be a scientific method")
-        meta["method"] = {"method_id": method_id, "operation": operation, **spec}
+        meta["method"] = {"method_id": method_id, "operation": operation, **deepcopy(spec)}
         return _store(fn, meta)
 
     return decorate
@@ -117,6 +118,6 @@ def infrastructure(reason: str) -> Callable[[F], F]:
 
 
 def metadata_of(fn: Callable[..., Any]) -> dict[str, Any] | None:
-    """Return the attached metadata of a loaded callable, or None."""
+    """Return an independent deep copy of the attached metadata, or None."""
     current = getattr(fn, ATTR, None)
-    return None if current is None else dict(current)
+    return None if current is None else deepcopy(current)
