@@ -46,6 +46,8 @@ Prototip testlerinin kapsadıkları: dekoratörün aynı nesneyi döndürmesi ve
 
 Test standardındaki el hesabı (`A = [[1, 2], [0, 1]]`, `P = diag(4, 9)` için `A P Aᵀ = [[40, 18], [18, 9]]`) elle yeniden hesaplanmıştır; kod olarak çalıştırılmamıştır.
 
+Deponun kendi CI'ı (`.github/workflows/ci.yml`) 10 Aralık 2026'da GitHub'da koştu. `003a070` commit'inde altı işin hepsi `check_blueprint.py` adımında kaldı (`.pytest_cache/README.md` belge sayılıyordu); `531db75` commit'inde altı iş de geçti: Python 3.11, 3.12 ve 3.13, Ubuntu ve Windows. Sonuçlar GitHub Actions API'sinden okundu; bu koşu yukarıdaki şablon CI'ını değil, yalnızca bu deponun iki komutunu sınar.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
@@ -54,7 +56,6 @@ Test standardındaki el hesabı (`A = [[1, 2], [0, 1]]`, `P = diag(4, 9)` için 
 | İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |
 | V-02, V-03, V-06 kayıtlarının bibliyografik alanları | Sayfalar okunamadı |
 | CI iş akışı | Çalıştırılmadı; `@v7` ana etiketlerinin varlığı ve matris hücrelerinin koşucularda bulunması denetlenmedi |
-| Deponun kendi CI'ı (`.github/workflows/ci.yml`) | YAML olarak ayrıştı; GitHub'da hiç koşmadı. Komutları yalnızca Windows ve Python 3.12.1'de koştu |
 | `CITATION.cff` | YAML olarak ayrıştı; CFF şemasına karşı doğrulanmadı |
 | README rozetleri ve GitHub görünümü | Depo henüz gönderilmediği için sayfa GitHub'da görülmedi |
 | Python 3.11, 3.13, 3.14, 3.15 ile uyum | Yalnızca 3.12.1'de koşuldu |
