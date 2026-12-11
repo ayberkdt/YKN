@@ -243,7 +243,7 @@ FORBIDDEN_ATTRIBUTES = {"system", "popen", "startfile"} | FORBIDDEN_BUILTINS - {
 
 
 def test_memory_imports_only_core_until_the_catalog_link() -> None:
-    """M1 rests on ``_core`` alone; the ``catalog`` edge of the table opens in M2."""
+    """M1 and M2 rest on ``_core`` alone; the ``catalog`` edge opens once P2 writes the catalog."""
     package = SRC / PACKAGE / "memory"
     paths = sorted(package.rglob("*.py"))
     assert paths, "src/ykn/memory is missing"

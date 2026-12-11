@@ -24,6 +24,18 @@ reading the store directory given by ``--store`` (default ``notes``):
 * ``why <id>[@rev]``: standing with reasons and the footprint;
 * ``impact <id>``: current dependents (with their standing) and attempts.
 
+Index and search (ROADMAP M2, memory/03_store_and_retrieval.md):
+
+* ``index build``: write the rebuildable index (default
+  ``<store>/.ykn/index.sqlite``); ``2`` on a store with defects, ``3`` if a
+  file could not be read or the files changed during the build;
+* ``search <text>``: the approximate path. Ranked current revisions with
+  ``--kind``, ``--namespace`` and the exact ``--method-id`` filter, ``--limit``
+  (at most 25) and ``--cursor``; the response is ``truncated`` with a
+  ``next_cursor`` when more matches follow. A stale, missing or unreadable
+  index is reported as a warning (``index_stale``, ``index_missing``,
+  ``index_unreadable``) and the query is answered from the note files.
+
 A query on a store with defects, or on an id that is not on record, is a
 usage or schema error (``2``).
 """
@@ -32,13 +44,33 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from enum import IntEnum
+from pathlib import Path
 from typing import Any, Final, TextIO
 
 from ykn import __version__
-from ykn.memory import FileDefect, LoadedStore, NoteStore, load_store, parse_pin
+from ykn._core.identifiers import IdKind, is_valid
+from ykn.memory import (
+    DEFAULT_LIMIT,
+    MAX_LIMIT,
+    NOTE_KINDS,
+    Corpus,
+    FileDefect,
+    IndexBuildError,
+    LoadedStore,
+    NoteStore,
+    SearchError,
+    build_index,
+    load_store,
+    open_source,
+    parse_pin,
+    search,
+)
+from ykn.memory.search import PostingSource
 
 __all__ = [
     "ENVELOPE_FIELDS",
@@ -157,6 +189,17 @@ class _CommandError(Exception):
         self.warnings = tuple(warnings)
 
 
+@dataclass
+class _Reply:
+    """What a command answers: exit code, JSON payload, human lines, warnings, cursor."""
+
+    code: ExitCode
+    payload: dict[str, Any]
+    lines: list[str]
+    warnings: list[str] = field(default_factory=list)
+    next_cursor: str | None = None
+
+
 def _load(store: str) -> LoadedStore:
     try:
         return load_store(store)
@@ -199,7 +242,7 @@ def _bullets(items: Iterable[str]) -> list[str]:
     return lines or ["  (none)"]
 
 
-def _cmd_check(args: argparse.Namespace) -> tuple[ExitCode, dict[str, Any], list[str], list[str]]:
+def _cmd_check(args: argparse.Namespace) -> _Reply:
     loaded = _load(args.store)
     code = ExitCode.OK
     if loaded.defects:
@@ -213,10 +256,10 @@ def _cmd_check(args: argparse.Namespace) -> tuple[ExitCode, dict[str, Any], list
     }
     lines = [str(d) for d in loaded.defects]
     lines.append(f"{args.store}: {len(loaded.files)} note(s), {len(loaded.defects)} defect(s)")
-    return code, payload, lines, list(loaded.warnings)
+    return _Reply(code, payload, lines, list(loaded.warnings))
 
 
-def _cmd_show(args: argparse.Namespace) -> tuple[ExitCode, dict[str, Any], list[str], list[str]]:
+def _cmd_show(args: argparse.Namespace) -> _Reply:
     loaded, notes = _valid_store(args.store)
     name, rev = _target(args.id, notes, allow_rev=True)
     key = notes.key(name, rev)
@@ -235,22 +278,28 @@ def _cmd_show(args: argparse.Namespace) -> tuple[ExitCode, dict[str, Any], list[
         "reasons": reasons,
         "body": note_file.body,
     }
+    if "method_id" in header:
+        # The note side of the link to code; the static catalog (P2) that
+        # would confirm the code declares this method is not written yet.
+        payload["code_link"] = {"method_id": header["method_id"], "catalog": "pending"}
     lines = [f"{name}@{key[1]} ({header['kind']})  file: {note_file.path}"]
     if key[1] != current:
         lines.append(f"older revision; current is @{current}")
     lines += [f"standing: {state}", *_bullets(reasons), f"statement: {header['statement']}"]
-    for field in ("basis", "goal", "outcome"):
-        if field in header:
-            lines.append(f"{field}: {header[field]}")
-    for field in ("uses", "gaps", "sources"):
-        if header.get(field):
-            lines += [f"{field}:", *_bullets(header[field])]
+    for name in ("basis", "goal", "outcome"):
+        if name in header:
+            lines.append(f"{name}: {header[name]}")
+    if "method_id" in header:
+        lines.append(f"method_id: {header['method_id']} (code catalog not written; link unchecked)")
+    for name in ("uses", "gaps", "sources"):
+        if header.get(name):
+            lines += [f"{name}:", *_bullets(header[name])]
     if note_file.body.strip():
         lines += ["", note_file.body.strip("\n")]
-    return ExitCode.OK, payload, lines, []
+    return _Reply(ExitCode.OK, payload, lines)
 
 
-def _cmd_why(args: argparse.Namespace) -> tuple[ExitCode, dict[str, Any], list[str], list[str]]:
+def _cmd_why(args: argparse.Namespace) -> _Reply:
     _, notes = _valid_store(args.store)
     name, rev = _target(args.id, notes, allow_rev=True)
     key = notes.key(name, rev)
@@ -267,10 +316,10 @@ def _cmd_why(args: argparse.Namespace) -> tuple[ExitCode, dict[str, Any], list[s
     lines = [f"{name}@{key[1]}: {state}", "reasons:", *_bullets(reasons), "footprint:"]
     for part, items in found.items():
         lines += [f" {part}:", *(f" {line}" for line in _bullets(items))]
-    return ExitCode.OK, payload, lines, []
+    return _Reply(ExitCode.OK, payload, lines)
 
 
-def _cmd_impact(args: argparse.Namespace) -> tuple[ExitCode, dict[str, Any], list[str], list[str]]:
+def _cmd_impact(args: argparse.Namespace) -> _Reply:
     _, notes = _valid_store(args.store)
     name, _ = _target(args.id, notes, allow_rev=False)
     rows = []
@@ -288,32 +337,160 @@ def _cmd_impact(args: argparse.Namespace) -> tuple[ExitCode, dict[str, Any], lis
     lines = [f"{name}: {len(rows)} dependent note(s) to recheck"]
     lines += _bullets(f"{r['id']}@{r['rev']}  {r['standing']}" for r in rows)
     lines += [f"attempts at {name}:", *_bullets(f"{a['id']}: {a['outcome']}" for a in attempts)]
-    return ExitCode.OK, payload, lines, []
+    return _Reply(ExitCode.OK, payload, lines)
+
+
+# --- index and search (M2) ------------------------------------------------------
+
+
+def _store_dir(store: str) -> None:
+    path = Path(store)
+    if not path.exists():
+        raise _CommandError(f"note store not found: {path}", kind="store_not_found")
+    if not path.is_dir():
+        raise _CommandError(f"note store is not a directory: {path}", kind="store_not_found")
+
+
+def _cmd_index_build(args: argparse.Namespace) -> _Reply:
+    _valid_store(args.store)  # defects are reported exactly as by every query
+    try:
+        built = build_index(args.store, args.index)
+    except IndexBuildError as exc:
+        code = ExitCode.INCOMPLETE if exc.incomplete else ExitCode.USAGE_ERROR
+        raise _CommandError(exc.message, kind=exc.kind, code=code) from None
+    payload = {
+        "command": "index build",
+        "store": args.store,
+        "index": built.path.as_posix(),
+        "store_digest": built.store_digest,
+        "files": built.files,
+        "notes": built.notes,
+        "postings": built.postings,
+    }
+    lines = [f"indexed {built.notes} note revision(s) from {built.files} file(s) into {built.path}"]
+    return _Reply(ExitCode.OK, payload, lines)
+
+
+def _cmd_search(args: argparse.Namespace) -> _Reply:
+    _store_dir(args.store)
+    if not args.query and args.method_id is None:
+        raise _CommandError("give a query, --method-id, or both", kind="bad_query")
+    warnings: list[str] = []
+    with open_source(args.store, args.index) as (state, fresh):
+        source: PostingSource
+        if fresh is None:
+            loaded, _ = _valid_store(args.store)
+            source = Corpus.from_store(loaded)
+            # Only the index warning: the answer must not depend on where it came from.
+            warnings += [state.warning] if state.warning else []
+        else:
+            source = fresh
+        try:
+            page = search(
+                source,
+                args.query or "",
+                store_digest=state.current_digest,
+                kind=args.kind,
+                namespace=args.namespace,
+                method_id=args.method_id,
+                limit=args.limit,
+                cursor=args.cursor,
+            )
+        except SearchError as exc:
+            raise _CommandError(exc.message, kind=exc.kind, warnings=warnings) from None
+    if args.method_id is not None:
+        warnings.append(
+            "catalog_pending: the static code catalog (phase P2) is not written; "
+            "method_id is matched in the notes only, not checked against code"
+        )
+    rows = []
+    for meta, score in page.matches:
+        row: dict[str, Any] = {
+            "id": meta.id,
+            "rev": meta.rev,
+            "kind": meta.kind,
+            "path": meta.path,
+            "score": score,
+            "statement": meta.statement,
+        }
+        if meta.method_id is not None:
+            row["method_id"] = meta.method_id
+        rows.append(row)
+    payload = {
+        "command": "search",
+        "store": args.store,
+        "query": args.query or "",
+        "terms": list(page.terms),
+        "filters": {"kind": args.kind, "namespace": args.namespace, "method_id": args.method_id},
+        "store_digest": state.current_digest,
+        "index": state.as_dict(),
+        "answered_from": "files" if fresh is None else "index",
+        "total": page.total,
+        "matches": rows,
+    }
+    shown = f"{len(rows)} of {page.total}" if page.next_cursor or args.cursor else f"{page.total}"
+    lines = [f"{shown} match(es); a rank is not support, and only current revisions are searched"]
+    for row in rows:
+        statement = row["statement"].replace("\n", " ")
+        if len(statement) > 100:
+            statement = statement[:97] + "..."
+        lines.append(f"  {row['id']}@{row['rev']} ({row['kind']})  score {row['score']}")
+        lines.append(f"      {statement}")
+    if page.next_cursor:
+        lines.append(f"more: --cursor {page.next_cursor}")
+    return _Reply(ExitCode.OK, payload, lines, warnings, page.next_cursor)
 
 
 def _run(args: argparse.Namespace) -> int:
     """Run a note command, print human or JSON output and return the exit code."""
     try:
-        code, payload, lines, warnings = args.handler(args)
+        reply: _Reply = args.handler(args)
     except _CommandError as exc:
         if args.json:
             error = {"kind": exc.kind, "message": exc.message}
-            body = {"command": args.command, "error": error}
+            body = {"command": args.name, "error": error}
             if exc.defects:
                 body["defects"] = [d.as_dict() for d in exc.defects]
             emit_json(body, warnings=exc.warnings)
         else:
             for defect in exc.defects:
                 print(defect, file=sys.stderr)
-            print(f"ykn {args.command}: error: {exc.message}", file=sys.stderr)
+            print(f"ykn {args.name}: error: {exc.message}", file=sys.stderr)
         return int(exc.code)
     if args.json:
-        emit_json(payload, warnings=warnings)
+        emit_json(
+            reply.payload,
+            warnings=reply.warnings,
+            truncated=reply.next_cursor is not None,
+            next_cursor=reply.next_cursor,
+        )
     else:
-        for warning in warnings:
+        for warning in reply.warnings:
             print(f"warning: {warning}", file=sys.stderr)
-        print("\n".join(lines))
-    return int(code)
+        print("\n".join(reply.lines))
+    return int(reply.code)
+
+
+def _limit(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        value = 0
+    if not 1 <= value <= MAX_LIMIT:
+        raise argparse.ArgumentTypeError(f"an integer from 1 to {MAX_LIMIT}")
+    return value
+
+
+def _namespace(text: str) -> str:
+    if re.fullmatch(r"[a-z][a-z0-9_]*", text) is None:
+        raise argparse.ArgumentTypeError("the first part of an id, such as 'example'")
+    return text
+
+
+def _method_id(text: str) -> str:
+    if len(text) > 128 or not is_valid(IdKind.METHOD_ID, text):
+        raise argparse.ArgumentTypeError("a method id such as 'example.uq.linear_covariance'")
+    return text
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -325,10 +502,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"ykn {__version__}")
     commands = parser.add_subparsers(dest="command", metavar="<command>")
 
-    def add(name: str, handler: Any, help_text: str, target: str | None) -> None:
-        sub = commands.add_parser(name, help=help_text, description=help_text)
-        if target is not None:
-            sub.add_argument("id", metavar=target)
+    def common(sub: argparse.ArgumentParser, name: str, handler: Any) -> None:
         sub.add_argument(
             "--store",
             default=DEFAULT_STORE,
@@ -336,12 +510,52 @@ def build_parser() -> argparse.ArgumentParser:
             help=f"note store directory (default: {DEFAULT_STORE})",
         )
         sub.add_argument("--json", action="store_true", help="print one JSON response")
-        sub.set_defaults(handler=handler)
+        sub.set_defaults(handler=handler, name=name)
+
+    def index_option(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument(
+            "--index",
+            default=None,
+            metavar="FILE",
+            help="index file (default: <store>/.ykn/index.sqlite)",
+        )
+
+    def add(name: str, handler: Any, help_text: str, target: str | None) -> None:
+        sub = commands.add_parser(name, help=help_text, description=help_text)
+        if target is not None:
+            sub.add_argument("id", metavar=target)
+        common(sub, name, handler)
 
     add("check", _cmd_check, "validate every note file of the store", None)
     add("show", _cmd_show, "show a note, its standing and the reasons", "ID[@REV]")
     add("why", _cmd_why, "standing with reasons and the footprint of a note", "ID[@REV]")
     add("impact", _cmd_impact, "current notes resting on a note, and attempts at it", "ID")
+
+    text = "full-text search over current notes (approximate: a rank is not support)"
+    sub = commands.add_parser("search", help=text, description=text)
+    sub.add_argument("query", nargs="?", default="", metavar="TEXT")
+    sub.add_argument("--kind", choices=sorted(NOTE_KINDS), help="only notes of this kind")
+    sub.add_argument("--namespace", type=_namespace, help="only ids in this namespace (first part)")
+    sub.add_argument(
+        "--method-id", type=_method_id, help="only the method note linked to this method id"
+    )
+    sub.add_argument(
+        "--limit",
+        type=_limit,
+        default=DEFAULT_LIMIT,
+        help=f"matches per page, 1 to {MAX_LIMIT} (default: {DEFAULT_LIMIT})",
+    )
+    sub.add_argument("--cursor", default=None, help="next_cursor of the previous page")
+    index_option(sub)
+    common(sub, "search", _cmd_search)
+
+    text = "the rebuildable note index"
+    index = commands.add_parser("index", help=text, description=text)
+    actions = index.add_subparsers(dest="action", metavar="<action>")
+    text = "build the index from the note files (it can be deleted and built again)"
+    sub = actions.add_parser("build", help=text, description=text)
+    index_option(sub)
+    common(sub, "index build", _cmd_index_build)
     return parser
 
 
@@ -356,5 +570,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command is None:
         parser.print_usage(sys.stderr)
         print("ykn: error: no command given", file=sys.stderr)
+        return int(ExitCode.USAGE_ERROR)
+    if not hasattr(args, "handler"):
+        print(f"ykn {args.command}: error: no action given", file=sys.stderr)
         return int(ExitCode.USAGE_ERROR)
     return _run(args)

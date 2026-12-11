@@ -22,6 +22,9 @@ venv/
 .DS_Store
 Thumbs.db
 
+# Not dizini (türev; `ykn index build` yeniden kurar, ADR-0008)
+.ykn/
+
 # Yerel ajan ayarları
 .claude/
 

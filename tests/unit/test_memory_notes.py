@@ -396,3 +396,50 @@ def test_note_store_does_not_share_records_with_its_input() -> None:
 def test_enumerations_come_from_the_core() -> None:
     assert {k.value for k in NoteKind} == NOTE_KINDS
     assert tuple(s.value for s in Standing) == STANDINGS
+
+
+# --- M2: the note side of the link to code (method_id) ------------------------------
+
+METHOD = note("mean_estimator", "method", uses=[P + "sample_mean@1"])
+
+
+def test_a_method_note_may_name_its_code_method() -> None:
+    linked = {**METHOD, "method_id": "example.stats.mean_estimator"}
+    assert check_store([*STORE, linked]) == []
+    assert list(SCHEMA.iter_errors(linked)) == []
+    assert check_store([*STORE, METHOD]) == [], "method_id is optional"
+    assert NoteStore([*STORE, linked]).get(P + "mean_estimator")["method_id"] == linked["method_id"]
+
+
+@pytest.mark.parametrize(
+    ("candidate", "fragment"),
+    [
+        ({**METHOD, "kind": "result", "method_id": "example.stats.x"}, "only a method"),
+        ({**METHOD, "method_id": "Example.stats.x"}, "method_id is a method id"),
+        ({**METHOD, "method_id": "example"}, "method_id is a method id"),
+        ({**METHOD, "method_id": "example.stats.x\n"}, "method_id is a method id"),
+        ({**METHOD, "method_id": "example." + "a" * 121}, "method_id is a method id"),
+        ({**METHOD, "method_id": ["example.stats.x"]}, "method_id is a method id"),
+    ],
+)
+def test_bad_method_ids_are_defects(candidate: dict[str, Any], fragment: str) -> None:
+    defects = find_defects([*STORE, candidate])
+    assert any(fragment in d.message for d in defects), defects
+    assert {d.code for d in defects} == {"SE1001"}
+    assert all(d.field == "method_id" for d in defects)
+    if candidate["method_id"] != "example.stats.x\n":  # jsonschema uses re.search
+        assert list(SCHEMA.iter_errors(candidate)), "the schema rejects it too"
+
+
+def test_a_method_id_names_one_current_note() -> None:
+    first = {**METHOD, "method_id": "example.stats.mean_estimator"}
+    second = {**note("mean_other", "method", uses=[P + "sample_mean@1"]), **first, "id": P + "z"}
+    defects = find_defects([*STORE, first, second])
+    assert [(d.code, d.field) for d in defects] == [("SE1004", "method_id")]
+    assert defects[0].message == (
+        f"{P}z: method_id example.stats.mean_estimator is already declared by {P}mean_estimator"
+    )
+    newer = {**first, "rev": 2, "statement": "changed"}
+    assert check_store([*STORE, first, newer]) == [], "older revisions may repeat it"
+    moved = {**newer, "method_id": "example.stats.mean_estimator_v2"}
+    assert check_store([*STORE, first, moved, second]) == [], "only current revisions count"

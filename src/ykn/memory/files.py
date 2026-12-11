@@ -52,6 +52,7 @@ __all__ = [
     "expected_file_name",
     "load_store",
     "parse_note",
+    "walk_store",
 ]
 
 #: Line that opens and closes the JSON header.
@@ -214,8 +215,12 @@ def parse_note(data: bytes | str, path: str) -> tuple[NoteFile | None, list[File
     return NoteFile(path, header, body, key_lines), []
 
 
-def _walk(root: Path) -> tuple[list[tuple[str, Path]], list[FileDefect], int]:
-    """Candidate note files as ``(relative path, path)``, link defects, proposed file count."""
+def walk_store(root: Path) -> tuple[list[tuple[str, Path]], list[FileDefect], int]:
+    """Candidate note files as ``(relative path, path)``, link defects, proposed file count.
+
+    The same walk decides what :func:`load_store` reads and what the index
+    fingerprints, so the two can never disagree on which files are notes.
+    """
     found: list[tuple[str, Path]] = []
     defects: list[FileDefect] = []
     proposed = 0
@@ -273,7 +278,7 @@ def load_store(root: str | os.PathLike[str]) -> LoadedStore:
         raise FileNotFoundError(f"note store not found: {base}")
     if not base.is_dir():
         raise NotADirectoryError(f"note store is not a directory: {base}")
-    candidates, defects, proposed = _walk(base)
+    candidates, defects, proposed = walk_store(base)
     warnings: list[str] = []
     if proposed:
         warnings.append(f"{PROPOSED_DIR}/: {proposed} proposed note file(s) not checked")

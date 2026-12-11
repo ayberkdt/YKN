@@ -16,7 +16,14 @@ limits of ``schemas/note.schema.json`` are enforced, so the hand-written
 checker and the schema reject the same oversized notes. Every defect carries
 a diagnostic code: ``SE1001`` for a note that does not conform taken alone,
 ``SE1004`` for a rule between notes (undeclared or unrecorded pin, duplicate
-revision, a derived note resting on an attempt, a cycle).
+revision, a derived note resting on an attempt, a cycle, a ``method_id``
+declared by two current notes).
+
+From M2 a ``method`` note may carry ``method_id``: the identifier of the
+decorated code method it describes (memory/03_store_and_retrieval.md). Only
+the note side is checked here (grammar, ``method`` kind only, one current note
+per ``method_id``); whether the code declares that method is a question for
+the static catalog (P2), which is not written yet.
 """
 
 from __future__ import annotations
@@ -61,7 +68,19 @@ ATTEMPT_OUTCOMES: Final = frozenset({"pass", "fail", "inconclusive"})
 
 #: Fields a note may carry (schemas/note.schema.json, ``additionalProperties: false``).
 FIELDS: Final = frozenset(
-    {"id", "kind", "rev", "statement", "uses", "gaps", "basis", "sources", "goal", "outcome"}
+    {
+        "id",
+        "kind",
+        "rev",
+        "statement",
+        "uses",
+        "gaps",
+        "basis",
+        "sources",
+        "goal",
+        "outcome",
+        "method_id",
+    }
 )
 
 # Length limits of schemas/note.schema.json.
@@ -211,7 +230,36 @@ def check_note(note: Any, index: int | None = None) -> list[Defect]:
                 "only an attempt has a goal and an outcome", "goal" if "goal" in note else "outcome"
             )
         )
+    if "method_id" in note:
+        if kind != "method":
+            defects.append(bad("only a method has a method_id", "method_id"))
+        elif not _valid_id(note["method_id"]):
+            defects.append(bad("method_id is a method id such as ns.area.name", "method_id"))
     return defects
+
+
+def _method_id_clashes(notes: Sequence[Note], records: Mapping[Key, Note]) -> list[Defect]:
+    """A method_id names at most one current note, so the link to code is unambiguous.
+
+    Older revisions of the same note may repeat it; they are records, not claims.
+    """
+    heads: dict[str, int] = {}
+    for name, rev in records:
+        heads[name] = max(rev, heads.get(name, 0))
+    owner: dict[str, str] = {}
+    found: list[Defect] = []
+    order = sorted(range(len(notes)), key=lambda i: (notes[i]["id"], notes[i]["rev"]))
+    for i in order:
+        note = notes[i]
+        target = note.get("method_id")
+        if target is None or heads[note["id"]] != note["rev"]:
+            continue
+        if target in owner:
+            message = f"{note['id']}: method_id {target} is already declared by {owner[target]}"
+            found.append(Defect(message, STORE_RULE, i, "method_id"))
+        else:
+            owner[target] = note["id"]
+    return found
 
 
 def _cycles(records: Mapping[Key, Note], position: Mapping[Key, int]) -> list[Defect]:
@@ -281,6 +329,7 @@ def find_defects(notes: Any) -> list[Defect]:
                 "record what was found as an observation"
             )
             defects.append(Defect(message, STORE_RULE, i, "uses"))
+    defects += _method_id_clashes(notes, records)
     return defects or _cycles(records, position)
 
 

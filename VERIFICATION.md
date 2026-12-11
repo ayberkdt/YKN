@@ -79,6 +79,25 @@ V-31'deki bütünleşme testi `check`, `show`, `why` ve `impact` komutlarını, 
 
 Bu makinede doğrulanmayan: Python `jsonschema` paketi `pattern` için `re.search` kullandığından `note.schema.json` sonu satır sonlu kimliği (`"example.stats.x\n"`) kabul eder; elle yazılmış denetleyici artık reddeder. İkisi bu noktada ayrışır (şemanın ECMA-262 anlamında doğru olduğu varsayılmıştır, denenmemiştir).
 
+### 11 Aralık 2026, M2 dizin ve arama
+
+Ortam: Linux konteyneri, Python 3.13.18, SQLite 3.45.1 (standart kütüphanenin `sqlite3` modülü), pytest 9.1.1, ruff 0.16.9, mypy 2.3.1. Paket kurulmadı; komutlar kaynak ağacından (`PYTHONPATH=src`) koştu.
+
+| Kayıt | Komut | Sonuç |
+|---|---|---|
+| V-37 | `python3 -m pytest -q` (`tests` ve `prototypes`) | 381 geçti (297 `tests`, 84 `prototypes`), 0 kalan, 0 atlanan; çıkış 0 |
+| V-38 | `ruff check src tests tools`; `ruff format --check src tests` | İkisi de çıkış 0 |
+| V-39 | `mypy --strict src` | 13 kaynak dosyada sorun yok, çıkış 0 |
+| V-40 | `python3 tools/check_blueprint.py` | 51 belge, 0 kusur, çıkış 0 |
+| V-41 | Örnek deponun kopyasında `ykn search mean --store notes` (dizin yokken) | 4 eşleşme, `index_missing` uyarısı, çıkış 0 |
+| V-42 | Aynı kopyada `ykn index build --store notes`, ardından `ykn search mean --json` | `indexed 7 note revision(s) from 7 file(s)`, çıkış 0; yanıt dizinden (`answered_from: index`), 4 eşleşme, uyarı yok |
+| V-43 | Aynı aramanın JSON çıktısı, `notes/.ykn` silinip dizin yeniden kurulduktan sonra | `cmp` iki çıktıyı aynı buldu, çıkış 0 |
+| V-44 | Bir not dosyasına satır eklendikten sonra aynı arama | `index_stale: ... (0 added, 0 removed, 1 changed); answered from the note files`, çıkış 0 |
+
+V-37'deki bütünleşme testi `search` komutunu (dizinsiz ve taze dizinle) soket, alt süreç, yazma kipinde dosya açma, dosya silme ve taşıma, içe aktarma, `exec` ve `compile` olaylarını ve salt okunur olmayan `sqlite3.connect` çağrısını reddeden bir kancanın altında koşturur; iki çağrı da `0` döndü, hiçbir olay görülmedi ve dizin dizininin içeriği değişmedi. Bu yalnızca bu girdide gösterilmiştir. SQLite'ın C katmanındaki dosya işlemleri Python denetim olayı üretmez; salt okunurluk `mode=ro` bağlantısına ve dizin dosyasının baytlarının sorgudan sonra aynı kalmasına dayanır.
+
+Bu makinede doğrulanmayan: Windows ve macOS'ta dizin kurma ve arama; FTS5 içermeyen ya da başka sürümlü SQLite ile koşu (tasarım FTS5'e dayanmaz, denenmedi); büyük depolarda kurma ve arama süresi (ölçülmedi); `method_id` ile kod kataloğu arasındaki bağ (P2 yazılmadı, `pending`).
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
@@ -92,7 +111,7 @@ Bu makinede doğrulanmayan: Python `jsonschema` paketi `pattern` için `re.searc
 | README rozetleri ve GitHub görünümü | Depo gönderildi; sayfa tarayıcıda açılıp bakılmadı |
 | Python 3.14 ve 3.15 ile uyum | Koşulmadı. Prototip testleri CI'da 3.11, 3.12 ve 3.13 ile geçti; `mypy`, `ruff` ve şablon derlemesi yalnızca 3.12.1'de koştu |
 | macOS'ta aynı özet | Koşulmadı. Testler Windows ve Ubuntu'da geçti |
-| Bellek katmanının faydası | Ölçülmedi. Not çekirdeği ve M1 komutları yalnızca yedi notluk yapay örnekle ve test verisiyle sınandı; gerçek notla M0 ölçümü yapılmadı |
+| Bellek katmanının faydası | Ölçülmedi. Not çekirdeği, M1 komutları ve M2 dizini ile araması yalnızca yedi notluk yapay örnekle ve test verisiyle sınandı; gerçek notla M0 ölçümü yapılmadı |
 | `memory/04_deferred.md` içindeki süre ölçümleri | Özgün paketin referans koduyla tek makinede tek koşu; yinelenmedi, 6 saniyelik aykırı değerin nedeni araştırılmadı |
 | Kùzu deposunun arşiv durumu | Bir alt ajanın getirdiği sayfadan; sayfa doğrudan görülmedi |
 | Özgün bellek paketinin 23 kaynağı | Açılıp okunmadı; `REFERENCES.md` içine alınmadı |

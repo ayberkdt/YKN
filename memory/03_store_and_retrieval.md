@@ -1,6 +1,6 @@
 # Depo ve erişim
 
-Bu belge, [kayıt alışkanlığı](02_capture.md) M0 ölçümünü geçtikten sonra kurulacak en küçük altyapıyı tanımlar. M1 ile not çekirdeği, not dosyası ayrıştırıcısı ve dört kesin yol komutu (`check`, `show`, `why`, `impact`) `ykn.memory` paketinde ve `ykn` komut satırında çalışır; dizin, `search` ve bağlam paketi henüz tasarımdır.
+Bu belge, [kayıt alışkanlığı](02_capture.md) M0 ölçümünü geçtikten sonra kurulacak en küçük altyapıyı tanımlar. M1 ile not çekirdeği, not dosyası ayrıştırıcısı ve dört kesin yol komutu (`check`, `show`, `why`, `impact`) `ykn.memory` paketinde ve `ykn` komut satırında çalışır. M2 ile yeniden kurulabilen dizin (`ykn index build`), tam metin araması (`ykn search`) ve `method` notunun `method_id` alanı eklenmiştir; bağlam paketi henüz tasarımdır.
 
 ## Tek doğruluk kaynağı
 
@@ -10,10 +10,10 @@ Yetkili kayıt Git'teki not dosyalarıdır. Arama dizini, dayanak çizgesi ve ba
 |---|---|---|
 | Not dosyaları | Bildirimler; Git geçmişi sürümleri taşır | Evet |
 | Dosya deposu | Büyük dosyalar (veri, çıktı, PDF), SHA-256 özetiyle adlandırılır | Evet |
-| Dizin | Notların başlıkları, tam metin araması, ters dayanak tablosu | Hayır; yeniden kurulur |
+| Dizin | Notların başlıkları ve tam metin araması için terim tablosu (M2); ters dayanak tablosu yazılmadı | Hayır; yeniden kurulur |
 | Bağlam paketi | Bir soru için derlenmiş not alt kümesi | Hayır; geçicidir |
 
-Dizin için SQLite ve onun FTS5 eklentisi öngörülür. Bu makinedeki Python 3.12.1 ile gelen SQLite 3.43.1'de FTS5 kullanılabilir durumdadır; başka kurulumlarda denetlenmesi gerekir. Dizin not dosyalarının gerisinde kalmışsa sorgu bunu `index_stale` uyarısıyla bildirir ya da dosyalardan yeniden okur; sessizce eski yanıt vermez.
+Dizin için SQLite ve onun FTS5 eklentisi öngörülmüştü. Bu makinedeki Python 3.12.1 ile gelen SQLite 3.43.1'de FTS5 kullanılabilir durumdadır; başka kurulumlarda denetlenmesi gerekir. M2'de dizin standart kütüphanenin `sqlite3` modülüyle yazılmış, FTS5 kullanılmamıştır: sözcükleme ve sıralama Python'da tanımlıdır, SQLite yalnızca bunların çıkardığı terim tablosunu saklar. Böylece yanıt, SQLite'ın FTS5 ile derlenip derlenmediğine ve FTS5 sürümünün sıralama formülüne bağlı değildir ve dizinden gelen yanıt dosyalardan hesaplanan yanıtın aynısıdır. Dizin not dosyalarının gerisinde kalmışsa sorgu bunu `index_stale` uyarısıyla bildirir ve yanıtı dosyalardan yeniden okur; sessizce eski yanıt vermez.
 
 Büyük dosyalar not dosyasına gömülmez. Dosya önce geçici bir ada yazılır, özeti hesaplanır, sonra özet adıyla yerine taşınır; not ona `sha256:` özetiyle başvurur. Özetin tutması içeriğin değişmediğini gösterir, doğru olduğunu göstermez.
 
@@ -36,6 +36,27 @@ Tanı kodları veri modelindeki kayıt ailesinden gelir ([03_data_model.md](../a
 
 `check` kusur yoksa `0`, kusur varsa `2` (biçim, şema ve notlar arası kurallar şema hatası sayılır), bir dosya okunamadıysa `3` döner. M1'de politika katmanı olmadığından `check` `1` döndürmez; bayat not kusur değildir, sorgu sonucudur. Kusurlu bir depoda `show`, `why` ve `impact` yanıt vermez ve `2` döner. [ADR-0008](../decisions/ADR-0008-notes-as-files.md) içindeki, işlenmiş bir sürüm dosyasının Git farkında değiştiğini bulan denetim M1'de yazılmamıştır.
 
+## Dizin ve arama (M2)
+
+M2'de belgelerin açık bıraktığı noktalar en basit seçenekle kapatılmıştır. Kod `src/ykn/memory/search.py` (sözcükleme, eşleşme, puan, sıra, sayfa) ve `src/ykn/memory/index.py` (kurma, tazelik) dosyalarındadır.
+
+| Konu | Karar |
+|---|---|
+| Yer | Varsayılan `<depo>/.ykn/index.sqlite`; `--index` ile değiştirilir. Nokta ile başlayan dizin depo taramasına girmez; `.gitignore` onu Git dışında tutar |
+| Kurma | `ykn index build`; kusurlu depoda kurulmaz (`2`). Dosya geçici bir ada yazılır, sonra yerine taşınır. Dosya özetleri okumadan önce ve sonra alınır; arada değişmişse kurma bırakılır (`3`) |
+| İçerik | Her not sürümü (eski sürümler dahil), her terimin alan başına sayısı ve kurulduğu dosyaların SHA-256 özetleri. Biçim ve sözcükleme sürümü tutulur; başka sürümle kurulmuş dizin kullanılmaz |
+| Tazelik | Her sorguda dosyalar aynı taramayla yeniden özetlenir ve dizindeki özetlerle karşılaştırılır. Fark varsa uyarı `index_stale` (eklenen, silinen, değişen dosya sayısıyla), dizin yoksa `index_missing`, açılamıyor ya da başka sürümse `index_unreadable`; üç durumda da yanıt dosyalardan hesaplanır ve çıkış kodu `0` kalır. Sorgu dizini salt okunur açar |
+| Sözcükleme | Büyük-küçük harf katlanır, NFKD ayrıştırması yapılır, birleşen işaretler atılır, noktasız ı `i` okunur; terim, harf ve rakamlardan oluşan en uzun dizidir (en çok 64 karakter). `İstanbul` ile `istanbul` aynıdır; `mean_variance` iki terimdir |
+| Alanlar ve ağırlıklar | `id` 8, `method_id` 8, `statement` 4, `gaps` 2, `sources` 2, gövde 1 |
+| Eşleşme | Sorgu terimi, kendisiyle başlayan terimle eşleşir; not, her sorgu terimi bir yerde eşleşirse sonuca girer. Yalnızca güncel sürümler aranır |
+| Puan | Eşleşen her terim için alan ağırlığı çarpı alandaki sayısı (en çok 3), terim sorgu terimine eşitse iki katı. Tamsayıdır; puan doğruluk ya da destek değildir |
+| Sıra | Puan azalan, sonra kimlik, sonra sürüm |
+| Süzgeçler | `--kind`, `--namespace` (kimliğin ilk parçası), `--method-id` (tam eşleşme; yalnız başına verilebilir, o zaman puan 0) |
+| Sayfa | `--limit` 1–25 (varsayılan 10). Sürüyorsa yanıt `truncated: true` ve `next_cursor` taşır. İmleç kaydırmayı ve depo özeti, sorgu terimleri ve süzgeçlerden türetilen bir bağı taşır: dizin silinip kurulsa da aynı sayfayı verir, dosyalar ya da sorgu değişmişse `2` ile reddedilir |
+| Çıkış kodları | Boş sorgu, 16'dan çok terim, geçersiz süzgeç ya da imleç `2`; kusurlu ya da bulunamayan depo `2`; okunamayan dosya `3` |
+
+Yazılmayanlar: ters dayanak tablosu (`impact` dosyalardan hesaplanır; ölçülmüş bir ihtiyaç yok), benzerlik araması ve gömme vektörleri ([ertelendi](04_deferred.md)), FTS5, eski sürümlerde arama. Kabul testleri `tests/integration/test_search_cli.py` ve `tests/unit/test_memory_index.py` içindedir: dizin silinip kurulunca bütün sorguların JSON yanıtları aynıdır ve dosyalardan hesaplanan yanıtlarla, dizin alanları dışında, aynıdır; değişen bir dosya `index_stale` uyarısı verir.
+
 ## İki ayrı yol
 
 Sorgular iki yoldan birine girer ve yollar birbirinin yerine geçmez.
@@ -43,7 +64,7 @@ Sorgular iki yoldan birine girer ve yollar birbirinin yerine geçmez.
 | | Kesin yol | Yaklaşık yol |
 |---|---|---|
 | Sorular | Neye dayanıyor, ne etkilenir, daha önce denendi mi, hangi sürüm | Buna benzer ne var, hangi yöntem aday olabilir |
-| Araç | Kimlik, sürüm, `uses` çizgesi | Tam metin araması; ileride benzerlik araması |
+| Araç | Kimlik, sürüm, `uses` çizgesi | Tam metin araması (M2); benzerlik araması ertelendi |
 | Yanıt | Eksiksiz ya da açıkça `partial` | Sıralı adaylar; hiçbiri dayanak sayılmaz |
 
 Yaklaşık yoldan gelen bir aday, `uses` listesine elle yazılana kadar hiçbir notun dayanağı olmaz. Sıralama puanı doğruluk ya da destek puanı değildir. Kesin yolda kısaltma yapılmaz: bir sonucun dayanak kapanışı bütçeye sığmıyorsa yanıt `partial` olarak işaretlenir ve neyin eksik kaldığı söylenir.
@@ -59,8 +80,9 @@ Yaklaşık yoldan gelen bir aday, `uses` listesine elle yazılana kadar hiçbir 
 | `why <kimlik>` | `footprint`: aksiyomlar, gözlemler, kaynaklar, boşluklar | Kesin |
 | `impact <kimlik>` | `dependents` ve hedefe yönelik denemeler | Kesin |
 | `search <metin>` | Tam metin araması; tür ve ad alanı süzgeçleri | Yaklaşık |
+| `index build` | Dizini not dosyalarından yeniden kurar | — |
 
-İlk dört komut M1'de `ykn check`, `ykn show`, `ykn why` ve `ykn impact` adlarıyla yazılmıştır; `search` M2'dedir. Paket adı kararı açıktır ([ADR-0007](../decisions/ADR-0007-product-scope.md)); kodda `ykn` kullanılır.
+İlk dört komut M1'de `ykn check`, `ykn show`, `ykn why` ve `ykn impact` adlarıyla, `ykn search` ve `ykn index build` M2'de yazılmıştır. Paket adı kararı açıktır ([ADR-0007](../decisions/ADR-0007-product-scope.md)); kodda `ykn` kullanılır.
 
 ## Bağlam paketi
 
@@ -70,7 +92,9 @@ Sıra sabittir. Önce sorulan notun dayanak kapanışı ve boşlukları girer; b
 
 ## Kodla bağ
 
-Bir `method` notu, kodda dekoratörle işaretlenmiş bir yönteme `method_id` üzerinden bağlanır. İki kimlik aynı dilbilgisini kullanır, böylece not kimliği ile yöntem kimliği aynı olabilir. Statik tarayıcı ([provenance/03_registry.md](../provenance/03_registry.md)) kodda hangi yöntemlerin bildirildiğini çıkarır; bellek hangi yöntemin hangi sonuca dayandığını söyler. İkisi birlikte "bu işlev hangi kaynağın hangi ifadesinden geliyor" sorusunu yanıtlar. Bu bağın şeması henüz yazılmamıştır; `method` notunda `method_id` alanı M2'de eklenecektir.
+Bir `method` notu, kodda dekoratörle işaretlenmiş bir yönteme `method_id` üzerinden bağlanır. İki kimlik aynı dilbilgisini kullanır, böylece not kimliği ile yöntem kimliği aynı olabilir. Statik tarayıcı ([provenance/03_registry.md](../provenance/03_registry.md)) kodda hangi yöntemlerin bildirildiğini çıkarır; bellek hangi yöntemin hangi sonuca dayandığını söyler. İkisi birlikte "bu işlev hangi kaynağın hangi ifadesinden geliyor" sorusunu yanıtlar.
+
+M2'de bağın not tarafı yazılmıştır. `method` notu isteğe bağlı `method_id` alanı taşıyabilir; değer `method_id` dilbilgisine uyar (en çok 128 karakter), başka türden notta bulunamaz (`SE1001`) ve güncel sürümler arasında bir `method_id` en çok bir notta geçer (`SE1004`; aynı notun eski sürümleri onu yineleyebilir). Alan [note.schema.json](../schemas/note.schema.json) içine de eklenmiştir. `ykn search --method-id` bu alanı tam eşleşmeyle süzer, `ykn show` bağı `code_link` olarak verir. Kod tarafı, yani kodun o yöntemi gerçekten bildirip bildirmediği, statik katalog (P2) yazılana kadar denetlenemez: bu durum `pending`dir ve komutlar bunu `catalog_pending` uyarısıyla ya da `"catalog": "pending"` alanıyla söyler.
 
 ## Güvenlik sınırı
 
