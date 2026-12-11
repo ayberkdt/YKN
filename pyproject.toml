@@ -1,0 +1,78 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ykn"
+version = "0.0.1.dev0"
+description = "YKN: an axiomatic research memory with scientific method contracts and evidence provenance"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+authors = [{ name = "ayberkdt" }]
+dependencies = []
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/ayberkdt/YKN"
+
+[project.scripts]
+ykn = "ykn.cli:main"
+
+# Development tools are a PEP 735 dependency group, not a published extra, so they
+# never appear in the distribution metadata. CI installs the same list from
+# requirements-dev.txt; tests/unit/test_packaging.py keeps the two in sync.
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "jsonschema>=4.22",
+    "ruff>=0.16",
+    "mypy>=2.1",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ykn = ["py.typed", "resources/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "prototypes"]
+pythonpath = ["src"]
+addopts = "-ra --import-mode=importlib --strict-markers"
+xfail_strict = true
+markers = [
+    "slow: long-running tests",
+    "external: requires network or an external service",
+    "formal: proof checks",
+    "validation: physical validation against locked data",
+    "benchmark: performance measurements",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "PT", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# The consistency checker predates the package and keeps its long table-driven lines.
+"tools/*" = ["E501"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src"]

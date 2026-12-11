@@ -1,0 +1,144 @@
+"""Error classes and diagnostic codes (architecture/02_sdk_design.md, 03_data_model.md).
+
+Every error carries a diagnostic code of the grammar ``SE[1-6][0-9]{3}``. The
+first digit names the family: 1 records, 2 citations, 3 scanning and catalog,
+4 evidence, 5 tracing, 6 quantitative bounds. Each class accepts only codes of
+its own family that appear in :data:`DIAGNOSTIC_CODES`.
+
+Errors caused by user input also derive from :class:`ValueError`, so callers
+that do not know this package can still catch them.
+"""
+
+from __future__ import annotations
+
+import re
+from functools import partial
+from types import MappingProxyType
+from typing import ClassVar, Final
+
+DIAGNOSTIC_CODE_PATTERN: Final = r"^SE[1-6][0-9]{3}$"
+
+#: The diagnostic code table of architecture/03_data_model.md, in English.
+DIAGNOSTIC_CODES: Final = MappingProxyType(
+    {
+        "SE1001": "record does not conform to its schema",
+        "SE1002": "duplicate JSON key or nonfinite number",
+        "SE1003": "size, depth or path limit exceeded",
+        "SE2001": "undefined reference_id",
+        "SE2002": "conflicting links for the same source and locator",
+        "SE2003": "link without a locator under the release policy",
+        "SE2004": "bibliographic record conflicts with the external record",
+        "SE3001": "source file could not be parsed",
+        "SE3002": "decorator argument is not a constant; not extracted",
+        "SE3003": "unclassified public symbol",
+        "SE3004": "source file exceeds the size limit",
+        "SE3005": "duplicate method_id",
+        "SE3006": "catalog digest does not match the working tree",
+        "SE4001": "evidence file digest does not match the record",
+        "SE4002": "required evidence is stale",
+        "SE4003": "required evidence is out of scope",
+        "SE4004": "claim is contradicted by an applicable fail",
+        "SE4005": "required evidence is missing",
+        "SE5001": "trace incomplete; lineage set reported as an upper bound, not a lower bound",
+        "SE5002": "value handle belongs to another session",
+        "SE6001": "certificate arithmetic or structure is invalid",
+        "SE6002": "bound could not be computed (unbounded or unknown)",
+    }
+)
+
+_CODE_RE: Final = re.compile(DIAGNOSTIC_CODE_PATTERN)
+
+
+class YknError(Exception):
+    """Base class of every error raised by this package.
+
+    ``family`` is the first digit of the codes the class may carry and
+    ``default_code`` the code used when none is given.
+    """
+
+    family: ClassVar[str] = ""
+    default_code: ClassVar[str] = ""
+
+    def __init__(self, message: str, *, code: str | None = None) -> None:
+        chosen = self.default_code if code is None else code
+        if not isinstance(chosen, str) or _CODE_RE.fullmatch(chosen) is None:
+            raise TypeError(f"invalid diagnostic code {chosen!r}")
+        if chosen not in DIAGNOSTIC_CODES:
+            raise TypeError(f"unknown diagnostic code {chosen!r}")
+        if self.family and chosen[2] != self.family:
+            raise TypeError(
+                f"{type(self).__name__} carries SE{self.family}xxx codes, not {chosen!r}"
+            )
+        super().__init__(message)
+        self.code: str = chosen
+        self.message: str = message
+
+    def __str__(self) -> str:
+        return f"{self.code}: {self.message}"
+
+    def __reduce__(self) -> tuple[partial[YknError], tuple[str]]:
+        # Keep the code across pickling; the default reduction would drop it.
+        return partial(type(self), code=self.code), (self.message,)
+
+
+class SchemaError(YknError, ValueError):
+    """A record is malformed (SE1xxx)."""
+
+    family = "1"
+    default_code = "SE1001"
+
+
+class UnknownReference(YknError, ValueError):
+    """A citation names a reference_id that is not defined (SE2001)."""
+
+    family = "2"
+    default_code = "SE2001"
+
+
+class ConflictingLinks(YknError, ValueError):
+    """Two citation links disagree for the same source and locator (SE2002)."""
+
+    family = "2"
+    default_code = "SE2002"
+
+
+class UnsupportedDeclaration(YknError, ValueError):
+    """A declaration cannot be extracted statically (SE3xxx, default SE3002)."""
+
+    family = "3"
+    default_code = "SE3002"
+
+
+class DuplicateMethodId(YknError, ValueError):
+    """The same method_id is declared twice (SE3005)."""
+
+    family = "3"
+    default_code = "SE3005"
+
+
+class StaleCatalog(YknError):
+    """The catalog digest does not match the working tree (SE3006)."""
+
+    family = "3"
+    default_code = "SE3006"
+
+
+class EvidenceMismatch(YknError, ValueError):
+    """An evidence file, revision or scope does not match (SE4xxx, default SE4001)."""
+
+    family = "4"
+    default_code = "SE4001"
+
+
+class IncompleteTrace(YknError):
+    """A trace is incomplete (SE5xxx, default SE5001)."""
+
+    family = "5"
+    default_code = "SE5001"
+
+
+class InvalidCertificate(YknError, ValueError):
+    """A quantitative certificate is invalid or uncomputable (SE6xxx, default SE6001)."""
+
+    family = "6"
+    default_code = "SE6001"

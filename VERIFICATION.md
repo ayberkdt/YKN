@@ -48,6 +48,20 @@ Test standardındaki el hesabı (`A = [[1, 2], [0, 1]]`, `P = diag(4, 9)` için 
 
 Deponun kendi CI'ı (`.github/workflows/ci.yml`) 10 Aralık 2026'da GitHub'da koştu. `003a070` commit'inde altı işin hepsi `check_blueprint.py` adımında kaldı (`.pytest_cache/README.md` belge sayılıyordu); `531db75` commit'inde altı iş de geçti: Python 3.11, 3.12 ve 3.13, Ubuntu ve Windows. Sonuçlar GitHub Actions API'sinden okundu; bu koşu yukarıdaki şablon CI'ını değil, yalnızca bu deponun iki komutunu sınar.
 
+### 11 Aralık 2026, P0 paket iskeleti
+
+Ortam: Linux konteyneri, Python 3.13.18, pytest 9.1.1, ruff 0.16.9, mypy 2.3.1, setuptools 68.1.2, pip 24.0. Paket kurulmadı; testler `pyproject.toml` içindeki `pythonpath = ["src"]` ile kaynak ağacından koştu.
+
+| Kayıt | Komut | Sonuç |
+|---|---|---|
+| V-26 | `python3 -m pytest -q` (`tests` ve `prototypes`) | 243 geçti (115 `tests`, 128 `prototypes`), 0 kalan, 0 atlanan; çıkış 0 |
+| V-27 | `ruff check src tests tools`; `ruff format --check src tests` | İkisi de çıkış 0 |
+| V-28 | `mypy --strict src` | 8 kaynak dosyada sorun yok, çıkış 0 |
+| V-29 | `python3 tools/check_blueprint.py` | 51 belge, 0 kusur, çıkış 0 |
+| V-30 | `python3 -m pip wheel . --no-deps --no-build-isolation -w /tmp/ykn-wheel` | **Başarısız**, çıkış 1: kurulu setuptools 68.1.2 `project.license` dizgesini (SPDX ifadesi) reddetti; yalnızca `file`/`text` tablosunu tanıyor. `pyproject.toml` `setuptools>=77.0.3` ister; derleme aracı kurulmadığı için wheel, `METADATA` ve `licenses/` dizini bu makinede incelenemedi |
+
+V-26'daki içe aktarma yan etki testi `ykn` ve bütün alt modüllerini `-I -B` ile açılan alt süreçte, soket, yazma kipinde dosya açma, dosya sistemi değişikliği ve süreç başlatmayı reddeden bir denetim kancasıyla içe aktarır; aynı düzenek yedi kasıtlı ihlal modülünün her birini yakalamıştır.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
@@ -55,6 +69,7 @@ Deponun kendi CI'ı (`.github/workflows/ci.yml`) 10 Aralık 2026'da GitHub'da ko
 | Kozmos, Uncertis, RPL ve Toporlogy'nin mevcut kodu, API'si ve politikaları | v0.1'den aktarıldı; depolar açılmadı |
 | İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |
 | V-02, V-03, V-06 kayıtlarının bibliyografik alanları | Sayfalar okunamadı |
+| `.github/workflows/ci.yml` içindeki P0 adımları ve `package` işi (`python -m build`, temiz sanal ortama wheel kurulumu, `pip check`, içe aktarma, `ykn --version`) | Bu makinede çalıştırılamadı: `build` kurulu değil ve setuptools 77.0.3'ten eski (V-30). G0'ın derleme ve temiz kurulum koşulu CI koşusuyla doğrulanacak |
 | [Şablondaki](templates/01_bootstrap.md) CI iş akışı | Çalıştırılmadı. Bu deponun CI'ı `checkout@v7` ve `setup-python@v7` etiketlerini 3.11–3.13 ile kullandı; şablonun 3.14–3.15 hücreleri, `upload-artifact@v7` ve derleme işi denenmedi |
 | `CITATION.cff` | YAML olarak ayrıştı; CFF şemasına karşı doğrulanmadı |
 | README rozetleri ve GitHub görünümü | Depo gönderildi; sayfa tarayıcıda açılıp bakılmadı |
@@ -73,4 +88,4 @@ Deponun kendi CI'ı (`.github/workflows/ci.yml`) 10 Aralık 2026'da GitHub'da ko
 
 ## Bu defterin bakımı
 
-Bir ifade doğrulandığında ilgili satır üst tablolardan birine, komutu ya da adresiyle taşınır. V-20 ve V-24 bu deponun CI'ına bağlıdır; onlar için geçerli olan CI çıktısıdır, bu tablo değil. V-21 ve V-25 CI'da koşmaz; P0'da bağlanır.
+Bir ifade doğrulandığında ilgili satır üst tablolardan birine, komutu ya da adresiyle taşınır. V-20 ve V-24 bu deponun CI'ına bağlıdır; onlar için geçerli olan CI çıktısıdır, bu tablo değil. V-21 ve V-25 prototipler içindir ve CI'da koşmaz; P0'da CI'a `src`, `tests` ve `tools` için `ruff` ve `src` için `mypy --strict` bağlanmıştır (V-27, V-28 bu makinedeki karşılıklarıdır).

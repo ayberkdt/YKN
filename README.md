@@ -29,7 +29,7 @@ YKN answers those questions by borrowing the working discipline of a proof assis
 
 Unlike a proof assistant, YKN checks the **structure** of what you wrote, not its truth. `grounded` means the chain of dependencies is complete and current. Whether a statement is correct is a separate question, answered by evidence.
 
-> **Status.** This repository is a design, an executable specification and implementation guidance. It is not a released package. The note core is implemented as a tested prototype; the command-line tool, index and search are not written yet. See [Project status](#project-status).
+> **Status.** This repository is a design, an executable specification and implementation guidance. It is not a released package. The note core is implemented as a tested prototype. The installable package skeleton `ykn` (phase P0) exists with its shared foundation (`ykn._core`) and a command-line entry point that so far only answers `--version`; the note commands, index and search are not written yet. See [Project status](#project-status).
 
 ## Example
 
@@ -104,6 +104,7 @@ python tools/check_blueprint.py
 | Static scanner and metadata decorator shim | Prototype, tested |
 | JSON schemas (5) with accepted and rejected examples | Validated in tests |
 | Scientific Software Standard: 65 identified rules | Written; enforcement tooling partial |
+| Package skeleton `ykn` (phase P0): `pyproject.toml`, `ykn._core` (canonical JSON, identifiers, enumerations, errors), CLI exit codes and JSON envelope, layering and import side-effect tests | Implemented, tested; wheel build and clean install not yet run (CI job written) |
 | Note file parser and CLI (`check`, `show`, `why`, `impact`) | Not written (phase M1) |
 | Index and full-text search | Not written (phase M2) |
 | Context bundles for language models | Not written (phase M3) |
@@ -131,6 +132,8 @@ YKN/
 ├── adoption/       migration procedure and case studies
 ├── templates/      pyproject, CI, record and prompt templates
 ├── schemas/        JSON schemas and example records
+├── src/ykn/        the installable package (P0 skeleton: _core, cli)
+├── tests/          unit and architecture tests of the package
 ├── prototypes/     executable specification and its tests
 └── tools/          consistency checker
 ```

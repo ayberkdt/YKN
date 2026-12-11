@@ -36,7 +36,7 @@ Dizin kurucu üç girdiyi birleştirir: tarayıcı çıktısı, yan bildirim dos
 
 Uygulama özeti iki bileşenlidir: ham baytların özeti ve normalleştirilmiş AST'nin özeti. AST özeti biçimlendirme ve yorum değişikliğine duyarsızdır, ancak genel değişkenlerden, yapılandırmadan ve bağımlılıklardan gelen davranışı görmez. Bu yüzden kanıtın bayatlaması üç düzeyde değerlendirilir: uygulamanın kendi özeti, bilinen bağımlılıklarının özetleri ve ortam (paket sürümleri). Çözülemeyen dinamik bağımlılık kaydı `incomplete` işaretler ve korumacı geçersiz kılmaya yol açar. Python'un `hash()` işlevi kalıcı kimlik için kullanılmaz.
 
-Özetlenen kayıtlar kısıtlı bir kanonik JSON profiline uyar: anahtarlar dizgedir, ikili kayan noktalı sayı bulunmaz, metin NFC biçimindedir ve yinelenen anahtar reddedilir. Bu profil RFC 8785 (JCS) değildir ve öyle olduğu iddia edilmez ([ADR-0004](../decisions/ADR-0004-canonical-json.md); çalışan karşılığı `prototypes/canon.py`).
+Özetlenen kayıtlar kısıtlı bir kanonik JSON profiline uyar: anahtarlar dizgedir, ikili kayan noktalı sayı bulunmaz, metin NFC biçimindedir ve yinelenen anahtar reddedilir. Bu profil RFC 8785 (JCS) değildir ve öyle olduğu iddia edilmez ([ADR-0004](../decisions/ADR-0004-canonical-json.md); çalışan karşılığı `src/ykn/_core/canonical.py`).
 
 Katalog kaynak değil üründür: depoya işlenmez, CI'da kurulur ve sürümle birlikte wheel içinde dağıtılır ([ADR-0003](../decisions/ADR-0003-catalog-storage.md)).
 

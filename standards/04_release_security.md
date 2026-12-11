@@ -107,7 +107,7 @@ Tehditler ve güven sınırları [architecture/04_threat_model.md](../architectu
 
 - MUST: Katalog, kanıt ve iz dosyaları için boyut, derinlik, öğe sayısı ve yol sınırı uygulanır; yol dizin dışına çıkamaz.
 - MUST: `eval`, `exec`, `pickle` ve güvensiz YAML yükleme güvenilmeyen girdide kullanılmaz. Üstverideki ifade çalıştırılmaz; denetleyiciler izinli kimlik listesinden seçilir.
-- MUST: Yinelenen anahtar ve sonlu olmayan sayı içeren JSON reddedilir (`prototypes/canon.py`, `loads_strict`).
+- MUST: Yinelenen anahtar ve sonlu olmayan sayı içeren JSON reddedilir (`src/ykn/_core/canonical.py`, `loads_strict`).
 
 ### SSS-SEC-005: Gizli bilgi depoya, kayda ve isteme girmez
 

@@ -19,7 +19,7 @@ RFC 8785, Haziran 2020 tarihli, "Informational" statüsünde bir belgedir (V-15)
 5. Serileştirme: anahtarlar Unicode kod noktasına göre sıralı, ayraçlar `,` ve `:`, boşluk yok, ASCII dışı karakterler kaçışsız, kodlama UTF-8.
 6. Özet `sha256:` önekiyle küçük harfli onaltılık yazılır.
 
-Girdi ayrıştırması yinelenen anahtarı ve `NaN`, `Infinity` değerlerini reddeder. Profil `prototypes/canon.py` içinde uygulanmıştır; ekleme sırasından ve Unicode biçiminden bağımsızlık ile ret durumları sınanmıştır.
+Girdi ayrıştırması yinelenen anahtarı ve `NaN`, `Infinity` değerlerini reddeder. Profil `prototypes/canon.py` içinde uygulanmış, P0'da `src/ykn/_core/canonical.py` dosyasına taşınmıştır; ekleme sırasından ve Unicode biçiminden bağımsızlık ile ret durumları sınanmıştır.
 
 ## Sonuçlar
 

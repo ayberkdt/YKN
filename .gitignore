@@ -24,3 +24,8 @@ Thumbs.db
 
 # Yerel ajan ayarları
 .claude/
+
+# Paketleme
+*.dist-info/
+.eggs/
+.hypothesis/

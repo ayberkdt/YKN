@@ -1,0 +1,257 @@
+"""Shared enumerations (architecture/03_data_model.md, "Enum değerleri").
+
+Member values and their order are exactly those of the machine-readable enum
+block of the data model; ``tests/unit/test_enums.py`` compares them. Values
+are English; a reader that meets an unknown value rejects the record
+instead of treating it as a pass.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from types import MappingProxyType
+from typing import Final
+
+__all__ = [
+    "ENUMS",
+    "Applicability",
+    "Basis",
+    "BibliographicCheck",
+    "Check",
+    "ConditionKind",
+    "EstimateKind",
+    "EvidenceKind",
+    "Extraction",
+    "Impact",
+    "Lifecycle",
+    "LineageScope",
+    "Match",
+    "NoteKind",
+    "Outcome",
+    "Relation",
+    "Review",
+    "ReviewerIndependence",
+    "Standing",
+    "Support",
+    "Trust",
+]
+
+
+class Review(StrEnum):
+    """Review state of a citation link."""
+
+    PENDING = "pending"
+    LOCATOR_CHECKED = "locator_checked"
+    EQUATION_READ = "equation_read"
+    MAPPING_REVIEWED = "mapping_reviewed"
+    DISPUTED = "disputed"
+
+
+class ReviewerIndependence(StrEnum):
+    """Who reviewed a citation link."""
+
+    SELF = "self"
+    INDEPENDENT = "independent"
+
+
+class Relation(StrEnum):
+    """How a method relates to a cited source."""
+
+    IMPLEMENTS = "implements"
+    APPROXIMATES = "approximates"
+    ADAPTS = "adapts"
+    USES_CONSTANTS = "uses_constants"
+    BACKGROUND = "background"
+
+
+class ConditionKind(StrEnum):
+    """Kind of a method condition."""
+
+    EXECUTABLE = "executable"
+    ANALYTIC = "analytic"
+    EMPIRICAL = "empirical"
+    INTENDED_USE = "intended_use"
+
+
+class Check(StrEnum):
+    """Three-valued result of a condition check, plus not applicable."""
+
+    PASS = "pass"
+    FAIL = "fail"
+    UNKNOWN = "unknown"
+    NOT_APPLICABLE = "not_applicable"
+
+
+class Match(StrEnum):
+    """Compatibility of a method with a query."""
+
+    COMPATIBLE = "compatible"
+    CONDITIONAL = "conditional"
+    INCOMPATIBLE = "incompatible"
+
+
+class EvidenceKind(StrEnum):
+    """Kind of an evidence record."""
+
+    REFERENCE_EXISTENCE = "reference_existence"
+    SOURCE_TEXT_REVIEW = "source_text_review"
+    EQUATION_TO_CODE_REVIEW = "equation_to_code_review"
+    ANALYTIC_DERIVATION = "analytic_derivation"
+    FORMAL_PROOF = "formal_proof"
+    CODE_TEST = "code_test"
+    INDEPENDENT_NUMERICAL_TEST = "independent_numerical_test"
+    CONVERGENCE_STUDY = "convergence_study"
+    CERTIFIED_NUMERIC_BOUND = "certified_numeric_bound"
+    EXPERIMENTAL_VALIDATION = "experimental_validation"
+    BENCHMARK = "benchmark"
+    DATA_LICENSE_REVIEW = "data_license_review"
+
+
+class Outcome(StrEnum):
+    """What a check produced when it ran."""
+
+    PASS = "pass"
+    FAIL = "fail"
+    INCONCLUSIVE = "inconclusive"
+    NOT_RUN = "not_run"
+    UNAVAILABLE = "unavailable"
+
+
+class Applicability(StrEnum):
+    """Whether evidence applies to the asked revision and scope (derived)."""
+
+    APPLICABLE = "applicable"
+    STALE = "stale"
+    OUT_OF_SCOPE = "out_of_scope"
+    UNKNOWN = "unknown"
+
+
+class Support(StrEnum):
+    """Whether a claim's evidence requirement is met (derived)."""
+
+    SUPPORTED = "supported"
+    UNSUPPORTED = "unsupported"
+    CONTRADICTED = "contradicted"
+    REVIEW_REQUIRED = "review_required"
+
+
+class Trust(StrEnum):
+    """How an evidence record was produced."""
+
+    SELF_DECLARED = "self_declared"
+    CI_ATTESTED = "ci_attested"
+    INDEPENDENTLY_REVIEWED = "independently_reviewed"
+
+
+class Lifecycle(StrEnum):
+    """API stability of a method."""
+
+    EXPERIMENTAL = "experimental"
+    STABLE = "stable"
+    DEPRECATED = "deprecated"
+
+
+class BibliographicCheck(StrEnum):
+    """Status of a bibliographic record against an external record."""
+
+    UNCHECKED = "unchecked"
+    CONFIRMED = "confirmed"
+    CONFLICT = "conflict"
+    UNRESOLVED = "unresolved"
+    UNAVAILABLE = "unavailable"
+
+
+class LineageScope(StrEnum):
+    """Extent of a lineage set."""
+
+    DECLARED = "declared"
+    STATIC_REACHABLE = "static_reachable"
+    EXECUTED = "executed"
+    OUTPUT_LINEAGE = "output_lineage"
+
+
+class EstimateKind(StrEnum):
+    """Kind of a quantitative estimate."""
+
+    DETERMINISTIC_CERTIFIED = "deterministic_certified"
+    PROBABILISTIC = "probabilistic"
+    EMPIRICAL = "empirical"
+    HEURISTIC = "heuristic"
+
+
+class Impact(StrEnum):
+    """Effect of a change on a method or claim."""
+
+    UNAFFECTED = "unaffected"
+    SUPPORTED = "supported"
+    STALE_EVIDENCE = "stale_evidence"
+    REVIEW_REQUIRED = "review_required"
+    UNSUPPORTED = "unsupported"
+    VIOLATED = "violated"
+    UNKNOWN = "unknown"
+
+
+class Extraction(StrEnum):
+    """Result of statically extracting a declaration."""
+
+    EXTRACTED = "extracted"
+    UNSUPPORTED = "unsupported"
+    UNCLASSIFIED = "unclassified"
+    ERROR = "error"
+
+
+class NoteKind(StrEnum):
+    """Kind of a memory note."""
+
+    AXIOM = "axiom"
+    DEFINITION = "definition"
+    RESULT = "result"
+    METHOD = "method"
+    OBSERVATION = "observation"
+    CONJECTURE = "conjecture"
+    ATTEMPT = "attempt"
+    DECISION = "decision"
+    QUESTION = "question"
+
+
+class Basis(StrEnum):
+    """Why an axiom note is accepted."""
+
+    SOURCE = "source"
+    ASSUMPTION = "assumption"
+    MEASUREMENT = "measurement"
+
+
+class Standing(StrEnum):
+    """Derived standing of a memory note."""
+
+    GROUNDED = "grounded"
+    INCOMPLETE = "incomplete"
+    STALE = "stale"
+
+
+#: Data model enum name -> enumeration class, in data model order.
+ENUMS: Final[MappingProxyType[str, type[StrEnum]]] = MappingProxyType(
+    {
+        "review": Review,
+        "reviewer_independence": ReviewerIndependence,
+        "relation": Relation,
+        "condition_kind": ConditionKind,
+        "check": Check,
+        "match": Match,
+        "evidence_kind": EvidenceKind,
+        "outcome": Outcome,
+        "applicability": Applicability,
+        "support": Support,
+        "trust": Trust,
+        "lifecycle": Lifecycle,
+        "bibliographic_check": BibliographicCheck,
+        "lineage_scope": LineageScope,
+        "estimate_kind": EstimateKind,
+        "impact": Impact,
+        "extraction": Extraction,
+        "note_kind": NoteKind,
+        "basis": Basis,
+        "standing": Standing,
+    }
+)

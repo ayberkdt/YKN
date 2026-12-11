@@ -12,12 +12,13 @@ from pathlib import Path
 
 import pytest
 from bounds import check_certificate, compute_bounds
-from canon import canonical_bytes, digest, evidence_id, loads_strict
 from claims import claim_status
 from logic3 import Check, all_of, any_of, match_status
 from scan import scan_source
 from scimeta_shim import infrastructure, metadata_of, scientific_method, source
 from scope import applicability, contains
+
+from ykn._core.canonical import loads_strict
 
 ROOT = Path(__file__).resolve().parent.parent
 P, F, U, NA = Check.PASS, Check.FAIL, Check.UNKNOWN, Check.NOT_APPLICABLE
@@ -197,25 +198,6 @@ def test_certificate_checker_rejects_optimistic_and_malformed_claims() -> None:
     assert "dangling" in check_certificate(dangling, exact)[0]
     with pytest.raises(TypeError):
         compute_bounds({"a": {"error": 0.1}})
-
-
-# --- canonical JSON ---------------------------------------------------------
-
-def test_canonical_form_ignores_insertion_order_and_unicode_form() -> None:
-    one = {"b": 1, "a": ["é", {"y": None, "x": True}]}
-    two = {"a": ["é", {"x": True, "y": None}], "b": 1}
-    assert canonical_bytes(one) == canonical_bytes(two)
-    assert digest(one) == digest(two)
-    assert evidence_id({"evidence_id": "EV-x", **one}) == evidence_id(one)
-
-
-def test_floats_duplicates_and_nonfinite_numbers_are_rejected() -> None:
-    with pytest.raises(TypeError):
-        canonical_bytes({"tolerance": 1e-12})
-    with pytest.raises(ValueError):
-        loads_strict('{"a": 1, "a": 2}')
-    with pytest.raises(ValueError):
-        loads_strict('{"a": NaN}')
 
 
 # --- static scan ------------------------------------------------------------

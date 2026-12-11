@@ -4,6 +4,11 @@
 
 ### Added
 
+- **P0 paket iskeleti:** `pyproject.toml` (dağıtım `ykn`, setuptools `>=77.0.3`, `license = "BSD-3-Clause"`, `license-files`, `requires-python >=3.11`, `ykn = ykn.cli:main`, `dev` bağımlılık grubu; ruff, `mypy --strict` ve pytest ayarları), `src/ykn/__init__.py` (yan etkisiz; `__version__` kurulu üstveriden), `py.typed`, `python -m ykn`.
+- **`ykn._core`** (yalnızca standart kütüphane): SE-CJ1 kanonik JSON (`prototypes/canon.py`'den taşındı; ayrıştırma ret hataları artık `SchemaError`/`SE1002`, yine `ValueError`), veri modelindeki kimlik dilbilgisi (`re.fullmatch` ile), 20 enum (`StrEnum`), tanı kodlu hata sınıfları.
+- **CLI iskeleti** (`ykn.cli`): `main(argv) -> int`, `--version`, `0/1/2/3` çıkış kodları, `schema_version`, `truncated`, `next_cursor`, `warnings` alanlı JSON yanıt zarfı.
+- **Testler** (`tests/`): 115 test; `_core` birim testleri veri modeli ve SDK tasarımındaki tablolarla karşılaştırır. `tests/architecture/`: AST tabanlı katman denetimi (`memory` katmanı dahil) ve soket, dosya yazımı, süreç başlatma denetim kancasıyla (PEP 578) engellenmiş alt süreçte içe aktarma testi; ikisinin de kasıtlı ihlalleri yakaladığı ayrıca sınanır.
+- **CI:** her matris hücresinde düzenlenebilir kurulum, `ruff check`, `ruff format --check`, `mypy --strict src`, `pytest`, `check_blueprint`; ayrı bir iş sdist ve wheel derleyip wheel'i temiz sanal ortama kurar ve içe aktarır.
 - **Ad:** depo ve ürün **YKN (You Know Nothing)** oldu ([ADR-0007](decisions/ADR-0007-product-scope.md)); README, `CITATION.cff` ve depo adresi güncellendi; `assets/banner.svg` eklendi.
 - **Bellek katmanı** (`memory/`): [aksiyomatik notlar](memory/01_axiomatic_notes.md) ve altı kural (`SSS-MEM-001`–`006`), [kayıt alışkanlığı](memory/02_capture.md), [depo ve erişim](memory/03_store_and_retrieval.md), [ertelenenler](memory/04_deferred.md).
 - **Not çekirdeği:** `prototypes/notes.py`, `schemas/note.schema.json` ve örnek bellek; 29 yeni test (toplam 115). Veri modeline `note_kind`, `basis` ve `standing` enumları eklendi ve denetleyiciye bağlandı.
@@ -18,6 +23,11 @@
 - 10 Aralık 2026 tarihli ayrı bellek tasarım paketi depoya tek veri modeli üzerinden taşındı: kimlikler, enum değerleri, çıkış kodları ve ADR numaraları depodakilere bağlandı; ölçek odaklı kısımlar ertelendi.
 - [README.md](README.md) depo ana sayfası olarak yeniden düzenlendi: hızlı başlangıç, çalıştırılmış örnek, depo haritası.
 - `tools/check_blueprint.py` nokta ile başlayan dizinleri (`.git`, `.github`, araç önbellekleri) belge saymaz.
+- `prototypes/test_prototypes.py` şema testlerinde `loads_strict`i `ykn._core.canonical`dan alır; kanonik JSON testleri `tests/unit/test_canonical.py`ye taşındı. `requirements-dev.txt` `ruff` ve `mypy` içerir.
+
+### Removed
+
+- `prototypes/canon.py` (P1.1 kabulü uyarınca, testleriyle birlikte pakete taşındıktan sonra).
 
 ### Fixed
 
