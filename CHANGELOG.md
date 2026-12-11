@@ -106,6 +106,7 @@
 ### Fixed
 
 - pytest eklentisi: `pytest11` giriş noktasının adı modül adıyla aynı (`ykn.evidence.pytest_plugin`) yapıldı. Paket kurulu olduğunda (CI) giriş noktası eklentiyi `ykn.evidence` adıyla yüklüyor, testlerdeki `-p ykn.evidence.pytest_plugin` aynı modülü ikinci kez kaydetmeye çalışıyordu; P3 commit'inde CI'daki altı test işi bu yüzden kaldı. Ad aynı olunca pytest ikinci kaydı atlar.
+- `tests/unit/test_worktree.py`: kip değişikliği testi Windows'ta atlanır; Windows'ta çalıştırılabilirlik biti yoktur ve git `core.filemode=false` ayarlar, okuyucu da bu ayara uyarak ağacı doğru biçimde temiz sayıyordu. `core.filemode=false` iken kip değişikliğinin yok sayıldığını sınayan bir test eklendi (POSIX).
 
 - `citations/scimeta.py`: `reference_id`, `method_id` ve `operation` veri modelindeki desenlerle `re.fullmatch` kullanılarak denetlenir; değerler kırpılmaz (önceden boşluklu ya da desen dışı kimlik kabul ediliyordu). Desenler dosyanın tek başına kopyalanabilmesi için dosyanın içindedir; `ykn._core.identifiers.PATTERNS` ile eşitliği testle korunur.
 - `citations/scimeta.py`: sınıf olmayan nesnelerin üstverisi de yalnızca nesnenin kendi `__dict__`'inden okunur; işaretlenmiş bir sınıfın örneği sınıfın üstverisini devralmaz. Regresyon testleri eklendi.

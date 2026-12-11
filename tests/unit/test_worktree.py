@@ -135,11 +135,25 @@ def test_a_deleted_file_is_dirty(repo: Path) -> None:
     assert any("deleted" in r and "src/a.py" in r for r in state.reasons)
 
 
+_NO_EXEC_BIT = pytest.mark.skipif(
+    os.name == "nt", reason="Windows has no executable bit and git sets core.filemode=false"
+)
+
+
+@_NO_EXEC_BIT
 def test_a_mode_change_is_dirty(repo: Path) -> None:
     (repo / "run.sh").chmod(0o755)
     state = work_tree_state(repo)
     assert state.status == "dirty"
     assert any("run.sh" in r for r in state.reasons)
+
+
+@_NO_EXEC_BIT
+def test_a_mode_change_is_ignored_when_core_filemode_is_false(repo: Path) -> None:
+    _git(repo, "config", "core.filemode", "false")
+    (repo / "run.sh").chmod(0o755)
+    assert _git(repo, "status", "--porcelain") == ""
+    assert work_tree_state(repo).status == "clean"
 
 
 def test_a_merge_in_progress_is_dirty(repo: Path) -> None:
