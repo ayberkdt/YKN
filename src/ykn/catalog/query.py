@@ -54,6 +54,7 @@ __all__ = [
     "SECTIONS",
     "FindPage",
     "QueryError",
+    "classify",
     "compare_methods",
     "find_methods",
     "show_method",
@@ -128,7 +129,7 @@ def _claims(entry: Mapping[str, Any]) -> dict[str, str]:
 def _classify(
     entry: Mapping[str, Any],
     require: Mapping[str, bool | int | str],
-    known: Mapping[str, str],
+    known: Mapping[str, Any],
 ) -> tuple[Match, list[tuple[str, Check]], list[tuple[str, Check]]]:
     """Return the class, the condition checks and the require checks of one entry."""
     checks: list[tuple[str, Check]] = []
@@ -165,6 +166,19 @@ def _classify(
                 wanted.append((f"capability:{key}", Check.PASS if same else Check.FAIL))
     status = match_status([c for _, c in checks] + [c for _, c in wanted])
     return status, checks, wanted
+
+
+def classify(
+    entry: Mapping[str, Any],
+    require: Mapping[str, bool | int | str],
+    known: Mapping[str, Any],
+) -> tuple[Match, list[tuple[str, Check]], list[tuple[str, Check]]]:
+    """Public form of the classification ``find`` uses: class, condition and require checks.
+
+    Condition checks are named by condition id (or ``contract:<field>`` for a
+    missing contract field); require checks by ``capability:<name>``.
+    """
+    return _classify(entry, require, known)
 
 
 def _binding(digest: str, query: Mapping[str, Any]) -> str:

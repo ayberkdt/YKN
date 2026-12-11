@@ -119,17 +119,20 @@ catalog when one is found (``code_link``); without a catalog the link stays
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import re
 import sys
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 from enum import IntEnum
 from pathlib import Path
 from typing import Any, Final, TextIO
 
 from ykn import __version__
+from ykn._core.canonical import loads_strict
 from ykn._core.config import POLICIES, ConfigError, ProjectConfig, load_config, project_path
 from ykn._core.diagnostics import Diagnostic
 from ykn._core.enums import Check
@@ -158,8 +161,15 @@ from ykn.catalog.query import (
     find_methods,
     show_method,
 )
+from ykn.catalog.questions import DEFAULT_QUESTION_LIMIT, generate_questions, parse_known
+from ykn.catalog.workflows import (
+    DEFAULT_CANDIDATES_PER_STEP,
+    WorkflowTemplate,
+    load_templates,
+    plan_workflow,
+)
 from ykn.citations.check import CitationReport, check_citations, report_dict
-from ykn.citations.store import load_references
+from ykn.citations.store import json_depth, load_references
 from ykn.citations.verify import DEFAULT_MAX_AGE_DAYS, Transport, verify_references
 from ykn.evidence.audit import AuditIncomplete, run_audit
 from ykn.evidence.store import write_replace
@@ -184,6 +194,8 @@ from ykn.memory import (
     search,
 )
 from ykn.memory.search import PostingSource
+from ykn.reporting.package import FORMATS, parse_formats, write_package
+from ykn.reporting.snapshot import ExportError, build_snapshot
 from ykn.tracing.lineage import LINEAGE_SCOPES, LineageError, lineage_report
 from ykn.tracing.runs import DEFAULT_RUNS, load_run, resolve_run
 
@@ -1257,6 +1269,256 @@ def _cmd_trace_lineage(args: argparse.Namespace) -> _Reply:
     return _Reply(code, payload, lines, warnings)
 
 
+# --- export, questions and workflow templates (P5) --------------------------------------
+
+_MAX_KNOWN_BYTES: Final = 1024 * 1024
+_RFC3339: Final = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+
+
+def _generated_at(given: str | None) -> str:
+    """``--generated-at``, else ``SOURCE_DATE_EPOCH``, else the current UTC second."""
+    if given is not None:
+        return given
+    epoch = os.environ.get("SOURCE_DATE_EPOCH", "")
+    moment = (
+        datetime.fromtimestamp(int(epoch), tz=UTC)
+        if re.fullmatch(r"[0-9]{1,12}", epoch)
+        else datetime.now(tz=UTC)
+    )
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _timestamp(text: str) -> str:
+    if _RFC3339.fullmatch(text) is None:
+        raise argparse.ArgumentTypeError("a UTC time such as 2026-12-11T00:00:00Z")
+    try:
+        datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        raise argparse.ArgumentTypeError("not a valid date and time") from None
+    return text
+
+
+def _cmd_export(args: argparse.Namespace) -> _Reply:
+    config = _config(args)
+    try:
+        formats = parse_formats(args.format or [])
+        snapshot = build_snapshot(
+            config,
+            generated_at=_generated_at(args.generated_at),
+            tool_version=__version__,
+            profile=args.profile,
+            policy=args.policy,
+            runs=args.run,
+            references=args.reference,
+            all_references=args.all_references,
+        )
+        manifest = write_package(snapshot, Path(args.output), formats, purpose=args.purpose)
+    except ExportError as exc:
+        raise _CommandError(
+            exc.message,
+            kind=exc.kind,
+            code=ExitCode.INCOMPLETE if exc.incomplete else ExitCode.USAGE_ERROR,
+            warnings=config.warnings,
+        ) from None
+    except ConfigError as exc:
+        raise _CommandError(str(exc), kind="bad_config", warnings=config.warnings) from None
+    except AuditIncomplete as exc:
+        raise _CommandError(
+            exc.message,
+            kind="inputs_unreadable",
+            code=ExitCode.INCOMPLETE,
+            diagnostics=exc.diagnostics,
+            warnings=config.warnings,
+        ) from None
+    except OSError as exc:
+        raise _CommandError(
+            f"the package could not be written: {exc}",
+            kind="package_unwritable",
+            code=ExitCode.INCOMPLETE,
+        ) from None
+    conformance = {
+        name: {"status": item["status"], "problems": item["problems"]}
+        for name, item in manifest["conformance"].items()
+    }
+    broken = any(item["problems"] for item in conformance.values())
+    payload = {
+        "command": "export",
+        "output": Path(args.output).as_posix(),
+        "formats": manifest["formats"],
+        "profile": manifest["profile"],
+        "run_ids": manifest["run_ids"],
+        "files": [{k: f[k] for k in ("path", "sha256", "bytes")} for f in manifest["files"]],
+        "conformance": conformance,
+        "limits": manifest["limits"],
+        "package_truncated": manifest["truncated"],
+    }
+    lines = [
+        f"wrote {len(manifest['files'])} file(s) to {payload['output']} "
+        f"(profile {manifest['profile']}, formats {', '.join(manifest['formats'])})"
+    ]
+    for name, item in conformance.items():
+        state = "; ".join(item["problems"][:3]) or "structural checks passed"
+        lines.append(f"{name}: {item['status']} ({state}; no external validator was run)")
+    warnings = [*config.warnings, *(_clip(w) for w in manifest["warnings"])][:16]
+    code = ExitCode.INCOMPLETE if broken else ExitCode.OK
+    return _Reply(code, payload, lines, warnings, None, manifest["catalog_digest"])
+
+
+def _read_known(path: str | None) -> dict[str, Any]:
+    if path is None:
+        return {}
+    file = Path(path)
+    try:
+        if file.stat().st_size > _MAX_KNOWN_BYTES:
+            raise _CommandError(f"{path} is larger than {_MAX_KNOWN_BYTES} bytes", kind="bad_known")
+        document = loads_strict(file.read_bytes().decode("utf-8"))
+    except FileNotFoundError:
+        raise _CommandError(f"no known file at {path}", kind="bad_known") from None
+    except OSError as exc:
+        raise _CommandError(
+            f"the known file could not be read: {exc}", kind="bad_known", code=ExitCode.INCOMPLETE
+        ) from None
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise _CommandError(f"{path} is not JSON: {exc}", kind="bad_known") from None
+    if json_depth(document) > 32:
+        raise _CommandError(f"{path} is nested too deeply", kind="bad_known")
+    try:
+        return parse_known(document)
+    except QueryError as exc:
+        raise _CommandError(exc.message, kind=exc.kind) from None
+
+
+def _cmd_method_questions(args: argparse.Namespace) -> _Reply:
+    if (args.id is None) == (args.operation is None):
+        raise _CommandError("give a METHOD_ID or --operation, not both", kind="bad_arguments")
+    known = _read_known(args.known)
+    catalog, warnings = _open_catalog(args)
+    try:
+        page = generate_questions(
+            catalog,
+            method_id=args.id,
+            operation=args.operation,
+            require=dict(args.require or []),
+            known=known,
+            limit=args.limit,
+            cursor=args.cursor,
+        )
+    except QueryError as exc:
+        raise _CommandError(exc.message, kind=exc.kind, warnings=warnings) from None
+    payload = {"command": "method questions", **page.to_dict()}
+    lines = [
+        f"{len(page.questions)} of {page.total} question(s); an answer is an assertion, "
+        "not evidence"
+    ]
+    for q in page.questions:
+        lines.append(f"  [{q['assessment']}] {q['condition_id']} (separates {q['priority']})")
+        lines.append(f"      {q['question']}")
+    if page.answered_unknown:
+        lines.append(f"answered unknown (not asked again): {', '.join(page.answered_unknown)}")
+    for gap in page.metadata_gaps:
+        lines.append(f"metadata gap: {gap['method_id']} {gap['item']}")
+    if page.next_cursor:
+        lines.append(f"more: --cursor {page.next_cursor}")
+    return _Reply(
+        ExitCode.OK,
+        payload,
+        lines,
+        [*warnings, *page.warnings][:16],
+        page.next_cursor,
+        catalog.digest,
+    )
+
+
+def _templates() -> list[WorkflowTemplate]:
+    try:
+        return load_templates()
+    except (SchemaError, OSError) as exc:
+        raise _CommandError(
+            f"the workflow templates are invalid: {exc}", kind="template_invalid"
+        ) from None
+
+
+def _template(template_id: str) -> WorkflowTemplate:
+    for template in _templates():
+        if template.template_id == template_id:
+            return template
+    raise _CommandError(f"no workflow template {template_id!r}", kind="unknown_template")
+
+
+def _cmd_workflow_list(args: argparse.Namespace) -> _Reply:
+    templates = _templates()
+    ids = [t.template_id for t in templates]
+    binding = hashlib.sha256("\n".join(ids).encode("utf-8")).hexdigest()[:16]
+    offset = 0
+    if args.cursor is not None:
+        match = re.fullmatch(r"w1\.([1-9][0-9]{0,4})\.([0-9a-f]{16})", args.cursor)
+        if match is None or match.group(2) != binding:
+            raise _CommandError(
+                "the cursor belongs to another template list; list again without --cursor",
+                kind="bad_cursor",
+            )
+        offset = int(match.group(1))
+    page = templates[offset : offset + args.limit]
+    end = offset + len(page)
+    following = f"w1.{end}.{binding}" if end < len(templates) else None
+    payload = {
+        "command": "workflow list",
+        "limit": args.limit,
+        "total": len(templates),
+        "templates": [t.summary() for t in page],
+    }
+    lines = [f"{t.template_id}: {t.document['title']}" for t in page]
+    if following:
+        lines.append(f"more: --cursor {following}")
+    return _Reply(ExitCode.OK, payload, lines, [], following)
+
+
+def _cmd_workflow_show(args: argparse.Namespace) -> _Reply:
+    template = _template(args.id)
+    payload = {"command": "workflow show", "template": dict(template.document)}
+    lines = [f"{template.template_id}: {template.document['title']}"]
+    for step in template.document["steps"]:
+        lines.append(f"  {step['step_id']} [{step['kind']}] {step.get('operation', '')}")
+    return _Reply(ExitCode.OK, payload, lines)
+
+
+def _cmd_workflow_plan(args: argparse.Namespace) -> _Reply:
+    template = _template(args.id)
+    known = _read_known(args.known)
+    warnings: list[str] = []
+    catalog: Catalog | None
+    try:
+        catalog, warnings = _open_catalog(args)
+    except _CommandError as exc:
+        if exc.kind != "catalog_not_found":
+            raise
+        catalog = None
+        warnings = [_clip(f"no code catalog: {exc.message}; every operation step is blocked")]
+    try:
+        plan = plan_workflow(template, catalog, known=known, candidates_per_step=args.candidates)
+    except QueryError as exc:
+        raise _CommandError(exc.message, kind=exc.kind, warnings=warnings) from None
+    payload = {"command": "workflow plan", "limit": args.candidates, "plan": plan}
+    lines = [f"{template.template_id}: {plan['status']} (nothing was run)"]
+    for step in plan["steps"]:
+        best = step["candidates"][0]["method_id"] if step["candidates"] else "-"
+        lines.append(f"  {step['step_id']}: {step['status']}  best candidate {best}")
+        lines.extend(f"      {r}" for r in step["reasons"])
+    for problem in plan["template_problems"]:
+        lines.append(f"template problem: {problem}")
+    for node in plan["assessment_nodes"]:
+        lines.append(f"assess [{node['assessment']}] {node['node_id']}")
+    return _Reply(
+        ExitCode.OK, payload, lines, warnings, None, None if catalog is None else catalog.digest
+    )
+
+
+def _template_limit(text: str) -> int:
+    if re.fullmatch(r"[0-9]{1,2}", text) is None or not 1 <= int(text) <= FIND_MAX_LIMIT:
+        raise argparse.ArgumentTypeError(f"an integer from 1 to {FIND_MAX_LIMIT}")
+    return int(text)
+
+
 def _run(args: argparse.Namespace) -> int:
     """Run a note command, print human or JSON output and return the exit code."""
     try:
@@ -1584,6 +1846,106 @@ def build_parser() -> argparse.ArgumentParser:
     catalog_option(sub, "catalog file")
     config_option(sub)
     plain(sub, "method compare", _cmd_method_compare)
+
+    text = (
+        "questions about the unknown conditions of one method or of an operation's "
+        "candidates; a known condition is never asked again"
+    )
+    sub = actions.add_parser("questions", help=text, description=text)
+    sub.add_argument("id", metavar="METHOD_ID", nargs="?", default=None)
+    sub.add_argument("--operation", type=_operation, default=None, metavar="OP")
+    sub.add_argument(
+        "--known",
+        default=None,
+        metavar="FILE",
+        help="JSON object of known conditions (COND -> check or {check, reason}), or a task "
+        "contract with a 'known' member",
+    )
+    sub.add_argument(
+        "--require",
+        type=_require,
+        action="append",
+        metavar="NAME=VALUE",
+        help="required capability (repeatable)",
+    )
+    sub.add_argument(
+        "--limit",
+        type=_find_limit,
+        default=DEFAULT_QUESTION_LIMIT,
+        help=f"questions per page, 1 to {FIND_MAX_LIMIT} (default: {DEFAULT_QUESTION_LIMIT})",
+    )
+    sub.add_argument("--cursor", default=None, help="next_cursor of the previous page")
+    catalog_option(sub, "catalog file")
+    config_option(sub)
+    plain(sub, "method questions", _cmd_method_questions)
+
+    text = "hand-written workflow templates and their deterministic plans (nothing is run)"
+    group = commands.add_parser("workflow", help=text, description=text)
+    actions = group.add_subparsers(dest="action", metavar="<action>")
+    text = "the packaged workflow templates"
+    sub = actions.add_parser("list", help=text, description=text)
+    sub.add_argument(
+        "--limit",
+        type=_template_limit,
+        default=FIND_DEFAULT_LIMIT,
+        help=f"templates per page, 1 to {FIND_MAX_LIMIT} (default: {FIND_DEFAULT_LIMIT})",
+    )
+    sub.add_argument("--cursor", default=None, help="next_cursor of the previous page")
+    plain(sub, "workflow list", _cmd_workflow_list)
+    text = "one workflow template"
+    sub = actions.add_parser("show", help=text, description=text)
+    sub.add_argument("id", metavar="TEMPLATE_ID")
+    plain(sub, "workflow show", _cmd_workflow_show)
+    text = (
+        "candidate methods per step and the assessment nodes; incompatible gates block the "
+        "plan; no step is run"
+    )
+    sub = actions.add_parser("plan", help=text, description=text)
+    sub.add_argument("id", metavar="TEMPLATE_ID")
+    sub.add_argument("--known", default=None, metavar="FILE", help="known conditions (JSON)")
+    sub.add_argument(
+        "--candidates",
+        type=_template_limit,
+        default=DEFAULT_CANDIDATES_PER_STEP,
+        help=f"candidates per step, 1 to {FIND_MAX_LIMIT} (default: {DEFAULT_CANDIDATES_PER_STEP})",
+    )
+    catalog_option(sub, "catalog file")
+    config_option(sub)
+    plain(sub, "workflow plan", _cmd_workflow_plan)
+
+    text = (
+        "write the read-only export package (manifest, JSON, BibTeX, Markdown audit report, "
+        "W3C PROV-O and RO-Crate metadata); PROV and RO-Crate are labelled partial"
+    )
+    sub = commands.add_parser("export", help=text, description=text)
+    sub.add_argument(
+        "--format",
+        action="append",
+        metavar="FORMAT",
+        help=f"one of {', '.join(FORMATS)} (repeatable or comma-separated; default: all)",
+    )
+    sub.add_argument(
+        "--output", default="run-evidence", metavar="DIR", help="new or empty directory"
+    )
+    sub.add_argument("--profile", choices=("public", "private"), default="public")
+    sub.add_argument("--policy", choices=POLICIES, default=None, help="override [tool.ykn] policy")
+    sub.add_argument("--run", action="append", metavar="RUN", help="export only this run")
+    sub.add_argument(
+        "--reference", action="append", metavar="ID", help="put this reference in references.bib"
+    )
+    sub.add_argument(
+        "--all-references", action="store_true", help="put every store record in references.bib"
+    )
+    sub.add_argument(
+        "--generated-at",
+        type=_timestamp,
+        default=None,
+        metavar="TIME",
+        help="generation time (default: SOURCE_DATE_EPOCH, else now), such as 2026-12-11T00:00:00Z",
+    )
+    sub.add_argument("--purpose", default=None, metavar="TEXT", help="intended use, for audit.md")
+    config_option(sub)
+    plain(sub, "export", _cmd_export)
 
     text = "recorded runs of a ScientificSession: summary and output lineage (offline)"
     group = commands.add_parser("trace", help=text, description=text)

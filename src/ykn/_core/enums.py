@@ -15,12 +15,14 @@ from typing import Final
 __all__ = [
     "ENUMS",
     "Applicability",
+    "Assessment",
     "Basis",
     "BibliographicCheck",
     "BundleRole",
     "BundleScope",
     "Check",
     "ConditionKind",
+    "Conformance",
     "EstimateKind",
     "EvidenceKind",
     "Extraction",
@@ -30,12 +32,15 @@ __all__ = [
     "Match",
     "NoteKind",
     "Outcome",
+    "PlanStatus",
+    "PrivacyProfile",
     "Relation",
     "Review",
     "ReviewerIndependence",
     "Standing",
     "Support",
     "Trust",
+    "WorkflowStep",
 ]
 
 
@@ -251,6 +256,44 @@ class BundleRole(StrEnum):
     CANDIDATE = "candidate"
 
 
+class Assessment(StrEnum):
+    """Who settles an unknown condition turned into a question (agents/01_discovery.md)."""
+
+    AUTOMATIC = "automatic"
+    USER = "user"
+    EXPERT_REVIEW = "expert_review"
+
+
+class WorkflowStep(StrEnum):
+    """Kind of a node in a hand-written workflow template (agents/01_discovery.md)."""
+
+    OPERATION = "operation"
+    CONVERSION = "conversion"
+    ASSESSMENT = "assessment"
+
+
+class PlanStatus(StrEnum):
+    """Status of a workflow plan or one of its steps; nothing is ever run."""
+
+    READY = "ready"
+    NEEDS_ASSESSMENT = "needs_assessment"
+    BLOCKED = "blocked"
+
+
+class PrivacyProfile(StrEnum):
+    """Profile of an export package (provenance/08_interop.md)."""
+
+    PUBLIC = "public"
+    PRIVATE = "private"
+
+
+class Conformance(StrEnum):
+    """Whether a mapping passed an external profile validator or is labelled partial."""
+
+    VALIDATED = "validated"
+    PARTIAL = "partial"
+
+
 #: Data model enum name -> enumeration class, in data model order.
 ENUMS: Final[MappingProxyType[str, type[StrEnum]]] = MappingProxyType(
     {
@@ -276,5 +319,10 @@ ENUMS: Final[MappingProxyType[str, type[StrEnum]]] = MappingProxyType(
         "standing": Standing,
         "bundle_scope": BundleScope,
         "bundle_role": BundleRole,
+        "assessment": Assessment,
+        "workflow_step": WorkflowStep,
+        "plan_status": PlanStatus,
+        "privacy_profile": PrivacyProfile,
+        "conformance": Conformance,
     }
 )

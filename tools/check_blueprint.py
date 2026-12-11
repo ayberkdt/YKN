@@ -112,6 +112,10 @@ def _schema_enums() -> dict[str, list[str]]:
         "bundle_scope": load("bundle.schema.json")["$defs"]["bundle"]["properties"]["scope"]["enum"],
         "bundle_role": load("bundle.schema.json")["$defs"]["role"]["enum"],
         "lineage_scope": load("lineage_report.schema.json")["properties"]["lineage_scope"]["enum"],
+        "assessment": load("questions_response.schema.json")["properties"]["questions"]["items"]["properties"]["assessment"]["enum"],
+        "workflow_step": load("workflow_template.schema.json")["$defs"]["step"]["properties"]["kind"]["enum"],
+        "privacy_profile": load("export_manifest.schema.json")["properties"]["profile"]["enum"],
+        "conformance": load("export_manifest.schema.json")["$defs"]["conformance"]["properties"]["status"]["enum"],
     }
 
 

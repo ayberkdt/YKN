@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0",
+  "template_id": "uq.calibration_to_quantity",
+  "title": "Measurement data to the uncertainty of a quantity of interest",
+  "description": "The chain of agents/01_discovery.md: measurement data set, calibration or inverse problem, parameter estimation, identifiability assessment, justified uncertainty estimate, uncertainty propagation, quantity of interest. No step is ever run by the planner.",
+  "inputs": [
+    {"name": "measurements", "semantic": "measurement.dataset", "unit": null, "frame": null},
+    {"name": "qoi_jacobian", "semantic": "linear_map", "unit": null, "frame": null}
+  ],
+  "steps": [
+    {
+      "step_id": "calibrate",
+      "kind": "operation",
+      "operation": "inverse.calibrate",
+      "inputs": [{"name": "data", "semantic": "measurement.dataset", "unit": null, "frame": null}],
+      "outputs": [{"name": "calibrated", "semantic": "measurement.dataset.calibrated", "unit": null, "frame": null}],
+      "assumptions": [
+        {"id": "A.calibration_model_adequate", "description": "the calibration model describes the instrument over the measured range"}
+      ]
+    },
+    {
+      "step_id": "estimate",
+      "kind": "operation",
+      "operation": "inference.parameter.estimate",
+      "inputs": [{"name": "data", "semantic": "measurement.dataset.calibrated", "unit": null, "frame": null}],
+      "outputs": [{"name": "parameters", "semantic": "model.parameters", "unit": null, "frame": null}],
+      "assumptions": [
+        {"id": "A.measurement_covariance_known", "description": "the measurement covariance is known, so the weight model and the inference of generalized least squares are defined"}
+      ]
+    },
+    {
+      "step_id": "identifiability",
+      "kind": "assessment",
+      "inputs": [{"name": "parameters", "semantic": "model.parameters", "unit": null, "frame": null}],
+      "outputs": [{"name": "parameters", "semantic": "model.parameters", "unit": null, "frame": null}],
+      "assumptions": [
+        {"id": "A.parameters_identifiable", "description": "the parameters are locally identifiable from the data"}
+      ]
+    },
+    {
+      "step_id": "uncertainty",
+      "kind": "operation",
+      "operation": "uq.covariance.estimate",
+      "inputs": [{"name": "parameters", "semantic": "model.parameters", "unit": null, "frame": null}],
+      "outputs": [{"name": "covariance", "semantic": "covariance", "unit": null, "frame": null}],
+      "assumptions": [
+        {"id": "A.fisher_inverse_valid", "description": "the inverse Fisher information matrix is used as the covariance only when the model is regular, identifiable and the sample is large enough"}
+      ]
+    },
+    {
+      "step_id": "propagate",
+      "kind": "operation",
+      "operation": "uq.covariance.propagate",
+      "inputs": [
+        {"name": "jacobian", "semantic": "linear_map", "unit": null, "frame": null},
+        {"name": "covariance", "semantic": "covariance", "unit": null, "frame": null}
+      ],
+      "outputs": [{"name": "covariance", "semantic": "covariance", "unit": null, "frame": null}],
+      "assumptions": []
+    }
+  ],
+  "edges": [
+    {"from": "input.measurements", "to": "calibrate.data"},
+    {"from": "calibrate.calibrated", "to": "estimate.data"},
+    {"from": "estimate.parameters", "to": "identifiability.parameters"},
+    {"from": "identifiability.parameters", "to": "uncertainty.parameters"},
+    {"from": "uncertainty.covariance", "to": "propagate.covariance"},
+    {"from": "input.qoi_jacobian", "to": "propagate.jacobian"}
+  ],
+  "outputs": [
+    {"name": "quantity_covariance", "from": "propagate.covariance"}
+  ],
+  "limitations": [
+    "hand-written template: the step order is the documented chain, not the result of a search",
+    "semantic names are a template vocabulary; a method fits a step only when its declared ports match exactly"
+  ]
+}

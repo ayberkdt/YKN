@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/scievidence/export-manifest-1.0.schema.json",
+  "title": "ExportManifest",
+  "description": "manifest.json of an export package (provenance/08_interop.md). A mapping is 'validated' only after an external profile validator passed it; otherwise it is 'partial' (gate G5).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "generator", "generated_at", "profile", "redacted", "policy", "run_ids", "catalog_digest", "formats", "files", "conformance", "omitted", "truncated", "limits", "warnings", "limitations"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "generator": {"type": "string", "minLength": 1},
+    "generated_at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "profile": {"enum": ["public", "private"]},
+    "redacted": {"type": "array", "items": {"type": "string"}},
+    "policy": {"enum": ["development", "release"]},
+    "run_ids": {"type": "array", "items": {"type": "string", "pattern": "^RUN-[0-9a-f]{16}$"}},
+    "catalog_digest": {"type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}$"},
+    "formats": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["json", "bibtex", "markdown", "prov", "ro-crate"]}},
+    "files": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["path", "sha256", "bytes", "media_type"],
+        "properties": {
+          "path": {"type": "string", "pattern": "^[a-z0-9_.-]+$"},
+          "sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+          "bytes": {"type": "integer", "minimum": 0},
+          "media_type": {"type": "string"}
+        }
+      }
+    },
+    "conformance": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "prov": {"$ref": "#/$defs/conformance"},
+        "ro-crate": {"$ref": "#/$defs/conformance"},
+        "bibtex": {"$ref": "#/$defs/conformance"}
+      }
+    },
+    "omitted": {"type": "array", "items": {"type": "object", "required": ["path", "reason"]}},
+    "truncated": {"type": "object", "additionalProperties": {"type": "boolean"}},
+    "limits": {"type": "object", "additionalProperties": {"type": "integer"}},
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "limitations": {"type": "array", "items": {"type": "string"}}
+  },
+  "$defs": {
+    "conformance": {
+      "type": "object", "additionalProperties": false,
+      "required": ["status", "file", "external_validator", "structural_checks", "problems", "reasons"],
+      "properties": {
+        "status": {"enum": ["validated", "partial"]},
+        "profile": {"type": "string"},
+        "file": {"type": "string"},
+        "external_validator": {"type": ["string", "null"]},
+        "structural_checks": {"type": "array", "items": {"type": "string"}},
+        "problems": {"type": "array", "items": {"type": "string"}},
+        "reasons": {"type": "array", "items": {"type": "string"}}
+      },
+      "if": {"properties": {"external_validator": {"const": null}}},
+      "then": {"properties": {"status": {"const": "partial"}}}
+    }
+  }
+}

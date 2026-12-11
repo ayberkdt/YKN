@@ -192,6 +192,22 @@ Ortam: Linux konteyneri, Python 3.13.18, pytest 9.1.1, jsonschema 4.26, ruff 0.1
 
 Bu makinede doğrulanmayan: gerçek bir bilimsel hesapta açık çizge kurmanın kullanılabilirliği (ROADMAP risk satırı; pilot yok); keyfî Python için soy (iddia edilmez, kaydedilmemiş akış `incomplete` olur); süreçler arası ve eşzamansız dağıtık koşular; Windows ve macOS; DueCredit ile karşılaştırma (araştırma kapsamı).
 
+### 11 Aralık 2026, P5 dışa aktarma paketi, PROV ve RO-Crate eşlemesi, soru üretimi
+
+Ortam: Linux konteyneri, Python 3.13.18, pytest 9.1.1, jsonschema 4.26.0, ruff 0.16.9, mypy 2.3.1. Paket kurulmadı; komutlar kaynak ağacından koştu. Ağ kullanılmadı. PROV, RO-Crate ve CFF için dış doğrulayıcı (`rocrate-validator`, `prov`, `cffconvert`) kurulu değildir ve kurulmadı. Bütün projeler, kaynaklar ve kanıt kayıtları testlerde kurulmuş sentetik örneklerdir.
+
+| Kayıt | Komut | Sonuç |
+|---|---|---|
+| V-84 | `python3 -m pytest -q` (`tests` ve `prototypes`) | 1341 geçti, 0 kalan, 0 atlanan; çıkış 0 (P4 sonunda 1259) |
+| V-85 | `PYTHONPATH=/tmp/epsim:src python3 -m pytest -q` (`pytest11` giriş noktası benzetimli) | 1341 geçti, 0 kalan, 0 atlanan; çıkış 0 |
+| V-86 | `ruff check src tests tools`; `ruff format --check src tests`; `mypy --strict src` | Üçü de çıkış 0; mypy 57 kaynak dosyada sorun bulmadı |
+| V-87 | `python3 tools/check_blueprint.py` | 51 belge, 0 kusur, çıkış 0; `assessment`, `workflow_step`, `privacy_profile`, `conformance` enumları yeni şemalarla karşılaştırıldı |
+| V-88 | `tests/integration/test_export_cli.py`, `tests/unit/test_export_adapters.py` | Dışa aktarılıp `read_package` ile yeniden okunan pakette kimlikler, `"1e-12"` ve `"2.5e-12"` ondalık dizgileri, iptal gerekçesi ve yerine geçme korundu; PROV'da iptal `prov:wasInvalidatedBy`, yerine geçme `prov:wasRevisionOf` olarak göründü; aynı `--generated-at` ile iki paket bayt bayt aynı; `public` pakette değer özeti yok, `private` pakette var; değiştirilen ve eklenen dosya yakalandı; bilinmeyen biçim, dolu dizin, bilinmeyen kaynak ve hatalı zaman çıkış 2. BibTeX düzenli ifade kullanmayan bağımsız bir okuyucuyla anahtar, tür, DOI ve LaTeX kaçışlı başlık için gidiş-dönüş verdi. PROV'un 8 ve RO-Crate'in 9 yapısal kuralının her biri en az bir ihlal örneğini reddetti; manifest şeması dış doğrulayıcı yokken `validated` değerini reddetti |
+| V-89 | `tests/integration/test_questions_cli.py`, `tests/unit/test_workflows.py`, `tests/integration/test_workflow_cli.py` | Dört sorunun her biri `pass`, `unknown` ya da gerekçeli `not_applicable` yanıtıyla `--known` içine konunca yeniden sorulmadı, kalan sorular değişmedi; bütün `--json` yanıtları `questions_response` şemasından geçti; iki şablon şemadan ve elle yazılmış çizge kurallarından geçti; çerçeve ve birim uyuşmazlığı, çift bağlama, bağlanmamış girdi, döngü, yanlış `converts`, işlem adımında gizli dönüşüm ve sarkan çıktı reddedildi; plan aynı girdide aynı, hiçbir adım çalışmadı |
+| V-90 | `/tmp/p5/proj` sentetik projesinde `python3 -m ykn export --output out2 --all-references --generated-at 2026-12-11T00:00:00Z`; `--format cff --json` | Çıkış 0, manifestle 11 dosya, `read_package` sorun bulmadı; PROV, RO-Crate ve BibTeX `partial` (yapısal denetimler geçti, dış doğrulayıcı koşmadı). `cff` biçimi çıkış 2, `unsupported_format` |
+
+Bu makinede doğrulanmayan: PROV, RO-Crate ve BibTeX çıktısının dış profil doğrulayıcılarıyla denetimi (G5 gereği `partial` etiketli); Process Run Crate profil sürümü (`0.5`) kaynağından doğrulanmadı; `CITATION.cff` yalnızca zorunlu anahtarlar için satır taramasıyla denetlendi, `cffconvert` koşmadı; `revalidation.json` yazılmadı; gerçek bir projede ya da gerçek bir ajanla kullanım.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

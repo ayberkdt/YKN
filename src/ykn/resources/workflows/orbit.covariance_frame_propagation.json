@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "template_id": "orbit.covariance_frame_propagation",
+  "title": "State covariance given in RTN, propagated through a linear map in ECI",
+  "description": "A frame change is an explicit conversion node: the covariance given in the RTN frame is rotated to ECI before the linear propagation, never matched across frames.",
+  "inputs": [
+    {"name": "state_covariance", "semantic": "covariance", "unit": null, "frame": "rtn"},
+    {"name": "rotation", "semantic": "frame.rotation", "unit": null, "frame": null},
+    {"name": "jacobian", "semantic": "linear_map", "unit": null, "frame": "eci"}
+  ],
+  "steps": [
+    {
+      "step_id": "to_eci",
+      "kind": "conversion",
+      "operation": "frame.covariance.rotate",
+      "converts": ["frame"],
+      "inputs": [
+        {"name": "covariance", "semantic": "covariance", "unit": null, "frame": "rtn"},
+        {"name": "rotation", "semantic": "frame.rotation", "unit": null, "frame": null}
+      ],
+      "outputs": [{"name": "covariance", "semantic": "covariance", "unit": null, "frame": "eci"}],
+      "assumptions": [
+        {"id": "A.rotation_epoch_matches", "description": "the rotation is evaluated at the epoch of the covariance"}
+      ]
+    },
+    {
+      "step_id": "propagate",
+      "kind": "operation",
+      "operation": "uq.covariance.propagate",
+      "inputs": [
+        {"name": "jacobian", "semantic": "linear_map", "unit": null, "frame": "eci"},
+        {"name": "covariance", "semantic": "covariance", "unit": null, "frame": "eci"}
+      ],
+      "outputs": [{"name": "covariance", "semantic": "covariance", "unit": null, "frame": "eci"}],
+      "assumptions": []
+    }
+  ],
+  "edges": [
+    {"from": "input.state_covariance", "to": "to_eci.covariance"},
+    {"from": "input.rotation", "to": "to_eci.rotation"},
+    {"from": "to_eci.covariance", "to": "propagate.covariance"},
+    {"from": "input.jacobian", "to": "propagate.jacobian"}
+  ],
+  "outputs": [
+    {"name": "propagated_covariance", "from": "propagate.covariance"}
+  ],
+  "limitations": [
+    "hand-written template; the linear map must already be expressed in ECI"
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/scievidence/questions-response-1.0.schema.json",
+  "title": "MethodQuestionsResponse",
+  "description": "ykn method questions --json (agents/01_discovery.md). One record per unknown condition of the conditional candidates; a known condition is never asked again.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "catalog_digest", "command", "limit", "total", "questions", "candidates", "answered", "answered_unknown", "unused_known", "metadata_gaps", "truncated", "next_cursor", "warnings"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "catalog_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "command": {"const": "method questions"},
+    "limit": {"type": "integer", "minimum": 1, "maximum": 25},
+    "total": {"type": "integer", "minimum": 0},
+    "questions": {
+      "type": "array", "maxItems": 25,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["condition_id", "question", "why_required", "assessment", "answer_type", "answers", "affects", "priority", "declared"],
+        "properties": {
+          "condition_id": {"type": "string", "pattern": "^[AC]\\.[a-z][a-z0-9_]*$", "maxLength": 80},
+          "question": {"type": "string", "minLength": 1, "maxLength": 500},
+          "why_required": {"type": "string", "minLength": 1, "maxLength": 500},
+          "assessment": {"enum": ["automatic", "user", "expert_review"]},
+          "answer_type": {"enum": ["check", "input_data"]},
+          "answers": {"type": "array", "items": {"enum": ["pass", "fail", "not_applicable"]}},
+          "affects": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"type": "string", "maxLength": 160}},
+          "priority": {"type": "integer", "minimum": 1},
+          "declared": {
+            "type": "array", "minItems": 1, "maxItems": 16,
+            "items": {
+              "type": "object", "additionalProperties": false,
+              "required": ["method_id", "kind", "description", "checker"],
+              "properties": {
+                "method_id": {"type": "string", "maxLength": 160},
+                "kind": {"enum": ["executable", "analytic", "empirical", "intended_use", null]},
+                "description": {"type": "string", "maxLength": 300},
+                "checker": {"type": ["string", "null"], "maxLength": 120}
+              }
+            }
+          }
+        }
+      }
+    },
+    "candidates": {
+      "type": "array", "maxItems": 25,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["method_id", "status"],
+        "properties": {
+          "method_id": {"type": "string", "maxLength": 160},
+          "status": {"enum": ["compatible", "conditional", "incompatible"]}
+        }
+      }
+    },
+    "answered": {"type": "array", "items": {"type": "string"}},
+    "answered_unknown": {"type": "array", "items": {"type": "string"}},
+    "unused_known": {"type": "array", "items": {"type": "string"}},
+    "metadata_gaps": {
+      "type": "array", "maxItems": 25,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["method_id", "item"],
+        "properties": {"method_id": {"type": "string"}, "item": {"type": "string"}}
+      }
+    },
+    "truncated": {"type": "boolean"},
+    "next_cursor": {"type": ["string", "null"], "maxLength": 200},
+    "warnings": {"type": "array", "maxItems": 16, "items": {"type": "string", "maxLength": 300}}
+  }
+}

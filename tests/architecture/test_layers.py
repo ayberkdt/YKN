@@ -323,3 +323,32 @@ def test_the_decorator_module_imports_no_ykn_module() -> None:
         path.read_text(encoding="utf-8"), "ykn.citations.scimeta", False
     ):
         assert target.split(".")[0] != PACKAGE, target
+
+
+# --- the export package (P5.1) --------------------------------------------------------------
+
+EXPORT_MODULES = [
+    SRC / PACKAGE / "adapters" / "prov.py",
+    SRC / PACKAGE / "adapters" / "rocrate.py",
+    *sorted((SRC / PACKAGE / "reporting").rglob("*.py")),
+    *sorted((SRC / PACKAGE / "resources").rglob("*.py")),
+]
+
+
+@pytest.mark.parametrize("path", EXPORT_MODULES, ids=lambda p: f"{p.parent.name}/{p.name}")
+def test_export_generation_is_stdlib_only_and_offline(path: Path) -> None:
+    """PROV, RO-Crate, BibTeX and Markdown are written with the standard library
+    alone and never reach the network or run code (no validator is imported;
+    the package labels its mappings ``partial``, gate G5). The adapters' PROV
+    and RO-Crate modules import no other ``ykn`` module, so they add nothing
+    to the core layers."""
+    source = path.read_text(encoding="utf-8")
+    module = module_name(path, SRC)
+    for line, target in imported_modules(source, module, path.name == "__init__.py"):
+        top = target.split(".")[0]
+        assert top in sys.stdlib_module_names or top == PACKAGE, f"{path.name}:{line}: {target}"
+        # ``urllib.parse`` only quotes identifiers; ``urllib.request`` would go online.
+        offline = target == "urllib.parse" or top not in FORBIDDEN_MODULES
+        assert offline, f"{path.name}:{line}: {target}"
+        if path.parent.name == "adapters":
+            assert top != PACKAGE, f"{path.name}:{line}: {target}"

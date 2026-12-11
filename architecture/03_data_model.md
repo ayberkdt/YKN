@@ -45,7 +45,12 @@ Bir yöntemin üç ayrı kimlik katmanı vardır. `method_id` kavramsal matemati
   "basis": ["source", "assumption", "measurement"],
   "standing": ["grounded", "incomplete", "stale"],
   "bundle_scope": ["complete", "partial"],
-  "bundle_role": ["target", "basis", "attempt", "observation", "question", "dependent", "candidate"]
+  "bundle_role": ["target", "basis", "attempt", "observation", "question", "dependent", "candidate"],
+  "assessment": ["automatic", "user", "expert_review"],
+  "workflow_step": ["operation", "conversion", "assessment"],
+  "plan_status": ["ready", "needs_assessment", "blocked"],
+  "privacy_profile": ["public", "private"],
+  "conformance": ["validated", "partial"]
 }
 ```
 

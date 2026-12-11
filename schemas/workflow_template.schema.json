@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/scievidence/workflow-template-1.0.schema.json",
+  "title": "WorkflowTemplate",
+  "description": "Shape of a hand-written workflow template (agents/01_discovery.md). Graph rules (exact gate match, single binding, acyclicity, conversion sets) are checked by src/ykn/catalog/workflows.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "template_id", "title", "description", "inputs", "steps", "edges", "outputs"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "template_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,5}$", "maxLength": 160},
+    "title": {"type": "string", "minLength": 1, "maxLength": 200},
+    "description": {"type": "string", "minLength": 1, "maxLength": 1000},
+    "inputs": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/port"}},
+    "steps": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"$ref": "#/$defs/step"}},
+    "edges": {
+      "type": "array", "maxItems": 128,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["from", "to"],
+        "properties": {
+          "from": {"type": "string", "minLength": 1, "maxLength": 200},
+          "to": {"type": "string", "minLength": 1, "maxLength": 200}
+        }
+      }
+    },
+    "outputs": {
+      "type": "array", "minItems": 1, "maxItems": 16,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["name", "from"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z_][a-z0-9_]*$"},
+          "from": {"type": "string", "minLength": 1, "maxLength": 200}
+        }
+      }
+    },
+    "limitations": {"type": "array", "maxItems": 16, "items": {"type": "string", "minLength": 1, "maxLength": 500}}
+  },
+  "$defs": {
+    "port": {
+      "type": "object", "additionalProperties": false, "required": ["name", "semantic", "unit", "frame"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z_][a-z0-9_]*$", "maxLength": 80},
+        "semantic": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$", "maxLength": 160},
+        "unit": {"type": ["string", "null"], "minLength": 1, "maxLength": 40},
+        "frame": {"type": ["string", "null"], "minLength": 1, "maxLength": 80}
+      }
+    },
+    "assumption": {
+      "type": "object", "additionalProperties": false, "required": ["id", "description"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^A\\.[a-z][a-z0-9_]*$", "maxLength": 80},
+        "description": {"type": "string", "minLength": 1, "maxLength": 500}
+      }
+    },
+    "step": {
+      "type": "object", "additionalProperties": false,
+      "required": ["step_id", "kind", "inputs", "outputs", "assumptions"],
+      "properties": {
+        "step_id": {"type": "string", "pattern": "^[a-z_][a-z0-9_]*$", "not": {"const": "input"}, "maxLength": 80},
+        "kind": {"enum": ["operation", "conversion", "assessment"]},
+        "operation": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,5}$", "maxLength": 160},
+        "converts": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["frame", "semantic", "unit"]}},
+        "inputs": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/port"}},
+        "outputs": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/port"}},
+        "assumptions": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/assumption"}}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"enum": ["operation", "conversion"]}}},
+          "then": {"required": ["operation"]},
+          "else": {"not": {"required": ["operation"]}, "properties": {"assumptions": {"minItems": 1}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "conversion"}}},
+          "then": {"required": ["converts"]},
+          "else": {"not": {"required": ["converts"]}}
+        }
+      ]
+    }
+  }
+}
