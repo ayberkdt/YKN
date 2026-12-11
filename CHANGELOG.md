@@ -78,6 +78,9 @@
 
 ### Fixed
 
+- `citations/scimeta.py`: `reference_id`, `method_id` ve `operation` veri modelindeki desenlerle `re.fullmatch` kullanılarak denetlenir; değerler kırpılmaz (önceden boşluklu ya da desen dışı kimlik kabul ediliyordu). Desenler dosyanın tek başına kopyalanabilmesi için dosyanın içindedir; `ykn._core.identifiers.PATTERNS` ile eşitliği testle korunur.
+- `citations/scimeta.py`: sınıf olmayan nesnelerin üstverisi de yalnızca nesnenin kendi `__dict__`'inden okunur; işaretlenmiş bir sınıfın örneği sınıfın üstverisini devralmaz. Regresyon testleri eklendi.
+
 Dış kaynak kodu incelemesinin altı tespiti kaynakta doğrulandı ve her biri için önce kalan bir test yazıldı (14 yeni test, toplam 49):
 
 - `bounds.py`: sertifikada beyan edilen sınır artık girdi katsayılarıyla aynı kurala tabidir; kayan noktalı, negatif ya da sayı olmayan beyan reddedilir.

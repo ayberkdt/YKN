@@ -431,3 +431,94 @@ def test_concurrent_imports_do_not_interact(
     assert len(meta["sources"]) == 1
     for name in names:
         sys.modules.pop(name, None)
+
+
+# --- identifier grammar and instance metadata (regression) --------------------------
+
+
+def test_inline_patterns_equal_the_data_model_patterns() -> None:
+    from ykn._core.identifiers import PATTERNS, IdKind
+
+    assert PATTERNS[IdKind.METHOD_ID] == scimeta.METHOD_ID_PATTERN
+    assert PATTERNS[IdKind.OPERATION] == scimeta.OPERATION_PATTERN
+    assert PATTERNS[IdKind.REFERENCE_ID] == scimeta.REFERENCE_ID_PATTERN
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "REF-X\n",
+        " REF-X",
+        "REF-X ",
+        "ref-x",
+        "REF-",
+        "REF--X",
+        "X-REF-1",
+        "",
+    ],
+)
+def test_source_rejects_reference_ids_outside_the_grammar(value: str) -> None:
+    with pytest.raises(ValueError, match="SE1001"):
+        source(value, where=None)
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["method_id", "operation"],
+)
+@pytest.mark.parametrize(
+    "value",
+    [
+        "example.uq.linear\n",
+        " example.uq.linear",
+        "example.uq.linear ",
+        "example",
+        "Example.uq",
+        "example..uq",
+        "a.b.c.d.e.f.g",
+        "",
+    ],
+)
+def test_scientific_method_rejects_identifiers_outside_the_grammar(field: str, value: str) -> None:
+    args = {"method_id": "example.uq.linear", "operation": "uq.covariance.propagate"}
+    args[field] = value
+    with pytest.raises(ValueError, match="SE1001"):
+        scientific_method(args["method_id"], operation=args["operation"])
+
+
+def test_valid_identifiers_are_kept_unchanged() -> None:
+    @source("REF-SMITH-2020", where=None)
+    @scientific_method("a.b", operation="c.d.e.f.g.h")
+    def f() -> None:
+        pass
+
+    meta = metadata_of(f)
+    assert meta is not None
+    assert meta["sources"][0]["reference_id"] == "REF-SMITH-2020"
+    assert _method(meta)["method_id"] == "a.b"
+    assert _method(meta)["operation"] == "c.d.e.f.g.h"
+
+
+def test_an_instance_of_a_marked_class_does_not_inherit_its_metadata() -> None:
+    @scientific_method("example.uq.model", operation="uq.model.fit")
+    class Model:
+        pass
+
+    instance = Model()
+    assert metadata_of(Model) is not None
+    assert metadata_of(instance) is None
+
+    # Decorating the instance starts from empty metadata, not the class's:
+    # otherwise the second method_id would be refused as a duplicate.
+    scientific_method("example.uq.instance", operation="uq.model.fit")(instance)
+    assert _method(metadata_of(instance))["method_id"] == "example.uq.instance"
+    assert _method(metadata_of(Model))["method_id"] == "example.uq.model"
+
+
+def test_a_slotted_instance_of_a_marked_class_reports_no_metadata() -> None:
+    @infrastructure("container")
+    class Slotted:
+        __slots__ = ()
+
+    assert metadata_of(Slotted) is not None
+    assert metadata_of(Slotted()) is None

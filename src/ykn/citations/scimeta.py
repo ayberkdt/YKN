@@ -55,6 +55,7 @@ built from source text, and no policy decision rests on this module.
 
 from __future__ import annotations
 
+import re
 import typing
 from collections.abc import Callable, Mapping
 from types import FunctionType, MappingProxyType
@@ -82,6 +83,18 @@ REVIEW_STATUSES = frozenset(
     {"pending", "locator_checked", "equation_read", "mapping_reviewed", "disputed"}
 )
 RELATIONS = frozenset({"implements", "approximates", "adapts", "uses_constants", "background"})
+
+#: Identifier patterns, verbatim from architecture/03_data_model.md. They are
+#: written out here (not imported from ``ykn._core.identifiers``) so that this
+#: file can be copied alone; ``tests/unit/test_scimeta.py`` checks that they
+#: stay equal to ``ykn._core.identifiers.PATTERNS``.
+METHOD_ID_PATTERN = r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,5}$"
+OPERATION_PATTERN = METHOD_ID_PATTERN
+REFERENCE_ID_PATTERN = r"^REF-[A-Z0-9]+(-[A-Z0-9]+)*$"
+
+_METHOD_ID_RE = re.compile(METHOD_ID_PATTERN)
+_OPERATION_RE = re.compile(OPERATION_PATTERN)
+_REFERENCE_ID_RE = re.compile(REFERENCE_ID_PATTERN)
 
 _EMPTY: Mapping[str, Any] = MappingProxyType(
     {"protocol": PROTOCOL_VERSION, "method": None, "sources": (), "infrastructure": None}
@@ -130,9 +143,12 @@ def _holder(obj: Any) -> Any:
 
 
 def _current(holder: Any) -> Mapping[str, Any]:
-    # A class reads its own namespace only, so a subclass never sees (or
-    # collides with) the metadata of its base class.
-    found = vars(holder).get(ATTR) if isinstance(holder, type) else getattr(holder, ATTR, None)
+    # Every holder is read from its own namespace (``__dict__``) only: a
+    # subclass never sees the metadata of its base class, and an instance of a
+    # marked class never inherits the class's metadata through attribute
+    # lookup. An object without ``__dict__`` carries no metadata.
+    namespace = getattr(holder, "__dict__", None)
+    found = namespace.get(ATTR) if isinstance(namespace, Mapping) else None
     return found if isinstance(found, Mapping) else _EMPTY
 
 
@@ -149,6 +165,17 @@ def _attach(obj: T, change: Callable[[Mapping[str, Any]], Mapping[str, Any]]) ->
             f"cannot attach metadata to {obj!r}; declare it in a sidecar manifest (mode M0)"
         ) from exc
     return obj
+
+
+def _identifier(name: str, value: object, pattern: re.Pattern[str]) -> str:
+    """Return ``value`` unchanged if the whole string matches ``pattern``.
+
+    The value is not stripped: an identifier with surrounding whitespace or a
+    trailing newline is invalid (``SE1001``), exactly as in the data model.
+    """
+    if not isinstance(value, str) or pattern.fullmatch(value) is None:
+        raise ValueError(f"SE1001: invalid {name}: {value!r}")
+    return value
 
 
 def _nonempty(name: str, value: object) -> str:
@@ -180,7 +207,7 @@ def source(
     An identical link is idempotent; the same reference and locator with any
     other difference is a conflict (``SE2002``).
     """
-    reference_id = _nonempty("reference_id", reference_id)
+    reference_id = _identifier("reference_id", reference_id, _REFERENCE_ID_RE)
     if where is not None:
         where = _nonempty("where", where)
     if review not in REVIEW_STATUSES:
@@ -225,8 +252,8 @@ def scientific_method(method_id: str, *, operation: str, **spec: Any) -> Callabl
     strings). It is copied and frozen, so later changes to the caller's
     objects do not reach the metadata.
     """
-    method_id = _nonempty("method_id", method_id)
-    operation = _nonempty("operation", operation)
+    method_id = _identifier("method_id", method_id, _METHOD_ID_RE)
+    operation = _identifier("operation", operation, _OPERATION_RE)
     frozen = _freeze({"method_id": method_id, "operation": operation, **spec}, "method")
 
     def change(meta: Mapping[str, Any]) -> Mapping[str, Any]:
