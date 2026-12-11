@@ -57,7 +57,9 @@ def check_rules(defects: list[str]) -> None:
         defects.append(f"rule index: {rule} listed more than once")
     defined: dict[str, str] = {}
     for path in markdown_files():
-        for rule in re.findall(r"^#{2,3} (SSS-[A-Z]{3}-[0-9]{3})\b", path.read_text(encoding="utf-8"), re.MULTILINE):
+        for rule in re.findall(
+            r"^#{2,3} (SSS-[A-Z]{3}-[0-9]{3})\b", path.read_text(encoding="utf-8"), re.MULTILINE
+        ):
             rel = path.relative_to(ROOT).as_posix()
             if rule in defined:
                 defects.append(f"{rule} defined in both {defined[rule]} and {rel}")
@@ -103,19 +105,44 @@ def _schema_enums() -> dict[str, list[str]]:
         "evidence_kind": evidence["$defs"]["evidence_kind"]["enum"],
         "outcome": evidence["properties"]["outcome"]["enum"],
         "trust": evidence["properties"]["trust"]["enum"],
-        "bibliographic_check": reference["properties"]["bibliographic_check"]["properties"]["status"]["enum"],
+        "bibliographic_check": reference["properties"]["bibliographic_check"]["properties"][
+            "status"
+        ]["enum"],
         "match": match["status"]["enum"],
         "support": match["claims"]["additionalProperties"]["enum"],
         "note_kind": load("note.schema.json")["properties"]["kind"]["enum"],
         "basis": load("note.schema.json")["properties"]["basis"]["enum"],
-        "bundle_scope": load("bundle.schema.json")["$defs"]["bundle"]["properties"]["scope"]["enum"],
+        "bundle_scope": load("bundle.schema.json")["$defs"]["bundle"]["properties"]["scope"][
+            "enum"
+        ],
         "bundle_role": load("bundle.schema.json")["$defs"]["role"]["enum"],
         "lineage_scope": load("lineage_report.schema.json")["properties"]["lineage_scope"]["enum"],
-        "assessment": load("questions_response.schema.json")["properties"]["questions"]["items"]["properties"]["assessment"]["enum"],
-        "workflow_step": load("workflow_template.schema.json")["$defs"]["step"]["properties"]["kind"]["enum"],
+        "assessment": load("questions_response.schema.json")["properties"]["questions"]["items"][
+            "properties"
+        ]["assessment"]["enum"],
+        "workflow_step": load("workflow_template.schema.json")["$defs"]["step"]["properties"][
+            "kind"
+        ]["enum"],
         "privacy_profile": load("export_manifest.schema.json")["properties"]["profile"]["enum"],
-        "conformance": load("export_manifest.schema.json")["$defs"]["conformance"]["properties"]["status"]["enum"],
-        "certificate_status": load("certificate_report.schema.json")["properties"]["status"]["enum"],
+        "conformance": load("export_manifest.schema.json")["$defs"]["conformance"]["properties"][
+            "status"
+        ]["enum"],
+        "certificate_status": load("certificate_report.schema.json")["properties"]["status"][
+            "enum"
+        ],
+        "impact": load("impact_report.schema.json")["$defs"]["result"]["properties"]["status"][
+            "enum"
+        ],
+        "change_kind": load("change_events.schema.json")["$defs"]["event"]["properties"]["kind"][
+            "enum"
+        ],
+        "dependency_node": load("revalidation_graph.schema.json")["$defs"]["node"]["properties"][
+            "kind"
+        ]["enum"],
+        "plan_strategy": load("revalidation_plan.schema.json")["properties"]["strategy"]["enum"],
+        "revalidation_verdict": load("revalidation_plan.schema.json")["$defs"]["assessment"][
+            "properties"
+        ]["verdict"]["enum"],
     }
 
 
@@ -134,7 +161,9 @@ def check_enums(defects: list[str]) -> None:
     from ykn.contracts import logic
     from ykn.memory import notes
 
-    if set(declared["note_kind"]) != set(notes.NOTE_KINDS) or set(declared["basis"]) != set(notes.BASES):
+    if set(declared["note_kind"]) != set(notes.NOTE_KINDS) or set(declared["basis"]) != set(
+        notes.BASES
+    ):
         defects.append("enum note_kind or basis: data model != src/ykn/memory/notes.py")
     if declared["standing"] != list(notes.STANDINGS):
         defects.append("enum standing: data model != src/ykn/memory/notes.py")

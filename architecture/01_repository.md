@@ -20,7 +20,7 @@ scientific-software-blueprint/
 │   ├── evidence/              # kanıt kayıtları, kapsam, politika
 │   ├── tracing/               # isteğe bağlı oturum ve işlem çizgesi
 │   ├── assurance/             # nicel sınır, etki, yeniden doğrulama (deneysel)
-│   ├── experimental/          # deneysel ad alanı; kararlılık sözü yok (P6.2)
+│   ├── experimental/          # deneysel ad alanı; kararlılık sözü yok (P6.2 sınır, P7 etki ve plan)
 │   ├── adapters/              # PROV, RO-Crate, DueCredit, proje bağdaştırıcıları
 │   ├── reporting/             # dışa aktarma ve denetim raporu
 │   ├── resources/             # şemalar, işlem sözlüğü
@@ -39,7 +39,7 @@ scientific-software-blueprint/
 └── tools/                     # geliştirme betikleri; pakete girmez
 ```
 
-Bu ağaç hedeftir. Bir dizin, içine konacak ilk dosya yazılana kadar oluşturulmaz. Bu pakette şu an var olanlar belgeler, `schemas/`, `tools/`, `src/ykn/` (P0 iskeleti `_core` ve `cli.py`; M1–M3 not katmanı `memory`; P1 `citations` ve `adapters`; P2 `contracts` ve `catalog`; P3 `evidence`; P4 `tracing`; P5 `reporting`, `resources` ve `adapters` altında PROV ve RO-Crate eşlemesi; P6.2 `experimental`) ve `tests/` dizinleridir. Kodda içe aktarma ve dağıtım adı `ykn`dır ([ADR-0007](../decisions/ADR-0007-product-scope.md)); bu belgedeki `scievidence` adı o karar kesinleşene kadar korunmuştur. Eski `prototypes/` dizini `src/ykn/` altındaki karşılıklarına taşınarak silinmiştir: `canon.py` P0'da, `logic3.py` ve `scan.py` P2'de, `scope.py` ve `claims.py` P3'te, `bounds.py` P6.2'de `src/ykn/experimental/bounds.py` olarak taşınmış ve dizin P6.2'de kaldırılmıştır. Nicel sınır ve sertifika denetleyicisi, ROADMAP P6'nın istediği gibi `assurance` yerine kararlılık sözü vermeyen `experimental` ad alanındadır; `assurance` henüz yazılmamıştır. Bilimsel alan paketleri (örneğin Uncertis) bu ağacı kopyalamaz; kendi `src/` ağaçlarında yalnızca üstveri taşırlar.
+Bu ağaç hedeftir. Bir dizin, içine konacak ilk dosya yazılana kadar oluşturulmaz. Bu pakette şu an var olanlar belgeler, `schemas/`, `tools/`, `src/ykn/` (P0 iskeleti `_core` ve `cli.py`; M1–M3 not katmanı `memory`; P1 `citations` ve `adapters`; P2 `contracts` ve `catalog`; P3 `evidence`; P4 `tracing`; P5 `reporting`, `resources` ve `adapters` altında PROV ve RO-Crate eşlemesi; P6.2 ve P7 `experimental`) ve `tests/` dizinleridir. Kodda içe aktarma ve dağıtım adı `ykn`dır ([ADR-0007](../decisions/ADR-0007-product-scope.md)); bu belgedeki `scievidence` adı o karar kesinleşene kadar korunmuştur. Eski `prototypes/` dizini `src/ykn/` altındaki karşılıklarına taşınarak silinmiştir: `canon.py` P0'da, `logic3.py` ve `scan.py` P2'de, `scope.py` ve `claims.py` P3'te, `bounds.py` P6.2'de `src/ykn/experimental/bounds.py` olarak taşınmış ve dizin P6.2'de kaldırılmıştır. Nicel sınır ve sertifika denetleyicisi (P6.2) ile etki çözümlemesi ve yeniden doğrulama planı (P7), ROADMAP'in istediği gibi `assurance` yerine kararlılık sözü vermeyen `experimental` ad alanındadır; `assurance` henüz yazılmamıştır. Bilimsel alan paketleri (örneğin Uncertis) bu ağacı kopyalamaz; kendi `src/` ağaçlarında yalnızca üstveri taşırlar.
 
 ## Üretilen ve izlenen dosyalar
 
@@ -84,7 +84,7 @@ Bir katman yalnızca altındakileri içe aktarır.
 | `evidence` | Kapsam, türetilmiş destek, politika; pytest eklentisi yalnızca koşunun sonucunu kaydeder | Test koşturma |
 | `tracing` | Oturum ve işlem çizgesi | Matematik |
 | `assurance` | Sınır, etki, plan | Zorunlu çalışma zamanı bağımlılığı olma |
-| `experimental` | Kararlılık sözü olmayan deneysel kod; P6.2 sınır üreticisi ve bağımsız sertifika denetleyicisi | Yalnızca `_core`u içe aktarır; hiçbir katman onu içe aktarmaz; standart kütüphane dışına bağımlılık |
+| `experimental` | Kararlılık sözü olmayan deneysel kod; P6.2 sınır üreticisi ve bağımsız sertifika denetleyicisi; P7 değişiklik olayları, bağımlılık çizgesi, korumacı etki çözümlemesi, yeniden doğrulama planı, eklenmiş hata değerlendirmesi ve `python -m ykn.experimental revalidate` | `_core`, `evidence`, `tracing` ve `memory` katmanlarını içe aktarabilir (`bounds` ve `certificate` yalnızca `_core`u); hiçbir katman, `cli` de, onu içe aktarmaz; standart kütüphane dışına bağımlılık |
 | `adapters` | Üçüncü taraf biçim ve kütüphaneler | Bağımlılığı çekirdeğe sızdırma |
 | `reporting`, `cli` | Serileştirme; ayrıştır, servisi çağır, çıkış kodu | Hesap ya da kanıt değişikliği |
 

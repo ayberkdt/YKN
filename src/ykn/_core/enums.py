@@ -21,9 +21,11 @@ __all__ = [
     "BundleRole",
     "BundleScope",
     "CertificateStatus",
+    "ChangeKind",
     "Check",
     "ConditionKind",
     "Conformance",
+    "DependencyNode",
     "EstimateKind",
     "EvidenceKind",
     "Extraction",
@@ -34,8 +36,10 @@ __all__ = [
     "NoteKind",
     "Outcome",
     "PlanStatus",
+    "PlanStrategy",
     "PrivacyProfile",
     "Relation",
+    "RevalidationVerdict",
     "Review",
     "ReviewerIndependence",
     "Standing",
@@ -310,6 +314,55 @@ class CertificateStatus(StrEnum):
     REJECTED = "rejected"
 
 
+class ChangeKind(StrEnum):
+    """Kind of a change event for impact analysis (provenance/07_revalidation.md; experimental)."""
+
+    CODE_CHANGED = "code_changed"
+    CONTRACT_CHANGED = "contract_changed"
+    DEPENDENCY_CHANGED = "dependency_changed"
+    REFERENCE_CORRECTED = "reference_corrected"
+    REFERENCE_RETRACTED = "reference_retracted"
+    EQUATION_CORRECTED = "equation_corrected"
+    DATA_CHANGED = "data_changed"
+    ASSUMPTION_CHANGED = "assumption_changed"
+    EVIDENCE_CORRUPTED = "evidence_corrupted"
+    EVIDENCE_REVOKED = "evidence_revoked"
+    NOTE_REVISED = "note_revised"
+    POLICY_CHANGED = "policy_changed"
+
+
+class DependencyNode(StrEnum):
+    """Kind of a node of the revalidation dependency graph (experimental)."""
+
+    REFERENCE = "reference"
+    EQUATION = "equation"
+    ASSUMPTION = "assumption"
+    DATASET = "dataset"
+    DEPENDENCY = "dependency"
+    METHOD = "method"
+    IMPLEMENTATION = "implementation"
+    EVIDENCE = "evidence"
+    CLAIM = "claim"
+    OUTPUT = "output"
+    NOTE = "note"
+
+
+class PlanStrategy(StrEnum):
+    """How a revalidation plan is chosen (experimental)."""
+
+    GREEDY = "greedy"
+    EXACT = "exact"
+    FULL_SUITE = "full_suite"
+
+
+class RevalidationVerdict(StrEnum):
+    """Verdict after a revalidation plan ran; ``unknown`` is never green (gate G7)."""
+
+    GREEN = "green"
+    RED = "red"
+    UNKNOWN = "unknown"
+
+
 #: Data model enum name -> enumeration class, in data model order.
 ENUMS: Final[MappingProxyType[str, type[StrEnum]]] = MappingProxyType(
     {
@@ -341,5 +394,9 @@ ENUMS: Final[MappingProxyType[str, type[StrEnum]]] = MappingProxyType(
         "privacy_profile": PrivacyProfile,
         "conformance": Conformance,
         "certificate_status": CertificateStatus,
+        "change_kind": ChangeKind,
+        "dependency_node": DependencyNode,
+        "plan_strategy": PlanStrategy,
+        "revalidation_verdict": RevalidationVerdict,
     }
 )

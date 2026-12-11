@@ -1,0 +1,291 @@
+{
+  "schema_version": "1.0",
+  "graph_complete": true,
+  "nodes": [
+    {
+      "id": "reference:REF-EXAMPLE-ORBIT",
+      "kind": "reference",
+      "dependencies_complete": true
+    },
+    {
+      "id": "equation:REF-EXAMPLE-ORBIT/eq3",
+      "kind": "equation",
+      "dependencies_complete": true
+    },
+    {
+      "id": "assumption:example.orbit.point_mass",
+      "kind": "assumption",
+      "dependencies_complete": true
+    },
+    {
+      "id": "dependency:numpy",
+      "kind": "dependency",
+      "dependencies_complete": true
+    },
+    {
+      "id": "implementation:example.orbit.propagate",
+      "kind": "implementation",
+      "dependencies_complete": true,
+      "file": "src/example/orbit.py"
+    },
+    {
+      "id": "method:example.orbit.propagate",
+      "kind": "method",
+      "dependencies_complete": true
+    },
+    {
+      "id": "method:example.orbit.energy",
+      "kind": "method",
+      "dependencies_complete": true
+    },
+    {
+      "id": "evidence:EV-0000000000000001",
+      "kind": "evidence",
+      "dependencies_complete": true,
+      "evidence_kind": "code_test",
+      "applicability": "applicable"
+    },
+    {
+      "id": "evidence:EV-0000000000000002",
+      "kind": "evidence",
+      "dependencies_complete": true,
+      "evidence_kind": "analytic_derivation",
+      "outcome": "pass",
+      "applicability": "applicable"
+    },
+    {
+      "id": "evidence:EV-0000000000000003",
+      "kind": "evidence",
+      "dependencies_complete": true,
+      "evidence_kind": "independent_numerical_test",
+      "outcome": "pass",
+      "applicability": "applicable"
+    },
+    {
+      "id": "evidence:EV-0000000000000004",
+      "kind": "evidence",
+      "dependencies_complete": true,
+      "evidence_kind": "equation_to_code_review",
+      "outcome": "pass",
+      "applicability": "applicable"
+    },
+    {
+      "id": "evidence:EV-0000000000000005",
+      "kind": "evidence",
+      "dependencies_complete": true,
+      "evidence_kind": "code_test",
+      "outcome": "pass",
+      "applicability": "applicable"
+    },
+    {
+      "id": "claim:example.orbit.propagate#implementation",
+      "kind": "claim",
+      "dependencies_complete": true,
+      "requirement": {
+        "kind": "code_test"
+      }
+    },
+    {
+      "id": "claim:example.orbit.propagate#identity",
+      "kind": "claim",
+      "dependencies_complete": true,
+      "requirement": {
+        "any_of": [
+          {
+            "kind": "code_test"
+          },
+          {
+            "kind": "analytic_derivation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "claim:example.orbit.propagate#accuracy",
+      "kind": "claim",
+      "dependencies_complete": true,
+      "bound": true,
+      "requirement": {
+        "all_of": [
+          {
+            "kind": "independent_numerical_test"
+          },
+          {
+            "kind": "equation_to_code_review"
+          }
+        ]
+      }
+    },
+    {
+      "id": "claim:example.orbit.energy#implementation",
+      "kind": "claim",
+      "dependencies_complete": true,
+      "requirement": {
+        "kind": "code_test"
+      }
+    },
+    {
+      "id": "output:RUN-0000000000000001/final_state",
+      "kind": "output",
+      "dependencies_complete": true
+    },
+    {
+      "id": "output:RUN-0000000000000001/initial_energy",
+      "kind": "output",
+      "dependencies_complete": false,
+      "label": "lineage incomplete (opaque_call)"
+    }
+  ],
+  "edges": [
+    {
+      "from": "assumption:example.orbit.point_mass",
+      "to": "evidence:EV-0000000000000002",
+      "relation": "assumes",
+      "certain": true
+    },
+    {
+      "from": "dependency:numpy",
+      "to": "method:example.orbit.energy",
+      "relation": "uses",
+      "certain": true
+    },
+    {
+      "from": "dependency:numpy",
+      "to": "method:example.orbit.propagate",
+      "relation": "uses",
+      "certain": true
+    },
+    {
+      "from": "equation:REF-EXAMPLE-ORBIT/eq3",
+      "to": "evidence:EV-0000000000000002",
+      "relation": "derives",
+      "certain": true
+    },
+    {
+      "from": "equation:REF-EXAMPLE-ORBIT/eq3",
+      "to": "evidence:EV-0000000000000004",
+      "relation": "reviews",
+      "certain": true
+    },
+    {
+      "from": "equation:REF-EXAMPLE-ORBIT/eq3",
+      "to": "method:example.orbit.propagate",
+      "relation": "implements_equation",
+      "certain": true
+    },
+    {
+      "from": "evidence:EV-0000000000000001",
+      "to": "claim:example.orbit.propagate#identity",
+      "relation": "evidence_for",
+      "certain": true
+    },
+    {
+      "from": "evidence:EV-0000000000000001",
+      "to": "claim:example.orbit.propagate#implementation",
+      "relation": "evidence_for",
+      "certain": true
+    },
+    {
+      "from": "evidence:EV-0000000000000002",
+      "to": "claim:example.orbit.propagate#identity",
+      "relation": "evidence_for",
+      "certain": true
+    },
+    {
+      "from": "evidence:EV-0000000000000003",
+      "to": "claim:example.orbit.propagate#accuracy",
+      "relation": "evidence_for",
+      "certain": true
+    },
+    {
+      "from": "evidence:EV-0000000000000004",
+      "to": "claim:example.orbit.propagate#accuracy",
+      "relation": "evidence_for",
+      "certain": true
+    },
+    {
+      "from": "evidence:EV-0000000000000005",
+      "to": "claim:example.orbit.energy#implementation",
+      "relation": "evidence_for",
+      "certain": true
+    },
+    {
+      "from": "implementation:example.orbit.propagate",
+      "to": "method:example.orbit.propagate",
+      "relation": "implements",
+      "certain": true
+    },
+    {
+      "from": "method:example.orbit.energy",
+      "to": "claim:example.orbit.energy#implementation",
+      "relation": "asserts",
+      "certain": true
+    },
+    {
+      "from": "method:example.orbit.energy",
+      "to": "evidence:EV-0000000000000005",
+      "relation": "subject",
+      "certain": true
+    },
+    {
+      "from": "method:example.orbit.energy",
+      "to": "output:RUN-0000000000000001/initial_energy",
+      "relation": "computes",
+      "certain": true
+    },
+    {
+      "from": "method:example.orbit.propagate",
+      "to": "claim:example.orbit.propagate#accuracy",
+      "relation": "asserts",
+      "certain": true
+    },
+    {
+      "from": "method:example.orbit.propagate",
+      "to": "claim:example.orbit.propagate#identity",
+      "relation": "asserts",
+      "certain": true
+    },
+    {
+      "from": "method:example.orbit.propagate",
+      "to": "claim:example.orbit.propagate#implementation",
+      "relation": "asserts",
+      "certain": true
+    },
+    {
+      "from": "method:example.orbit.propagate",
+      "to": "evidence:EV-0000000000000001",
+      "relation": "subject",
+      "certain": true
+    },
+    {
+      "from": "method:example.orbit.propagate",
+      "to": "evidence:EV-0000000000000003",
+      "relation": "subject",
+      "certain": true
+    },
+    {
+      "from": "method:example.orbit.propagate",
+      "to": "evidence:EV-0000000000000004",
+      "relation": "subject",
+      "certain": true
+    },
+    {
+      "from": "method:example.orbit.propagate",
+      "to": "output:RUN-0000000000000001/final_state",
+      "relation": "computes",
+      "certain": true
+    },
+    {
+      "from": "reference:REF-EXAMPLE-ORBIT",
+      "to": "equation:REF-EXAMPLE-ORBIT/eq3",
+      "relation": "states",
+      "certain": true
+    },
+    {
+      "from": "reference:REF-EXAMPLE-ORBIT",
+      "to": "method:example.orbit.propagate",
+      "relation": "implements",
+      "certain": true
+    }
+  ]
+}

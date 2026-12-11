@@ -1,0 +1,212 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/scievidence/revalidation_graph-1.0.schema.json",
+  "title": "RevalidationGraph",
+  "description": "Dependency graph of the experimental impact analysis (ykn.experimental.graph). An edge from -> to says that 'to' rests on 'from'. dependencies_complete says whether a node's own dependency list is known to be complete; graph_complete whether the whole graph is. Uncertain edges (certain: false) are followed all the same. The hand-written validator is stricter: unique ids, the id prefix is the kind, edges join known nodes, no duplicate or self edge, requirement depth. No stability promise.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "graph_complete",
+    "nodes",
+    "edges"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "graph_complete": {
+      "type": "boolean"
+    },
+    "nodes": {
+      "type": "array",
+      "maxItems": 20000,
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": {
+        "$ref": "#/$defs/edge"
+      }
+    }
+  },
+  "$defs": {
+    "node_id": {
+      "type": "string",
+      "pattern": "^(reference|equation|assumption|dataset|dependency|method|implementation|evidence|claim|output|note):[!-~]{1,200}$"
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "dependencies_complete"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/node_id"
+        },
+        "kind": {
+          "enum": [
+            "reference",
+            "equation",
+            "assumption",
+            "dataset",
+            "dependency",
+            "method",
+            "implementation",
+            "evidence",
+            "claim",
+            "output",
+            "note"
+          ]
+        },
+        "dependencies_complete": {
+          "type": "boolean"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "evidence_kind": {
+          "$ref": "evidence-1.0.schema.json#/$defs/evidence_kind"
+        },
+        "outcome": {
+          "enum": [
+            "pass",
+            "fail",
+            "inconclusive",
+            "not_run",
+            "unavailable"
+          ]
+        },
+        "applicability": {
+          "enum": [
+            "applicable",
+            "stale",
+            "out_of_scope",
+            "unknown"
+          ]
+        },
+        "disputed": {
+          "type": "boolean"
+        },
+        "requirement": {
+          "$ref": "method-1.0.schema.json#/$defs/requirement"
+        },
+        "bound": {
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "evidence"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "evidence_kind",
+              "outcome",
+              "applicability"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "evidence_kind"
+                  ]
+                },
+                {
+                  "required": [
+                    "outcome"
+                  ]
+                },
+                {
+                  "required": [
+                    "applicability"
+                  ]
+                },
+                {
+                  "required": [
+                    "disputed"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "claim"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "requirement"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "requirement"
+                  ]
+                },
+                {
+                  "required": [
+                    "bound"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to",
+        "relation",
+        "certain"
+      ],
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/node_id"
+        },
+        "to": {
+          "$ref": "#/$defs/node_id"
+        },
+        "relation": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "certain": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

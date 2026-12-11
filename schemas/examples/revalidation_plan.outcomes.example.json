@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "outcomes": {
+    "full_suite": "pass",
+    "review: equation 3 against the propagator": "pass"
+  }
+}

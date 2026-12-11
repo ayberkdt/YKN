@@ -51,7 +51,11 @@ Bir yöntemin üç ayrı kimlik katmanı vardır. `method_id` kavramsal matemati
   "plan_status": ["ready", "needs_assessment", "blocked"],
   "privacy_profile": ["public", "private"],
   "conformance": ["validated", "partial"],
-  "certificate_status": ["certified", "heuristic", "unknown", "rejected"]
+  "certificate_status": ["certified", "heuristic", "unknown", "rejected"],
+  "change_kind": ["code_changed", "contract_changed", "dependency_changed", "reference_corrected", "reference_retracted", "equation_corrected", "data_changed", "assumption_changed", "evidence_corrupted", "evidence_revoked", "note_revised", "policy_changed"],
+  "dependency_node": ["reference", "equation", "assumption", "dataset", "dependency", "method", "implementation", "evidence", "claim", "output", "note"],
+  "plan_strategy": ["greedy", "exact", "full_suite"],
+  "revalidation_verdict": ["green", "red", "unknown"]
 }
 ```
 
@@ -170,7 +174,7 @@ erDiagram
     OPERATION ||--o{ VALUE : "üretir"
 ```
 
-Şemalar: [method](../schemas/method.schema.json), [evidence](../schemas/evidence.schema.json), [reference](../schemas/reference.schema.json), [find_response](../schemas/find_response.schema.json). Not katmanının şemaları [note](../schemas/note.schema.json) ve bağlam paketi yanıtı [bundle](../schemas/bundle.schema.json) dosyalarıdır; `bundle_scope` ve `bundle_role` enumları bu şemayla karşılaştırılır. Dört şema ve örnekleri `tests/unit/test_schema_examples.py` içinde `jsonschema` ile sınanır (P6.2'ye kadar `prototypes/test_prototypes.py` içindeydi, ilk koşu 4.22.0 ile; [VERIFICATION.md](../VERIFICATION.md)). `Claim` kaydının şeması P3'te [claim](../schemas/claim.schema.json) olarak yazılmıştır. `Run`, `Operation` ve `Value` kayıtları P4'te [trace_run](../schemas/trace_run.schema.json) ve [trace_event](../schemas/trace_event.schema.json) şemalarıyla, soy raporu [lineage_report](../schemas/lineage_report.schema.json) şemasıyla tanımlanmıştır; `lineage_scope` enumu bu şemayla karşılaştırılır. P6.2'nin deneysel sertifika biçimi [bound_certificate](../schemas/bound_certificate.schema.json), denetleyici raporu [certificate_report](../schemas/certificate_report.schema.json) şemasıdır; `certificate_status` enumu rapor şemasıyla karşılaştırılır. Bu iki şema `ykn.experimental` gibi kararlılık sözü taşımaz.
+Şemalar: [method](../schemas/method.schema.json), [evidence](../schemas/evidence.schema.json), [reference](../schemas/reference.schema.json), [find_response](../schemas/find_response.schema.json). Not katmanının şemaları [note](../schemas/note.schema.json) ve bağlam paketi yanıtı [bundle](../schemas/bundle.schema.json) dosyalarıdır; `bundle_scope` ve `bundle_role` enumları bu şemayla karşılaştırılır. Dört şema ve örnekleri `tests/unit/test_schema_examples.py` içinde `jsonschema` ile sınanır (P6.2'ye kadar `prototypes/test_prototypes.py` içindeydi, ilk koşu 4.22.0 ile; [VERIFICATION.md](../VERIFICATION.md)). `Claim` kaydının şeması P3'te [claim](../schemas/claim.schema.json) olarak yazılmıştır. `Run`, `Operation` ve `Value` kayıtları P4'te [trace_run](../schemas/trace_run.schema.json) ve [trace_event](../schemas/trace_event.schema.json) şemalarıyla, soy raporu [lineage_report](../schemas/lineage_report.schema.json) şemasıyla tanımlanmıştır; `lineage_scope` enumu bu şemayla karşılaştırılır. P6.2'nin deneysel sertifika biçimi [bound_certificate](../schemas/bound_certificate.schema.json), denetleyici raporu [certificate_report](../schemas/certificate_report.schema.json) şemasıdır; `certificate_status` enumu rapor şemasıyla karşılaştırılır. P7'nin deneysel şemaları değişiklik olayları [change_events](../schemas/change_events.schema.json), bağımlılık çizgesi [revalidation_graph](../schemas/revalidation_graph.schema.json), etki raporu [impact_report](../schemas/impact_report.schema.json), eylem listesi [revalidation_actions](../schemas/revalidation_actions.schema.json) ve plan [revalidation_plan](../schemas/revalidation_plan.schema.json) (çıktı sonuçları ve G7 değerlendirmesi `$defs` içinde) dosyalarıdır; `impact`, `change_kind`, `dependency_node`, `plan_strategy` ve `revalidation_verdict` enumları bu şemalarla karşılaştırılır. Bu şemalar `ykn.experimental` gibi kararlılık sözü taşımaz.
 
 ## Şema evrimi
 

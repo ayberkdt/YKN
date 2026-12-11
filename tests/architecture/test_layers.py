@@ -46,8 +46,10 @@ DIRECT: dict[str, set[str]] = {
     "cli": {"reporting", "adapters", "assurance", "catalog", "memory", "__init__"},
     "__init__": {"_core", "citations"},
     # P6 and P7 live in an experimental namespace with no stability promise
-    # (ROADMAP.md). It rests on ``_core`` alone and no other layer imports it.
-    "experimental": {"_core"},
+    # (ROADMAP.md); no other layer imports it. P6.2 (``bounds``, ``certificate``)
+    # rests on ``_core`` alone (checked below); P7 reuses the public functions of
+    # ``evidence``, ``tracing`` and ``memory`` instead of copying their logic.
+    "experimental": {"_core", "evidence", "tracing", "memory"},
     "__main__": {"cli"},
 }
 
@@ -215,7 +217,9 @@ def _tree(tmp_path: Path, files: dict[str, str]) -> Path:
         ({"ykn/newlayer/x.py": ""}, "not in the layer table"),
         ({"ykn/evidence/x.py": "from ykn.experimental import bounds\n"}, "must not import"),
         ({"ykn/cli.py": "import ykn.experimental.certificate\n"}, "must not import"),
-        ({"ykn/experimental/x.py": "from ykn.evidence import scope\n"}, "must not import"),
+        ({"ykn/experimental/x.py": "from ykn.reporting import package\n"}, "must not import"),
+        ({"ykn/experimental/x.py": "from ykn.cli import main\n"}, "must not import"),
+        ({"ykn/experimental/x.py": "import ykn.adapters.http\n"}, "must not import"),
     ],
 )
 def test_checker_reports_violations(tmp_path: Path, files: dict[str, str], expected: str) -> None:
@@ -376,3 +380,23 @@ def test_the_experimental_package_module_imports_neither_submodule() -> None:
     path = SRC / PACKAGE / "experimental" / "__init__.py"
     found = list(imported_modules(path.read_text(encoding="utf-8"), "ykn.experimental", True))
     assert all(target.split(".")[0] != PACKAGE for _, target in found), found
+
+
+def test_the_bound_modules_rest_on_core_alone() -> None:
+    """P6.2: the certificate producer and checker import only ``_core`` of ``ykn``,
+    although the experimental layer may reach further for P7."""
+    for name in ("bounds", "certificate"):
+        path = SRC / PACKAGE / "experimental" / f"{name}.py"
+        module = f"ykn.experimental.{name}"
+        for line, target in imported_modules(path.read_text(encoding="utf-8"), module, False):
+            if target.split(".")[0] == PACKAGE:
+                assert layer_of(target) == "_core", f"{name}.py:{line}: {target}"
+
+
+def test_revalidation_modules_do_not_import_the_bound_modules() -> None:
+    """P7 and P6.2 are independent within the namespace."""
+    for name in ("events", "graph", "impact", "plan", "faults", "cli", "__main__"):
+        path = SRC / PACKAGE / "experimental" / f"{name}.py"
+        module = f"ykn.experimental.{name}"
+        for _, target in imported_modules(path.read_text(encoding="utf-8"), module, False):
+            assert target not in {"ykn.experimental.bounds", "ykn.experimental.certificate"}

@@ -1,0 +1,150 @@
+{
+  "schema_version": "1.0",
+  "experimental": true,
+  "certified_profile": false,
+  "graph_digest": "sha256:85f9b1225e9be750efdb840c49152ee8381dab5a08fb02f41ed4c0d94e405a31",
+  "events_digest": "sha256:6e9cc90becc69627dc5616e9ccd26ef3a669a292c8dc8e9f627d179deb45d4dd",
+  "graph_complete": true,
+  "events": [
+    {
+      "kind": "code_changed",
+      "target": "implementation:example.orbit.propagate",
+      "old": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "new": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "scope": null,
+      "reason": "gravity correction in the propagator",
+      "exclusions": [],
+      "index": 0,
+      "effect": "invalidate",
+      "effective": true,
+      "in_graph": true
+    }
+  ],
+  "results": [
+    {
+      "node": "claim:example.orbit.energy#implementation",
+      "kind": "claim",
+      "status": "unaffected",
+      "needs": [],
+      "events": [],
+      "possible": false,
+      "support_before": "supported",
+      "support_after": "supported",
+      "bound_effect": null,
+      "reasons": []
+    },
+    {
+      "node": "claim:example.orbit.propagate#accuracy",
+      "kind": "claim",
+      "status": "stale_evidence",
+      "needs": [
+        "rerun",
+        "review"
+      ],
+      "events": [
+        0
+      ],
+      "possible": false,
+      "support_before": "supported",
+      "support_after": "unsupported",
+      "bound_effect": "unknown",
+      "reasons": [
+        "evidence:EV-0000000000000003: stale after code_changed of implementation:example.orbit.propagate (event 0)",
+        "evidence:EV-0000000000000004: stale after code_changed of implementation:example.orbit.propagate (event 0)",
+        "rests on a quantitative bound: a new bound needs a new valid certificate",
+        "unmet: independent_numerical_test: pass/stale",
+        "unmet: equation_to_code_review: pass/stale"
+      ]
+    },
+    {
+      "node": "claim:example.orbit.propagate#identity",
+      "kind": "claim",
+      "status": "supported",
+      "needs": [],
+      "events": [
+        0
+      ],
+      "possible": false,
+      "support_before": "supported",
+      "support_after": "supported",
+      "bound_effect": null,
+      "reasons": [
+        "evidence:EV-0000000000000001: stale after code_changed of implementation:example.orbit.propagate (event 0)",
+        "still supported by records the change does not reach: evidence:EV-0000000000000002"
+      ]
+    },
+    {
+      "node": "claim:example.orbit.propagate#implementation",
+      "kind": "claim",
+      "status": "stale_evidence",
+      "needs": [
+        "rerun"
+      ],
+      "events": [
+        0
+      ],
+      "possible": false,
+      "support_before": "supported",
+      "support_after": "unsupported",
+      "bound_effect": null,
+      "reasons": [
+        "evidence:EV-0000000000000001: stale after code_changed of implementation:example.orbit.propagate (event 0)",
+        "unmet: code_test: pass/stale"
+      ]
+    },
+    {
+      "node": "output:RUN-0000000000000001/final_state",
+      "kind": "output",
+      "status": "stale_evidence",
+      "needs": [
+        "rerun"
+      ],
+      "events": [
+        0
+      ],
+      "possible": false,
+      "support_before": null,
+      "support_after": null,
+      "bound_effect": null,
+      "reasons": [
+        "code_changed of implementation:example.orbit.propagate (event 0)"
+      ]
+    },
+    {
+      "node": "output:RUN-0000000000000001/initial_energy",
+      "kind": "output",
+      "status": "unknown",
+      "needs": [
+        "full_suite"
+      ],
+      "events": [],
+      "possible": false,
+      "support_before": null,
+      "support_after": null,
+      "bound_effect": null,
+      "reasons": [
+        "rests on a node with incomplete dependencies; independence not shown"
+      ]
+    }
+  ],
+  "counts": {
+    "unaffected": 1,
+    "supported": 1,
+    "stale_evidence": 3,
+    "review_required": 0,
+    "unsupported": 0,
+    "violated": 0,
+    "unknown": 1
+  },
+  "full_suite_required": true,
+  "full_suite_reasons": [
+    "1 result(s) rest on nodes with incomplete dependencies"
+  ],
+  "limitations": [
+    "experimental: no stability promise",
+    "the result is a candidate set within the given graph; a dependency that is neither recorded nor marked incomplete cannot be seen",
+    "scope containment is not re-evaluated: a scope change re-checks every reached record",
+    "an exclusion's justification is not verified",
+    "a quantitative bound is never recomputed here; a reached bound is unknown"
+  ]
+}

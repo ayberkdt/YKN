@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "events": [
+    {
+      "kind": "code_changed",
+      "target": "implementation:example.orbit.propagate",
+      "old": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "new": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "reason": "gravity correction in the propagator"
+    },
+    {
+      "kind": "policy_changed",
+      "target": "method:example.orbit.propagate",
+      "old": "development",
+      "new": "release",
+      "reason": "policy names no node"
+    }
+  ]
+}

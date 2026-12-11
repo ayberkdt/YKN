@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0",
+  "experimental": true,
+  "strategy": "exact",
+  "impact_digest": "sha256:8243de9d3da7f4d6c80a990794b16738f313bc7b682d67460292be1f1d8b8af3",
+  "requirements": [
+    {
+      "id": "rerun:claim:example.orbit.propagate#accuracy",
+      "node": "claim:example.orbit.propagate#accuracy",
+      "need": "rerun",
+      "covered_by": [
+        "full_suite"
+      ]
+    },
+    {
+      "id": "review:claim:example.orbit.propagate#accuracy",
+      "node": "claim:example.orbit.propagate#accuracy",
+      "need": "review",
+      "covered_by": [
+        "review: equation 3 against the propagator"
+      ]
+    },
+    {
+      "id": "rerun:claim:example.orbit.propagate#implementation",
+      "node": "claim:example.orbit.propagate#implementation",
+      "need": "rerun",
+      "covered_by": [
+        "full_suite"
+      ]
+    },
+    {
+      "id": "rerun:output:RUN-0000000000000001/final_state",
+      "node": "output:RUN-0000000000000001/final_state",
+      "need": "rerun",
+      "covered_by": [
+        "full_suite"
+      ]
+    },
+    {
+      "id": "full_suite:output:RUN-0000000000000001/initial_energy",
+      "node": "output:RUN-0000000000000001/initial_energy",
+      "need": "full_suite",
+      "covered_by": [
+        "full_suite"
+      ]
+    }
+  ],
+  "selected": [
+    "review: equation 3 against the propagator"
+  ],
+  "cost": {
+    "cpu_ms": 180000,
+    "human_min": 45
+  },
+  "covered": false,
+  "uncovered": [
+    "review:claim:example.orbit.propagate#accuracy"
+  ],
+  "full_suite_action": "full_suite",
+  "full_suite_included": false,
+  "full_suite_reasons": [],
+  "exact": {
+    "attempted": true,
+    "optimal": true,
+    "reason": null,
+    "candidates": 1,
+    "expansions": 2
+  },
+  "limitations": [
+    "experimental: no stability promise",
+    "a plan is a candidate: coverage means an action can produce evidence, not that it will pass",
+    "costs are the given estimates; CPU and human cost are compared lexicographically (human minutes first)",
+    "a target such as B_Q <= tau_Q is never added: running tests does not tighten a bound"
+  ]
+}

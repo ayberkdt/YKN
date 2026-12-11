@@ -1,0 +1,452 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/scievidence/impact_report-1.0.schema.json",
+  "title": "ImpactReport",
+  "description": "Report of the experimental conservative impact analysis (ykn.experimental.impact). Every result (claim, output, note) has one impact value, the revalidation it needs and its reasons; unaffected and supported need nothing. An unknown result is never unaffected. support_before keeps the earlier support; nothing is overwritten. No stability promise.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "experimental",
+    "certified_profile",
+    "graph_digest",
+    "events_digest",
+    "graph_complete",
+    "events",
+    "results",
+    "counts",
+    "full_suite_required",
+    "full_suite_reasons",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "experimental": {
+      "const": true
+    },
+    "certified_profile": {
+      "type": "boolean"
+    },
+    "graph_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "events_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "graph_complete": {
+      "type": "boolean"
+    },
+    "events": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "$ref": "#/$defs/event"
+      }
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/result"
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unaffected",
+        "supported",
+        "stale_evidence",
+        "review_required",
+        "unsupported",
+        "violated",
+        "unknown"
+      ],
+      "properties": {
+        "unaffected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "supported": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stale_evidence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "review_required": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unsupported": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "violated": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "full_suite_required": {
+      "type": "boolean"
+    },
+    "full_suite_reasons": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "full_suite_required": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "full_suite_reasons": {
+            "maxItems": 0
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "full_suite_reasons": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node",
+        "kind",
+        "status",
+        "needs",
+        "events",
+        "possible",
+        "support_before",
+        "support_after",
+        "bound_effect",
+        "reasons"
+      ],
+      "properties": {
+        "node": {
+          "type": "string",
+          "pattern": "^(claim|output|note):[!-~]{1,200}$"
+        },
+        "kind": {
+          "enum": [
+            "claim",
+            "output",
+            "note"
+          ]
+        },
+        "status": {
+          "enum": [
+            "unaffected",
+            "supported",
+            "stale_evidence",
+            "review_required",
+            "unsupported",
+            "violated",
+            "unknown"
+          ]
+        },
+        "needs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "rerun",
+              "review",
+              "new_evidence",
+              "full_suite"
+            ]
+          }
+        },
+        "events": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "possible": {
+          "type": "boolean"
+        },
+        "support_before": {
+          "enum": [
+            "supported",
+            "unsupported",
+            "contradicted",
+            "review_required",
+            null
+          ]
+        },
+        "support_after": {
+          "enum": [
+            "supported",
+            "unsupported",
+            "contradicted",
+            "review_required",
+            null
+          ]
+        },
+        "bound_effect": {
+          "enum": [
+            "unknown",
+            null
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "unaffected",
+                  "supported"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "needs": {
+                "maxItems": 0
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "needs": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "claim"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "support_before": {
+                "enum": [
+                  "supported",
+                  "unsupported",
+                  "contradicted",
+                  "review_required"
+                ]
+              },
+              "support_after": {
+                "enum": [
+                  "supported",
+                  "unsupported",
+                  "contradicted",
+                  "review_required"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "support_before": {
+                "const": null
+              },
+              "support_after": {
+                "const": null
+              },
+              "bound_effect": {
+                "const": null
+              },
+              "status": {
+                "not": {
+                  "enum": [
+                    "supported",
+                    "unsupported",
+                    "violated"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "unaffected"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "events": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "target",
+        "old",
+        "new",
+        "scope",
+        "reason",
+        "exclusions",
+        "index",
+        "effect",
+        "effective",
+        "in_graph"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "code_changed",
+            "contract_changed",
+            "dependency_changed",
+            "reference_corrected",
+            "reference_retracted",
+            "equation_corrected",
+            "data_changed",
+            "assumption_changed",
+            "evidence_corrupted",
+            "evidence_revoked",
+            "note_revised",
+            "policy_changed"
+          ]
+        },
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^(reference|equation|assumption|dataset|dependency|method|implementation|evidence|claim|output|note):[!-~]{1,200}$"
+        },
+        "old": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "new": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "scope": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "exclusions": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "node",
+              "basis",
+              "reason"
+            ],
+            "properties": {
+              "node": {
+                "$ref": "#/$defs/node_id"
+              },
+              "basis": {
+                "enum": [
+                  "scope_disjoint",
+                  "irrelevant_dependency"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              }
+            }
+          }
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "effect": {
+          "enum": [
+            "invalidate",
+            "review",
+            "remove",
+            "policy"
+          ]
+        },
+        "effective": {
+          "type": "boolean"
+        },
+        "in_graph": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

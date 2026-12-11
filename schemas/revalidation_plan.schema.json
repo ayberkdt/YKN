@@ -1,0 +1,397 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/scievidence/revalidation_plan-1.0.schema.json",
+  "title": "RevalidationPlan",
+  "description": "Candidate revalidation plan of ykn.experimental.plan (greedy, exact below a size limit, or the full suite alone), the outcomes of the actions that ran and the verdict (gate G7: green only when every requirement is supported by a passing action; unknown is never green). The full suite is included when the impact report requires it, when it is mandatory (a release) and as the fallback when a requirement has no supporting action. No stability promise.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "experimental",
+    "strategy",
+    "impact_digest",
+    "requirements",
+    "selected",
+    "cost",
+    "covered",
+    "uncovered",
+    "full_suite_action",
+    "full_suite_included",
+    "full_suite_reasons",
+    "exact",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "experimental": {
+      "const": true
+    },
+    "strategy": {
+      "enum": [
+        "greedy",
+        "exact",
+        "full_suite"
+      ]
+    },
+    "impact_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "requirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "node",
+          "need",
+          "covered_by"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "node": {
+            "type": "string",
+            "pattern": "^(reference|equation|assumption|dataset|dependency|method|implementation|evidence|claim|output|note):[!-~]{1,200}$"
+          },
+          "need": {
+            "enum": [
+              "rerun",
+              "review",
+              "new_evidence",
+              "full_suite"
+            ]
+          },
+          "covered_by": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          }
+        }
+      }
+    },
+    "selected": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      }
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cpu_ms",
+        "human_min"
+      ],
+      "properties": {
+        "cpu_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "human_min": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "covered": {
+      "type": "boolean"
+    },
+    "uncovered": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      }
+    },
+    "full_suite_action": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "full_suite_included": {
+      "type": "boolean"
+    },
+    "full_suite_reasons": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      }
+    },
+    "exact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attempted",
+        "optimal",
+        "reason",
+        "candidates",
+        "expansions"
+      ],
+      "properties": {
+        "attempted": {
+          "type": "boolean"
+        },
+        "optimal": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "candidates": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "expansions": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "covered": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "uncovered": {
+            "maxItems": 0
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "uncovered": {
+            "minItems": 1
+          },
+          "full_suite_included": {
+            "const": true
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "full_suite_reasons": {
+            "minItems": 1
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "full_suite_included": {
+            "const": true
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "strategy": {
+            "const": "full_suite"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "full_suite_included": {
+            "const": true
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "outcomes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "outcomes"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "outcomes": {
+          "type": "object",
+          "maxProperties": 5000,
+          "propertyNames": {
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "additionalProperties": {
+            "enum": [
+              "pass",
+              "fail",
+              "inconclusive",
+              "not_run",
+              "unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "assessment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "experimental",
+        "verdict",
+        "plan_digest",
+        "actions",
+        "requirements",
+        "reasons"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "experimental": {
+          "const": true
+        },
+        "verdict": {
+          "enum": [
+            "green",
+            "red",
+            "unknown"
+          ]
+        },
+        "plan_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action_id",
+              "outcome"
+            ],
+            "properties": {
+              "action_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "outcome": {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "inconclusive",
+                  "not_run",
+                  "unavailable"
+                ]
+              }
+            }
+          }
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "satisfied"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "satisfied": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "verdict": {
+                "const": "green"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "actions": {
+                "items": {
+                  "properties": {
+                    "outcome": {
+                      "const": "pass"
+                    }
+                  }
+                }
+              },
+              "requirements": {
+                "items": {
+                  "properties": {
+                    "satisfied": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

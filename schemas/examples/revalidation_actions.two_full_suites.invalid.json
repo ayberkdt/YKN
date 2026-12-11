@@ -1,0 +1,103 @@
+{
+  "schema_version": "1.0",
+  "actions": [
+    {
+      "action_id": "full_suite",
+      "kind": "full_suite",
+      "cost": {
+        "cpu_ms": 180000,
+        "human_min": 0
+      },
+      "covers": [],
+      "requires": [],
+      "files": []
+    },
+    {
+      "action_id": "tests/test_orbit.py::test_propagate",
+      "kind": "test",
+      "cost": {
+        "cpu_ms": 1200,
+        "human_min": 0
+      },
+      "covers": [
+        {
+          "node": "claim:example.orbit.propagate#implementation",
+          "need": "rerun"
+        },
+        {
+          "node": "claim:example.orbit.propagate#implementation",
+          "need": "new_evidence"
+        }
+      ],
+      "requires": [],
+      "files": [
+        "src/example/orbit.py"
+      ]
+    },
+    {
+      "action_id": "tests/test_orbit.py::test_accuracy",
+      "kind": "test",
+      "cost": {
+        "cpu_ms": 9000,
+        "human_min": 0
+      },
+      "covers": [
+        {
+          "node": "claim:example.orbit.propagate#accuracy",
+          "need": "rerun"
+        }
+      ],
+      "requires": [],
+      "files": [
+        "src/example/orbit.py"
+      ]
+    },
+    {
+      "action_id": "review: equation 3 against the propagator",
+      "kind": "review",
+      "cost": {
+        "cpu_ms": 0,
+        "human_min": 45
+      },
+      "covers": [
+        {
+          "node": "claim:example.orbit.propagate#accuracy",
+          "need": "review"
+        }
+      ],
+      "requires": [],
+      "files": []
+    },
+    {
+      "action_id": "rerun RUN-0000000000000001",
+      "kind": "test",
+      "cost": {
+        "cpu_ms": 60000,
+        "human_min": 0
+      },
+      "covers": [
+        {
+          "node": "output:RUN-0000000000000001/final_state",
+          "need": "rerun"
+        },
+        {
+          "node": "output:RUN-0000000000000001/initial_energy",
+          "need": "rerun"
+        }
+      ],
+      "requires": [],
+      "files": []
+    },
+    {
+      "action_id": "full_suite_2",
+      "kind": "full_suite",
+      "cost": {
+        "cpu_ms": 180000,
+        "human_min": 0
+      },
+      "covers": [],
+      "requires": [],
+      "files": []
+    }
+  ]
+}

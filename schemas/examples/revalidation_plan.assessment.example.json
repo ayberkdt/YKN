@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "experimental": true,
+  "verdict": "green",
+  "plan_digest": "sha256:56df6c1cae5937cb4c77b2a5972ff9d49dacf497865787c49f8f05c4df488307",
+  "actions": [
+    {
+      "action_id": "full_suite",
+      "outcome": "pass"
+    },
+    {
+      "action_id": "review: equation 3 against the propagator",
+      "outcome": "pass"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "rerun:claim:example.orbit.propagate#accuracy",
+      "satisfied": true
+    },
+    {
+      "id": "review:claim:example.orbit.propagate#accuracy",
+      "satisfied": true
+    },
+    {
+      "id": "rerun:claim:example.orbit.propagate#implementation",
+      "satisfied": true
+    },
+    {
+      "id": "rerun:output:RUN-0000000000000001/final_state",
+      "satisfied": true
+    },
+    {
+      "id": "full_suite:output:RUN-0000000000000001/initial_energy",
+      "satisfied": true
+    }
+  ],
+  "reasons": []
+}
