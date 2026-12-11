@@ -71,6 +71,6 @@ def test_tools_configuration() -> None:
     tool = _pyproject()["tool"]
     pytest_opts = tool["pytest"]["ini_options"]
     assert pytest_opts["pythonpath"] == ["src"]
-    assert pytest_opts["testpaths"] == ["tests", "prototypes"]
+    assert pytest_opts["testpaths"] == ["tests"]  # prototypes/ removed in P6.2
     assert tool["mypy"]["strict"] is True
     assert tool["ruff"]["target-version"] == "py311"

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/scievidence/certificate_report-1.0.schema.json",
+  "title": "CertificateReport",
+  "description": "Verdict of the independent bound certificate checker ykn.experimental.certificate (experimental). A rejected certificate has no bounds; certified requires passing formal_proof evidence for the recurrence and the checker.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "checker_version", "status", "estimate_kind", "target", "target_bound", "bounds", "preconditions", "findings", "limitations"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "checker_version": {"const": "1"},
+    "status": {"enum": ["certified", "heuristic", "unknown", "rejected"]},
+    "estimate_kind": {"enum": ["deterministic_certified", "heuristic", null]},
+    "target": {"type": ["string", "null"], "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+    "target_bound": {"type": ["string", "null"], "maxLength": 3000},
+    "bounds": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_]{0,63}$"},
+      "additionalProperties": {"type": ["string", "null"], "maxLength": 3000}
+    },
+    "preconditions": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["name", "subject", "status", "evidence"],
+        "properties": {
+          "name": {"enum": ["H1", "units_and_norm", "arithmetic", "input_error", "H2", "H3", "H4.branches", "recurrence_proof", "checker_proof"]},
+          "subject": {"type": "string", "maxLength": 200},
+          "status": {"enum": ["checked", "established", "assumed", "not_established", "unknown", "pending"]},
+          "evidence": {"type": "array", "items": {"type": "string", "pattern": "^EV-[0-9a-f]{16}$"}}
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["code", "path", "message"],
+        "properties": {
+          "code": {"type": "string", "pattern": "^SE[1-6][0-9]{3}$"},
+          "path": {"type": "string", "pattern": "^\\$"},
+          "message": {"type": "string"}
+        }
+      }
+    },
+    "limitations": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"status": {"const": "certified"}}},
+      "then": {"properties": {"estimate_kind": {"const": "deterministic_certified"}, "target_bound": {"type": "string"}}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "heuristic"}}},
+      "then": {"properties": {"estimate_kind": {"const": "heuristic"}}}
+    },
+    {
+      "if": {"properties": {"status": {"enum": ["unknown", "rejected"]}}},
+      "then": {"properties": {"estimate_kind": {"const": null}}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "rejected"}}},
+      "then": {"properties": {"bounds": {"maxProperties": 0}, "target_bound": {"const": null}, "findings": {"minItems": 1}}}
+    }
+  ]
+}

@@ -57,6 +57,21 @@ DIAGNOSTIC_CODES: Final = MappingProxyType(
         "SE5002": "value handle belongs to another session",
         "SE6001": "certificate arithmetic or structure is invalid",
         "SE6002": "bound could not be computed (unbounded or unknown)",
+        "SE6003": "unknown certificate schema version or checker version",
+        "SE6004": "claimed bound is below the recomputed bound",
+        "SE6005": "claimed bound rounded in the wrong direction",
+        "SE6006": "binary floating-point number in a certificate",
+        "SE6007": "negative local bound, input error or Lipschitz constant",
+        "SE6008": "incomplete graph: dangling parent, input without a Lipschitz edge, "
+        "node without a local bound, or bound without a node",
+        "SE6009": "cycle in the certificate graph",
+        "SE6010": "unit or norm mismatch",
+        "SE6011": "local bound or constant without applicable evidence (missing, stale, "
+        "out of scope, not passed, or a kind that cannot back a deterministic bound)",
+        "SE6012": "domain or branch coverage not shown",
+        "SE6013": "graph digest does not match the certificate graph",
+        "SE6014": "estimate kind or combination rule not allowed in a deterministic certificate",
+        "SE6015": "formal proof of the recurrence or of the checker not established",
     }
 )
 

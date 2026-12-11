@@ -54,7 +54,7 @@ where = ["src"]
 ykn = ["py.typed", "resources/**/*"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "prototypes"]
+testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-ra --import-mode=importlib --strict-markers"
 xfail_strict = true

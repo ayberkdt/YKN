@@ -208,6 +208,22 @@ Ortam: Linux konteyneri, Python 3.13.18, pytest 9.1.1, jsonschema 4.26.0, ruff 0
 
 Bu makinede doğrulanmayan: PROV, RO-Crate ve BibTeX çıktısının dış profil doğrulayıcılarıyla denetimi (G5 gereği `partial` etiketli); Process Run Crate profil sürümü (`0.5`) kaynağından doğrulanmadı; `CITATION.cff` yalnızca zorunlu anahtarlar için satır taramasıyla denetlendi, `cffconvert` koşmadı; `revalidation.json` yazılmadı; gerçek bir projede ya da gerçek bir ajanla kullanım.
 
+### 11 Aralık 2026, P6.2 sertifika biçimi ve bağımsız denetleyici
+
+Ortam: Linux konteyneri, Python 3.13.18, pytest 9.1.1, jsonschema 4.26.0, ruff 0.16.9, mypy 2.3.1. Paket kurulmadı; komutlar kaynak ağacından koştu. Ağ kullanılmadı. Lean kurulu değildir ve kurulmadı; P6.1 (yinelemenin Lean ispatı) yapılmadı. Bütün sertifikalar ve kanıt kayıtları testlerde kurulmuş sentetik örneklerdir; `formal_proof` türündeki kayıtlar yalnızca denetleyicinin `certified` dalını sınamak için uydurulmuş test verisidir, bir ispatı göstermez. `prototypes/` dizini bu adımda kaldırıldı; aşağıdaki sayılar yalnızca `tests` içindir.
+
+| Kayıt | Komut | Sonuç |
+|---|---|---|
+| V-91 | `python3 -m pytest -q` (yalnızca `tests`) | 1532 geçti, 0 kalan, 0 atlanan; çıkış 0 (P5 sonunda 1341, `prototypes` içindeki 19 test dahil) |
+| V-92 | `PYTHONPATH=/tmp/epsim:src python3 -m pytest -q` (`pytest11` giriş noktası benzetimli) | 1532 geçti, 0 kalan, 0 atlanan; çıkış 0 |
+| V-93 | `ruff check src tests tools`; `ruff format --check src tests`; `mypy --strict src` | Üçü de çıkış 0; mypy 60 kaynak dosyada sorun bulmadı |
+| V-94 | `python3 tools/check_blueprint.py` | 51 belge, 0 kusur, çıkış 0; `certificate_status` enumu `certificate_report` şemasıyla karşılaştırıldı |
+| V-95 | `tests/unit/test_certificate.py` (166 test) | 91 olumsuz durumun her biri beklenen kararı (62 `rejected`, 16 `unknown`, 13 `heuristic`) ve beklenen `SE` kodunu verdi; `SE1002`, `SE1003` ve `SE6001`–`SE6015` kodlarının hepsi en az bir durumda üretildi. Tasarımın olumsuz testleri (kaldırılmış yerel sınır, negatif sabit, bayat kapsam, eksik kenar, birim uyuşmazlığı, dal aşımı, bağıntılı yok olma, aralık taşması, ikili kayan nokta, döngü, iyimser sınır) bunların içindedir. 400 rastgele değişiklikte denetleyici istisna vermedi ve her rapor `certificate_report` şemasından geçti; 25 rastgele çizgede üreticinin sertifikası (sentetik ispat kayıtlarıyla) `certified`, bir sınırı düşürülmüş hâli `rejected` oldu. Çalışılmış örnek (`z` için `0.01405`) üreticinin sertifikasıyla `heuristic` (`SE6015`) verdi |
+| V-96 | Bağımsızlık testleri (`tests/unit/test_certificate.py`, `tests/architecture/test_layers.py`) | Denetleyicinin AST içe aktarma kapanışında `ykn.experimental.bounds` yok; yeni bir yorumlayıcıda denetleyici içe aktarılınca üretici `sys.modules`'e girmedi; üretici de denetleyiciyi içe aktarmıyor. `experimental` yalnızca `_core`u ve standart kütüphaneyi içe aktarıyor; başka hiçbir katman onu içe aktarmıyor |
+| V-97 | `tests/unit/test_bounds.py` (31), `tests/unit/test_schema_examples.py` (6) | Prototipin 19 testi (sınır ve şema) pakete karşı geçti; `prototypes/` kaldırıldıktan sonra da geçiyor. `test_certificate.py` içinde `bound_certificate` şeması ile elle yazılmış yapı denetimi örneklerde ve değişikliklerde aynı kararı verdi, belgelenmiş daha sıkı yerler hariç (`1.0` tamsayı sayılmaz, sırasız aralık) |
+
+Bu makinede doğrulanmayan: yinelemenin ve denetleyicinin biçimsel ispatı (P6.1 bekliyor; Lean yok); gerçek bir bilimsel hesaptan üretilmiş sertifika; kanıt kayıtlarındaki H2–H4 iddialarının matematiksel doğruluğu (denetleyici yalnızca başvuruyu, sonucu, sürümü ve kapsamı denetler) ve sertifikadaki kanıt özetlerinin kanıt günlüğüyle karşılaştırılması.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
@@ -228,10 +244,10 @@ Bu makinede doğrulanmayan: PROV, RO-Crate ve BibTeX çıktısının dış profi
 | `assets/banner.svg` görünümü | Edge ile yerelde çizdirilip bakıldı; GitHub'daki görünüm ve Segoe UI olmayan sistemlerdeki yazı tipi denenmedi |
 | `twine check` | Kurulu değil; koşulmadı |
 | PyPI adının alınabilirliği | 404 yalnızca kayıtlı proje olmadığını gösterir; benzer ad kuralları ve marka denetlenmedi |
-| Hata yayılım yinelemesinin ispatı | Kâğıt üzerinde taslak; Lean'de biçimselleştirilmedi |
+| Hata yayılım yinelemesinin ispatı | Kâğıt üzerinde taslak; Lean'de biçimselleştirilmedi (P6.1 bekliyor). P6.2 denetleyicisi bu yüzden gerçek sertifikalara en iyi durumda `heuristic` (`SE6015`) verir |
 | Standart belgelerindeki genel mühendislik bilgisi (örneğin `python -O` ve `assert`, `log1p`, `SeedSequence.spawn`, OIDC ile yayın) | Yaygın bilgiye dayanır; bu sürümde kaynağından okunmadı |
 | Dergi kapsamları (JOSS, JoCS, CiSE, TOMS, SISC) | v0.1'den aktarıldı; denetlenmedi |
 
 ## Bu defterin bakımı
 
-Bir ifade doğrulandığında ilgili satır üst tablolardan birine, komutu ya da adresiyle taşınır. V-20 ve V-24 bu deponun CI'ına bağlıdır; onlar için geçerli olan CI çıktısıdır, bu tablo değil. V-21 ve V-25 prototipler içindir ve CI'da koşmaz; P0'da CI'a `src`, `tests` ve `tools` için `ruff` ve `src` için `mypy --strict` bağlanmıştır (V-27, V-28 bu makinedeki karşılıklarıdır).
+Bir ifade doğrulandığında ilgili satır üst tablolardan birine, komutu ya da adresiyle taşınır. V-20 ve V-24 bu deponun CI'ına bağlıdır; onlar için geçerli olan CI çıktısıdır, bu tablo değil. V-21 ve V-25 prototipler içindi ve CI'da koşmazdı; `prototypes/` P6.2'de kaldırıldı; P0'da CI'a `src`, `tests` ve `tools` için `ruff` ve `src` için `mypy --strict` bağlanmıştır (V-27, V-28 bu makinedeki karşılıklarıdır).

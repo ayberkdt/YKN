@@ -50,7 +50,8 @@ Bir yöntemin üç ayrı kimlik katmanı vardır. `method_id` kavramsal matemati
   "workflow_step": ["operation", "conversion", "assessment"],
   "plan_status": ["ready", "needs_assessment", "blocked"],
   "privacy_profile": ["public", "private"],
-  "conformance": ["validated", "partial"]
+  "conformance": ["validated", "partial"],
+  "certificate_status": ["certified", "heuristic", "unknown", "rejected"]
 }
 ```
 
@@ -137,6 +138,19 @@ stateDiagram-v2
 | `SE5002` | Değer tutamacı başka bir oturuma ait |
 | `SE6001` | Sertifika aritmetiği ya da yapısı geçersiz |
 | `SE6002` | Sınır hesaplanamadı (sınırsız ya da bilinmiyor) |
+| `SE6003` | Bilinmeyen sertifika şema sürümü ya da denetleyici sürümü |
+| `SE6004` | Beyan edilen sınır yeniden hesaplanan sınırdan küçük |
+| `SE6005` | Beyan edilen sınır yanlış yöne yuvarlanmış |
+| `SE6006` | Sertifikada ikili kayan noktalı sayı |
+| `SE6007` | Negatif yerel sınır, girdi hatası ya da Lipschitz sabiti |
+| `SE6008` | Eksik çizge: sarkan ebeveyn, Lipschitz kenarı olmayan girdi, yerel sınırı olmayan düğüm ya da düğümü olmayan sınır |
+| `SE6009` | Sertifika çizgesinde döngü |
+| `SE6010` | Birim ya da norm uyuşmazlığı |
+| `SE6011` | Yerel sınırın ya da sabitin uygulanabilir kanıtı yok (eksik, bayat, kapsam dışı, `pass` değil ya da deterministik sınırı destekleyemeyen tür) |
+| `SE6012` | Tanım kümesi ya da dal kapsaması gösterilmedi |
+| `SE6013` | Çizge özeti sertifika çizgesiyle uyuşmuyor |
+| `SE6014` | Deterministik sertifikada izin verilmeyen tahmin türü ya da birleştirme kuralı |
+| `SE6015` | Yinelemenin ya da denetleyicinin biçimsel ispatı kurulmamış |
 
 CLI çıkış kodları: `0` başarı, `1` politika ihlali, `2` kullanım ya da şema hatası, `3` işlem tamamlanamadı (ağ yok, iz eksik, kaynak erişilemedi). Sorgu başarılıysa içinde `unknown` satırlar olsa bile çıkış kodu `0`dır; `unknown` bulgusunun ihlal sayılıp sayılmayacağını politika belirler.
 
@@ -156,7 +170,7 @@ erDiagram
     OPERATION ||--o{ VALUE : "üretir"
 ```
 
-Şemalar: [method](../schemas/method.schema.json), [evidence](../schemas/evidence.schema.json), [reference](../schemas/reference.schema.json), [find_response](../schemas/find_response.schema.json). Not katmanının şemaları [note](../schemas/note.schema.json) ve bağlam paketi yanıtı [bundle](../schemas/bundle.schema.json) dosyalarıdır; `bundle_scope` ve `bundle_role` enumları bu şemayla karşılaştırılır. Dört şema ve örnekleri `prototypes/test_prototypes.py` içinde `jsonschema` 4.22.0 ile sınanmıştır ([VERIFICATION.md](../VERIFICATION.md)). `Claim` kaydının şeması P3'te [claim](../schemas/claim.schema.json) olarak yazılmıştır. `Run`, `Operation` ve `Value` kayıtları P4'te [trace_run](../schemas/trace_run.schema.json) ve [trace_event](../schemas/trace_event.schema.json) şemalarıyla, soy raporu [lineage_report](../schemas/lineage_report.schema.json) şemasıyla tanımlanmıştır; `lineage_scope` enumu bu şemayla karşılaştırılır.
+Şemalar: [method](../schemas/method.schema.json), [evidence](../schemas/evidence.schema.json), [reference](../schemas/reference.schema.json), [find_response](../schemas/find_response.schema.json). Not katmanının şemaları [note](../schemas/note.schema.json) ve bağlam paketi yanıtı [bundle](../schemas/bundle.schema.json) dosyalarıdır; `bundle_scope` ve `bundle_role` enumları bu şemayla karşılaştırılır. Dört şema ve örnekleri `tests/unit/test_schema_examples.py` içinde `jsonschema` ile sınanır (P6.2'ye kadar `prototypes/test_prototypes.py` içindeydi, ilk koşu 4.22.0 ile; [VERIFICATION.md](../VERIFICATION.md)). `Claim` kaydının şeması P3'te [claim](../schemas/claim.schema.json) olarak yazılmıştır. `Run`, `Operation` ve `Value` kayıtları P4'te [trace_run](../schemas/trace_run.schema.json) ve [trace_event](../schemas/trace_event.schema.json) şemalarıyla, soy raporu [lineage_report](../schemas/lineage_report.schema.json) şemasıyla tanımlanmıştır; `lineage_scope` enumu bu şemayla karşılaştırılır. P6.2'nin deneysel sertifika biçimi [bound_certificate](../schemas/bound_certificate.schema.json), denetleyici raporu [certificate_report](../schemas/certificate_report.schema.json) şemasıdır; `certificate_status` enumu rapor şemasıyla karşılaştırılır. Bu iki şema `ykn.experimental` gibi kararlılık sözü taşımaz.
 
 ## Şema evrimi
 

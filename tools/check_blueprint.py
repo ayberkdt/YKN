@@ -4,9 +4,8 @@
 
 Checks: relative links resolve; every Markdown file is listed in README;
 rule IDs in the index and in the standards match one-to-one; fenced JSON
-blocks parse; enum values agree between the data model, the schemas, the
-package and the remaining prototypes. Exit code 0 means no defect was found by these
-checks only. Note files under ``examples/`` are data, not blueprint documents.
+blocks parse; enum values agree between the data model, the schemas and the
+package. Exit code 0 means no defect was found by these checks only. Note files under ``examples/`` are data, not blueprint documents.
 """
 
 from __future__ import annotations
@@ -116,6 +115,7 @@ def _schema_enums() -> dict[str, list[str]]:
         "workflow_step": load("workflow_template.schema.json")["$defs"]["step"]["properties"]["kind"]["enum"],
         "privacy_profile": load("export_manifest.schema.json")["properties"]["profile"]["enum"],
         "conformance": load("export_manifest.schema.json")["$defs"]["conformance"]["properties"]["status"]["enum"],
+        "certificate_status": load("certificate_report.schema.json")["properties"]["status"]["enum"],
     }
 
 

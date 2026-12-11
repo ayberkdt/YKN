@@ -1,0 +1,150 @@
+{
+  "schema_version": "1.0",
+  "checker_version": "1",
+  "status": "heuristic",
+  "estimate_kind": "heuristic",
+  "target": "z",
+  "target_bound": "0.01405",
+  "bounds": {
+    "a": "0.001",
+    "b": "0.01",
+    "x": "0.003",
+    "y": "0.011",
+    "z": "0.01405"
+  },
+  "preconditions": [
+    {
+      "name": "H1",
+      "subject": "graph",
+      "status": "checked",
+      "evidence": []
+    },
+    {
+      "name": "units_and_norm",
+      "subject": "graph",
+      "status": "checked",
+      "evidence": []
+    },
+    {
+      "name": "arithmetic",
+      "subject": "bounds",
+      "status": "checked",
+      "evidence": []
+    },
+    {
+      "name": "input_error",
+      "subject": "a",
+      "status": "assumed",
+      "evidence": []
+    },
+    {
+      "name": "input_error",
+      "subject": "b",
+      "status": "assumed",
+      "evidence": []
+    },
+    {
+      "name": "H2",
+      "subject": "x",
+      "status": "established",
+      "evidence": [
+        "EV-0000000000000001"
+      ]
+    },
+    {
+      "name": "H3",
+      "subject": "x<-a",
+      "status": "established",
+      "evidence": [
+        "EV-0000000000000001"
+      ]
+    },
+    {
+      "name": "H4.branches",
+      "subject": "x",
+      "status": "assumed",
+      "evidence": []
+    },
+    {
+      "name": "H2",
+      "subject": "y",
+      "status": "established",
+      "evidence": [
+        "EV-0000000000000002"
+      ]
+    },
+    {
+      "name": "H3",
+      "subject": "y<-b",
+      "status": "established",
+      "evidence": [
+        "EV-0000000000000002"
+      ]
+    },
+    {
+      "name": "H4.branches",
+      "subject": "y",
+      "status": "assumed",
+      "evidence": []
+    },
+    {
+      "name": "H2",
+      "subject": "z",
+      "status": "established",
+      "evidence": [
+        "EV-0000000000000003"
+      ]
+    },
+    {
+      "name": "H3",
+      "subject": "z<-x",
+      "status": "established",
+      "evidence": [
+        "EV-0000000000000003"
+      ]
+    },
+    {
+      "name": "H3",
+      "subject": "z<-y",
+      "status": "established",
+      "evidence": [
+        "EV-0000000000000003"
+      ]
+    },
+    {
+      "name": "H4.branches",
+      "subject": "z",
+      "status": "assumed",
+      "evidence": []
+    },
+    {
+      "name": "recurrence_proof",
+      "subject": "certificate",
+      "status": "pending",
+      "evidence": []
+    },
+    {
+      "name": "checker_proof",
+      "subject": "certificate",
+      "status": "pending",
+      "evidence": []
+    }
+  ],
+  "findings": [
+    {
+      "code": "SE6015",
+      "path": "$.proof.recurrence",
+      "message": "formal proof of the recurrence is pending"
+    },
+    {
+      "code": "SE6015",
+      "path": "$.proof.checker",
+      "message": "formal proof of the checker is pending"
+    }
+  ],
+  "limitations": [
+    "H2-H4 are taken from the cited evidence entries; the checker does not re-derive them",
+    "evidence entries are summaries embedded in the certificate; they are not compared with an evidence log",
+    "formal proofs are accepted by citation (formal_proof evidence); no Lean proof is checked"
+  ]
+}

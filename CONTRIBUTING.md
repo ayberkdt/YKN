@@ -13,7 +13,7 @@ python -m pip install -r requirements-dev.txt
 ## PR öncesi denetim
 
 ```powershell
-python -m pytest prototypes -q
+python -m pytest -q
 ```
 
 ```powershell
@@ -26,7 +26,7 @@ python tools/check_blueprint.py
 
 - **Yeni kural.** `standards/` ya da `provenance/` altında `### SSS-<ALAN>-NNN: başlık` biçiminde yazılır ve [kural dizinine](standards/00_rule_index.md) eklenir. Denetleyici ikisinin bire bir eşleştiğini sınar.
 - **Yeni belge.** [README.md](README.md) içindeki belge tablosuna eklenir.
-- **Enum ya da kimlik değişikliği.** Önce [veri modeli](architecture/03_data_model.md) değişir; şemalar ve prototipler onu izler.
+- **Enum ya da kimlik değişikliği.** Önce [veri modeli](architecture/03_data_model.md) değişir; şemalar ve paket onu izler.
 - **Mimari karar.** Yeni bir ADR ile önerilir ([şablon](templates/02_records.md)); kabul edilmiş ADR düzenlenmez.
 - **Doğrulanmamış bilgi.** Okunmamış kaynak, koşulmamış komut ve ölçülmemiş değer öyle işaretlenir ([VERIFICATION.md](VERIFICATION.md)). Kaynak, sonuç ve ölçüm uydurulmaz ([AGENTS.md](AGENTS.md), SSS-AGT-001).
 - **Dil.** Belgeler Türkçedir; alan adları, enum değerleri, kod ve ajan istemleri İngilizcedir.

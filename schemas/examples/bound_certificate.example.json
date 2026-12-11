@@ -1,0 +1,271 @@
+{
+  "schema_version": "1.0",
+  "checker_version": "1",
+  "estimate_kind": "deterministic_certified",
+  "target": {
+    "claim_id": "example.bounds.linear_sum#z_error",
+    "node": "z"
+  },
+  "norm": "abs",
+  "combination": "worst_case_sum",
+  "arithmetic": {
+    "mode": "rational"
+  },
+  "domain": {
+    "a": {
+      "quantity": {
+        "interval": [
+          "0",
+          "10"
+        ],
+        "unit": "m"
+      }
+    },
+    "b": {
+      "quantity": {
+        "interval": [
+          "0",
+          "100"
+        ],
+        "unit": "m"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "a",
+      "role": "input",
+      "unit": "m",
+      "norm": "abs",
+      "error": {
+        "value": "0.001",
+        "evidence": []
+      }
+    },
+    {
+      "id": "b",
+      "role": "input",
+      "unit": "m",
+      "norm": "abs",
+      "error": {
+        "value": "0.01",
+        "evidence": []
+      }
+    },
+    {
+      "id": "x",
+      "role": "operation",
+      "unit": "m",
+      "norm": "abs",
+      "method": {
+        "method_id": "example.bounds.x_op",
+        "revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "inputs": [
+        "a"
+      ],
+      "eps": {
+        "value": "0.001",
+        "evidence": [
+          "EV-0000000000000001"
+        ]
+      },
+      "lipschitz": {
+        "a": {
+          "value": "2",
+          "unit": {
+            "output": "m",
+            "input": "m"
+          },
+          "evidence": [
+            "EV-0000000000000001"
+          ]
+        }
+      },
+      "branches": {
+        "status": "none",
+        "evidence": []
+      }
+    },
+    {
+      "id": "y",
+      "role": "operation",
+      "unit": "m",
+      "norm": "abs",
+      "method": {
+        "method_id": "example.bounds.y_op",
+        "revision": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "inputs": [
+        "b"
+      ],
+      "eps": {
+        "value": "0.010",
+        "evidence": [
+          "EV-0000000000000002"
+        ]
+      },
+      "lipschitz": {
+        "b": {
+          "value": "0.1",
+          "unit": {
+            "output": "m",
+            "input": "m"
+          },
+          "evidence": [
+            "EV-0000000000000002"
+          ]
+        }
+      },
+      "branches": {
+        "status": "none",
+        "evidence": []
+      }
+    },
+    {
+      "id": "z",
+      "role": "operation",
+      "unit": "m",
+      "norm": "abs",
+      "method": {
+        "method_id": "example.bounds.z_op",
+        "revision": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "inputs": [
+        "x",
+        "y"
+      ],
+      "eps": {
+        "value": "0.00005",
+        "evidence": [
+          "EV-0000000000000003"
+        ]
+      },
+      "lipschitz": {
+        "x": {
+          "value": "1",
+          "unit": {
+            "output": "m",
+            "input": "m"
+          },
+          "evidence": [
+            "EV-0000000000000003"
+          ]
+        },
+        "y": {
+          "value": "1",
+          "unit": {
+            "output": "m",
+            "input": "m"
+          },
+          "evidence": [
+            "EV-0000000000000003"
+          ]
+        }
+      },
+      "branches": {
+        "status": "none",
+        "evidence": []
+      }
+    }
+  ],
+  "evidence": [
+    {
+      "evidence_id": "EV-0000000000000001",
+      "kind": "analytic_derivation",
+      "outcome": "pass",
+      "subject_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "scope": {
+        "a": {
+          "quantity": {
+            "interval": [
+              "-1",
+              "11"
+            ],
+            "unit": "m"
+          }
+        },
+        "b": {
+          "quantity": {
+            "interval": [
+              "-1",
+              "101"
+            ],
+            "unit": "m"
+          }
+        }
+      }
+    },
+    {
+      "evidence_id": "EV-0000000000000002",
+      "kind": "analytic_derivation",
+      "outcome": "pass",
+      "subject_revision": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "scope": {
+        "a": {
+          "quantity": {
+            "interval": [
+              "-1",
+              "11"
+            ],
+            "unit": "m"
+          }
+        },
+        "b": {
+          "quantity": {
+            "interval": [
+              "-1",
+              "101"
+            ],
+            "unit": "m"
+          }
+        }
+      }
+    },
+    {
+      "evidence_id": "EV-0000000000000003",
+      "kind": "analytic_derivation",
+      "outcome": "pass",
+      "subject_revision": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+      "scope": {
+        "a": {
+          "quantity": {
+            "interval": [
+              "-1",
+              "11"
+            ],
+            "unit": "m"
+          }
+        },
+        "b": {
+          "quantity": {
+            "interval": [
+              "-1",
+              "101"
+            ],
+            "unit": "m"
+          }
+        }
+      }
+    }
+  ],
+  "graph_digest": "sha256:f5c8799a46b4cc5f0f2551681a51734b909285e17a820cf84e7c5a2299493291",
+  "bounds": {
+    "a": "0.001",
+    "b": "0.01",
+    "x": "0.003",
+    "y": "0.011",
+    "z": "0.01405"
+  },
+  "proof": {
+    "recurrence": {
+      "status": "pending",
+      "evidence": []
+    },
+    "checker": {
+      "status": "pending",
+      "evidence": []
+    }
+  },
+  "x_note": "synthetic example: the evidence ids and revisions are placeholders, not real records; both formal proofs are pending (ROADMAP P6.1)"
+}

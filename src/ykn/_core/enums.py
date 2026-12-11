@@ -20,6 +20,7 @@ __all__ = [
     "BibliographicCheck",
     "BundleRole",
     "BundleScope",
+    "CertificateStatus",
     "Check",
     "ConditionKind",
     "Conformance",
@@ -294,6 +295,21 @@ class Conformance(StrEnum):
     PARTIAL = "partial"
 
 
+class CertificateStatus(StrEnum):
+    """Verdict of the independent bound certificate checker (provenance/06_quantitative.md).
+
+    ``certified`` needs every check to pass and both formal proofs (the recurrence
+    and the checker) to be established; ``heuristic`` is a re-checked bound whose
+    backing is incomplete; ``unknown`` means a precondition could not be decided;
+    ``rejected`` means the certificate is invalid.
+    """
+
+    CERTIFIED = "certified"
+    HEURISTIC = "heuristic"
+    UNKNOWN = "unknown"
+    REJECTED = "rejected"
+
+
 #: Data model enum name -> enumeration class, in data model order.
 ENUMS: Final[MappingProxyType[str, type[StrEnum]]] = MappingProxyType(
     {
@@ -324,5 +340,6 @@ ENUMS: Final[MappingProxyType[str, type[StrEnum]]] = MappingProxyType(
         "plan_status": PlanStatus,
         "privacy_profile": PrivacyProfile,
         "conformance": Conformance,
+        "certificate_status": CertificateStatus,
     }
 )

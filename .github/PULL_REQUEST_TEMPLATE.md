@@ -1,10 +1,10 @@
 ## Ne değişti
 
-<!-- Bir iki cümle: hangi belge, kural ya da prototip, neden. -->
+<!-- Bir iki cümle: hangi belge, kural ya da modül, neden. -->
 
 ## Denetim
 
-- [ ] `python -m pytest prototypes -q` geçti
+- [ ] `python -m pytest -q` geçti
 - [ ] `python tools/check_blueprint.py` 0 kusur verdi
 - [ ] Yeni ya da değişen kural `standards/00_rule_index.md` içinde
 - [ ] Yeni Markdown dosyası `README.md` belge tablosunda

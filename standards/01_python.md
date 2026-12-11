@@ -1,6 +1,6 @@
 # SSS: Python kodu ve API
 
-Bu kurallar herhangi bir bilimsel Python kütüphanesine uygulanabilir ve SDK'yı gerektirmez. Kod örnekleri tasarım örneğidir; çalıştırılmış olanlar `prototypes/` altındadır ve [VERIFICATION.md](../VERIFICATION.md) içinde listelenir.
+Bu kurallar herhangi bir bilimsel Python kütüphanesine uygulanabilir ve SDK'yı gerektirmez. Kod örnekleri tasarım örneğidir; çalıştırılmış olanlar `src/ykn/` altındadır ve [VERIFICATION.md](../VERIFICATION.md) içinde listelenir.
 
 ### SSS-API-001: Public API açık bir bildirimle tanımlanır
 

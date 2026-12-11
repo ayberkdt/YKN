@@ -45,6 +45,9 @@ DIRECT: dict[str, set[str]] = {
     "reporting": {"adapters", "assurance", "catalog", "memory"},
     "cli": {"reporting", "adapters", "assurance", "catalog", "memory", "__init__"},
     "__init__": {"_core", "citations"},
+    # P6 and P7 live in an experimental namespace with no stability promise
+    # (ROADMAP.md). It rests on ``_core`` alone and no other layer imports it.
+    "experimental": {"_core"},
     "__main__": {"cli"},
 }
 
@@ -54,6 +57,7 @@ STDLIB_ONLY = {
     "contracts",
     "catalog",
     "evidence",
+    "experimental",
     "memory",
     "resources",
     "tracing",
@@ -209,6 +213,9 @@ def _tree(tmp_path: Path, files: dict[str, str]) -> Path:
         ({"ykn/_core/x.py": "import importlib\nimportlib.import_module(n)\n"}, "dynamic"),
         ({"ykn/_core/x.py": "__import__('ykn.cli')\n"}, "_core must not import ykn.cli"),
         ({"ykn/newlayer/x.py": ""}, "not in the layer table"),
+        ({"ykn/evidence/x.py": "from ykn.experimental import bounds\n"}, "must not import"),
+        ({"ykn/cli.py": "import ykn.experimental.certificate\n"}, "must not import"),
+        ({"ykn/experimental/x.py": "from ykn.evidence import scope\n"}, "must not import"),
     ],
 )
 def test_checker_reports_violations(tmp_path: Path, files: dict[str, str], expected: str) -> None:
@@ -269,7 +276,7 @@ def test_memory_imports_only_core_until_the_catalog_link() -> None:
 
 
 @pytest.mark.parametrize(
-    "layer", ["memory", "citations", "contracts", "catalog", "evidence", "tracing"]
+    "layer", ["memory", "citations", "contracts", "catalog", "evidence", "tracing", "experimental"]
 )
 def test_layer_has_no_path_to_code_execution_or_the_network(layer: str) -> None:
     """Note content, reference files, contracts and scanned code are data: none of
@@ -352,3 +359,20 @@ def test_export_generation_is_stdlib_only_and_offline(path: Path) -> None:
         assert offline, f"{path.name}:{line}: {target}"
         if path.parent.name == "adapters":
             assert top != PACKAGE, f"{path.name}:{line}: {target}"
+
+
+# --- the experimental namespace (P6.2) ------------------------------------------------------
+
+
+def test_no_other_layer_may_import_the_experimental_namespace() -> None:
+    """Experimental code carries no stability promise, so nothing stable rests on it."""
+    for layer, allowed in ALLOWED.items():
+        if layer != "experimental":
+            assert "experimental" not in allowed, layer
+
+
+def test_the_experimental_package_module_imports_neither_submodule() -> None:
+    """Importing the checker must not load the producer through the package init."""
+    path = SRC / PACKAGE / "experimental" / "__init__.py"
+    found = list(imported_modules(path.read_text(encoding="utf-8"), "ykn.experimental", True))
+    assert all(target.split(".")[0] != PACKAGE for _, target in found), found

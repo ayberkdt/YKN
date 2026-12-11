@@ -1,6 +1,6 @@
 # Güvenlik
 
-Bu depo bir tasarım paketidir; yayımlanmış bir paket ya da çalışan bir hizmet içermez. Yine de `prototypes/` ve `tools/` altındaki kodda ya da [tehdit modelinde](architecture/04_threat_model.md) bir açık görürseniz bildirin.
+Bu depo bir tasarım paketidir; yayımlanmış bir paket ya da çalışan bir hizmet içermez. Yine de `src/` ve `tools/` altındaki kodda ya da [tehdit modelinde](architecture/04_threat_model.md) bir açık görürseniz bildirin.
 
 ## Bildirim
 
@@ -12,6 +12,6 @@ Bildirimde etkilenen dosyayı, yeniden üretme adımlarını ve beklenen etkiyi 
 
 | Kapsamda | Kapsam dışında |
 |---|---|
-| `prototypes/` ve `tools/` kodu | Bu standardı uygulayan başka depolar |
-| Şemaların kabul ettiği tehlikeli girdi | Henüz yazılmamış SDK |
+| `src/` ve `tools/` kodu | Bu standardı uygulayan başka depolar |
+| Şemaların kabul ettiği tehlikeli girdi | SDK'nın henüz yazılmamış bölümleri |
 | Tehdit modelindeki eksik ya da yanlış önlem | Üçüncü taraf bağımlılıkların kendi açıkları |

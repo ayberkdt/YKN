@@ -26,7 +26,7 @@ Hipotezler uygulamada şunları gerektirir. `L_vu` çıktı birimi bölü girdi 
 - MUST: Denetleyici şunları reddeder: negatif `ε` ya da `L`, eksik düğüm, sarkan ebeveyn, döngü, hesaplanan değerden küçük beyan edilmiş sınır.
 - MUST: Sertifikadaki her `ε_v` ve `L_vu`, kapsamı sertifikanın tanım kümesini içeren bir kanıt kaydına başvurur; başvurusu olmayan değerle sertifika `heuristic` olur.
 
-Aritmetik ve yapı denetimi `prototypes/bounds.py` içinde `fractions.Fraction` ile uygulanmıştır. Denetleyici H2–H4'ün doğruluğunu sınamaz; bunlar kanıt kayıtlarının işidir.
+Aritmetik ve yapı denetimi `fractions.Fraction` ile iki ayrı modülde uygulanmıştır (P6.2): üretici `src/ykn/experimental/bounds.py` (P6.2'de `prototypes/bounds.py`'den taşındı) ve bağımsız denetleyici `src/ykn/experimental/certificate.py`. Denetleyici H2–H4'ün matematiksel doğruluğunu sınamaz; yalnızca her `ε_v`, `L_vu` ve dal kapsamasının, kapsamı tanım kümesini içeren, geçmiş ve sürümü tutan bir kanıt kaydına başvurduğunu denetler. Kanıtın kendisi kanıt kayıtlarının işidir.
 
 ## Çalışılmış örnek
 
@@ -38,7 +38,7 @@ Aritmetik ve yapı denetimi `prototypes/bounds.py` içinde `fractions.Fraction` 
 | `y` | `0.010 + 0.1 × 0.01` | `0.011` |
 | `z` | `0.00005 + 0.003 + 0.011` | `0.01405` |
 
-Bu değerler prototipte kesin rasyonel sayılarla hesaplanmış ve sınanmıştır. Sonuç en kötü durum toplamıdır ve girdi hatalarının bağımsızlığını gerektirmez. Aynı gizli pertürbasyon iki düğümde görünüyorsa toplama sınırı gevşek ama geçerlidir; afin aritmetik ya da zonotoplar bağımlılığı koruyarak daha dar sınır verir, ancak ayrı ispat ister. Karelerin toplamının karekökü (RSS) deterministik en kötü durum için kullanılmaz.
+Bu değerler pakette (`tests/unit/test_bounds.py`, `tests/unit/test_certificate.py`) kesin rasyonel sayılarla hesaplanmış ve sınanmıştır. Sonuç en kötü durum toplamıdır ve girdi hatalarının bağımsızlığını gerektirmez. Aynı gizli pertürbasyon iki düğümde görünüyorsa toplama sınırı gevşek ama geçerlidir; afin aritmetik ya da zonotoplar bağımlılığı koruyarak daha dar sınır verir, ancak ayrı ispat ister. Karelerin toplamının karekökü (RSS) deterministik en kötü durum için kullanılmaz.
 
 ## Duyarlılıkla önceliklendirme
 
@@ -52,6 +52,21 @@ Sertifika şunları içerir: hedef iddia, hata normu ve birimi, tanım kümesi, 
 
 Biçimsel hedef iki adımdır: yinelemenin sonlu çizge üzerinde H1–H4 altında sağlamlığını Lean'de ispatlamak, ardından rasyonel aralıklar için denetleyicinin sağlamlığını ispatlamak. Python tarafı teoreme atıfla değil, sertifika üretip bağımsız denetleyiciye vererek bağlanır.
 
+### Uygulama (P6.2, deneysel)
+
+Sertifika biçimi [bound_certificate](../schemas/bound_certificate.schema.json), denetleyici raporu [certificate_report](../schemas/certificate_report.schema.json) şemasıyla tanımlıdır; ikisi de `schema_version` `1.0`, denetleyici sürümü `1`dir. Kod `ykn.experimental` ad alanındadır ve kararlılık sözü taşımaz; ROADMAP'in tanımladığı bir komut satırı komutu olmadığından CLI'a eklenmemiştir. `ykn.experimental.certificate.check_certificate` sertifikayı yalnızca kendi içeriğinden yeniden hesaplar, üretici modülü içe aktarmaz (içe aktarma çizgesi testle denetlenir) ve dört karardan birini verir:
+
+| Karar | Ne zaman |
+|---|---|
+| `rejected` | Şema ihlali, bilinmeyen sürüm, yapı hatası (döngü, sarkan ebeveyn, eksik kenar, birim ya da norm uyuşmazlığı), çizge özeti uyuşmazlığı, ikili kayan nokta, beyan edilen sınırın yeniden hesaplanandan küçük olması, dışa yuvarlamada aşağı yuvarlama (`SE1002`, `SE1003`, `SE6001`, `SE6003`–`SE6010`, `SE6013`, `SE6014`) |
+| `unknown` | Bilinmeyen ya da sınırsız yerel değer, taşma, karar verilemeyen kapsam (birim dönüşümü, kanıtın söz etmediği boyut, bilinmeyen sürüm), dal aşımı ya da belirsiz dal (`SE6002`, `SE6012`) |
+| `heuristic` | Aritmetik doğru, ama bir önkoşul kurulamadı: kanıt yok, başarısız, bayat, kapsamı dar ya da deneysel türde (`SE6011`); ya da yinelemenin veya denetleyicinin biçimsel ispatı yok (`SE6015`) |
+| `certified` | Bütün önkoşullar kurulu ve `proof.recurrence` ile `proof.checker` geçmiş `formal_proof` kanıtına dayanıyor |
+
+Öncelik `rejected` > `unknown` > `heuristic` > `certified` sırasıdır. Raporda her önkoşul (H1 çizge, H2 her `ε_v`, H3 her `L_vu`, girdi hatası, H4 dal kapsaması, iki ispat) adıyla ve durumuyla açıkça listelenir. H4 için tanım kümesi, girdi düğümünün adını taşıyan boyutta o girdinin hata sınırı kadar genişletilerek sınanır.
+
+P6.1 (Lean ispatı) yapılmamıştır; bu depoda Lean kurulu değildir ve biçimsel ispat yoktur. Bu yüzden şu anki üreticinin verdiği her sertifika `pending` ispat durumu taşır ve denetleyici en iyi durumda `heuristic` (`SE6015`) döndürür. `certified` kararı yalnızca testlerdeki sentetik `formal_proof` kayıtlarıyla üretilir; bu, denetleyicinin karar mantığını sınar, bir ispatın varlığını göstermez.
+
 ## Araştırma soruları ve karşılaştırma
 
 Karşılaştırılacak yöntemler: küresel en kötü durum toplamı, çizge üzerinde Lipschitz yayılımı, aralık ve afin aritmetik, eşlenik sezgisi (ayrı raporlanır). Ölçütler: bilinen kesin karşı örneklerde ihlal sayısı, sınır genişliği, hesap maliyeti, `unknown` oranı, ölçeklenme, bağımlılığın korunmasından gelen kazanç.
@@ -60,4 +75,4 @@ Sonlu test sağlamlığı kanıtlamaz; teorem ve uygulama köprüsü gerekir. Ö
 
 ## P6 olumsuz testleri
 
-Yerel sınırı kaldırılmış düğüm; negatif `L`; bayat kapsam; eksik kenar; birim uyuşmazlığı; dal aşımı; bağıntılı yok olma; aralık taşması; ikili kayan nokta girdisi. Bunlardan negatif `L`, sarkan ebeveyn ve ikili kayan nokta girdisi, ayrıca döngü ve iyimser beyan edilmiş sınır prototip testlerinde reddedilmektedir; diğerleri P6'da yazılacaktır.
+Yerel sınırı kaldırılmış düğüm; negatif `L`; bayat kapsam; eksik kenar; birim uyuşmazlığı; dal aşımı; bağıntılı yok olma; aralık taşması; ikili kayan nokta girdisi. Bunların hepsi, ayrıca döngü, iyimser beyan edilmiş sınır, yanlış yuvarlama yönü, kapsanmayan tanım kümesi, kesin sanılan belirsiz dal, şema ihlali ve bilinmeyen sürüm, P6.2'de `tests/unit/test_certificate.py` içinde yazılmıştır; her biri belirli bir `SE` kodu ve beklenen kararla (`rejected`, `unknown` ya da `heuristic`) sınanır. Taşma ve dal aşımı `unknown`, bağıntılı yok olma iddiası (hesaplanandan küçük sınır) `rejected` verir.

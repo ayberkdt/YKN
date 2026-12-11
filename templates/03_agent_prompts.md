@@ -28,11 +28,11 @@ Use the status words from SSS-AGT-003. Stop at P0.
 ```text
 Implement P1; begin P2 only after gate G1 is met and reviewed.
 Read architecture/03_data_model.md, provenance/01_citations.md, 02_contracts.md,
-03_registry.md, decisions/ADR-0002, 0003, 0004 and the modules under prototypes/.
+03_registry.md, decisions/ADR-0002, 0003, 0004 and the modules under src/ykn/.
 
-The prototypes are an executable specification with tests. Move each one into src/ with its
-tests, extend it to the full support matrix, and delete the prototype once its replacement
-passes. Do not change an enum value or ID pattern without updating
+The former prototypes were an executable specification with tests; they now live in src/
+with their tests (prototypes/ was removed in P6.2). Extend them to the full support matrix
+and keep every ported test passing. Do not change an enum value or ID pattern without updating
 architecture/03_data_model.md and the schemas in the same change; tools/check_blueprint.py
 must stay at zero defects.
 
@@ -83,7 +83,8 @@ protocol deviation. If the evidence is insufficient, report "inconclusive".
 
 ```text
 Start only after the explicit DAG (P4) and the evidence model (P3) are stable.
-Read provenance/06_quantitative.md, 07_revalidation.md and prototypes/bounds.py.
+Read provenance/06_quantitative.md, 07_revalidation.md, src/ykn/experimental/bounds.py
+and src/ykn/experimental/certificate.py.
 
 Formalize hypotheses H1-H4 and the restricted theorem before writing production code.
 Prove the recurrence in Lean with no sorry and record the axioms used. Keep deterministic
