@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0",
+  "kind": "operation",
+  "seq": 2,
+  "event_id": "TE-000002",
+  "parent": null,
+  "method_id": "example.orbit.propagate",
+  "catalog_status": "declared_pure",
+  "implementation": {
+    "symbol": "example_orbit.propagate",
+    "backend": "python",
+    "source_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+  },
+  "citations": [
+    {
+      "reference_id": "REF-JCGM-100-2008",
+      "locator": null
+    }
+  ],
+  "status": "error",
+  "inputs": [
+    "TV-000001",
+    "TV-000002"
+  ],
+  "control": [],
+  "implicit_reads": [],
+  "params": {
+    "names": [
+      "steps"
+    ],
+    "digest": "sha256:d6e34c571db2ecf8b13a037aa47b3f8f25a96f2689d55e60b870df561d1aba24"
+  },
+  "checks": {
+    "C.finite_state": "pass"
+  },
+  "opaque": true,
+  "unknown_dependencies": [
+    "native kernel"
+  ],
+  "outputs": [
+    {
+      "value_id": "TV-000003",
+      "semantic": null,
+      "type": "list",
+      "digest": "sha256:e797cda4109b3c1680d0a6fe8467c8f3f960d6eedcbc72e562d369b2af5f1674",
+      "sensitive": false,
+      "raw": null,
+      "name": null,
+      "depends_on": [
+        "TV-000001",
+        "TV-000002"
+      ]
+    }
+  ],
+  "error": {
+    "type": "RuntimeError"
+  },
+  "started_at": "2026-12-11T10:00:01Z",
+  "ended_at": "2026-12-11T10:00:02Z"
+}

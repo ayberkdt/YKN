@@ -174,6 +174,24 @@ pytest eklentisi `pytester` ile süreç içinde ve bir kez yeni yorumlayıcıda 
 
 Bu makinede doğrulanmayan: kurulu paketteki `pytest11` giriş noktası (wheel kurulmadı; yalnızca `pyproject.toml` içeriği test edildi); Windows ve macOS'ta koşu ve çalışma ağacı okuyucusu; SHA-256 nesne biçimli, bölünmüş ya da seyrek dizinli depolar (okuyucu bunları `unknown` sayar, denenmedi); kayıtların imzalanması (yazılmadı; `ci_attested` yalnızca `CI` değişkeninin varlığını beyan eder); iç içe kapsamlar (yazılmadı); Uncertis pilotu (P3.6; depo bu ortamda yok, `pending`), dolayısıyla G3'ün gerçek kayıtlarla pilot koşulu karşılanmadı.
 
+### 11 Aralık 2026, P4 bilimsel oturum, değer tutamaçları ve çıktıya özgü soy
+
+Ortam: Linux konteyneri, Python 3.13.18, pytest 9.1.1, jsonschema 4.26, ruff 0.16.9, mypy 2.3.1. Paket kurulmadı; komutlar kaynak ağacından koştu. Ağ kullanılmadı. Bütün koşular ve çizgeler testlerde elle kurulmuş sentetik örneklerdir; şema örnekleri sentetik bir koşudan üretildi.
+
+| Kayıt | Komut | Sonuç |
+|---|---|---|
+| V-77 | `python3 -m pytest -q` (`tests` ve `prototypes`) | 1259 geçti, 0 kalan, 0 atlanan; çıkış 0 (P3 sonunda 1115) |
+| V-78 | `ruff check src tests tools`; `ruff format --check src tests` | İkisi de çıkış 0 |
+| V-79 | `mypy --strict src` | 47 kaynak dosyada sorun yok, çıkış 0 |
+| V-80 | `python3 tools/check_blueprint.py` | 51 belge, 0 kusur, çıkış 0; `lineage_scope` enumu `lineage_report` şemasıyla karşılaştırıldı |
+| V-81 | `tests/unit/test_trace_events.py` | Üç şema (`jsonschema` ile) ve elle yazılmış doğrulayıcılar 10 örnekte (6 geçerli, 4 geçersiz) ve 68 değişiklikte aynı kararı verdi; belgelenmiş daha katı yerlerde (RFC 3339 tarih-saat, `1.0` tamsayı sayılmaz) şema kabul, doğrulayıcı ret verdi; çizge doğrulayıcısı sarkan kenarı, çift üretimi, döngüyü, kendine döngüyü, sıra dışı olayı ve girdi dışı bağımlılığı reddetti |
+| V-82 | `tests/unit/test_trace_session.py`, `tests/unit/test_trace_lineage.py`, `tests/integration/test_trace_cli.py` | P4 kabul durumları (kullanılmayan çağrı, yalnızca dal koşulunda kullanılan yöntem, ortak bağımlılık, çok çıktılı kapı, yerinde değişim ve takma ad, üreteç durumu, opak geri çağrı, yinelenen ve yeniden girişli çağrı, istisna, iş parçacığı ve görev yalıtımı, oturumlar arası tutamaç `SE5002`, serileştirme ve yeniden okuma, döngü reddi, kesilmiş iz, ayıklama) elle yazılmış beklenen çizgelerle aynı çıktı. G4 sayıları (oluşturulmuş örneklerde, belirlenimci): kullanılmayan çağrıda çağrı düzeyi iz 4 işlem, 4 yöntem, 6 değer; çıktı soyu 1, 1, 2. Dallanmada (iki dal da) çağrı düzeyi 3, 3, 4; çıktı soyu 2, 2, 3 (koşul denetim kenarıyla kalır, günlük çağrısı düşer). Koşul Python'da `.value` ile okunursa iz `incomplete`, neden `unrecorded_flow`, olası yöntem listede |
+| V-83 | `python3 benchmarks/tracing_overhead.py` (1000 işlem, 21 yineleme; liste yükü 1000 kayan noktalı sayı) | İşlem başına medyan, µs. Skaler: kapalı 0,039; yalnızca üstveri 0,036; izleme 29,299; izleme ve soy 41,068. Liste: kapalı 2,951; yalnızca üstveri 2,970; izleme 187,226; izleme ve soy 188,742. Aynı makinede bir önceki koşu: skaler 0,037 / 0,037 / 29,911 / 42,827; liste 2,909 / 3,099 / 172,943 / 186,706 |
+
+Ölçüm tek konteynerde, art arda iki koşudur; genel bir iddia değildir. Liste yükünde maliyetin çoğu girdi ve çıktı parmak izidir (yerinde değişim denetimi). Parmak izi kodlayıcısı iyileştirilmeden önceki bir koşuda liste yükünde izleme yaklaşık 1720 µs/işlemdi; kodlayıcı tek özet ve paketlenmiş kayan nokta yoluna geçirildi, yukarıdaki sayılar sonrasıdır. "Yalnızca üstveri" kipinde dekoratör aynı nesneyi döndürdüğünden kapalı kiple farkın ölçüm gürültüsü içinde olması beklenir.
+
+Bu makinede doğrulanmayan: gerçek bir bilimsel hesapta açık çizge kurmanın kullanılabilirliği (ROADMAP risk satırı; pilot yok); keyfî Python için soy (iddia edilmez, kaydedilmemiş akış `incomplete` olur); süreçler arası ve eşzamansız dağıtık koşular; Windows ve macOS; DueCredit ile karşılaştırma (araştırma kapsamı).
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

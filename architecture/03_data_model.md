@@ -151,7 +151,7 @@ erDiagram
     OPERATION ||--o{ VALUE : "üretir"
 ```
 
-Şemalar: [method](../schemas/method.schema.json), [evidence](../schemas/evidence.schema.json), [reference](../schemas/reference.schema.json), [find_response](../schemas/find_response.schema.json). Not katmanının şemaları [note](../schemas/note.schema.json) ve bağlam paketi yanıtı [bundle](../schemas/bundle.schema.json) dosyalarıdır; `bundle_scope` ve `bundle_role` enumları bu şemayla karşılaştırılır. Dört şema ve örnekleri `prototypes/test_prototypes.py` içinde `jsonschema` 4.22.0 ile sınanmıştır ([VERIFICATION.md](../VERIFICATION.md)). `Claim`, `Run`, `Operation` ve `Value` kayıtlarının şemaları P3 ve P4'te yazılacaktır; bu sürümde yalnızca alan listeleri vardır.
+Şemalar: [method](../schemas/method.schema.json), [evidence](../schemas/evidence.schema.json), [reference](../schemas/reference.schema.json), [find_response](../schemas/find_response.schema.json). Not katmanının şemaları [note](../schemas/note.schema.json) ve bağlam paketi yanıtı [bundle](../schemas/bundle.schema.json) dosyalarıdır; `bundle_scope` ve `bundle_role` enumları bu şemayla karşılaştırılır. Dört şema ve örnekleri `prototypes/test_prototypes.py` içinde `jsonschema` 4.22.0 ile sınanmıştır ([VERIFICATION.md](../VERIFICATION.md)). `Claim` kaydının şeması P3'te [claim](../schemas/claim.schema.json) olarak yazılmıştır. `Run`, `Operation` ve `Value` kayıtları P4'te [trace_run](../schemas/trace_run.schema.json) ve [trace_event](../schemas/trace_event.schema.json) şemalarıyla, soy raporu [lineage_report](../schemas/lineage_report.schema.json) şemasıyla tanımlanmıştır; `lineage_scope` enumu bu şemayla karşılaştırılır.
 
 ## Şema evrimi
 

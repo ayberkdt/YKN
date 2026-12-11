@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/scievidence/trace_event-1.0.schema.json",
+  "title": "TraceEvent",
+  "description": "One event of a recorded run (provenance/05_tracing.md, P4.1): an input value, an explicit operation, a boundary event or an output gate. Raw values are absent unless explicitly requested.",
+  "oneOf": [
+    {"$ref": "#/$defs/input"},
+    {"$ref": "#/$defs/operation"},
+    {"$ref": "#/$defs/boundary"},
+    {"$ref": "#/$defs/output"}
+  ],
+  "$defs": {
+    "event_id": {"type": "string", "pattern": "^TE-[0-9]{6}$"},
+    "value_id": {"type": "string", "pattern": "^TV-[0-9]{6}$"},
+    "value_ids": {"type": "array", "maxItems": 256, "uniqueItems": true, "items": {"$ref": "#/$defs/value_id"}},
+    "parent": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/event_id"}]},
+    "seq": {"type": "integer", "minimum": 0, "maximum": 999999},
+    "digest": {"type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}$"},
+    "date_time": {"type": ["string", "null"], "format": "date-time"},
+    "raw": {
+      "oneOf": [
+        {"type": "null"},
+        {"type": "object", "additionalProperties": false, "required": ["json"], "properties": {"json": true}}
+      ]
+    },
+    "value": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value_id", "semantic", "type", "digest", "sensitive", "raw"],
+      "properties": {
+        "value_id": {"$ref": "#/$defs/value_id"},
+        "semantic": {"type": ["string", "null"], "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,7}$", "maxLength": 128},
+        "type": {"type": "string", "minLength": 1, "maxLength": 200},
+        "digest": {"$ref": "#/$defs/digest"},
+        "sensitive": {"type": "boolean"},
+        "raw": {"$ref": "#/$defs/raw"}
+      },
+      "if": {"properties": {"sensitive": {"const": true}}},
+      "then": {"properties": {"digest": {"type": "null"}, "raw": {"type": "null"}}}
+    },
+    "output_value": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value_id", "semantic", "type", "digest", "sensitive", "raw", "name", "depends_on"],
+      "properties": {
+        "value_id": {"$ref": "#/$defs/value_id"},
+        "semantic": {"type": ["string", "null"], "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,7}$", "maxLength": 128},
+        "type": {"type": "string", "minLength": 1, "maxLength": 200},
+        "digest": {"$ref": "#/$defs/digest"},
+        "sensitive": {"type": "boolean"},
+        "raw": {"$ref": "#/$defs/raw"},
+        "name": {"type": ["string", "null"], "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+        "depends_on": {"$ref": "#/$defs/value_ids"}
+      },
+      "if": {"properties": {"sensitive": {"const": true}}},
+      "then": {"properties": {"digest": {"type": "null"}, "raw": {"type": "null"}}}
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "kind", "seq", "event_id", "parent", "control", "value"],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "kind": {"const": "input"},
+        "seq": {"$ref": "#/$defs/seq"},
+        "event_id": {"$ref": "#/$defs/event_id"},
+        "parent": {"$ref": "#/$defs/parent"},
+        "control": {"$ref": "#/$defs/value_ids"},
+        "value": {"$ref": "#/$defs/value"}
+      }
+    },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "kind", "seq", "event_id", "parent", "method_id", "catalog_status", "implementation", "citations", "status", "inputs", "control", "implicit_reads", "params", "checks", "opaque", "unknown_dependencies", "outputs", "error", "started_at", "ended_at"],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "kind": {"const": "operation"},
+        "seq": {"$ref": "#/$defs/seq"},
+        "event_id": {"$ref": "#/$defs/event_id"},
+        "parent": {"$ref": "#/$defs/parent"},
+        "method_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,5}$", "maxLength": 128},
+        "catalog_status": {"enum": ["declared_pure", "purity_undeclared", "not_in_catalog", "no_catalog"]},
+        "implementation": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["symbol", "backend", "source_digest"],
+              "properties": {
+                "symbol": {"type": ["string", "null"], "maxLength": 300},
+                "backend": {"type": ["string", "null"], "maxLength": 64},
+                "source_digest": {"$ref": "#/$defs/digest"}
+              }
+            }
+          ]
+        },
+        "citations": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["reference_id", "locator"],
+            "properties": {
+              "reference_id": {"type": "string", "pattern": "^REF-[A-Z0-9]+(-[A-Z0-9]+)*$", "maxLength": 120},
+              "locator": {"type": ["string", "null"], "maxLength": 200}
+            }
+          }
+        },
+        "status": {"enum": ["ok", "error", "interrupted"]},
+        "inputs": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/value_id"}},
+        "control": {"$ref": "#/$defs/value_ids"},
+        "implicit_reads": {"$ref": "#/$defs/value_ids"},
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["names", "digest"],
+          "properties": {
+            "names": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"}},
+            "digest": {"$ref": "#/$defs/digest"}
+          }
+        },
+        "checks": {
+          "type": "object",
+          "maxProperties": 64,
+          "propertyNames": {"pattern": "^[AC]\\.[a-z][a-z0-9_]*$", "maxLength": 128},
+          "additionalProperties": {"enum": ["pass", "fail", "unknown", "not_applicable"]}
+        },
+        "opaque": {"type": "boolean"},
+        "unknown_dependencies": {"type": "array", "maxItems": 32, "items": {"type": "string", "minLength": 1, "maxLength": 200}},
+        "outputs": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/output_value"}},
+        "error": {
+          "oneOf": [
+            {"type": "null"},
+            {"type": "object", "additionalProperties": false, "required": ["type"], "properties": {"type": {"type": "string", "minLength": 1, "maxLength": 200}}}
+          ]
+        },
+        "started_at": {"$ref": "#/$defs/date_time"},
+        "ended_at": {"$ref": "#/$defs/date_time"}
+      },
+      "if": {"properties": {"status": {"const": "ok"}}},
+      "then": {"properties": {"error": {"type": "null"}}},
+      "else": {"properties": {"error": {"type": "object"}, "outputs": {"maxItems": 0}}}
+    },
+    "boundary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "kind", "seq", "event_id", "parent", "boundary", "values", "operation", "detail"],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "kind": {"const": "boundary"},
+        "seq": {"$ref": "#/$defs/seq"},
+        "event_id": {"$ref": "#/$defs/event_id"},
+        "parent": {"$ref": "#/$defs/parent"},
+        "boundary": {"enum": ["in_place_update", "view", "alias", "global_state", "hidden_file_read", "network_read", "randomness", "opaque_call", "unrecorded_read"]},
+        "values": {"$ref": "#/$defs/value_ids"},
+        "operation": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/event_id"}]},
+        "detail": {"type": "string", "minLength": 1, "maxLength": 300}
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "kind", "seq", "event_id", "parent", "name", "value_id"],
+      "properties": {
+        "schema_version": {"const": "1.0"},
+        "kind": {"const": "output"},
+        "seq": {"$ref": "#/$defs/seq"},
+        "event_id": {"$ref": "#/$defs/event_id"},
+        "parent": {"$ref": "#/$defs/parent"},
+        "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+        "value_id": {"$ref": "#/$defs/value_id"}
+      }
+    }
+  }
+}

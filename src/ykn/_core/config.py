@@ -21,6 +21,7 @@ key                    type        meaning
 ``evidence``           str         evidence log directory (P3; default ``.science/evidence``)
 ``claims``             [str]       glob patterns of claim files (P3; ``*.claims.json``)
 ``reviewers``          [str]       names of independent reviewers (P3; not paths)
+``runs``               str         recorded run directory (P4; default ``.science/runs``)
 =====================  ==========  ====================================================
 
 An unknown key or a value of the wrong type is a :class:`ConfigError`, so a
@@ -58,7 +59,7 @@ POLICIES: Final = ("development", "release")
 MAX_LIST: Final = 256
 
 _LIST_KEYS: Final = ("roots", "decorator-modules", "sidecars", "references", "claims", "reviewers")
-_STR_KEYS: Final = ("policy", "public-manifest", "notes", "catalog", "evidence")
+_STR_KEYS: Final = ("policy", "public-manifest", "notes", "catalog", "evidence", "runs")
 _PATH_KEYS: Final = (
     "roots",
     "sidecars",
@@ -68,6 +69,7 @@ _PATH_KEYS: Final = (
     "catalog",
     "evidence",
     "claims",
+    "runs",
 )
 
 
@@ -96,6 +98,7 @@ class ProjectConfig:
     evidence: str | None = None
     claims: tuple[str, ...] = ()
     reviewers: tuple[str, ...] = ()
+    runs: str | None = None
     warnings: tuple[str, ...] = field(default_factory=tuple)
 
 

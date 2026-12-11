@@ -28,6 +28,10 @@ Thumbs.db
 # Kod kataloğu (türev; `ykn catalog build` yeniden kurar, ADR-0003)
 .science/catalog.json
 
+# Önbellek ve kaydedilmiş koşular (türev; architecture/01_repository.md)
+.science/cache/
+.science/runs/
+
 # Yerel ajan ayarları
 .claude/
 

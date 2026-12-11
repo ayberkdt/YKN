@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "kind": "input",
+  "seq": 0,
+  "event_id": "TE-000000",
+  "parent": null,
+  "control": [],
+  "value": {
+    "value_id": "TV-000001",
+    "semantic": "orbit.state.eci",
+    "type": "list",
+    "digest": "sha256:d30af09531e7f15fa997c47a844a94c7185a57ac0b2ed04479052f1612e9fddb",
+    "sensitive": false,
+    "raw": null
+  }
+}

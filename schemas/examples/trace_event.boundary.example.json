@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "kind": "boundary",
+  "seq": 6,
+  "event_id": "TE-000006",
+  "parent": null,
+  "boundary": "in_place_update",
+  "values": [
+    "TV-000005"
+  ],
+  "operation": "TE-000005",
+  "detail": "TV-000005 updated in place by example.orbit.specific_energy"
+}

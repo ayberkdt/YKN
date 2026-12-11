@@ -48,7 +48,16 @@ DIRECT: dict[str, set[str]] = {
     "__main__": {"cli"},
 }
 
-STDLIB_ONLY = {"_core", "citations", "contracts", "catalog", "evidence", "memory", "resources"}
+STDLIB_ONLY = {
+    "_core",
+    "citations",
+    "contracts",
+    "catalog",
+    "evidence",
+    "memory",
+    "resources",
+    "tracing",
+}
 
 
 def _closure(direct: dict[str, set[str]]) -> dict[str, set[str]]:
@@ -259,10 +268,14 @@ def test_memory_imports_only_core_until_the_catalog_link() -> None:
                 assert layer_of(target) in {"_core", "memory"}, f"{path.name}:{line}: {target}"
 
 
-@pytest.mark.parametrize("layer", ["memory", "citations", "contracts", "catalog", "evidence"])
+@pytest.mark.parametrize(
+    "layer", ["memory", "citations", "contracts", "catalog", "evidence", "tracing"]
+)
 def test_layer_has_no_path_to_code_execution_or_the_network(layer: str) -> None:
     """Note content, reference files, contracts and scanned code are data: none of
-    these layers can run them or go online.
+    these layers can run them or go online. ``tracing`` calls only the functions
+    its caller hands to ``ScientificSession.apply``; it loads, evaluates and
+    fetches nothing (P4).
 
     The online check of P1.5 reaches the network only through an injected
     transport; the urllib transport lives in ``adapters``, above ``citations``.

@@ -97,6 +97,20 @@ Evidence (ROADMAP P3, provenance/04_evidence.md, architecture/02_sdk_design.md):
   error under the policy, ``3`` if an input could not be read, ``0``
   otherwise. Nothing is imported or run; a test file is never evidence.
 
+Tracing (ROADMAP P4, provenance/05_tracing.md). Runs are recorded by an
+opt-in ``ykn.tracing.ScientificSession`` and stored as
+``<runs>/<run_id>.json`` (``[tool.ykn] runs``, else ``.science/runs``; not
+tracked in Git). Both commands only read a run file:
+
+* ``trace show RUN``: status, counts, outputs and the executed methods of a
+  run (``RUN`` is a ``RUN-…`` id looked up in the runs directory, or a path);
+* ``trace lineage RUN OUTPUT [--scope output_lineage|executed]``: the
+  lineage report (``schemas/lineage_report.schema.json``) of one output, or
+  with ``--scope executed`` (no ``OUTPUT``) the call-level baseline. ``0``
+  when the trace is complete, ``3`` when it is incomplete (the report is
+  still printed, with ``SE5001``), ``2`` for an unknown run or output or an
+  invalid run file.
+
 ``show`` and ``search --method-id`` resolve a note's ``method_id`` against the
 catalog when one is found (``code_link``); without a catalog the link stays
 ``pending``.
@@ -170,6 +184,8 @@ from ykn.memory import (
     search,
 )
 from ykn.memory.search import PostingSource
+from ykn.tracing.lineage import LINEAGE_SCOPES, LineageError, lineage_report
+from ykn.tracing.runs import DEFAULT_RUNS, load_run, resolve_run
 
 __all__ = [
     "ENVELOPE_FIELDS",
@@ -1154,6 +1170,93 @@ def _operation(text: str) -> str:
     return text
 
 
+# --- tracing (P4) -----------------------------------------------------------------
+
+
+def _load_trace(args: argparse.Namespace) -> tuple[dict[str, Any], list[str]]:
+    config = _config(args)
+    try:
+        runs_dir = project_path(config.root, args.runs or config.runs or DEFAULT_RUNS)
+    except ConfigError as exc:
+        raise _CommandError(str(exc), kind="bad_config", warnings=config.warnings) from None
+    path = resolve_run(args.run, runs_dir)
+    if not path.is_file():
+        raise _CommandError(f"no run file at {path.as_posix()}", kind="run_not_found")
+    try:
+        document = load_run(path)
+    except SchemaError as exc:
+        raise _CommandError(str(exc), kind="run_invalid") from None
+    except OSError as exc:
+        raise _CommandError(
+            f"the run file could not be read: {exc}",
+            kind="run_unreadable",
+            code=ExitCode.INCOMPLETE,
+        ) from None
+    return document, list(config.warnings)
+
+
+def _cmd_trace_show(args: argparse.Namespace) -> _Reply:
+    document, warnings = _load_trace(args)
+    counts: dict[str, int] = {"input": 0, "operation": 0, "boundary": 0, "output": 0}
+    boundaries: dict[str, int] = {}
+    outputs: dict[str, str] = {}
+    for event in document["events"]:
+        counts[event["kind"]] += 1
+        if event["kind"] == "boundary":
+            boundaries[event["boundary"]] = boundaries.get(event["boundary"], 0) + 1
+        elif event["kind"] == "output":
+            outputs[event["name"]] = event["value_id"]
+    executed = lineage_report(document, None, scope="executed")
+    payload = {
+        "command": "trace show",
+        "run_id": document["run_id"],
+        "label": document["label"],
+        "status": document["status"],
+        "run_truncated": document["truncated"],
+        "recorded_catalog_digest": document["catalog_digest"],
+        "counts": counts,
+        "boundaries": dict(sorted(boundaries.items())),
+        "outputs": dict(sorted(outputs.items())),
+        "executed_methods": executed["methods"],
+    }
+    lines = [
+        f"{document['run_id']}: {document['status']}"
+        + (" (truncated)" if document["truncated"] else ""),
+        f"{counts['input']} input(s), {counts['operation']} operation(s), "
+        f"{counts['boundary']} boundary event(s), {counts['output']} output(s)",
+    ]
+    lines.extend(f"output {name}: {vid}" for name, vid in sorted(outputs.items()))
+    lines.extend(f"executed: {m}" for m in executed["methods"])
+    lines.extend(f"boundary {kind}: {n}" for kind, n in sorted(boundaries.items()))
+    return _Reply(ExitCode.OK, payload, lines, warnings)
+
+
+def _cmd_trace_lineage(args: argparse.Namespace) -> _Reply:
+    document, warnings = _load_trace(args)
+    if args.scope == "executed" and args.output is not None:
+        raise _CommandError("--scope executed takes no OUTPUT", kind="bad_arguments")
+    if args.scope == "output_lineage" and args.output is None:
+        raise _CommandError("give the OUTPUT name (or --scope executed)", kind="bad_arguments")
+    try:
+        report = lineage_report(document, args.output, scope=args.scope)
+    except LineageError as exc:
+        raise _CommandError(str(exc), kind="output_not_found") from None
+    code = ExitCode.OK if report["trace_complete"] else ExitCode.INCOMPLETE
+    payload = {"command": "trace lineage", "report": report}
+    what = args.output if args.output is not None else "the run"
+    lines = [
+        f"{report['lineage_scope']} of {what} in {report['run_id']}: "
+        + ("complete" if report["trace_complete"] else "INCOMPLETE")
+    ]
+    lines.extend(f"method: {m}" for m in report["methods"])
+    lines.extend(f"source: {r}" for r in report["known_sources"])
+    lines.extend(f"possible method: {m}" for m in report["possible_methods"])
+    lines.extend(f"possible source: {r}" for r in report["possible_sources"])
+    lines.extend(f"unknown: {u}" for u in report["unknown_dependencies"])
+    lines.extend(f"{d['code']}: {d['message']}" for d in report["diagnostics"])
+    return _Reply(code, payload, lines, warnings)
+
+
 def _run(args: argparse.Namespace) -> int:
     """Run a note command, print human or JSON output and return the exit code."""
     try:
@@ -1481,6 +1584,39 @@ def build_parser() -> argparse.ArgumentParser:
     catalog_option(sub, "catalog file")
     config_option(sub)
     plain(sub, "method compare", _cmd_method_compare)
+
+    text = "recorded runs of a ScientificSession: summary and output lineage (offline)"
+    group = commands.add_parser("trace", help=text, description=text)
+    actions = group.add_subparsers(dest="action", metavar="<action>")
+
+    def runs_option(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument("run", metavar="RUN", help="a RUN-... id in the runs directory, or a path")
+        sub.add_argument(
+            "--runs",
+            default=None,
+            metavar="DIR",
+            help=f"runs directory (default: [tool.ykn] runs, else {DEFAULT_RUNS})",
+        )
+        config_option(sub)
+
+    text = "status, counts, outputs and executed methods of one run"
+    sub = actions.add_parser("show", help=text, description=text)
+    runs_option(sub)
+    plain(sub, "trace show", _cmd_trace_show)
+    text = (
+        "the methods and sources one output rests on, with the completeness label "
+        "(exit 3 when the trace is incomplete)"
+    )
+    sub = actions.add_parser("lineage", help=text, description=text)
+    runs_option(sub)
+    sub.add_argument("output", metavar="OUTPUT", nargs="?", default=None, help="output name")
+    sub.add_argument(
+        "--scope",
+        choices=LINEAGE_SCOPES,
+        default="output_lineage",
+        help="output_lineage (default) or executed (the call-level baseline; no OUTPUT)",
+    )
+    plain(sub, "trace lineage", _cmd_trace_lineage)
     return parser
 
 

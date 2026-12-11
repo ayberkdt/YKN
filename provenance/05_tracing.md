@@ -35,7 +35,7 @@ with ScientificSession(catalog) as s:
 report = s.report(output="initial_energy")
 ```
 
-Bu bir API taslağıdır; uygulaması yoktur. `initial_energy` çıktısının soyu yayıcıyı (propagator) içermez, çünkü çizgede ona giden veri ya da denetim kenarı yoktur. Bu sonuç bir varsayıma dayanır: `energy_fn`, `propagate`in değiştirdiği genel bir duruma erişiyorsa çizge gerçek bağımlılığı görmez. Saflık sözleşmesi ([SSS-API-003](../standards/01_python.md)) bu yüzden izin doğruluğunun ön koşuludur ve oturum, saf olduğu bildirilmemiş yöntemler için izi `incomplete` işaretler.
+Bu API `ykn.tracing` içinde uygulanmıştır (P4; ayrıntılar aşağıda, "Uygulama" bölümünde). `initial_energy` çıktısının soyu yayıcıyı (propagator) içermez, çünkü çizgede ona giden veri ya da denetim kenarı yoktur. Bu sonuç bir varsayıma dayanır: `energy_fn`, `propagate`in değiştirdiği genel bir duruma erişiyorsa çizge gerçek bağımlılığı görmez. Saflık sözleşmesi ([SSS-API-003](../standards/01_python.md)) bu yüzden izin doğruluğunun ön koşuludur ve oturum, saf olduğu bildirilmemiş yöntemler için izi `incomplete` işaretler.
 
 Her işlem olayı girdi ve çıktı tutamaçlarını, durumu, uygulama özetini, başlangıç ve bitiş zamanını, parametre özetini ve koşul denetimi sonuçlarını kaydeder. Kurallar:
 
@@ -63,12 +63,25 @@ Aşağıdakiler araştırma kapsamındadır ve MVP koşulu değildir: çağrı d
 {
   "lineage_scope": "output_lineage",
   "trace_complete": false,
-  "reason": "opaque_native_call",
+  "reason": "opaque_call",
   "known_sources": ["REF-JCGM-100-2008"],
   "possible_sources": [],
   "unknown_dependencies": ["example.orbit.propagate: native kernel"]
 }
 ```
+
+## Uygulama (P4)
+
+`ykn.tracing` yalnızca standart kitaplığı ve `ykn.catalog` katmanını kullanır; hesap yapmaz, kanıt kayıtlarına bağlanmaz.
+
+- `ScientificSession(catalog=None, *, label, run_id, max_events, check_mutation, store_raw, persist_to)` bir bağlam yöneticisidir ve varsayılan olarak kapalıdır: oturum açılmadıkça hiçbir şey kaydedilmez. `input`, `apply`, `output`, `boundary`, `read` ve `branch` olayları açıkça üretir; `report(output, scope)` soy raporunu döndürür, `strict=True` ile eksik izde `IncompleteTrace` (`SE5001`) yükseltir.
+- `ValueHandle` değişmezdir; değeri `.value` ile okunur. İşlem dışında `.value` okumak ya da tutamacı `bool` bağlamında kullanmak kaydedilmemiş Python akışıdır: ilki olaya `unrecorded_read` sınırı olarak yazılır, ikincisi hata verir. Dal koşulu `with s.branch(cond):` ile denetim kenarı olarak kaydedilir.
+- Saflık katalog girdisinde `spec.capabilities.pure: true` ile bildirilir. İşlemin katalog durumu `declared_pure`, `purity_undeclared`, `not_in_catalog` ya da `no_catalog` olur; ilki dışındakiler izi eksik kılar.
+- Yerinde değişim, girdi ve çıktıların parmak izleriyle (sha256) işlemden önce, sonra ve `output` anında denetlenir. Parmak izi alınamayan paylaşılan nesne `alias` sınırı olarak kaydedilir. Ham değer yalnızca `store_raw` ile saklanır; `sensitive` değerin özeti de tutulmaz.
+- Olaylar tamamlanma sırasıyla numaralanır (`TE-000001`…); iç içe işlemin olayı üst işlemden önce gelir. Şemalar: [`trace_event`](../schemas/trace_event.schema.json), [`trace_run`](../schemas/trace_run.schema.json), [`lineage_report`](../schemas/lineage_report.schema.json). Elle yazılmış doğrulayıcı şemayla aynı kararı verir; çizge kuralları (sarkan kenar, çift üretim, döngü) ayrıca denetlenir.
+- Eksiksizlik nedenleri: `run_open`, `run_error`, `run_interrupted`, `trace_truncated`, `purity_undeclared`, `not_in_catalog`, `no_catalog`, `opaque_call`, `unrecorded_flow` ve soyu ilgilendiren sınır türleri. Raporda `reason` alfabetik ilk nedendir, `reasons` hepsini listeler. `executed` kapsamında yalnızca bir çağrıyı gizleyebilecek nedenler sayılır.
+- Koşular `.science/runs/<run_id>.json` dosyasına atomik yazılır (yapılandırma anahtarı `runs`; dizin Git'e girmez). Koşu kataloğa `catalog_digest`, `method_id`, simgeyle eşlenen uygulama ve kaynakça anlık görüntüsüyle bağlanır.
+- CLI: `ykn trace show RUN --json` koşunun özetini, `ykn trace lineage RUN [OUTPUT] [--scope executed|output_lineage] --json` soy raporunu verir. Çıkış kodu eksiksiz izde 0, eksik izde 3, bulunamayan koşu ya da çıktıda 2'dir.
 
 ## P4 kabul testleri
 

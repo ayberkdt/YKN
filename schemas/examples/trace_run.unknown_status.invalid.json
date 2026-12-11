@@ -1,0 +1,247 @@
+{
+  "schema_version": "1.0",
+  "run_id": "RUN-5f1c0a9e3b7d2468",
+  "label": "synthetic example run",
+  "status": "succeeded",
+  "truncated": false,
+  "producer": "ykn-tracing/1",
+  "catalog_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "started_at": "2026-12-11T10:00:00Z",
+  "ended_at": "2026-12-11T10:00:07Z",
+  "events": [
+    {
+      "schema_version": "1.0",
+      "kind": "input",
+      "seq": 0,
+      "event_id": "TE-000000",
+      "parent": null,
+      "control": [],
+      "value": {
+        "value_id": "TV-000001",
+        "semantic": "orbit.state.eci",
+        "type": "list",
+        "digest": "sha256:d30af09531e7f15fa997c47a844a94c7185a57ac0b2ed04479052f1612e9fddb",
+        "sensitive": false,
+        "raw": null
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "kind": "input",
+      "seq": 1,
+      "event_id": "TE-000001",
+      "parent": null,
+      "control": [],
+      "value": {
+        "value_id": "TV-000002",
+        "semantic": "gravity.model",
+        "type": "dict",
+        "digest": "sha256:3b46611af7968dd40e862af34a37f3152d44580f05cf478965135e080d2098fe",
+        "sensitive": false,
+        "raw": null
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "kind": "operation",
+      "seq": 2,
+      "event_id": "TE-000002",
+      "parent": null,
+      "method_id": "example.orbit.propagate",
+      "catalog_status": "declared_pure",
+      "implementation": {
+        "symbol": "example_orbit.propagate",
+        "backend": "python",
+        "source_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "citations": [
+        {
+          "reference_id": "REF-JCGM-100-2008",
+          "locator": null
+        }
+      ],
+      "status": "ok",
+      "inputs": [
+        "TV-000001",
+        "TV-000002"
+      ],
+      "control": [],
+      "implicit_reads": [],
+      "params": {
+        "names": [
+          "steps"
+        ],
+        "digest": "sha256:d6e34c571db2ecf8b13a037aa47b3f8f25a96f2689d55e60b870df561d1aba24"
+      },
+      "checks": {
+        "C.finite_state": "pass"
+      },
+      "opaque": true,
+      "unknown_dependencies": [
+        "native kernel"
+      ],
+      "outputs": [
+        {
+          "value_id": "TV-000003",
+          "semantic": null,
+          "type": "list",
+          "digest": "sha256:e797cda4109b3c1680d0a6fe8467c8f3f960d6eedcbc72e562d369b2af5f1674",
+          "sensitive": false,
+          "raw": null,
+          "name": null,
+          "depends_on": [
+            "TV-000001",
+            "TV-000002"
+          ]
+        }
+      ],
+      "error": null,
+      "started_at": "2026-12-11T10:00:01Z",
+      "ended_at": "2026-12-11T10:00:02Z"
+    },
+    {
+      "schema_version": "1.0",
+      "kind": "operation",
+      "seq": 3,
+      "event_id": "TE-000003",
+      "parent": null,
+      "method_id": "example.orbit.specific_energy",
+      "catalog_status": "declared_pure",
+      "implementation": null,
+      "citations": [
+        {
+          "reference_id": "REF-JCGM-100-2008",
+          "locator": null
+        }
+      ],
+      "status": "ok",
+      "inputs": [
+        "TV-000001",
+        "TV-000002"
+      ],
+      "control": [],
+      "implicit_reads": [],
+      "params": {
+        "names": [],
+        "digest": null
+      },
+      "checks": {},
+      "opaque": false,
+      "unknown_dependencies": [],
+      "outputs": [
+        {
+          "value_id": "TV-000004",
+          "semantic": null,
+          "type": "int",
+          "digest": "sha256:d7b36575313f287d88abfd04a818da93d1e4fedfae9670c56abc0cc9cf4aefc7",
+          "sensitive": false,
+          "raw": null,
+          "name": null,
+          "depends_on": [
+            "TV-000001",
+            "TV-000002"
+          ]
+        }
+      ],
+      "error": null,
+      "started_at": "2026-12-11T10:00:03Z",
+      "ended_at": "2026-12-11T10:00:04Z"
+    },
+    {
+      "schema_version": "1.0",
+      "kind": "input",
+      "seq": 4,
+      "event_id": "TE-000004",
+      "parent": null,
+      "control": [],
+      "value": {
+        "value_id": "TV-000005",
+        "semantic": "buffer",
+        "type": "list",
+        "digest": "sha256:13a0bd9b1322db96a0e0f8995d04262dd44044112fc26cbc7f1a60f6f231767a",
+        "sensitive": false,
+        "raw": null
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "kind": "operation",
+      "seq": 5,
+      "event_id": "TE-000005",
+      "parent": null,
+      "method_id": "example.orbit.specific_energy",
+      "catalog_status": "declared_pure",
+      "implementation": null,
+      "citations": [
+        {
+          "reference_id": "REF-JCGM-100-2008",
+          "locator": null
+        }
+      ],
+      "status": "ok",
+      "inputs": [
+        "TV-000005"
+      ],
+      "control": [],
+      "implicit_reads": [],
+      "params": {
+        "names": [],
+        "digest": null
+      },
+      "checks": {},
+      "opaque": false,
+      "unknown_dependencies": [],
+      "outputs": [
+        {
+          "value_id": "TV-000006",
+          "semantic": null,
+          "type": "int",
+          "digest": "sha256:2407069467b21e7e8a6e5dcb64c437c0fb8e72c02453b23f4840f435496f67b7",
+          "sensitive": false,
+          "raw": null,
+          "name": null,
+          "depends_on": [
+            "TV-000005"
+          ]
+        }
+      ],
+      "error": null,
+      "started_at": "2026-12-11T10:00:05Z",
+      "ended_at": "2026-12-11T10:00:06Z"
+    },
+    {
+      "schema_version": "1.0",
+      "kind": "boundary",
+      "seq": 6,
+      "event_id": "TE-000006",
+      "parent": null,
+      "boundary": "in_place_update",
+      "values": [
+        "TV-000005"
+      ],
+      "operation": "TE-000005",
+      "detail": "TV-000005 updated in place by example.orbit.specific_energy"
+    },
+    {
+      "schema_version": "1.0",
+      "kind": "output",
+      "seq": 7,
+      "event_id": "TE-000007",
+      "parent": null,
+      "name": "final_state",
+      "value_id": "TV-000003"
+    },
+    {
+      "schema_version": "1.0",
+      "kind": "output",
+      "seq": 8,
+      "event_id": "TE-000008",
+      "parent": null,
+      "name": "initial_energy",
+      "value_id": "TV-000004"
+    }
+  ],
+  "limitations": [
+    "only operations written through the session are recorded; ordinary Python between them is not traced"
+  ]
+}

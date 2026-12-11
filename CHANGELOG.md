@@ -4,6 +4,13 @@
 
 ### Added
 
+- **P4 yürütme izi** (`ykn.tracing`; yalnızca standart kütüphane ve `ykn.catalog`): isteğe bağlı, varsayılan olarak kapalı `ScientificSession` bağlam yöneticisi; değişmez `ValueHandle`; `input`, `apply`, `output`, `boundary`, `read` ve `branch` ile açık işlem kaydı. Oturum `contextvars` ile görev başına yalıtılır, başka oturumun tutamacı `SE5002` verir. Saflık katalogda `spec.capabilities.pure: true` ile bildirilir; bildirilmemiş, katalogda olmayan ya da katalogsuz işlem izi eksik kılar. Yerinde değişim sha256 parmak iziyle denetlenir; ham değer yalnızca `store_raw` ile saklanır, `sensitive` değerin özeti tutulmaz.
+- **Olay şemaları** `schemas/trace_event.schema.json`, `schemas/trace_run.schema.json`, `schemas/lineage_report.schema.json` ve 10 örnek; elle yazılmış doğrulayıcılar ve çizge kuralları (sarkan kenar, çift üretim, döngü, üst işlem sırası).
+- **Çıktıya özgü soy ve eksiksizlik etiketi** (`lineage_report`, `structure`): `executed` ve `output_lineage` kapsamları; `trace_complete`, `reason` ve `reasons`, bilinen ve olası kaynaklar, bilinmeyen bağımlılıklar, `SE5001` tanısı. Kaydedilmemiş Python akışı (`.value` ile okunan değer) `unrecorded_flow` ile `incomplete` olur.
+- **Koşu dosyaları** `.science/runs/<run_id>.json` (atomik yazım, `.gitignore`'da; yapılandırma anahtarı `runs`) ve **CLI** `ykn trace show RUN --json`, `ykn trace lineage RUN [OUTPUT] [--scope] --json` (eksik izde çıkış 3).
+- **Ölçüm betiği** `benchmarks/tracing_overhead.py` (P4.3, dört kip); bu makinedeki sonuç VERIFICATION V-83'te.
+- **Testler:** 144 yeni test (1115 → 1259): kabul durumları için elle yazılmış beklenen çizgeler, şema ve doğrulayıcı uyumu, G4 sayıları, parmak izi, CLI; katman testine `tracing` için standart kütüphane, ağ ve kod çalıştırma yasağı eklendi.
+
 - **P3 kanıt kayıtları** (`ykn.evidence.records`; yalnızca standart kütüphane): `Claim`, `Evidence`, `EvidenceEvent` ve elle yazılmış doğrulayıcılar. Yeni şemalar `schemas/claim.schema.json` ve `schemas/evidence_event.schema.json`; testte üç şema ile doğrulayıcılar 9 örnek ve 45 değişiklikte aynı kararı verir, belgelenmiş yerlerde (`re.fullmatch`, `2.0` tamsayı sayılmaz, takvim tarihi) daha katıdır. `evidence_id` ve `event_id` içerikten türetilir; `pass`, `fail` ve `inconclusive` kaydı dosya adresi ve özeti olmadan reddedilir; dosya yolu göreli kalır ve `..` içeremez.
 - **Yalnızca eklemeli kanıt günlüğü** (`ykn.evidence.store`): `.science/evidence/events/EE-*.json` (olay başına bir dosya), içerik adresli `artifacts/` ve türetilmiş `index.json`. Yazım geçici dosya, `fsync` ve `os.replace` ile atomiktir; geçici ve yabancı dosyalar okunmaz; var olan dosyanın üstüne başka içerik yazılmaz (`SE4001`); adı içeriğine uymayan olay sayılmaz; durum olay sırasından bağımsızdır; dizin günlük özeti değişince yeniden kurulur. Elle yazılan kayıt her zaman `self_declared` olur.
 - **Kapsam cebiri ve türetilmiş destek** (`ykn.evidence.scope`, `ykn.evidence.support`): `prototypes/scope.py` ve `prototypes/claims.py`'den taşındı. Eklenen kısıtlar: yarı açık sürüm aralığı `version_range` ve birimli aralık `quantity` (geçersiz birim `SE4008`; birim dönüşümü yok). Sürümü bilinmeyen kanıt `unknown`dır. Açık itirazı olan `pass` iddiayı `review_required` yapar. Konu sürümü (`ykn.evidence.subject`) yöntem kimliği, sözleşme `revision` değeri ve her uygulamanın AST özetinden hesaplanır; ikisinden birinin değişmesi kanıtı `stale` yapar.
@@ -61,6 +68,7 @@
 
 ### Changed
 
+- `provenance/05_tracing.md` tanı örneğinde `reason` değeri şemadaki adla `opaque_call` yapıldı (önceden `opaque_native_call`); belgeye uygulama bölümü eklendi. `architecture/01_repository.md`, `02_sdk_design.md` ve `03_data_model.md` P4'e göre güncellendi.
 - `schemas/evidence.schema.json`: kapsam `$defs/scope` olarak ayrıldı; `interval` ve `points` sayıları JSON tamsayısıdır (kanonik JSON kayan nokta taşımaz); `version_range` ve `quantity` kısıtları eklendi. `evidence.not_run.example.json` örneğinin kimliği içerikten türetilen değere çevrildi; sentetik `evidence.pass.example.json` eklendi.
 - `provenance/04_evidence.md`, `architecture/01_repository.md`, `02_sdk_design.md`, `03_data_model.md` ve `memory/01_axiomatic_notes.md` P3 uygulamasına göre güncellendi.
 

@@ -105,3 +105,12 @@ def test_project_path_refuses_links_out_of_the_project(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match="leaves the project"):
         project_path(root, "link.json")
     assert project_path(root, "inside.json") == root / "inside.json"
+
+
+def test_runs_key_is_a_relative_path(tmp_path: Path) -> None:
+    config = load_config(write(tmp_path, '[tool.ykn]\nruns = "out/runs"\n'))
+    assert config.runs == "out/runs"
+    with pytest.raises(ConfigError):
+        load_config(write(tmp_path, '[tool.ykn]\nruns = "/abs/runs"\n'))
+    with pytest.raises(ConfigError):
+        load_config(write(tmp_path, "[tool.ykn]\nruns = 3\n"))

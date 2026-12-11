@@ -111,6 +111,7 @@ def _schema_enums() -> dict[str, list[str]]:
         "basis": load("note.schema.json")["properties"]["basis"]["enum"],
         "bundle_scope": load("bundle.schema.json")["$defs"]["bundle"]["properties"]["scope"]["enum"],
         "bundle_role": load("bundle.schema.json")["$defs"]["role"]["enum"],
+        "lineage_scope": load("lineage_report.schema.json")["properties"]["lineage_scope"]["enum"],
     }
 
 

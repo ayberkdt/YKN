@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0",
+  "run_id": "RUN-5f1c0a9e3b7d2468",
+  "output": "final_state",
+  "lineage_scope": "output_lineage",
+  "trace_complete": false,
+  "reason": "opaque_call",
+  "reasons": [
+    "opaque_call"
+  ],
+  "known_sources": [
+    "REF-JCGM-100-2008"
+  ],
+  "possible_sources": [],
+  "unknown_dependencies": [
+    "example.orbit.propagate: native kernel"
+  ],
+  "methods": [
+    "example.orbit.propagate"
+  ],
+  "possible_methods": [],
+  "operations": [
+    "TE-000002"
+  ],
+  "values": [
+    "TV-000001",
+    "TV-000002",
+    "TV-000003"
+  ],
+  "inputs": [
+    {
+      "value_id": "TV-000001",
+      "semantic": "orbit.state.eci",
+      "digest": "sha256:d30af09531e7f15fa997c47a844a94c7185a57ac0b2ed04479052f1612e9fddb"
+    },
+    {
+      "value_id": "TV-000002",
+      "semantic": "gravity.model",
+      "digest": "sha256:3b46611af7968dd40e862af34a37f3152d44580f05cf478965135e080d2098fe"
+    }
+  ],
+  "citations": [
+    {
+      "reference_id": "REF-JCGM-100-2008",
+      "method_id": "example.orbit.propagate",
+      "locator": null
+    }
+  ],
+  "diagnostics": [
+    {
+      "code": "SE5001",
+      "message": "trace incomplete (opaque_call): known_sources lists the recorded dependencies only; possible_sources and unknown_dependencies name what may be missing"
+    }
+  ]
+}

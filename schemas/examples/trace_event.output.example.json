@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0",
+  "kind": "output",
+  "seq": 7,
+  "event_id": "TE-000007",
+  "parent": null,
+  "name": "final_state",
+  "value_id": "TV-000003"
+}

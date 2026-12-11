@@ -31,7 +31,7 @@ Bu adlar öneridir; paket adı geçicidir ([ADR-0001](../decisions/ADR-0001-name
 
 Proje ayarları `pyproject.toml` içindedir; ayrı bir yapılandırma dosyası yoktur.
 
-Pakette tablo adı `[tool.ykn]`dir (ADR-0007); `[tool.scievidence]` okunmaz, yalnızca uyarı verir. Bilinmeyen anahtar ve yanlış tür kullanım hatasıdır, bütün yollar proje dizinine görelidir ve dışına çıkamaz. YKN not deposu için `notes`, kod kataloğunun yolu için `catalog` anahtarını ekler (P2; varsayılan `.science/catalog.json`; `src/ykn/_core/config.py`).
+Pakette tablo adı `[tool.ykn]`dir (ADR-0007); `[tool.scievidence]` okunmaz, yalnızca uyarı verir. Bilinmeyen anahtar ve yanlış tür kullanım hatasıdır, bütün yollar proje dizinine görelidir ve dışına çıkamaz. YKN not deposu için `notes`, kod kataloğunun yolu için `catalog` anahtarını (P2; varsayılan `.science/catalog.json`), koşu dizini için `runs` anahtarını (P4; varsayılan `.science/runs`) ekler (`src/ykn/_core/config.py`).
 
 ```toml
 [tool.scievidence]
@@ -45,7 +45,7 @@ public-manifest = "api_snapshot.json"
 
 ## Kalıcılık
 
-İlk fazlarda değişmez veri sınıfları, JSON dosyaları ve belirlenimci sıralama yeterlidir. Bellekteki `dict[str, MethodSpec]` bir görünümdür; yetkili biçim diskteki kanonik şemadır. Kanıt olayları yalnızca eklemeli bir günlükte tutulur; türetilmiş dizinler günlükten yeniden kurulur. Eşzamanlı yazımda dosya atomik yeniden adlandırmayla yerine konur; yarım yazılmış dosya okunmaz. P3 düzeni: `.science/evidence/events/EE-*.json` (olay başına bir dosya, adı içerikten türetilir), `.science/evidence/artifacts/<sha256>.<uzantı>` (ham çıktılar) ve türetilmiş `.science/evidence/index.json`; dizin silinirse ya da günlük özeti değişirse yeniden kurulur ([src/ykn/evidence/store.py](../src/ykn/evidence/store.py)).
+İlk fazlarda değişmez veri sınıfları, JSON dosyaları ve belirlenimci sıralama yeterlidir. Bellekteki `dict[str, MethodSpec]` bir görünümdür; yetkili biçim diskteki kanonik şemadır. Kanıt olayları yalnızca eklemeli bir günlükte tutulur; türetilmiş dizinler günlükten yeniden kurulur. Eşzamanlı yazımda dosya atomik yeniden adlandırmayla yerine konur; yarım yazılmış dosya okunmaz. P3 düzeni: `.science/evidence/events/EE-*.json` (olay başına bir dosya, adı içerikten türetilir), `.science/evidence/artifacts/<sha256>.<uzantı>` (ham çıktılar) ve türetilmiş `.science/evidence/index.json`; dizin silinirse ya da günlük özeti değişirse yeniden kurulur ([src/ykn/evidence/store.py](../src/ykn/evidence/store.py)). P4 düzeni: koşu başına bir `.science/runs/<run_id>.json` dosyası; şemaya ve çizge kurallarına uymayan koşu yazılmaz ve okunmaz, dizin Git'e girmez ([src/ykn/tracing/runs.py](../src/ykn/tracing/runs.py)).
 
 Salt okunur SQLite modeli ve çizge veritabanı için karar ölçütü [provenance/03_registry.md](../provenance/03_registry.md) içindedir.
 
@@ -77,7 +77,7 @@ scievidence evidence audit --policy release --output audit.json
 scievidence impact --changed changed.json --json
 ```
 
-Pakette `ykn check` bayraksız olarak not deposunu denetler (M1); `ykn check --offline` yapılandırılmış atıf ve not denetimlerini koşar ([atıf katmanı](../provenance/01_citations.md)).
+Pakette `ykn check` bayraksız olarak not deposunu denetler (M1); `ykn check --offline` yapılandırılmış atıf ve not denetimlerini koşar ([atıf katmanı](../provenance/01_citations.md)). P4 ile `ykn trace show RUN --json` ve `ykn trace lineage RUN [OUTPUT] [--scope executed|output_lineage] --json` eklenmiştir; eksik izin soy raporu çıkış kodu `3` ile döner ([yürütme izi](../provenance/05_tracing.md)).
 
 Makine çıktısı standart çıktıya JSON, günlük standart hataya yazılır. Her yanıt `schema_version`, `catalog_digest`, `truncated`, `next_cursor` ve `warnings` alanlarını taşır. Çıkış kodları: `0` başarı, `1` politika ihlali, `2` kullanım ya da şema hatası, `3` işlem tamamlanamadı. Ağ kullanan komut bunu bayrağında taşır. Girdi JSON'u için boyut, derinlik, yol ve URL sınırları uygulanır ([SSS-SEC-004](../standards/04_release_security.md)).
 

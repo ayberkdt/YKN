@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/scievidence/lineage_report-1.0.schema.json",
+  "title": "LineageReport",
+  "description": "Which methods and sources a run or one of its outputs rests on, with the lineage scope and whether the trace is complete (SSS-PRV-007, provenance/05_tracing.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "output", "lineage_scope", "trace_complete", "reason", "reasons", "known_sources", "possible_sources", "unknown_dependencies", "methods", "possible_methods", "operations", "values", "inputs", "citations", "diagnostics"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "run_id": {"type": "string", "pattern": "^RUN-[0-9a-f]{16}$"},
+    "output": {"type": ["string", "null"], "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+    "lineage_scope": {"enum": ["declared", "static_reachable", "executed", "output_lineage"]},
+    "trace_complete": {"type": "boolean"},
+    "reason": {"type": ["string", "null"], "pattern": "^[a-z][a-z0-9_]*$"},
+    "reasons": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}},
+    "known_sources": {"$ref": "#/$defs/reference_ids"},
+    "possible_sources": {"$ref": "#/$defs/reference_ids"},
+    "unknown_dependencies": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 400}},
+    "methods": {"$ref": "#/$defs/method_ids"},
+    "possible_methods": {"$ref": "#/$defs/method_ids"},
+    "operations": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^TE-[0-9]{6}$"}},
+    "values": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^TV-[0-9]{6}$"}},
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["value_id", "semantic", "digest"],
+        "properties": {
+          "value_id": {"type": "string", "pattern": "^TV-[0-9]{6}$"},
+          "semantic": {"type": ["string", "null"], "maxLength": 128},
+          "digest": {"type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}$"}
+        }
+      }
+    },
+    "citations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reference_id", "method_id", "locator"],
+        "properties": {
+          "reference_id": {"type": "string", "pattern": "^REF-[A-Z0-9]+(-[A-Z0-9]+)*$"},
+          "method_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,5}$"},
+          "locator": {"type": ["string", "null"], "maxLength": 200}
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "message"],
+        "properties": {
+          "code": {"type": "string", "pattern": "^SE5[0-9]{3}$"},
+          "message": {"type": "string", "minLength": 1, "maxLength": 500}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "reference_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^REF-[A-Z0-9]+(-[A-Z0-9]+)*$"}},
+    "method_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,5}$"}}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"trace_complete": {"const": true}}},
+      "then": {
+        "properties": {
+          "reason": {"type": "null"},
+          "reasons": {"maxItems": 0},
+          "possible_sources": {"maxItems": 0},
+          "possible_methods": {"maxItems": 0},
+          "unknown_dependencies": {"maxItems": 0},
+          "diagnostics": {"maxItems": 0}
+        }
+      },
+      "else": {
+        "properties": {
+          "reason": {"type": "string"},
+          "reasons": {"minItems": 1},
+          "unknown_dependencies": {"minItems": 1},
+          "diagnostics": {"minItems": 1}
+        }
+      }
+    }
+  ]
+}
