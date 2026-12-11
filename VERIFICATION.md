@@ -116,6 +116,26 @@ V-45'teki bütünleşme testi `bundle` komutunu soket, alt süreç, yazma kipind
 
 Bu makinede doğrulanmayan: tahmini belirteç sayısının herhangi bir modelin gerçek belirteç sayısına oranı (ölçülmedi; bütçe yalnızca belirlenimci bir boy ölçüsüdür); paketin bir modele verildiğinde yanıt kalitesine etkisi (deney yapılmadı); çalışma dosyalarının kaydedilen HEAD commit'iyle aynı olup olmadığı (`commit_check: pending`); Git çalışma ağacı ve alt modül biçimlerinin gerçek depolarda okunması (yalnızca sahte `.git` dizinleriyle ve bu klonla sınandı); büyük depolarda süre.
 
+### 11 Aralık 2026, P1 dekoratörler, atıf deposu, çevrimdışı denetim ve `refs verify`
+
+Ortam: Linux konteyneri, Python 3.13.18, pytest 9.1.1, jsonschema 4.26, ruff 0.16.9, mypy 2.3.1. Paket kurulmadı; komutlar kaynak ağacından (`PYTHONPATH=src`) koştu. Ağ kullanılmadı: `refs verify` yalnızca enjekte edilmiş sahte aktarımla sınandı.
+
+| Kayıt | Komut | Sonuç |
+|---|---|---|
+| V-52 | `python3 -m pytest -q` (`tests` ve `prototypes`) | 659 geçti (585 `tests`, 74 `prototypes`), 0 kalan, 0 atlanan; çıkış 0. Prototipin dekoratör testleri `tests/unit/test_scimeta.py` içinde pakete karşı koşar; `prototypes/scimeta_shim.py` silindi |
+| V-53 | `ruff check src tests tools`; `ruff format --check src tests` | İkisi de çıkış 0 |
+| V-54 | `mypy --strict src` | 23 kaynak dosyada sorun yok, çıkış 0 |
+| V-55 | `python3 tools/check_blueprint.py` | 51 belge, 0 kusur, çıkış 0 |
+| V-56 | `tests/fixtures/citations` içinde `ykn check --offline` | Bir uyarı (`SE2003`, konumsuz bağlantı); 2 kaynak, 1 yan bildirim, 2 bağlantı; çıkış 0 |
+| V-57 | Aynı dizinde `ykn check --offline --policy release` | Aynı bulgu hata olarak; çıkış 1 |
+| V-58 | Aynı dizinde `ykn refs verify --cache /tmp/ykncache` (`--online` yok) | İstek yapılmadan kullanım hatası; çıkış 2 |
+| V-59 | `ykn check --store examples/notes` (bayraksız `check` değişmedi) | `7 note(s), 0 defect(s)`, çıkış 0 |
+| V-60 | `python3 benchmarks/decorator_overhead.py` (200 işlev, durum başına 20 taze yorumlayıcı) | Sıcak yol: dekoratörsüz 28.4 ns, dekoratörlü 28.3 ns/çağrı (aynı nesne; fark gürültü). `@source` ve `@scientific_method` uygulaması: 7.52 µs/işlev, bir kez. İçe aktarma ortancası: dekoratörsüz modül 3.15 ms, dekoratörlü modül (`import ykn` dahil) 14.01 ms, yalnız `import ykn` 5.68 ms |
+
+V-60 bu makinede tek koşudur, genel bir başarım iddiası değildir. Aynı betiğin ilk koşusunda yalnız `import ykn` 32.59 ms sürdü; `-X importtime` bunun yaklaşık 34 ms'sini (birikimli) `importlib.metadata` içe aktarımına bağladı. Bunun üzerine `__version__` ilk erişimde okunacak biçimde değiştirildi (PEP 562); V-60 değiştirilmiş kodla ölçüldü. Bütünleşme testi `check --offline` komutunu (iki politikayla) soket, alt süreç, yazma kipinde dosya açma, içe aktarma, `exec` ve `compile` olaylarını reddeden bir kancanın altında koşturur; çıkış kodları `[0, 1]`, hiçbir olay görülmedi.
+
+Bu makinede doğrulanmayan: gerçek Crossref ve DataCite yanıtlarıyla `refs verify` (ağ yok; yanıt biçimleri hizmetlerin belgelerinden değil, kodda okunan alanlardan elle yazılmış sahte yanıtlarla sınandı, `pending`); Windows ve macOS'ta koşu; Kozmos pilotu (P1.6, depo bu ortamda yok, `pending`); M1 kipinde temiz ortamda kopyalanan dosyayla içe aktarma (ADR-0002 kabul testi, `pending`).
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

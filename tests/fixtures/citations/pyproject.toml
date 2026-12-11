@@ -1,0 +1,9 @@
+# A minimal project for the offline citation check (ROADMAP P1.3, P1.4).
+[project]
+name = "citations-fixture"
+version = "0"
+
+[tool.ykn]
+references = ["bibliography/references.json"]
+sidecars = ["science/*.method.json"]
+policy = "development"

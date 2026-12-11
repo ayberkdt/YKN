@@ -19,7 +19,7 @@ v0.1 iki şeyi birlikte istiyordu: standardı benimsemek için SDK'ya çalışma
 | Kayma riski | Yüksek: kod taşınınca bildirim eskir | Düşük | Düşük |
 | Uygun olduğu durum | Kodu değiştirilemeyen ya da dış paket | Bağımlılıksız kalmak isteyen kütüphane | Uygulama ve izleme kullanan proje |
 
-M1'de proje `prototypes/scimeta_shim.py` dosyasını `_scimeta.py` adıyla kendi paketine kopyalar. Dosya standart kütüphane dışında bir şey içe aktarmaz, boş satırlar dışında 100 satırdır ve `PROTOCOL_VERSION` taşır. Tarayıcı dekoratörleri modül adından tanır (`[tool.scievidence] decorator-modules`).
+M1'de proje `src/ykn/citations/scimeta.py` dosyasını `_scimeta.py` adıyla kendi paketine kopyalar (P1'e kadar `prototypes/scimeta_shim.py` idi). Dosya standart kütüphane dışında ve `ykn` içinden bir şey içe aktarmaz (testle korunur), destek matrisiyle birlikte boş satırlar dışında 223 satırdır ve `PROTOCOL_VERSION` taşır. Tarayıcı dekoratörleri modül adından tanır (`[tool.scievidence] decorator-modules`).
 
 ## Sonuçlar
 

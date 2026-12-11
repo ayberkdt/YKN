@@ -29,7 +29,8 @@ PACKAGE = "ykn"
 # Direct edges of the layer diagram: layer -> layers directly below it.
 # ``memory`` (the note layer, M1-M3) sits on ``_core`` and, from M2, ``catalog``.
 # ``resources`` holds package data and may be imported by any layer.
-# ``__init__`` is the root package; ``__main__`` only starts the CLI.
+# ``__init__`` is the root package and re-exports the three decorators of
+# ``citations`` (architecture/02_sdk_design.md); ``__main__`` only starts the CLI.
 DIRECT: dict[str, set[str]] = {
     "_core": set(),
     "resources": set(),
@@ -43,7 +44,7 @@ DIRECT: dict[str, set[str]] = {
     "adapters": {"tracing"},
     "reporting": {"adapters", "assurance", "catalog", "memory"},
     "cli": {"reporting", "adapters", "assurance", "catalog", "memory", "__init__"},
-    "__init__": {"_core"},
+    "__init__": {"_core", "citations"},
     "__main__": {"cli"},
 }
 
@@ -256,9 +257,15 @@ def test_memory_imports_only_core_until_the_catalog_link() -> None:
                 assert layer_of(target) in {"_core", "memory"}, f"{path.name}:{line}: {target}"
 
 
-def test_memory_has_no_path_to_code_execution_or_the_network() -> None:
+@pytest.mark.parametrize("layer", ["memory", "citations"])
+def test_layer_has_no_path_to_code_execution_or_the_network(layer: str) -> None:
+    """Note content and reference files are data: neither layer can run it or go online.
+
+    The online check of P1.5 reaches the network only through an injected
+    transport; the urllib transport lives in ``adapters``, above ``citations``.
+    """
     problems = []
-    for path in sorted((SRC / PACKAGE / "memory").rglob("*.py")):
+    for path in sorted((SRC / PACKAGE / layer).rglob("*.py")):
         source = path.read_text(encoding="utf-8")
         tree = ast.parse(source)
         module = module_name(path, SRC)
@@ -274,3 +281,27 @@ def test_memory_has_no_path_to_code_execution_or_the_network() -> None:
                 if bare or attr:
                     problems.append(f"{path.name}:{node.lineno}: calls {ast.unparse(func)}")
     assert problems == []
+
+
+# --- the root package and the decorators (P1.2) ---------------------------------------------
+
+
+def test_root_reexports_only_the_decorator_module() -> None:
+    """``import ykn`` loads the decorators and nothing else of ``citations``."""
+    path = SRC / PACKAGE / "__init__.py"
+    targets = {
+        target
+        for _, target in imported_modules(path.read_text(encoding="utf-8"), PACKAGE, True)
+        if target.split(".")[0] == PACKAGE
+    }
+    assert targets == {"ykn.citations.scimeta"}
+    init = SRC / PACKAGE / "citations" / "__init__.py"
+    assert list(imported_modules(init.read_text(encoding="utf-8"), "ykn.citations", True)) == []
+
+
+def test_the_decorator_module_imports_no_ykn_module() -> None:
+    path = SRC / PACKAGE / "citations" / "scimeta.py"
+    for _, target in imported_modules(
+        path.read_text(encoding="utf-8"), "ykn.citations.scimeta", False
+    ):
+        assert target.split(".")[0] != PACKAGE, target

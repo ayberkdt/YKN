@@ -30,6 +30,10 @@ DIAGNOSTIC_CODES: Final = MappingProxyType(
         "SE2002": "conflicting links for the same source and locator",
         "SE2003": "link without a locator under the release policy",
         "SE2004": "bibliographic record conflicts with the external record",
+        "SE2005": "duplicate reference record: the same reference_id or alias defined "
+        "more than once with identical content",
+        "SE2006": "conflicting reference records: the same reference_id or alias with "
+        "different content, or the same DOI, arXiv id or ISBN under different reference_ids",
         "SE3001": "source file could not be parsed",
         "SE3002": "decorator argument is not a constant; not extracted",
         "SE3003": "unclassified public symbol",

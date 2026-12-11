@@ -31,6 +31,8 @@ Bu adlar öneridir; paket adı geçicidir ([ADR-0001](../decisions/ADR-0001-name
 
 Proje ayarları `pyproject.toml` içindedir; ayrı bir yapılandırma dosyası yoktur.
 
+Pakette tablo adı `[tool.ykn]`dir (ADR-0007); `[tool.scievidence]` okunmaz, yalnızca uyarı verir. Bilinmeyen anahtar ve yanlış tür kullanım hatasıdır, bütün yollar proje dizinine görelidir ve dışına çıkamaz. YKN not deposu için `notes` anahtarını ekler (`src/ykn/_core/config.py`).
+
 ```toml
 [tool.scievidence]
 roots = ["src/uncertis"]              # taranacak kaynak kökleri
@@ -74,6 +76,8 @@ scievidence refs verify --online --cache .science/cache
 scievidence evidence audit --policy release --output audit.json
 scievidence impact --changed changed.json --json
 ```
+
+Pakette `ykn check` bayraksız olarak not deposunu denetler (M1); `ykn check --offline` yapılandırılmış atıf ve not denetimlerini koşar ([atıf katmanı](../provenance/01_citations.md)).
 
 Makine çıktısı standart çıktıya JSON, günlük standart hataya yazılır. Her yanıt `schema_version`, `catalog_digest`, `truncated`, `next_cursor` ve `warnings` alanlarını taşır. Çıkış kodları: `0` başarı, `1` politika ihlali, `2` kullanım ya da şema hatası, `3` işlem tamamlanamadı. Ağ kullanan komut bunu bayrağında taşır. Girdi JSON'u için boyut, derinlik, yol ve URL sınırları uygulanır ([SSS-SEC-004](../standards/04_release_security.md)).
 

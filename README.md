@@ -29,7 +29,7 @@ YKN answers those questions by borrowing the working discipline of a proof assis
 
 Unlike a proof assistant, YKN checks the **structure** of what you wrote, not its truth. `grounded` means the chain of dependencies is complete and current. Whether a statement is correct is a separate question, answered by evidence.
 
-> **Status.** This repository is a design, an executable specification and implementation guidance. It is not a released package. The installable package `ykn` exists with its shared foundation (`ykn._core`, phase P0) and the note layer (`ykn.memory`, phase M1): the note file parser and the offline commands `ykn check`, `show`, `why` and `impact`, plus a rebuildable index and full-text `ykn search` (phase M2) and context bundles for language models, `ykn bundle` (phase M3). See [Project status](#project-status).
+> **Status.** This repository is a design, an executable specification and implementation guidance. It is not a released package. The installable package `ykn` exists with its shared foundation (`ykn._core`, phase P0), the citation layer (`ykn.citations`, phase P1: metadata decorators, a reference store, `ykn check --offline` and `ykn refs verify --online`) and the note layer (`ykn.memory`, phase M1): the note file parser and the offline commands `ykn check`, `show`, `why` and `impact`, plus a rebuildable index and full-text `ykn search` (phase M2) and context bundles for language models, `ykn bundle` (phase M3). See [Project status](#project-status).
 
 ## Example
 
@@ -111,7 +111,10 @@ python tools/check_blueprint.py
 |---|---|
 | Note core: kinds, pinned dependencies, gaps, derived standing, three queries | Implemented in `ykn.memory`, tested (every prototype test ported) |
 | Evidence model: claims, scope algebra, three-valued logic, certified bounds | Prototype, tested |
-| Static scanner and metadata decorator shim | Prototype, tested |
+| Static scanner | Prototype, tested |
+| Metadata decorators `ykn.source`, `ykn.scientific_method`, `ykn.infrastructure` (phase P1.2): same object, signature kept, frozen metadata, support matrix (methods, `staticmethod`/`classmethod` in both orders, `property`, classes, async functions and generators, partials, callable instances, `@overload`, reload, concurrent import) | Implemented, tested; the same file is the vendorable M1 shim. Hot-path and import overhead measured once on one Linux container (VERIFICATION V-60); Kozmos pilot (P1.6) pending |
+| Reference store and offline citation check (`ykn check --offline`), phase P1.3–P1.4: undefined key `SE2001`, conflicting links `SE2002`, missing locator `SE2003`, stored conflict `SE2004`, duplicate `SE2005` and conflicting `SE2006` records, duplicate `method_id` `SE3005`; `[tool.ykn]` configuration | Implemented, tested on a synthetic fixture project, also with the network blocked; links come from M0 sidecars until the static scanner (P2.2) reads `@source` in code; BibTeX input not written |
+| Online `ykn refs verify --online --cache DIR`, phase P1.5: Crossref then DataCite, dated cache, `confirmed`/`conflict`/`unresolved`/`unavailable` | Implemented, tested only with an injected fake transport; never run against the real services |
 | JSON schemas (6) with accepted and rejected examples | Validated in tests |
 | Scientific Software Standard: 65 identified rules | Written; enforcement tooling partial |
 | Package skeleton `ykn` (phase P0): `pyproject.toml`, `ykn._core` (canonical JSON, identifiers, enumerations, errors), CLI exit codes and JSON envelope, layering and import side-effect tests | Implemented, tested; wheel build and clean install not yet run (CI job written) |

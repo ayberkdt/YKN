@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "method_id": "example.uq.linear_covariance",
+  "revision": 1,
+  "operation": "uq.covariance.propagate",
+  "citations": [
+    {"reference_id": "REF-JCGM-100-2008", "locator": null, "review": "pending", "relation": "implements", "equation_id": null, "note": "locator not yet read"},
+    {"reference_id": "REF-SMITH-2016-SOFTWARE-CITATION", "locator": "sec. 2", "review": "locator_checked", "relation": "background"}
+  ]
+}

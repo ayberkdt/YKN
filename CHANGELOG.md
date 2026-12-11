@@ -4,6 +4,15 @@
 
 ### Added
 
+- **P1 dekoratörler** (`ykn.citations.scimeta`; yalnızca standart kütüphane, `ykn` içinden içe aktarma yok): `source`, `scientific_method`, `infrastructure` ve `metadata_of`. Kök paket üç dekoratörü dışa aktarır (`from ykn import source`). Dekoratör aynı nesneyi döndürür, iliştirdiği üstveri salt okunurdur (`MappingProxyType`, demet), bildirim değerleri JSON benzeri ve kayan noktasız olmalıdır (SE-CJ1). Destek matrisi: metot, `staticmethod`/`classmethod` (iki sıra), `property`, sınıf (alt sınıf miras almaz), `async` işlev ve üreteçler, `functools.partial`, çağrılabilir örnek, `__slots__` örneği (`TypeError`), `@overload` taslağı (`TypeError`), modülün yeniden yüklenmesi, eşzamanlı içe aktarma. Aynı dosya M1 kipinde `_scimeta.py` olarak kopyalanır.
+- **Kaynak deposu** (`ykn.citations.store`): `[tool.ykn] references` dosyalarındaki JSON kaynak dizileri; şemanın elle yazılmış karşılığı (testte `jsonschema` ile aynı kabul ve ret; üç belgelenmiş yerde daha katı), DOI karşılaştırması önek atılarak ve büyük-küçük harfsiz; boyut, derinlik, kayıt sayısı ve sembolik bağ sınırları (SSS-SEC-004).
+- **Çevrimdışı denetim** (`ykn.citations.check`) ve **CLI** `ykn check --offline [--policy] [--config] [--store]`: M0 yan bildirimlerindeki bağlantılar kaynak deposuna karşı denetlenir; isteğe bağlı olarak not deposu da. Bayraksız `ykn check` not deposu denetimi olarak kalır. Tanılar ve iki politikadaki ağırlıkları [atıf katmanı](provenance/01_citations.md) belgesinde.
+- **Çevrimiçi doğrulama** (`ykn.citations.verify`, aktarım `ykn.adapters.http`) ve **CLI** `ykn refs verify --online --cache DIZIN [--max-age] [--timeout]`: Crossref, sonra DataCite; tarihli önbellek; `confirmed`, `conflict` (`SE2004`), `unresolved`, `unavailable`, DOI'siz kaynakta `skipped`. Yalnızca `https` ve iki izinli ana makine, yönlendirme denetimli, yanıt 2 MiB ile sınırlı; depo dosyaları yeniden yazılmaz.
+- **Yapılandırma** (`ykn._core.config`): `pyproject.toml` içindeki `[tool.ykn]` tablosu `tomllib` ile okunur; bilinmeyen anahtar, yanlış tür ve projeden çıkan yol kullanım hatasıdır. `notes` anahtarı eklendi. Ortak tanı kaydı `ykn._core.diagnostics.Diagnostic`.
+- **Tanı kodları** `SE2005` (yinelenen kaynak kaydı) ve `SE2006` (çelişen kaynak kayıtları) veri modeline ve `ykn._core.errors`'a eklendi.
+- **Ölçüm betiği** `benchmarks/decorator_overhead.py` (G1): sıcak yol, dekoratör uygulama ve içe aktarma süreleri; bu makinedeki sonuç VERIFICATION V-60'ta.
+- **Testler:** `tests` altında 221 yeni test (364 → 585; toplam 659, `prototypes` 84 → 74): prototipin dekoratör testleri ve destek matrisi, yapılandırma, depo şema uyumu ve tanıları, çevrimdışı denetim, sahte aktarımla doğrulama ve önbellek, sahte açıcıyla `urllib` aktarımı, CLI bütünleşmesi ve ağ, süreç ve yazma olaylarını reddeden denetim kancası altında `check --offline`; katman testine `citations` için ağ ve kod çalıştırma yasağı, kök paketin yalnızca `citations.scimeta`yı içe aktardığı denetimi eklendi.
+
 - **M3 bağlam paketi** (`ykn.memory.bundle`; yalnızca standart kütüphane): bir hedef not için önce zorunlu dayanak (hedef ve sabitlenen sürümleriyle dayanak kapanışı, en yakın önce; her öğe `gaps` ve türetilmiş `standing` taşır), sonra sabit öncelik sırasıyla denemeler, gözlemler, açık sorular, dayananlar ve soru verilmişse tam metin aramasının adayları. Bütçe birimi tahmini belirteçtir: her öğenin kanonik JSON baytlarının `ceil(bayt/4)` değeri; bir modelin belirteç sayısı olduğu ileri sürülmez. Dayanak sığmazsa paket `partial` olur ve dışarıda kalan her öğeyi gerekçesiyle listeler. Kaynak olarak dosya özeti ve `git` çalıştırılmadan okunan HEAD commit'i (`commit_check: pending`) kaydedilir; paket dizini okumaz, aynı girdi aynı baytları verir. Kararlar [depo ve erişim](memory/03_store_and_retrieval.md) belgesine yazıldı.
 - **CLI:** `ykn bundle <kimlik>[@sürüm] --budget N` (`--question`, `--candidates` 0–25, `--body`, `--store`, `--json`); `partial` paket `0` döner.
 - **Şema:** `schemas/bundle.schema.json` (`ykn bundle --json` yanıtı), kabul edilen iki örnek (`complete`, `partial`) ve reddedilen bir örnek (dayanağı dışarıda kalmayan `partial`). Paket kendi elle yazılmış denetimini (`check_bundle`) kullanır; bu denetim tahminleri, toplamı, kapanış sırasını ve özeti de yeniden hesaplar. Veri modeline ve `ykn._core.enums`'a `bundle_scope` ve `bundle_role` enumları eklendi; `check_blueprint` onları şemayla karşılaştırır.
@@ -36,6 +45,8 @@
 
 ### Changed
 
+- Kök paket `ykn.__version__` değerini ilk erişimde okur (PEP 562 `__getattr__`): `importlib.metadata` içe aktarımı bu makinede `import ykn` süresinin büyük kısmıydı (VERIFICATION V-60). Kök paket artık üç dekoratörü de dışa aktarır; katman tablosunda kök `citations`ı içe aktarabilir.
+- `tools/check_blueprint.py` `review` ve `relation` enumlarını artık `src/ykn/citations/scimeta.py` ile karşılaştırır.
 - Not çekirdeğinde kimlik, sabitleme ve kaynak kimliği denetimi artık bütün dizgeyle eşleşir (`re.fullmatch`): prototip `re.match` ve `$` kullandığı için `"a.b\n"` gibi sonu satır sonlu değerleri kabul ediyordu; gerileme testi eklendi.
 - Not çekirdeği `schemas/note.schema.json` içindeki uzunluk sınırlarını (kimlik 128, ifade 4000, `uses` 64, `gaps` 32 × 1000, `sources` 32) uygular; önceden yalnızca şema reddediyordu.
 - `tools/check_blueprint.py` not enumlarını `ykn.memory`den okur; `examples/` altındaki not dosyalarını belge saymaz.
@@ -48,6 +59,7 @@
 
 ### Removed
 
+- `prototypes/scimeta_shim.py` ve prototip testlerindeki dekoratör testleri: davranış ve testler pakete taşındı (ROADMAP P1.1).
 - `prototypes/notes.py` ve `prototypes/test_notes.py` (M1 uyarınca, bütün testleri `tests/` altına taşındıktan sonra).
 - `prototypes/canon.py` (P1.1 kabulü uyarınca, testleriyle birlikte pakete taşındıktan sonra).
 

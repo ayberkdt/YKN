@@ -1,0 +1,177 @@
+"""Project configuration from the ``[tool.ykn]`` table of ``pyproject.toml``.
+
+architecture/02_sdk_design.md (section on configuration) writes the table as
+``[tool.scievidence]``; the package is named ``ykn`` (ADR-0007), so the table
+read here is ``[tool.ykn]``. A ``[tool.scievidence]`` table is not read; its
+presence only produces a warning. There is no separate configuration file.
+
+Keys (all optional):
+
+=====================  ==========  ====================================================
+key                    type        meaning
+=====================  ==========  ====================================================
+``roots``              [str]       source roots to scan (static catalog, phase P2)
+``decorator-modules``  [str]       module names the decorators come from (P2 scanner)
+``sidecars``           [str]       glob patterns of M0 method sidecars (``*.method.json``)
+``references``         [str]       reference store files (JSON arrays of references)
+``policy``             str         ``development`` (default) or ``release``
+``public-manifest``    str         public API snapshot (P2)
+``notes``              str         note store directory (YKN addition, M1-M3)
+=====================  ==========  ====================================================
+
+An unknown key or a value of the wrong type is a :class:`ConfigError`, so a
+typo never silently disables a check. Every path is relative to the directory
+of the configuration file and may not leave it (SSS-SEC-004): absolute paths,
+``..`` parts and drive letters are refused here, and resolved paths are
+checked again by :func:`project_path`.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any, Final
+
+__all__ = [
+    "CONFIG_FILE",
+    "MAX_CONFIG_BYTES",
+    "POLICIES",
+    "ConfigError",
+    "ProjectConfig",
+    "check_relative",
+    "load_config",
+    "project_path",
+]
+
+#: The configuration file looked up in the working directory.
+CONFIG_FILE: Final = "pyproject.toml"
+#: Largest configuration file read, in bytes.
+MAX_CONFIG_BYTES: Final = 1024 * 1024
+#: The two policies of architecture/02_sdk_design.md.
+POLICIES: Final = ("development", "release")
+#: Most entries in one list-valued key.
+MAX_LIST: Final = 256
+
+_LIST_KEYS: Final = ("roots", "decorator-modules", "sidecars", "references")
+_STR_KEYS: Final = ("policy", "public-manifest", "notes")
+_PATH_KEYS: Final = ("roots", "sidecars", "references", "public-manifest", "notes")
+
+
+class ConfigError(ValueError):
+    """The configuration is malformed (a usage error, exit code 2)."""
+
+
+@dataclass(frozen=True)
+class ProjectConfig:
+    """The validated ``[tool.ykn]`` table.
+
+    ``root`` is the directory every path is relative to; ``source`` is the
+    file read, or ``None`` when no configuration file exists.
+    """
+
+    root: Path
+    source: Path | None = None
+    roots: tuple[str, ...] = ()
+    decorator_modules: tuple[str, ...] = ("_scimeta",)
+    sidecars: tuple[str, ...] = ()
+    references: tuple[str, ...] = ()
+    policy: str = "development"
+    public_manifest: str | None = None
+    notes: str | None = None
+    warnings: tuple[str, ...] = field(default_factory=tuple)
+
+
+def check_relative(key: str, text: str) -> str:
+    if not text.strip() or text != text.strip():
+        raise ConfigError(f"[tool.ykn] {key}: paths must be nonempty without surrounding spaces")
+    if "\x00" in text:
+        raise ConfigError(f"[tool.ykn] {key}: NUL in path {text!r}")
+    posix, windows = PurePosixPath(text), PureWindowsPath(text)
+    if posix.is_absolute() or windows.is_absolute() or windows.drive or text.startswith("~"):
+        raise ConfigError(f"[tool.ykn] {key}: path must be relative to the project: {text!r}")
+    if ".." in posix.parts or ".." in windows.parts:
+        raise ConfigError(f"[tool.ykn] {key}: path may not leave the project: {text!r}")
+    return text
+
+
+def project_path(root: Path, relative: str) -> Path:
+    """Return ``root / relative`` after checking that it stays inside ``root``.
+
+    The check is repeated on the resolved path, so a symbolic link that points
+    out of the project is refused as well (:class:`ConfigError`).
+    """
+    check_relative("path", relative)
+    path = root / relative
+    base = root.resolve()
+    resolved = path.resolve()
+    if resolved != base and base not in resolved.parents:
+        raise ConfigError(f"path leaves the project: {relative!r}")
+    return path
+
+
+def _validate(
+    table: dict[str, Any], root: Path, source: Path | None, warns: list[str]
+) -> ProjectConfig:
+    unknown = sorted(set(table) - {*_LIST_KEYS, *_STR_KEYS})
+    if unknown:
+        raise ConfigError(f"[tool.ykn]: unknown key(s) {unknown}")
+    values: dict[str, Any] = {}
+    for key in _LIST_KEYS:
+        if key not in table:
+            continue
+        items = table[key]
+        if not isinstance(items, list) or not all(isinstance(i, str) and i for i in items):
+            raise ConfigError(f"[tool.ykn] {key}: expected a list of nonempty strings")
+        if len(items) > MAX_LIST:
+            raise ConfigError(f"[tool.ykn] {key}: more than {MAX_LIST} entries")
+        if key in _PATH_KEYS:
+            items = [check_relative(key, i) for i in items]
+        values[key.replace("-", "_")] = tuple(items)
+    for key in _STR_KEYS:
+        if key not in table:
+            continue
+        value = table[key]
+        if not isinstance(value, str) or not value:
+            raise ConfigError(f"[tool.ykn] {key}: expected a nonempty string")
+        if key == "policy" and value not in POLICIES:
+            raise ConfigError(f"[tool.ykn] policy: expected one of {list(POLICIES)}, not {value!r}")
+        if key in _PATH_KEYS:
+            check_relative(key, value)
+        values[key.replace("-", "_")] = value
+    return ProjectConfig(root=root, source=source, warnings=tuple(warns), **values)
+
+
+def load_config(path: Path | None = None, *, cwd: Path | None = None) -> ProjectConfig:
+    """Read ``[tool.ykn]`` from ``path``, or from ``pyproject.toml`` in ``cwd``.
+
+    Without ``path`` and without a ``pyproject.toml`` the configuration is
+    empty and rooted at ``cwd``. An explicit ``path`` that does not exist is
+    a :class:`ConfigError`; a file that exists but cannot be read raises
+    :class:`OSError` (the caller reports that the operation did not complete).
+    """
+    base = Path.cwd() if cwd is None else cwd
+    if path is None:
+        candidate = base / CONFIG_FILE
+        if not candidate.is_file():
+            return ProjectConfig(root=base)
+        path = candidate
+    elif not path.is_file():
+        raise ConfigError(f"configuration file not found: {path}")
+    if path.stat().st_size > MAX_CONFIG_BYTES:
+        raise ConfigError(f"configuration file is larger than {MAX_CONFIG_BYTES} bytes: {path}")
+    data = path.read_bytes()
+    try:
+        document = tomllib.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        raise ConfigError(f"{path}: not valid TOML: {exc}") from None
+    tool = document.get("tool", {})
+    if not isinstance(tool, dict):
+        raise ConfigError(f"{path}: [tool] is not a table")
+    warns: list[str] = []
+    if "scievidence" in tool and "ykn" not in tool:
+        warns.append(f"{path.name}: [tool.scievidence] is not read; the table is [tool.ykn]")
+    table = tool.get("ykn", {})
+    if not isinstance(table, dict):
+        raise ConfigError(f"{path}: [tool.ykn] is not a table")
+    return _validate(table, path.parent, path, warns)

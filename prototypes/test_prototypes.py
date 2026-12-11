@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import inspect
 import json
 from fractions import Fraction
 from pathlib import Path
@@ -15,74 +14,12 @@ from bounds import check_certificate, compute_bounds
 from claims import claim_status
 from logic3 import Check, all_of, any_of, match_status
 from scan import scan_source
-from scimeta_shim import infrastructure, metadata_of, scientific_method, source
 from scope import applicability, contains
 
 from ykn._core.canonical import loads_strict
 
 ROOT = Path(__file__).resolve().parent.parent
 P, F, U, NA = Check.PASS, Check.FAIL, Check.UNKNOWN, Check.NOT_APPLICABLE
-
-
-# --- decorators -------------------------------------------------------------
-
-def test_decorators_return_the_same_callable_and_keep_the_signature() -> None:
-    def kernel(jacobian: object, covariance: object, *, check: bool = True) -> object:
-        return jacobian
-
-    before = inspect.signature(kernel)
-    decorated = scientific_method("example.uq.linear_covariance", operation="uq.covariance.propagate")(
-        source("REF-JCGM-100-2008", where=None)(kernel)
-    )
-    assert decorated is kernel
-    assert inspect.signature(decorated) == before
-    meta = metadata_of(kernel)
-    assert meta is not None and meta["method"]["method_id"] == "example.uq.linear_covariance"
-
-
-def test_source_order_does_not_change_metadata_and_duplicates_are_idempotent() -> None:
-    def a() -> None: ...
-    def b() -> None: ...
-
-    one = source("REF-A", where="eq. 1", review="equation_read")
-    two = source("REF-B", where="sec. 2")
-    one(two(a))
-    two(one(one(b)))
-    assert metadata_of(a) == metadata_of(b)
-
-
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"reference_id": " ", "where": "eq. 1"},
-        {"reference_id": "REF-A", "where": ""},
-        {"reference_id": "REF-A", "where": "eq. 1", "review": "read"},
-        {"reference_id": "REF-A", "where": "eq. 1", "relation": "proves"},
-        {"reference_id": "REF-A", "where": None, "review": "equation_read"},
-    ],
-)
-def test_invalid_links_are_rejected(kwargs: dict[str, object]) -> None:
-    reference_id = kwargs.pop("reference_id")
-    with pytest.raises(ValueError):
-        source(reference_id, **kwargs)  # type: ignore[arg-type]
-
-
-def test_conflicts_are_errors() -> None:
-    def f() -> None: ...
-
-    source("REF-A", where="eq. 1", review="pending")(f)
-    with pytest.raises(ValueError, match="conflicting"):
-        source("REF-A", where="eq. 1", review="equation_read")(f)
-    scientific_method("example.a.b", operation="x.y")(f)
-    with pytest.raises(ValueError, match="exactly one"):
-        scientific_method("example.a.c", operation="x.y")(f)
-    with pytest.raises(ValueError):
-        infrastructure("serializes metadata")(f)
-
-
-def test_objects_without_attribute_storage_get_a_clear_error() -> None:
-    with pytest.raises(TypeError, match="sidecar manifest"):
-        source("REF-A", where="eq. 1")(len)
 
 
 # --- three-valued logic -----------------------------------------------------
@@ -380,23 +317,6 @@ def test_local_names_in_function_bodies_do_not_shadow() -> None:
     )
     record = next(r for r in scan_source(text, "m.py") if r["symbol"] == "f")
     assert record["status"] == "extracted"
-
-
-def test_metadata_cannot_be_mutated_through_returned_or_passed_objects() -> None:
-    conditions = ["C.finite"]
-
-    @scientific_method("example.a.b", operation="x.y", conditions=conditions)
-    @source("REF-X", where="eq. 1")
-    def f() -> None: ...
-
-    conditions.append("C.injected")
-    view = metadata_of(f)
-    assert view is not None
-    view["method"]["operation"] = "tampered"
-    view["method"]["conditions"].append("C.tampered")
-    again = metadata_of(f)
-    assert again is not None
-    assert again["method"] == {"method_id": "example.a.b", "operation": "x.y", "conditions": ["C.finite"]}
 
 
 # --- regressions from the second external review of 2026-12-10 ---------------

@@ -94,7 +94,7 @@ stateDiagram-v2
     disputed --> pending: inceleme olayıyla
 ```
 
-`locator` alanı `null` iken durum yalnızca `pending` olabilir; şema ve `scimeta_shim.source` bunu zorlar. Kaynağın baskısı ya da konumu değişirse durum `pending`e döner. `mapping_reviewed` durumuna `reviewer_independence: self` ile ulaşılabilir, ancak `release` politikası bu durumu bağımsız inceleme saymaz. Eski Kozmos kayıtlarındaki `read` değeri `equation_read` ve `self` olarak aktarılır.
+`locator` alanı `null` iken durum yalnızca `pending` olabilir; şema ve `ykn.source` (`src/ykn/citations/scimeta.py`) bunu zorlar. Kaynağın baskısı ya da konumu değişirse durum `pending`e döner. `mapping_reviewed` durumuna `reviewer_independence: self` ile ulaşılabilir, ancak `release` politikası bu durumu bağımsız inceleme saymaz. Eski Kozmos kayıtlarındaki `read` değeri `equation_read` ve `self` olarak aktarılır.
 
 ## Tanı kodları ve çıkış kodları
 
@@ -108,6 +108,8 @@ stateDiagram-v2
 | `SE2002` | Aynı kaynak ve konum için çelişen bağlantı |
 | `SE2003` | `release` politikasında konumu olmayan bağlantı |
 | `SE2004` | Bibliyografik kayıt dış kayıtla çelişiyor |
+| `SE2005` | Yinelenen kaynak kaydı: aynı `reference_id` ya da takma ad özdeş içerikle birden çok kez tanımlı |
+| `SE2006` | Çelişen kaynak kayıtları: aynı `reference_id` ya da takma ad farklı içerikle, ya da aynı DOI, arXiv ya da ISBN farklı kimliklerle tanımlı |
 | `SE3001` | Kaynak dosya ayrıştırılamadı |
 | `SE3002` | Dekoratör bağımsız değişkeni sabit değil; çıkarılamadı |
 | `SE3003` | Sınıflandırılmamış public simge |

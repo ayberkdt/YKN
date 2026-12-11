@@ -1,0 +1,25 @@
+[
+  {
+    "schema_version": "1.0",
+    "reference_id": "REF-SMITH-2016-SOFTWARE-CITATION",
+    "aliases": ["smith2016software"],
+    "kind": "article",
+    "title": "Software citation principles",
+    "authors": ["Arfon M. Smith", "Daniel S. Katz", "Kyle E. Niemeyer", "FORCE11 Software Citation Working Group"],
+    "year": 2016,
+    "edition": null,
+    "identifiers": {"doi": "10.7717/peerj-cs.86"},
+    "license": null,
+    "bibliographic_check": {"status": "confirmed", "checked_at": "2026-12-10", "source": "api.crossref.org/works/10.7717/peerj-cs.86"}
+  },
+  {
+    "schema_version": "1.0",
+    "reference_id": "REF-JCGM-100-2008",
+    "kind": "standard",
+    "title": "Evaluation of measurement data — Guide to the expression of uncertainty in measurement",
+    "authors": ["JCGM"],
+    "year": 2008,
+    "identifiers": {},
+    "bibliographic_check": {"status": "unchecked", "checked_at": null, "source": null}
+  }
+]

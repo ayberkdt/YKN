@@ -51,6 +51,22 @@ Context bundles (ROADMAP M3, memory/03_store_and_retrieval.md):
 
 A query on a store with defects, or on an id that is not on record, is a
 usage or schema error (``2``).
+
+Citations (ROADMAP P1, provenance/01_citations.md). ``check`` is the note
+store check since M1 and keeps that meaning; the SDK's ``check --offline``
+(architecture/02_sdk_design.md) is the same command with a flag:
+
+* ``check --offline [--policy P] [--config FILE] [--store DIR]``: run the
+  offline checks configured in ``[tool.ykn]`` of ``pyproject.toml``: the
+  citation check when ``references`` or ``sidecars`` are set, the note store
+  check when ``notes`` is set or ``--store`` is given. Nothing configured is a
+  usage error (``2``). The worst result wins: ``3`` a file could not be read,
+  ``2`` a schema error (``SE1xxx``) or note store defect, ``1`` any other
+  error under the policy (``SE2xxx``, ``SE3005``), ``0`` otherwise.
+* ``refs verify --online --cache DIR``: check every DOI against Crossref and
+  DataCite (the only command that uses the network, and only with
+  ``--online``); ``3`` if a service did not answer, ``1`` on a conflict or an
+  unresolved DOI, ``0`` otherwise. The store files are never rewritten.
 """
 
 from __future__ import annotations
@@ -61,12 +77,19 @@ import re
 import sys
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from enum import IntEnum
 from pathlib import Path
 from typing import Any, Final, TextIO
 
 from ykn import __version__
+from ykn._core.config import POLICIES, ConfigError, ProjectConfig, load_config, project_path
+from ykn._core.diagnostics import Diagnostic
 from ykn._core.identifiers import IdKind, is_valid
+from ykn.adapters.http import UrllibTransport
+from ykn.citations.check import CitationReport, check_citations, report_dict
+from ykn.citations.store import load_references
+from ykn.citations.verify import DEFAULT_MAX_AGE_DAYS, Transport, verify_references
 from ykn.memory import (
     DEFAULT_CANDIDATES,
     DEFAULT_LIMIT,
@@ -197,6 +220,7 @@ class _CommandError(Exception):
         code: ExitCode = ExitCode.USAGE_ERROR,
         defects: Sequence[FileDefect] = (),
         warnings: Sequence[str] = (),
+        diagnostics: Sequence[Diagnostic] = (),
     ) -> None:
         super().__init__(message)
         self.message = message
@@ -204,6 +228,7 @@ class _CommandError(Exception):
         self.code = code
         self.defects = tuple(defects)
         self.warnings = tuple(warnings)
+        self.diagnostics = tuple(diagnostics)
 
 
 @dataclass
@@ -259,21 +284,188 @@ def _bullets(items: Iterable[str]) -> list[str]:
     return lines or ["  (none)"]
 
 
-def _cmd_check(args: argparse.Namespace) -> _Reply:
-    loaded = _load(args.store)
+def _notes_check(store: str) -> tuple[ExitCode, dict[str, Any], list[str], list[str]]:
+    loaded = _load(store)
     code = ExitCode.OK
     if loaded.defects:
         code = ExitCode.INCOMPLETE if loaded.io_failed else ExitCode.USAGE_ERROR
     payload = {
-        "command": "check",
-        "store": args.store,
+        "store": store,
         "notes": len(loaded.files),
         "ok": loaded.ok,
         "defects": [d.as_dict() for d in loaded.defects],
     }
     lines = [str(d) for d in loaded.defects]
-    lines.append(f"{args.store}: {len(loaded.files)} note(s), {len(loaded.defects)} defect(s)")
-    return _Reply(code, payload, lines, list(loaded.warnings))
+    lines.append(f"{store}: {len(loaded.files)} note(s), {len(loaded.defects)} defect(s)")
+    return code, payload, lines, list(loaded.warnings)
+
+
+def _worst(codes: Iterable[ExitCode]) -> ExitCode:
+    """Combine exit codes: could not complete > usage or schema > policy > success."""
+    rank = {ExitCode.OK: 0, ExitCode.POLICY_VIOLATION: 1, ExitCode.USAGE_ERROR: 2}
+    return max(codes, key=lambda c: rank.get(c, 3), default=ExitCode.OK)
+
+
+def _config(args: argparse.Namespace) -> ProjectConfig:
+    try:
+        return load_config(None if args.config is None else Path(args.config))
+    except ConfigError as exc:
+        raise _CommandError(str(exc), kind="bad_config") from None
+    except OSError as exc:
+        raise _CommandError(
+            f"configuration could not be read: {exc}",
+            kind="config_unreadable",
+            code=ExitCode.INCOMPLETE,
+        ) from None
+
+
+def _citation_lines(report: CitationReport) -> list[str]:
+    lines = [str(d) for d in report.diagnostics]
+    store = report.store
+    lines.append(
+        f"references: {len(store.references)} from {len(store.files)} file(s); "
+        f"sidecars: {len(report.sidecars)} method(s), "
+        f"{sum(len(s.citations) for s in report.sidecars)} link(s); "
+        f"policy {report.policy}: {report.errors} error(s), {report.warnings} warning(s)"
+    )
+    return lines
+
+
+def _cmd_check(args: argparse.Namespace) -> _Reply:
+    if not args.offline:
+        if args.policy is not None or args.config is not None:
+            raise _CommandError(
+                "--policy and --config belong to 'check --offline'", kind="bad_usage"
+            )
+        code, found, text, notes_warnings = _notes_check(args.store or DEFAULT_STORE)
+        return _Reply(code, {"command": "check", **found}, text, notes_warnings)
+    config = _config(args)
+    warnings = list(config.warnings)
+    notes_store = args.store
+    if notes_store is None and config.notes is not None:
+        try:
+            notes_store = project_path(config.root, config.notes).as_posix()
+        except ConfigError as exc:
+            raise _CommandError(str(exc), kind="bad_config") from None
+    citations = bool(config.references or config.sidecars)
+    if not citations and notes_store is None:
+        raise _CommandError(
+            "nothing to check offline: configure references, sidecars or notes in "
+            "[tool.ykn] of pyproject.toml, or pass --store",
+            kind="nothing_configured",
+            warnings=warnings,
+        )
+    codes: list[ExitCode] = []
+    lines: list[str] = []
+    payload: dict[str, Any] = {
+        "command": "check",
+        "mode": "offline",
+        "config": None if config.source is None else config.source.as_posix(),
+        "policy": args.policy or config.policy,
+        "citations": None,
+        "notes": None,
+    }
+    if citations:
+        try:
+            report = check_citations(config, policy=args.policy)
+        except ConfigError as exc:
+            raise _CommandError(str(exc), kind="bad_config", warnings=warnings) from None
+        codes.append(ExitCode(report.outcome.value))
+        payload["citations"] = report_dict(report)
+        lines += _citation_lines(report)
+    if notes_store is not None:
+        code, notes_payload, notes_lines, notes_warnings = _notes_check(notes_store)
+        codes.append(code)
+        payload["notes"] = notes_payload
+        lines += notes_lines
+        warnings += notes_warnings
+    return _Reply(_worst(codes), payload, lines, warnings)
+
+
+# --- references (P1.5) ----------------------------------------------------------------
+
+
+def _cmd_refs_verify(args: argparse.Namespace) -> _Reply:
+    if not args.online:
+        raise _CommandError(
+            "refs verify contacts Crossref and DataCite; pass --online to allow the network",
+            kind="online_required",
+        )
+    config = _config(args)
+    if not config.references:
+        raise _CommandError(
+            "no reference store: set references in [tool.ykn] of pyproject.toml",
+            kind="nothing_configured",
+            warnings=config.warnings,
+        )
+    try:
+        store = load_references(config.root, config.references)
+    except ConfigError as exc:
+        raise _CommandError(str(exc), kind="bad_config") from None
+    errors = [d for d in store.diagnostics if d.severity == "error"]
+    if errors or store.io_failed:
+        raise _CommandError(
+            "the reference store has defects; fix them first ('ykn check --offline')",
+            kind="store_has_defects",
+            code=ExitCode.INCOMPLETE if store.io_failed else ExitCode.USAGE_ERROR,
+            diagnostics=store.diagnostics,
+            warnings=config.warnings,
+        )
+    transport: Transport = args.transport or UrllibTransport(
+        user_agent=f"ykn/{__version__} (+https://github.com/ayberkdt/YKN)", timeout=args.timeout
+    )
+    today = args.today or date.today()
+    cache = Path(args.cache)
+    try:
+        results = verify_references(
+            store.references.values(), transport, cache, today=today, max_age_days=args.max_age
+        )
+    except OSError as exc:
+        raise _CommandError(
+            f"the cache could not be written: {exc}",
+            kind="cache_unwritable",
+            code=ExitCode.INCOMPLETE,
+        ) from None
+    counts: dict[str, int] = {}
+    for result in results:
+        counts[result.status] = counts.get(result.status, 0) + 1
+    diagnostics = [
+        Diagnostic(
+            "SE2004",
+            "error",
+            store.references[r.reference_id].path,
+            r.reference_id,
+            "; ".join(r.mismatches),
+        )
+        for r in results
+        if r.status == "conflict"
+    ]
+    code = ExitCode.OK
+    if counts.get("unavailable"):
+        code = ExitCode.INCOMPLETE
+    elif counts.get("conflict") or counts.get("unresolved"):
+        code = ExitCode.POLICY_VIOLATION
+    payload = {
+        "command": "refs verify",
+        "mode": "online",
+        "config": None if config.source is None else config.source.as_posix(),
+        "cache": cache.as_posix(),
+        "checked_on": today.isoformat(),
+        "summary": dict(sorted(counts.items())),
+        "results": [r.as_dict() for r in results],
+        "diagnostics": [d.as_dict() for d in diagnostics],
+    }
+    lines = []
+    for r in results:
+        origin = f" via {r.service}" if r.service else ""
+        cached = " (cached)" if r.cached else ""
+        lines.append(f"{r.reference_id}: {r.status}{origin}{cached}  [stored: {r.stored_status}]")
+        detail = "; ".join(r.mismatches) or r.message
+        if detail:
+            lines.append(f"    {detail}")
+    summary = ", ".join(f"{n} {status}" for status, n in sorted(counts.items())) or "nothing"
+    lines.append(f"{len(results)} reference(s): {summary}; the store files were not changed")
+    return _Reply(code, payload, lines, list(config.warnings))
 
 
 def _cmd_show(args: argparse.Namespace) -> _Reply:
@@ -524,10 +716,14 @@ def _run(args: argparse.Namespace) -> int:
             body = {"command": args.name, "error": error}
             if exc.defects:
                 body["defects"] = [d.as_dict() for d in exc.defects]
+            if exc.diagnostics:
+                body["diagnostics"] = [d.as_dict() for d in exc.diagnostics]
             emit_json(body, warnings=exc.warnings)
         else:
             for defect in exc.defects:
                 print(defect, file=sys.stderr)
+            for diagnostic in exc.diagnostics:
+                print(diagnostic, file=sys.stderr)
             print(f"ykn {args.name}: error: {exc.message}", file=sys.stderr)
         return int(exc.code)
     if args.json:
@@ -564,6 +760,18 @@ def _candidates(text: str) -> int:
     if re.fullmatch(r"[0-9]{1,2}", text) is None or int(text) > MAX_LIMIT:
         raise argparse.ArgumentTypeError(f"an integer from 0 to {MAX_LIMIT}")
     return int(text)
+
+
+def _max_age(text: str) -> int:
+    if re.fullmatch(r"[0-9]{1,4}", text) is None or int(text) > 3650:
+        raise argparse.ArgumentTypeError("an integer from 0 to 3650 (days)")
+    return int(text)
+
+
+def _timeout(text: str) -> float:
+    if re.fullmatch(r"[0-9]{1,3}(\.[0-9]{1,3})?", text) is None or not 1 <= float(text) <= 120:
+        raise argparse.ArgumentTypeError("a number of seconds from 1 to 120")
+    return float(text)
 
 
 def _namespace(text: str) -> str:
@@ -611,7 +819,26 @@ def build_parser() -> argparse.ArgumentParser:
             sub.add_argument("id", metavar=target)
         common(sub, name, handler)
 
-    add("check", _cmd_check, "validate every note file of the store", None)
+    text = (
+        "validate every note file of the store; with --offline, run the project's offline "
+        "checks configured in [tool.ykn] (references, sidecars, notes)"
+    )
+    sub = commands.add_parser("check", help=text, description=text)
+    sub.add_argument(
+        "--offline",
+        action="store_true",
+        help="run the configured offline checks (citations and, if configured, notes)",
+    )
+    sub.add_argument("--policy", choices=POLICIES, default=None, help="override [tool.ykn] policy")
+    sub.add_argument("--config", default=None, metavar="FILE", help="default: ./pyproject.toml")
+    sub.add_argument(
+        "--store",
+        default=None,
+        metavar="DIR",
+        help=f"note store directory (default without --offline: {DEFAULT_STORE})",
+    )
+    sub.add_argument("--json", action="store_true", help="print one JSON response")
+    sub.set_defaults(handler=_cmd_check, name="check")
     add("show", _cmd_show, "show a note, its standing and the reasons", "ID[@REV]")
     add("why", _cmd_why, "standing with reasons and the footprint of a note", "ID[@REV]")
     add("impact", _cmd_impact, "current notes resting on a note, and attempts at it", "ID")
@@ -660,6 +887,27 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--body", action="store_true", help="include the Markdown body of each note")
     common(sub, "bundle", _cmd_bundle)
 
+    text = "the reference store"
+    refs = commands.add_parser("refs", help=text, description=text)
+    actions = refs.add_subparsers(dest="action", metavar="<action>")
+    text = "verify DOIs against Crossref and DataCite (needs --online; writes only the cache)"
+    sub = actions.add_parser("verify", help=text, description=text)
+    sub.add_argument("--online", action="store_true", help="allow the network (required)")
+    sub.add_argument("--cache", required=True, metavar="DIR", help="dated response cache")
+    sub.add_argument("--config", default=None, metavar="FILE", help="default: ./pyproject.toml")
+    sub.add_argument(
+        "--max-age",
+        type=_max_age,
+        default=DEFAULT_MAX_AGE_DAYS,
+        metavar="DAYS",
+        help=f"reuse cached answers up to this age, 0 to 3650 (default: {DEFAULT_MAX_AGE_DAYS})",
+    )
+    sub.add_argument(
+        "--timeout", type=_timeout, default=15.0, metavar="S", help="seconds, 1 to 120 (default 15)"
+    )
+    sub.add_argument("--json", action="store_true", help="print one JSON response")
+    sub.set_defaults(handler=_cmd_refs_verify, name="refs verify")
+
     text = "the rebuildable note index"
     index = commands.add_parser("index", help=text, description=text)
     actions = index.add_subparsers(dest="action", metavar="<action>")
@@ -670,8 +918,17 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """Run the CLI and return its exit code; never raises ``SystemExit``."""
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    transport: Transport | None = None,
+    today: date | None = None,
+) -> int:
+    """Run the CLI and return its exit code; never raises ``SystemExit``.
+
+    ``transport`` and ``today`` replace the network transport and the clock
+    of ``refs verify`` (tests inject a fake; no test reaches the network).
+    """
     parser = build_parser()
     try:
         args = parser.parse_args(None if argv is None else list(argv))
@@ -685,4 +942,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not hasattr(args, "handler"):
         print(f"ykn {args.command}: error: no action given", file=sys.stderr)
         return int(ExitCode.USAGE_ERROR)
+    args.transport = transport
+    args.today = today
     return _run(args)
