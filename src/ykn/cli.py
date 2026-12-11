@@ -67,6 +67,29 @@ store check since M1 and keeps that meaning; the SDK's ``check --offline``
   DataCite (the only command that uses the network, and only with
   ``--online``); ``3`` if a service did not answer, ``1`` on a conflict or an
   unresolved DOI, ``0`` otherwise. The store files are never rewritten.
+
+Code catalog and method discovery (ROADMAP P2, provenance/03_registry.md,
+agents/01_discovery.md). The catalog is read statically, never by importing
+project code, and is not tracked in Git (ADR-0003); its default path is
+``[tool.ykn] catalog``, else ``.science/catalog.json``:
+
+* ``catalog build [--root DIR]... [--output FILE]``: scan the roots and write
+  the catalog; ``2`` on conflicting declarations (``SE3005``, ``SE2002``;
+  nothing is written), ``3`` if an input could not be read.
+* ``catalog check [--catalog FILE | --digest SHA256]``: build in memory and
+  compare digests; ``1`` when the catalog is stale or was edited (``SE3006``),
+  ``2`` when there is no catalog.
+* ``method find --operation OP [--require NAME=VALUE]... [--known
+  COND=CHECK[:REASON]]... [--include-conditional] [--include-incompatible]
+  [--limit N] [--cursor C]``: candidates in the shape of
+  ``schemas/find_response.schema.json``; only ``compatible`` ones unless asked,
+  and ``unknown`` never yields ``compatible`` (gate G2). A stale catalog is a
+  ``catalog_stale`` warning; a catalog that fails its own digest is ``2``.
+* ``method show ID [--detail SECTIONS]`` and ``method compare A B``.
+
+``show`` and ``search --method-id`` resolve a note's ``method_id`` against the
+catalog when one is found (``code_link``); without a catalog the link stays
+``pending``.
 """
 
 from __future__ import annotations
@@ -85,8 +108,32 @@ from typing import Any, Final, TextIO
 from ykn import __version__
 from ykn._core.config import POLICIES, ConfigError, ProjectConfig, load_config, project_path
 from ykn._core.diagnostics import Diagnostic
+from ykn._core.enums import Check
+from ykn._core.errors import SchemaError, StaleCatalog
 from ykn._core.identifiers import IdKind, is_valid
 from ykn.adapters.http import UrllibTransport
+from ykn.catalog.build import (
+    DEFAULT_CATALOG,
+    Catalog,
+    build_catalog,
+    collect_inputs,
+    freshness,
+    load_catalog,
+    write_catalog,
+)
+from ykn.catalog.query import (
+    DEFAULT_LIMIT as FIND_DEFAULT_LIMIT,
+)
+from ykn.catalog.query import (
+    MAX_LIMIT as FIND_MAX_LIMIT,
+)
+from ykn.catalog.query import (
+    SECTIONS,
+    QueryError,
+    compare_methods,
+    find_methods,
+    show_method,
+)
 from ykn.citations.check import CitationReport, check_citations, report_dict
 from ykn.citations.store import load_references
 from ykn.citations.verify import DEFAULT_MAX_AGE_DAYS, Transport, verify_references
@@ -240,6 +287,7 @@ class _Reply:
     lines: list[str]
     warnings: list[str] = field(default_factory=list)
     next_cursor: str | None = None
+    catalog_digest: str | None = None
 
 
 def _load(store: str) -> LoadedStore:
@@ -487,10 +535,11 @@ def _cmd_show(args: argparse.Namespace) -> _Reply:
         "reasons": reasons,
         "body": note_file.body,
     }
+    warnings: list[str] = []
+    link_line = ""
     if "method_id" in header:
-        # The note side of the link to code; the static catalog (P2) that
-        # would confirm the code declares this method is not written yet.
-        payload["code_link"] = {"method_id": header["method_id"], "catalog": "pending"}
+        link, link_line, warnings = _code_link(header["method_id"], args.catalog)
+        payload["code_link"] = link
     lines = [f"{name}@{key[1]} ({header['kind']})  file: {note_file.path}"]
     if key[1] != current:
         lines.append(f"older revision; current is @{current}")
@@ -499,13 +548,13 @@ def _cmd_show(args: argparse.Namespace) -> _Reply:
         if name in header:
             lines.append(f"{name}: {header[name]}")
     if "method_id" in header:
-        lines.append(f"method_id: {header['method_id']} (code catalog not written; link unchecked)")
+        lines.append(f"method_id: {header['method_id']} {link_line}")
     for name in ("uses", "gaps", "sources"):
         if header.get(name):
             lines += [f"{name}:", *_bullets(header[name])]
     if note_file.body.strip():
         lines += ["", note_file.body.strip("\n")]
-    return _Reply(ExitCode.OK, payload, lines)
+    return _Reply(ExitCode.OK, payload, lines, warnings)
 
 
 def _cmd_why(args: argparse.Namespace) -> _Reply:
@@ -608,10 +657,17 @@ def _cmd_search(args: argparse.Namespace) -> _Reply:
         except SearchError as exc:
             raise _CommandError(exc.message, kind=exc.kind, warnings=warnings) from None
     if args.method_id is not None:
-        warnings.append(
-            "catalog_pending: the static code catalog (phase P2) is not written; "
-            "method_id is matched in the notes only, not checked against code"
-        )
+        catalog, problem = _note_catalog(args.catalog)
+        if catalog is None:
+            warnings.append(
+                f"catalog_pending: {problem}; method_id is matched in the notes only, "
+                "not checked against code"
+            )
+        elif catalog.method(args.method_id) is None:
+            warnings.append(
+                f"catalog_missing_method: {args.method_id} is not declared in the code catalog "
+                f"{catalog.path} ({catalog.digest})"
+            )
     rows = []
     for meta, score in page.matches:
         row: dict[str, Any] = {
@@ -706,6 +762,336 @@ def _cmd_bundle(args: argparse.Namespace) -> _Reply:
     return _Reply(ExitCode.OK, payload, lines, list(loaded.warnings))
 
 
+# --- catalog and method discovery (P2) ------------------------------------------------------
+
+_MAX_WARNING: Final = 300
+_CHECKS: Final = frozenset(c.value for c in Check)
+
+
+def _clip(text: str) -> str:
+    return text if len(text) <= _MAX_WARNING else text[: _MAX_WARNING - 3] + "..."
+
+
+def _catalog_path(config: ProjectConfig, given: str | None) -> Path:
+    """``--catalog`` as typed (relative to the working directory), else the configured
+    path, else :data:`DEFAULT_CATALOG`, both relative to the project."""
+    if given is not None:
+        return Path(given)
+    try:
+        return project_path(config.root, config.catalog or DEFAULT_CATALOG)
+    except ConfigError as exc:
+        raise _CommandError(str(exc), kind="bad_config") from None
+
+
+def _note_catalog(given: str | None) -> tuple[Catalog | None, str]:
+    """The catalog a note command links to, or ``None`` and why (never an error)."""
+    try:
+        config = load_config()
+    except (ConfigError, OSError) as exc:
+        if given is None:
+            return None, f"no code catalog: the configuration could not be read ({exc})"
+        config = ProjectConfig(root=Path.cwd())
+    try:
+        path = _catalog_path(config, given)
+    except _CommandError as exc:
+        return None, f"no code catalog: {exc.message}"
+    if not path.is_file():
+        return None, f"no code catalog at {path.as_posix()} (run 'ykn catalog build')"
+    try:
+        return load_catalog(path), ""
+    except (SchemaError, StaleCatalog, OSError) as exc:
+        return None, f"the code catalog {path.as_posix()} cannot be used: {exc}"
+
+
+def _code_link(method_id: str, given: str | None) -> tuple[dict[str, Any], str, list[str]]:
+    catalog, problem = _note_catalog(given)
+    if catalog is None:
+        warnings = [] if problem.startswith("no code catalog") else [_clip(problem)]
+        return (
+            {"method_id": method_id, "catalog": "pending"},
+            "(no code catalog; link unchecked)",
+            warnings,
+        )
+    entry = catalog.method(method_id)
+    link: dict[str, Any] = {
+        "method_id": method_id,
+        "catalog": "found" if entry is not None else "not_declared",
+        "catalog_path": catalog.path,
+        "catalog_digest": catalog.digest,
+    }
+    if entry is None:
+        return (
+            link,
+            f"(not declared in the code catalog {catalog.path})",
+            [_clip(f"catalog_missing_method: {method_id} is not declared in {catalog.path}")],
+        )
+    link.update(
+        {
+            "symbol": entry.get("symbol"),
+            "location": entry.get("location"),
+            "operation": entry.get("operation"),
+            "complete": entry.get("complete"),
+        }
+    )
+    return link, f"-> {entry.get('symbol')} at {entry.get('location')}", []
+
+
+def _collect(config: ProjectConfig, roots: Sequence[str] | None) -> Any:
+    try:
+        inputs = collect_inputs(config, roots=roots)
+    except ConfigError as exc:
+        raise _CommandError(str(exc), kind="bad_config", warnings=config.warnings) from None
+    if inputs.io_failed:
+        raise _CommandError(
+            "some inputs could not be read; nothing was built",
+            kind="inputs_unreadable",
+            code=ExitCode.INCOMPLETE,
+            diagnostics=inputs.diagnostics,
+            warnings=config.warnings,
+        )
+    return inputs
+
+
+def _build(config: ProjectConfig, inputs: Any) -> Any:
+    result = build_catalog(
+        inputs.sources,
+        settings=inputs.settings,
+        sidecars=inputs.sidecars,
+        references=inputs.references,
+        reference_digests=inputs.reference_digests,
+        diagnostics=inputs.diagnostics,
+    )
+    if result.conflicts:
+        raise _CommandError(
+            f"{len(result.conflicts)} conflicting declaration(s); nothing was written",
+            kind="conflicting_declarations",
+            diagnostics=result.conflicts,
+            warnings=config.warnings,
+        )
+    return result
+
+
+def _cmd_catalog_build(args: argparse.Namespace) -> _Reply:
+    config = _config(args)
+    result = _build(config, _collect(config, args.root))
+    catalog = result.catalog
+    assert catalog is not None
+    target = Path(args.output) if args.output is not None else _catalog_path(config, None)
+    try:
+        write_catalog(catalog, target)
+    except OSError as exc:
+        raise _CommandError(
+            f"the catalog could not be written: {exc}",
+            kind="catalog_unwritable",
+            code=ExitCode.INCOMPLETE,
+        ) from None
+    summary = catalog["summary"]
+    payload = {
+        "command": "catalog build",
+        "catalog": target.as_posix(),
+        "summary": summary,
+        "inputs": len(catalog["inputs"]),
+        "diagnostics": catalog["diagnostics"],
+    }
+    lines = [str(d) for d in result.diagnostics]
+    statuses = ", ".join(f"{n} {k}" for k, n in summary["symbols"].items()) or "no symbols"
+    lines.append(
+        f"catalog {target.as_posix()}: {summary['methods']} method(s); symbols: {statuses}; "
+        f"{len(result.diagnostics)} diagnostic(s)"
+    )
+    lines.append(f"digest: {catalog['digest']}  (not tracked in Git, ADR-0003)")
+    return _Reply(ExitCode.OK, payload, lines, list(config.warnings), None, catalog["digest"])
+
+
+def _cmd_catalog_check(args: argparse.Namespace) -> _Reply:
+    config = _config(args)
+    path: Path | None = None
+    catalog: Catalog | None = None
+    diagnostics: list[Diagnostic] = []
+    if args.digest is not None:
+        if not is_valid(IdKind.DIGEST, args.digest):
+            raise _CommandError(f"not a digest: {args.digest!r}", kind="bad_usage")
+        recorded = args.digest
+    else:
+        path = _catalog_path(config, args.catalog)
+        if not path.is_file():
+            raise _CommandError(
+                f"no catalog at {path.as_posix()}; run 'ykn catalog build'",
+                kind="catalog_not_found",
+            )
+        try:
+            catalog = load_catalog(path)
+        except StaleCatalog as exc:
+            diagnostics.append(Diagnostic(exc.code, "error", path.as_posix(), None, exc.message))
+            recorded = None
+        except SchemaError as exc:
+            raise _CommandError(exc.message, kind="catalog_unreadable") from None
+        except OSError as exc:
+            raise _CommandError(
+                f"the catalog could not be read: {exc}",
+                kind="catalog_unreadable",
+                code=ExitCode.INCOMPLETE,
+            ) from None
+        else:
+            recorded = catalog.digest
+    roots = args.root
+    if roots is None and catalog is not None:
+        roots = list(catalog.document["settings"]["roots"])
+    inputs = _collect(config, roots)
+    result = _build(config, inputs)
+    assert result.catalog is not None
+    current = result.catalog["digest"]
+    changes: list[str] = []
+    if recorded is not None and recorded != current:
+        where = path.as_posix() if path is not None else "--digest"
+        if catalog is not None:
+            changes = freshness(catalog, inputs)
+        message = f"catalog digest {recorded} does not match the working tree ({current})"
+        diagnostics.append(Diagnostic("SE3006", "error", where, None, message))
+    code = ExitCode.POLICY_VIOLATION if diagnostics else ExitCode.OK
+    payload = {
+        "command": "catalog check",
+        "catalog": None if path is None else path.as_posix(),
+        "recorded": recorded,
+        "current": current,
+        "fresh": not diagnostics,
+        "changes": changes,
+        "diagnostics": [d.as_dict() for d in diagnostics],
+    }
+    lines = [str(d) for d in diagnostics] + [f"  {c}" for c in changes]
+    lines.append(
+        "catalog is fresh" if not diagnostics else "catalog is stale; run 'ykn catalog build'"
+    )
+    return _Reply(code, payload, lines, list(config.warnings))
+
+
+def _open_catalog(args: argparse.Namespace) -> tuple[Catalog, list[str]]:
+    config = _config(args)
+    path = _catalog_path(config, args.catalog)
+    if not path.is_file():
+        raise _CommandError(
+            f"no catalog at {path.as_posix()}; run 'ykn catalog build'", kind="catalog_not_found"
+        )
+    try:
+        catalog = load_catalog(path)
+    except (SchemaError, StaleCatalog) as exc:
+        raise _CommandError(f"{exc}; run 'ykn catalog build'", kind="catalog_unreadable") from None
+    except OSError as exc:
+        raise _CommandError(
+            f"the catalog could not be read: {exc}",
+            kind="catalog_unreadable",
+            code=ExitCode.INCOMPLETE,
+        ) from None
+    warnings = list(config.warnings)
+    try:
+        inputs = collect_inputs(config, roots=list(catalog.document["settings"]["roots"]))
+    except (ConfigError, OSError) as exc:
+        warnings.append(f"catalog_unchecked: freshness not checked ({exc})")
+    else:
+        changes = freshness(catalog, inputs)
+        if changes:
+            warnings.append(
+                "catalog_stale: " + "; ".join(changes) + "; answers come from the catalog file "
+                "(run 'ykn catalog build' or read the code)"
+            )
+    return catalog, [_clip(w) for w in warnings]
+
+
+def _require(text: str) -> tuple[str, bool | int | str]:
+    name, sep, value = text.partition("=")
+    if not sep or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]{0,63}", name) is None or not value:
+        raise argparse.ArgumentTypeError("NAME=VALUE, such as positive_weights=true")
+    if value in {"true", "false"}:
+        return name, value == "true"
+    if re.fullmatch(r"-?[0-9]{1,18}", value):
+        return name, int(value)
+    return name, value
+
+
+def _known(text: str) -> tuple[str, object]:
+    name, sep, value = text.partition("=")
+    check, _, reason = value.partition(":")
+    if not sep or not is_valid(IdKind.CONDITION_ID, name) or check not in _CHECKS:
+        raise argparse.ArgumentTypeError(
+            "CONDITION=CHECK[:REASON], such as C.covariance_psd=pass; not_applicable needs a reason"
+        )
+    if check == "not_applicable" and not reason.strip():
+        raise argparse.ArgumentTypeError("not_applicable needs the rule and its reason")
+    return name, {"check": check, "reason": reason} if reason else check
+
+
+def _cmd_method_find(args: argparse.Namespace) -> _Reply:
+    catalog, warnings = _open_catalog(args)
+    try:
+        page = find_methods(
+            catalog,
+            operation=args.operation,
+            require=dict(args.require or []),
+            known=dict(args.known or []),
+            include_conditional=args.include_conditional,
+            include_incompatible=args.include_incompatible,
+            limit=args.limit,
+            cursor=args.cursor,
+        )
+    except QueryError as exc:
+        raise _CommandError(exc.message, kind=exc.kind, warnings=warnings) from None
+    warnings = [*warnings, *page.warnings][:16]
+    # The JSON answer is exactly schemas/find_response.schema.json: no other field.
+    payload = {"matches": list(page.matches)}
+    shown = f"{len(page.matches)} of {page.total}"
+    lines = [f"{shown} candidate(s) for {args.operation}; a match class is not evidence"]
+    for row in page.matches:
+        lines.append(f"  [{row['status']}] {row['method_id']}  {row['symbol']}  {row['location']}")
+        if row["missing"]:
+            lines.append(f"      unknown: {', '.join(row['missing'])}")
+        if row["conflicts"]:
+            lines.append(f"      conflicts: {', '.join(row['conflicts'])}")
+    if page.next_cursor:
+        lines.append(f"more: --cursor {page.next_cursor}")
+    return _Reply(ExitCode.OK, payload, lines, warnings, page.next_cursor, catalog.digest)
+
+
+def _cmd_method_show(args: argparse.Namespace) -> _Reply:
+    catalog, warnings = _open_catalog(args)
+    sections = [s.strip() for s in args.detail.split(",") if s.strip()]
+    try:
+        found = show_method(catalog, args.id, sections or ["summary"])
+    except QueryError as exc:
+        raise _CommandError(exc.message, kind=exc.kind, warnings=warnings) from None
+    payload = {"command": "method show", **found}
+    lines = [f"{args.id}  (catalog {catalog.digest})"]
+    for name, value in found["sections"].items():
+        text = json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2)
+        lines += [f"{name}:", *(f"  {line}" for line in text.splitlines())]
+    return _Reply(ExitCode.OK, payload, lines, warnings, None, catalog.digest)
+
+
+def _cmd_method_compare(args: argparse.Namespace) -> _Reply:
+    catalog, warnings = _open_catalog(args)
+    try:
+        found = compare_methods(catalog, args.a, args.b)
+    except QueryError as exc:
+        raise _CommandError(exc.message, kind=exc.kind, warnings=warnings) from None
+    payload = {"command": "method compare", **found}
+    lines = [f"{args.a} vs {args.b} (no ranking; differences only)"]
+    lines.append(f"same: {', '.join(found['same']) or '(none)'}")
+    for name, diff in found["differences"].items():
+        lines.append(f"{name}: {json.dumps(diff, ensure_ascii=False, sort_keys=True)}")
+    return _Reply(ExitCode.OK, payload, lines, warnings, None, catalog.digest)
+
+
+def _find_limit(text: str) -> int:
+    if re.fullmatch(r"[0-9]{1,2}", text) is None or not 1 <= int(text) <= FIND_MAX_LIMIT:
+        raise argparse.ArgumentTypeError(f"an integer from 1 to {FIND_MAX_LIMIT}")
+    return int(text)
+
+
+def _operation(text: str) -> str:
+    if len(text) > 160 or not is_valid(IdKind.OPERATION, text):
+        raise argparse.ArgumentTypeError("an operation such as 'uq.covariance.propagate'")
+    return text
+
+
 def _run(args: argparse.Namespace) -> int:
     """Run a note command, print human or JSON output and return the exit code."""
     try:
@@ -732,6 +1118,7 @@ def _run(args: argparse.Namespace) -> int:
             warnings=reply.warnings,
             truncated=reply.next_cursor is not None,
             next_cursor=reply.next_cursor,
+            catalog_digest=reply.catalog_digest,
         )
     else:
         for warning in reply.warnings:
@@ -813,6 +1200,21 @@ def build_parser() -> argparse.ArgumentParser:
             help="index file (default: <store>/.ykn/index.sqlite)",
         )
 
+    def catalog_option(sub: argparse.ArgumentParser, what: str) -> None:
+        sub.add_argument(
+            "--catalog",
+            default=None,
+            metavar="FILE",
+            help=f"{what} (default: [tool.ykn] catalog, else {DEFAULT_CATALOG})",
+        )
+
+    def config_option(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument("--config", default=None, metavar="FILE", help="default: ./pyproject.toml")
+
+    def plain(sub: argparse.ArgumentParser, name: str, handler: Any) -> None:
+        sub.add_argument("--json", action="store_true", help="print one JSON response")
+        sub.set_defaults(handler=handler, name=name)
+
     def add(name: str, handler: Any, help_text: str, target: str | None) -> None:
         sub = commands.add_parser(name, help=help_text, description=help_text)
         if target is not None:
@@ -839,7 +1241,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub.add_argument("--json", action="store_true", help="print one JSON response")
     sub.set_defaults(handler=_cmd_check, name="check")
-    add("show", _cmd_show, "show a note, its standing and the reasons", "ID[@REV]")
+    text = "show a note, its standing and the reasons"
+    sub = commands.add_parser("show", help=text, description=text)
+    sub.add_argument("id", metavar="ID[@REV]")
+    catalog_option(sub, "code catalog for the method_id link")
+    common(sub, "show", _cmd_show)
     add("why", _cmd_why, "standing with reasons and the footprint of a note", "ID[@REV]")
     add("impact", _cmd_impact, "current notes resting on a note, and attempts at it", "ID")
 
@@ -859,6 +1265,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub.add_argument("--cursor", default=None, help="next_cursor of the previous page")
     index_option(sub)
+    catalog_option(sub, "code catalog checked for --method-id")
     common(sub, "search", _cmd_search)
 
     text = "context bundle for a language model: the basis of a note within a budget"
@@ -915,6 +1322,86 @@ def build_parser() -> argparse.ArgumentParser:
     sub = actions.add_parser("build", help=text, description=text)
     index_option(sub)
     common(sub, "index build", _cmd_index_build)
+
+    text = "the static code catalog (never imports project code)"
+    group = commands.add_parser("catalog", help=text, description=text)
+    actions = group.add_subparsers(dest="action", metavar="<action>")
+    text = "scan the configured roots and write the catalog (not tracked in Git, ADR-0003)"
+    sub = actions.add_parser("build", help=text, description=text)
+    config_option(sub)
+    sub.add_argument(
+        "--root", action="append", default=None, metavar="DIR", help="scan this root (repeatable)"
+    )
+    sub.add_argument(
+        "--output",
+        default=None,
+        metavar="FILE",
+        help=f"catalog file (default: [tool.ykn] catalog, else {DEFAULT_CATALOG})",
+    )
+    plain(sub, "catalog build", _cmd_catalog_build)
+    text = "check that the catalog matches the working tree (1 when stale, SE3006)"
+    sub = actions.add_parser("check", help=text, description=text)
+    config_option(sub)
+    catalog_option(sub, "catalog file")
+    sub.add_argument(
+        "--root", action="append", default=None, metavar="DIR", help="scan this root (repeatable)"
+    )
+    sub.add_argument(
+        "--digest", default=None, metavar="SHA256", help="compare with this digest, not a file"
+    )
+    plain(sub, "catalog check", _cmd_catalog_check)
+
+    text = "method discovery over the catalog (a match class is not evidence)"
+    group = commands.add_parser("method", help=text, description=text)
+    actions = group.add_subparsers(dest="action", metavar="<action>")
+    text = "candidate methods for an operation, compatible first; unknown is never compatible"
+    sub = actions.add_parser("find", help=text, description=text)
+    sub.add_argument("--operation", type=_operation, required=True, metavar="OP")
+    sub.add_argument(
+        "--require",
+        type=_require,
+        action="append",
+        metavar="NAME=VALUE",
+        help="required capability, such as positive_weights=true (repeatable)",
+    )
+    sub.add_argument(
+        "--known",
+        type=_known,
+        action="append",
+        metavar="COND=CHECK[:REASON]",
+        help="known condition result, such as C.covariance_psd=pass (repeatable)",
+    )
+    sub.add_argument("--include-conditional", action="store_true", help="also list conditional")
+    sub.add_argument("--include-incompatible", action="store_true", help="also list incompatible")
+    sub.add_argument(
+        "--limit",
+        type=_find_limit,
+        default=FIND_DEFAULT_LIMIT,
+        help=f"matches per page, 1 to {FIND_MAX_LIMIT} (default: {FIND_DEFAULT_LIMIT})",
+    )
+    sub.add_argument("--cursor", default=None, help="next_cursor of the previous page")
+    catalog_option(sub, "catalog file")
+    config_option(sub)
+    plain(sub, "method find", _cmd_method_find)
+    text = "one method's contract, section by section"
+    sub = actions.add_parser("show", help=text, description=text)
+    sub.add_argument("id", metavar="METHOD_ID")
+    sub.add_argument(
+        "--detail",
+        default="summary",
+        metavar="SECTIONS",
+        help=f"comma-separated, from: {', '.join(SECTIONS)} (default: summary)",
+    )
+    catalog_option(sub, "catalog file")
+    config_option(sub)
+    plain(sub, "method show", _cmd_method_show)
+    text = "differences between two methods' contracts (no ranking)"
+    sub = actions.add_parser("compare", help=text, description=text)
+    sub.add_argument("a", metavar="METHOD_ID")
+    sub.add_argument("b", metavar="METHOD_ID")
+    catalog_option(sub, "catalog file")
+    config_option(sub)
+    plain(sub, "method compare", _cmd_method_compare)
     return parser
 
 

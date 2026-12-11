@@ -27,6 +27,7 @@ references = ["bibliography/references.json"]
 policy = "release"
 public-manifest = "api_snapshot.json"
 notes = "notes"
+catalog = ".science/catalog.json"
 """,
     )
     config = load_config(path)
@@ -40,6 +41,7 @@ notes = "notes"
         policy="release",
         public_manifest="api_snapshot.json",
         notes="notes",
+        catalog=".science/catalog.json",
     )
 
 
@@ -72,6 +74,7 @@ def test_the_old_table_name_is_not_read_but_warned(tmp_path: Path) -> None:
         ('[tool.ykn]\nsidecars = ["science/../../x/*.json"]\n', "may not leave"),
         ('[tool.ykn]\nreferences = ["C:\\\\refs.json"]\n', "relative"),
         ('[tool.ykn]\nnotes = "~/notes"\n', "relative"),
+        ('[tool.ykn]\ncatalog = "../catalog.json"\n', "may not leave"),
         ('[tool.ykn]\nreferences = [" x.json"]\n', "surrounding spaces"),
         ("[tool.ykn\n", "not valid TOML"),
         ('tool = "x"\n', "not a table"),

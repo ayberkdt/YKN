@@ -136,6 +136,25 @@ V-60 bu makinede tek koşudur, genel bir başarım iddiası değildir. Aynı bet
 
 Bu makinede doğrulanmayan: gerçek Crossref ve DataCite yanıtlarıyla `refs verify` (ağ yok; yanıt biçimleri hizmetlerin belgelerinden değil, kodda okunan alanlardan elle yazılmış sahte yanıtlarla sınandı, `pending`); Windows ve macOS'ta koşu; Kozmos pilotu (P1.6, depo bu ortamda yok, `pending`); M1 kipinde temiz ortamda kopyalanan dosyayla içe aktarma (ADR-0002 kabul testi, `pending`).
 
+### 11 Aralık 2026, P2 yöntem sözleşmesi, statik katalog ve `method find`, `show`, `compare`
+
+Ortam: Linux konteyneri, Python 3.13.18, pytest 9.1.1, jsonschema 4.26, ruff 0.16.9, mypy 2.3.1. Paket kurulmadı; komutlar kaynak ağacından (`PYTHONPATH=src`) koştu. Ağ kullanılmadı. Taranan bütün projeler testlerin ya da `/tmp` altında elle yazılmış sentetik ağaçlardır; hiçbiri içe aktarılmadı.
+
+| Kayıt | Komut | Sonuç |
+|---|---|---|
+| V-61 | `python3 -m pytest -q` (`tests` ve `prototypes`) | 867 geçti (815 `tests`, 52 `prototypes`), 0 kalan, 0 atlanan; çıkış 0. Prototipin üç değerli mantık ve tarayıcı testleri `tests/unit/test_logic.py` ve `tests/unit/test_catalog_scan.py` içinde pakete karşı koşar; `prototypes/logic3.py` ve `prototypes/scan.py` silindi |
+| V-62 | `ruff check src tests tools`; `ruff format --check src tests` | İkisi de çıkış 0 |
+| V-63 | `mypy --strict src` | 31 kaynak dosyada sorun yok, çıkış 0 |
+| V-64 | `python3 tools/check_blueprint.py` | 51 belge, 0 kusur, çıkış 0; `check` ve `match` enumları artık `src/ykn/contracts/logic.py` ile karşılaştırılır |
+| V-65 | `tests/unit/test_method_spec.py` | `schemas/method.schema.json` (`jsonschema` ile) ve elle yazılmış doğrulayıcı 96 örneğin hepsinde aynı kararı verdi; belgelenmiş dört daha katı yerde şema kabul, doğrulayıcı ret verdi |
+| V-66 | İlk satırı `raise RuntimeError(...)` olan sentetik projede `ykn catalog build`, `ykn method find --operation uq.covariance.propagate --include-conditional --json` | Çıkış 0 ve 0; tek yöntem `conditional`, eksik koşullar `C.shape_compatible`, `A.finite_second_moments` |
+| V-67 | Aynı projede kaynak dosyaya bir yorum satırı eklenip `ykn catalog check`, satır silinip yeniden | Çıkış 1 (`SE3006`), sonra 0 |
+| V-68 | Bu deponun kaynağında `ykn catalog build --root src --output /tmp/ykn-self.json` iki kez, `cmp`; `ykn catalog check --root src --catalog /tmp/ykn-self.json` | 0 yöntem, 138 `unclassified` simge, 0 tanı; iki dosya bayt bayt aynı; `catalog is fresh`, çıkış 0 |
+
+G2 (`unknown` hiçbir yolda `compatible` üretmez) `tests/unit/test_logic.py` içinde dört yoldan sınandı: `match_status` için dört değerin uzunluğu dörde kadar bütün birleşimleri, `assess` için iki koşulun bütün bildirim birleşimleri (bildirilmemiş dahil), çalışmayan denetleyici ve bildirilmemiş yetenek, `method find` için iki koşul ve bir yetenek isteğinin bütün birleşimleri (75 sorgu). Yol ayırıcısı ve dosya sırasından bağımsız özet, aynı dosyaların `PureWindowsPath` ile, karıştırılmış sırada ve CRLF satır sonlarıyla verilmesiyle benzetildi. Denetleyici testleri `eval`, `exec`, `compile`, `__import__` ve `breakpoint` yerleşiklerini tuzakla değiştirip değerlendirmeyi koşturur; hiçbiri çağrılmadı.
+
+Bu makinede doğrulanmayan: iki gerçek işletim sisteminde aynı katalog özeti (yalnızca benzetim); katalogun wheel içinde dağıtımı ve CI'da iki kurulumun bayt karşılaştırması (ADR-0003; yazılmadı); kurulu wheel'in kaynaklarından üretilen dizin (P2 kabul listesinde, `pending`); ölçek kıyaslaması (P2.6; çalıştırılmadı, sayı yok, `pending`); E1 pilotu (P2.7; `pending`); gerçek bir bilimsel kod tabanında tarama.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

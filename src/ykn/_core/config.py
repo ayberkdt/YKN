@@ -17,6 +17,7 @@ key                    type        meaning
 ``policy``             str         ``development`` (default) or ``release``
 ``public-manifest``    str         public API snapshot (P2)
 ``notes``              str         note store directory (YKN addition, M1-M3)
+``catalog``            str         catalog file (P2; default ``.science/catalog.json``)
 =====================  ==========  ====================================================
 
 An unknown key or a value of the wrong type is a :class:`ConfigError`, so a
@@ -54,8 +55,8 @@ POLICIES: Final = ("development", "release")
 MAX_LIST: Final = 256
 
 _LIST_KEYS: Final = ("roots", "decorator-modules", "sidecars", "references")
-_STR_KEYS: Final = ("policy", "public-manifest", "notes")
-_PATH_KEYS: Final = ("roots", "sidecars", "references", "public-manifest", "notes")
+_STR_KEYS: Final = ("policy", "public-manifest", "notes", "catalog")
+_PATH_KEYS: Final = ("roots", "sidecars", "references", "public-manifest", "notes", "catalog")
 
 
 class ConfigError(ValueError):
@@ -79,6 +80,7 @@ class ProjectConfig:
     policy: str = "development"
     public_manifest: str | None = None
     notes: str | None = None
+    catalog: str | None = None
     warnings: tuple[str, ...] = field(default_factory=tuple)
 
 

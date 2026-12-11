@@ -1,6 +1,6 @@
 # Veri modeli: kimlikler, kayıtlar, durumlar
 
-Paketteki bütün kimlik biçimleri, enum değerleri ve durum geçişleri bu belgede tanımlanır. Başka bir belge burada olmayan bir değer kullanıyorsa hata o belgededir. Aşağıdaki makine tarafından okunur blok `schemas/` ve `prototypes/` ile `tools/check_blueprint.py` tarafından karşılaştırılır.
+Paketteki bütün kimlik biçimleri, enum değerleri ve durum geçişleri bu belgede tanımlanır. Başka bir belge burada olmayan bir değer kullanıyorsa hata o belgededir. Aşağıdaki makine tarafından okunur blok `schemas/` ve `src/ykn/` ile `tools/check_blueprint.py` tarafından karşılaştırılır (`check` ve `match` enumları `src/ykn/contracts/logic.py` ile).
 
 ## Kimlik dilbilgisi
 

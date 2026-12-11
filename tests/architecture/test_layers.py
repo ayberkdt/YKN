@@ -244,7 +244,9 @@ FORBIDDEN_ATTRIBUTES = {"system", "popen", "startfile"} | FORBIDDEN_BUILTINS - {
 
 
 def test_memory_imports_only_core_until_the_catalog_link() -> None:
-    """M1 and M2 rest on ``_core`` alone; the ``catalog`` edge opens once P2 writes the catalog."""
+    """M1 to M3 rest on ``_core`` alone. The layer table allows ``memory -> catalog``,
+    but P2 resolves a note's ``method_id`` against the catalog in the CLI, so the
+    edge stays unused and this test keeps it that way until a change needs it."""
     package = SRC / PACKAGE / "memory"
     paths = sorted(package.rglob("*.py"))
     assert paths, "src/ykn/memory is missing"
@@ -257,12 +259,15 @@ def test_memory_imports_only_core_until_the_catalog_link() -> None:
                 assert layer_of(target) in {"_core", "memory"}, f"{path.name}:{line}: {target}"
 
 
-@pytest.mark.parametrize("layer", ["memory", "citations"])
+@pytest.mark.parametrize("layer", ["memory", "citations", "contracts", "catalog"])
 def test_layer_has_no_path_to_code_execution_or_the_network(layer: str) -> None:
-    """Note content and reference files are data: neither layer can run it or go online.
+    """Note content, reference files, contracts and scanned code are data: none of
+    these layers can run them or go online.
 
     The online check of P1.5 reaches the network only through an injected
     transport; the urllib transport lives in ``adapters``, above ``citations``.
+    The scanner parses with ``ast.parse`` and never imports what it reads; a
+    checker is a dictionary lookup in trusted code (SSS-PRV-003, SSS-PRV-004).
     """
     problems = []
     for path in sorted((SRC / PACKAGE / layer).rglob("*.py")):

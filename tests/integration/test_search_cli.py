@@ -294,7 +294,11 @@ def test_a_cursor_survives_a_rebuild_but_not_a_change(
 # --- the method_id link -----------------------------------------------------------------------
 
 
-def test_method_id_link_on_the_note_side(store: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_method_id_link_on_the_note_side(
+    store: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No configuration and no catalog in the working directory: the link stays pending.
+    monkeypatch.chdir(store.parent)
     add_method_note(store)
     argv = ["search", "--method-id", "example.stats.sample_mean_impl", "--store", str(store)]
     code, doc = run_json(capsys, *argv)
@@ -306,7 +310,7 @@ def test_method_id_link_on_the_note_side(store: Path, capsys: pytest.CaptureFixt
     code, doc = run_json(capsys, "show", P + "mean_estimator", "--store", str(store))
     assert doc["code_link"] == {"method_id": "example.stats.sample_mean_impl", "catalog": "pending"}
     code, out, _ = run(capsys, "show", P + "mean_estimator", "--store", str(store))
-    assert "method_id: example.stats.sample_mean_impl (code catalog not written" in out
+    assert "method_id: example.stats.sample_mean_impl (no code catalog; link unchecked)" in out
     code, doc = run_json(capsys, "show", P + "mean_variance", "--store", str(store))
     assert "code_link" not in doc
 

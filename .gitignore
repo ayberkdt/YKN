@@ -25,6 +25,9 @@ Thumbs.db
 # Not dizini (türev; `ykn index build` yeniden kurar, ADR-0008)
 .ykn/
 
+# Kod kataloğu (türev; `ykn catalog build` yeniden kurar, ADR-0003)
+.science/catalog.json
+
 # Yerel ajan ayarları
 .claude/
 

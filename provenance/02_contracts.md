@@ -40,7 +40,7 @@ Biçim: [method.schema.json](../schemas/method.schema.json); doğrulanmış örn
 - MUST: Üstverideki ifade çalıştırılmaz (`eval` yok). Denetleyici, izinli kimlik listesinden (`covariance.psd`) seçilir ve güvenilen kodda yaşar; güvenilmeyen katalog yalnızca bildirim taşır.
 - MUST: Zorunlu bir alan boş bırakılmaz; bilinmiyorsa `null` ve gerekçesi yazılır.
 
-Bu kurallar `prototypes/logic3.py` içinde uygulanmış ve dokuz girdi birleşimiyle sınanmıştır.
+Bu kurallar `src/ykn/contracts/logic.py` içinde uygulanmıştır (P2'de `prototypes/logic3.py` dosyasından taşındı). Dokuz girdi birleşimi ve uzunluğu dörde kadar bütün birleşimler üzerinde `unknown` değerinin hiçbir yolda `compatible` üretmediği (`match_status`, `assess` ve `method find` yolları) `tests/unit/test_logic.py` içinde sınanır. Sözleşme kaydı `MethodSpec` ve elle yazılmış doğrulayıcı `src/ykn/contracts/spec.py`, güvenilen denetleyici listesi (`shape.compatible`, `covariance.psd`) `src/ykn/contracts/checkers.py` dosyasındadır; listede olmayan denetleyici çalıştırılmaz, koşul `unknown` kalır.
 
 | Girdiler | "ve" | "veya" |
 |---|---|---|

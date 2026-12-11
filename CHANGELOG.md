@@ -4,6 +4,14 @@
 
 ### Added
 
+- **P2 yöntem sözleşmesi** (`ykn.contracts`; yalnızca standart kütüphane ve `_core`): `MethodSpec` kaydı ve elle yazılmış doğrulayıcı (`schema_problems`, `cross_field_problems`, `validate_method`). Testte `schemas/method.schema.json` ile 96 örnekte aynı karar; dört belgelenmiş yerde daha katı (`re.fullmatch`, `1.0` tamsayı sayılmaz, kayan noktalı eksen, 32 düzeyden derin gereksinim). Alanlar arası kurallar: `claim_id` yönteme ait, kimlik, sembol ve port adları tekil, aynı kaynak ve konum için ikinci bağlantı yinelenme ya da çelişki (`SE2002`), çalıştırılamaz koşul denetleyici adlandırmaz.
+- **Üç değerli mantık ve denetleyici listesi** (`ykn.contracts.logic`, `ykn.contracts.checkers`): `prototypes/logic3.py`'den taşındı; `ConditionResult` gerekçesiz `not_applicable` kabul etmez. Değişmez izin listesi (`shape.compatible` ucuz, `covariance.psd` pahalı), `off`/`boundary`/`audit` kipleri; listede olmayan denetleyici sözlükten aranır ve reddedilir, koşul `unknown` kalır; sözleşme metni hiçbir zaman çalıştırılmaz. `assess` çağıranın bildirdiğini çalışan denetleyiciyle birleştirir; bildirim başarısız denetimi geçirmez.
+- **Statik tarayıcı** (`ykn.catalog.scan`): `prototypes/scan.py`'den taşındı. `from ykn import ...`, `ykn.citations.scimeta` ve `[tool.ykn] decorator-modules` tanınır; `from . import _scimeta as sm`; sabit kayıt nesnesine başvuru, kayan noktalı sayı, koşullu içe aktarma ve tanım, birden çok bağlanan ad ve `typing.overload` saplamasındaki bildirim `unsupported` (`SE3002`); `__all__`, yeniden dışa aktarma kayıtları; ham metin özeti ve konum, `ctx` ve yorumdan bağımsız normalleştirilmiş AST özeti (yalnızca Python 3.13 ile koşuldu).
+- **Katalog kurucu** (`ykn.catalog.build`) ve **CLI** `ykn catalog build [--root] [--output]`, `ykn catalog check [--catalog | --digest]`: dekoratör ve yan bildirim birleştirmesi, `exports` ile yeniden dışa aktarma zincirleri, sembolik bağ ve kök dışı yol `SE1003`, çakışmada (`SE3005`, `SE2002`) dosya yazılmaz; derleme zamanı yazılmaz, aynı ağaç aynı baytları verir; bayat ya da elle düzenlenmiş katalog `SE3006`, çıkış 1. Varsayılan yol `.science/catalog.json` (`.gitignore`'da), `[tool.ykn] catalog` anahtarı eklendi.
+- **Keşif** (`ykn.catalog.query`) ve **CLI** `ykn method find --operation ... [--require] [--known] [--include-conditional] [--include-incompatible] [--limit] [--cursor]`, `ykn method show ID --detail ...`, `ykn method compare A B`: `find --json` yanıtı tam olarak `find_response.schema.json` biçimindedir; varsayılan yalnızca `compatible`; imleç sorguya ve katalog özetine bağlı; P3'ten önce bütün iddialar `unsupported`; bayat katalogda `catalog_stale` uyarısı.
+- **M2 bağı:** `ykn show` ve `ykn search --method-id` notun `method_id` değerini katalog bulunduğunda katalogda çözer (`code_link`: `found` ya da `not_declared`, simge ve konum); katalog yoksa `pending` kalır. Çözüm CLI'dadır; `memory` hâlâ yalnızca `_core` içe aktarır.
+- **Testler:** `tests` altında 230 yeni test (585 → 815; toplam 867, `prototypes` 74 → 52): taşınan mantık ve tarayıcı testleri, G2 için bütün birleşimler üzerinde özellik testleri (`match_status`, `assess`, `method find`), şema ve doğrulayıcı uyumu, kod çalıştırma yerleşikleri tuzaklanmış denetleyici testleri, Windows yolu, karışık sıra ve CRLF ile belirlenimcilik benzetimi, sembolik bağ, bayat ve elle düzenlenmiş katalog, `find_response` şemasıyla doğrulanan CLI yanıtları ve sayfalama; katman testine `contracts` ve `catalog` için ağ ve kod çalıştırma yasağı eklendi.
+
 - **P1 dekoratörler** (`ykn.citations.scimeta`; yalnızca standart kütüphane, `ykn` içinden içe aktarma yok): `source`, `scientific_method`, `infrastructure` ve `metadata_of`. Kök paket üç dekoratörü dışa aktarır (`from ykn import source`). Dekoratör aynı nesneyi döndürür, iliştirdiği üstveri salt okunurdur (`MappingProxyType`, demet), bildirim değerleri JSON benzeri ve kayan noktasız olmalıdır (SE-CJ1). Destek matrisi: metot, `staticmethod`/`classmethod` (iki sıra), `property`, sınıf (alt sınıf miras almaz), `async` işlev ve üreteçler, `functools.partial`, çağrılabilir örnek, `__slots__` örneği (`TypeError`), `@overload` taslağı (`TypeError`), modülün yeniden yüklenmesi, eşzamanlı içe aktarma. Aynı dosya M1 kipinde `_scimeta.py` olarak kopyalanır.
 - **Kaynak deposu** (`ykn.citations.store`): `[tool.ykn] references` dosyalarındaki JSON kaynak dizileri; şemanın elle yazılmış karşılığı (testte `jsonschema` ile aynı kabul ve ret; üç belgelenmiş yerde daha katı), DOI karşılaştırması önek atılarak ve büyük-küçük harfsiz; boyut, derinlik, kayıt sayısı ve sembolik bağ sınırları (SSS-SEC-004).
 - **Çevrimdışı denetim** (`ykn.citations.check`) ve **CLI** `ykn check --offline [--policy] [--config] [--store]`: M0 yan bildirimlerindeki bağlantılar kaynak deposuna karşı denetlenir; isteğe bağlı olarak not deposu da. Bayraksız `ykn check` not deposu denetimi olarak kalır. Tanılar ve iki politikadaki ağırlıkları [atıf katmanı](provenance/01_citations.md) belgesinde.
@@ -45,6 +53,10 @@
 
 ### Changed
 
+- `tools/check_blueprint.py` `check` enumunu `src/ykn/contracts/logic.py` ile karşılaştırır ve `match` enumunu da denetler.
+- `ykn show` insan çıktısındaki `method_id` satırı katalog bağını gösterir (`-> simge at yol:satır` ya da `(no code catalog; link unchecked)`).
+- `provenance/02_contracts.md`, `provenance/03_registry.md` (tarayıcı tablosu ve eksikler listesi kapatıldı, `[tool.scievidence]` yerine `[tool.ykn]`), `architecture/01_repository.md`, `02_sdk_design.md` ve `03_data_model.md` P2 uygulamasına göre güncellendi.
+
 - Kök paket `ykn.__version__` değerini ilk erişimde okur (PEP 562 `__getattr__`): `importlib.metadata` içe aktarımı bu makinede `import ykn` süresinin büyük kısmıydı (VERIFICATION V-60). Kök paket artık üç dekoratörü de dışa aktarır; katman tablosunda kök `citations`ı içe aktarabilir.
 - `tools/check_blueprint.py` `review` ve `relation` enumlarını artık `src/ykn/citations/scimeta.py` ile karşılaştırır.
 - Not çekirdeğinde kimlik, sabitleme ve kaynak kimliği denetimi artık bütün dizgeyle eşleşir (`re.fullmatch`): prototip `re.match` ve `$` kullandığı için `"a.b\n"` gibi sonu satır sonlu değerleri kabul ediyordu; gerileme testi eklendi.
@@ -59,6 +71,7 @@
 
 ### Removed
 
+- `prototypes/logic3.py` ve `prototypes/scan.py` ile prototip testlerindeki karşılık gelen testler: davranış ve testler pakete taşındı (ROADMAP P2.2, P2.4).
 - `prototypes/scimeta_shim.py` ve prototip testlerindeki dekoratör testleri: davranış ve testler pakete taşındı (ROADMAP P1.1).
 - `prototypes/notes.py` ve `prototypes/test_notes.py` (M1 uyarınca, bütün testleri `tests/` altına taşındıktan sonra).
 - `prototypes/canon.py` (P1.1 kabulü uyarınca, testleriyle birlikte pakete taşındıktan sonra).

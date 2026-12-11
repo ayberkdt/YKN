@@ -5,7 +5,7 @@
 Checks: relative links resolve; every Markdown file is listed in README;
 rule IDs in the index and in the standards match one-to-one; fenced JSON
 blocks parse; enum values agree between the data model, the schemas, the
-package and the prototypes. Exit code 0 means no defect was found by these
+package and the remaining prototypes. Exit code 0 means no defect was found by these
 checks only. Note files under ``examples/`` are data, not blueprint documents.
 """
 
@@ -124,11 +124,9 @@ def check_enums(defects: list[str]) -> None:
     for name, values in _schema_enums().items():
         if declared.get(name) != values:
             defects.append(f"enum {name}: data model {declared.get(name)} != schema {values}")
-    sys.path.insert(0, str(ROOT / "prototypes"))
     sys.path.insert(0, str(ROOT / "src"))
-    import logic3
-
     from ykn.citations import scimeta
+    from ykn.contracts import logic
     from ykn.memory import notes
 
     if set(declared["note_kind"]) != set(notes.NOTE_KINDS) or set(declared["basis"]) != set(notes.BASES):
@@ -139,8 +137,10 @@ def check_enums(defects: list[str]) -> None:
         defects.append("enum review: data model != src/ykn/citations/scimeta.py")
     if set(declared["relation"]) != set(scimeta.RELATIONS):
         defects.append("enum relation: data model != src/ykn/citations/scimeta.py")
-    if declared["check"] != [c.value for c in logic3.Check]:
-        defects.append("enum check: data model != prototypes/logic3.py")
+    if declared["check"] != [c.value for c in logic.Check]:
+        defects.append("enum check: data model != src/ykn/contracts/logic.py")
+    if declared.get("match") != [m.value for m in logic.Match]:
+        defects.append("enum match: data model != src/ykn/contracts/logic.py")
     for name, values in declared.items():
         if len(values) != len(set(values)):
             defects.append(f"enum {name}: duplicate value")

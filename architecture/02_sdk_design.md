@@ -31,7 +31,7 @@ Bu adlar öneridir; paket adı geçicidir ([ADR-0001](../decisions/ADR-0001-name
 
 Proje ayarları `pyproject.toml` içindedir; ayrı bir yapılandırma dosyası yoktur.
 
-Pakette tablo adı `[tool.ykn]`dir (ADR-0007); `[tool.scievidence]` okunmaz, yalnızca uyarı verir. Bilinmeyen anahtar ve yanlış tür kullanım hatasıdır, bütün yollar proje dizinine görelidir ve dışına çıkamaz. YKN not deposu için `notes` anahtarını ekler (`src/ykn/_core/config.py`).
+Pakette tablo adı `[tool.ykn]`dir (ADR-0007); `[tool.scievidence]` okunmaz, yalnızca uyarı verir. Bilinmeyen anahtar ve yanlış tür kullanım hatasıdır, bütün yollar proje dizinine görelidir ve dışına çıkamaz. YKN not deposu için `notes`, kod kataloğunun yolu için `catalog` anahtarını ekler (P2; varsayılan `.science/catalog.json`; `src/ykn/_core/config.py`).
 
 ```toml
 [tool.scievidence]

@@ -12,41 +12,11 @@ from pathlib import Path
 import pytest
 from bounds import check_certificate, compute_bounds
 from claims import claim_status
-from logic3 import Check, all_of, any_of, match_status
-from scan import scan_source
 from scope import applicability, contains
 
 from ykn._core.canonical import loads_strict
 
 ROOT = Path(__file__).resolve().parent.parent
-P, F, U, NA = Check.PASS, Check.FAIL, Check.UNKNOWN, Check.NOT_APPLICABLE
-
-
-# --- three-valued logic -----------------------------------------------------
-
-@pytest.mark.parametrize(
-    ("values", "conj", "disj"),
-    [
-        ([P, P], P, P),
-        ([P, F], F, P),
-        ([P, U], U, P),
-        ([F, U], F, U),
-        ([F, F], F, F),
-        ([U, U], U, U),
-        ([P, NA], P, P),
-        ([NA, NA], NA, NA),
-        ([], NA, NA),
-    ],
-)
-def test_connectives(values: list[Check], conj: Check, disj: Check) -> None:
-    assert all_of(values) is conj
-    assert any_of(values) is disj
-
-
-def test_unknown_is_never_compatible() -> None:
-    assert match_status([P, U]) == "conditional"
-    assert match_status([U, F]) == "incompatible"
-    assert match_status([P, NA]) == "compatible"
 
 
 # --- scope ------------------------------------------------------------------
@@ -137,55 +107,6 @@ def test_certificate_checker_rejects_optimistic_and_malformed_claims() -> None:
         compute_bounds({"a": {"error": 0.1}})
 
 
-# --- static scan ------------------------------------------------------------
-
-FIXTURE = '''
-raise RuntimeError("importing this module must never happen")
-from ._scimeta import source as src, scientific_method
-import scimeta as sm
-
-@scientific_method("example.uq.linear_covariance", operation="uq.covariance.propagate")
-@src("REF-JCGM-100-2008", where=None)
-def propagate_covariance(jacobian, covariance):
-    return jacobian @ covariance @ jacobian.T
-
-@src(KEY, where="eq. 1")
-def dynamic(x):
-    return x
-
-@sm.infrastructure("formats a report; no scientific computation")
-def render(x):
-    return str(x)
-
-def unclassified(x):
-    return x
-
-def _private(x):
-    return x
-
-class Model:
-    @src("REF-B", where="sec. 3", review="locator_checked")
-    def density(self, a):
-        return a
-    def __repr__(self):
-        return "Model"
-'''
-
-
-def test_scanner_extracts_literals_without_executing_the_module() -> None:
-    records = {r["symbol"]: r for r in scan_source(FIXTURE, "pkg/mod.py")}
-    assert set(records) == {"propagate_covariance", "dynamic", "render", "unclassified", "Model.density"}
-    assert [d["decorator"] for d in records["propagate_covariance"]["declarations"]] == [
-        "scientific_method",
-        "source",
-    ]
-    assert records["dynamic"]["code"] == "SE3002"
-    assert records["unclassified"]["code"] == "SE3003"
-    assert records["Model.density"]["declarations"][0]["kwargs"]["review"] == "locator_checked"
-    assert scan_source("def broken(:\n", "bad.py")[0]["code"] == "SE3001"
-    assert scan_source("x = 1\n" + "#" * 2_000_001, "huge.py")[0]["code"] == "SE3004"
-
-
 # --- schemas ----------------------------------------------------------------
 
 def _validator(name: str):  # type: ignore[no-untyped-def]
@@ -269,56 +190,6 @@ def test_empty_requirements_are_rejected(requirement: dict[str, object]) -> None
         claim_status(requirement, [])
 
 
-REBOUND = '''
-from scimeta import source, scientific_method
-import scimeta as sm
-
-def source(*a, **k):
-    return lambda f: f
-
-sm = object()
-
-@source("REF-X", where="eq. 1")
-def a(): ...
-
-@sm.source("REF-X", where="eq. 1")
-def b(): ...
-
-@scientific_method("example.a.b", operation="x.y")
-def c(): ...
-
-class K:
-    scientific_method = staticmethod(lambda *a, **k: (lambda f: f))
-
-    @scientific_method("example.a.c", operation="x.y")
-    def d(self): ...
-
-def helper():
-    source = 1  # a local in a function body rebinds nothing at module scope
-    return source
-'''
-
-
-def test_scanner_does_not_trust_rebound_decorator_names() -> None:
-    records = {r["symbol"]: r for r in scan_source(REBOUND, "m.py")}
-    for symbol in ("a", "b", "K.d"):
-        assert records[symbol]["status"] == "unsupported", symbol
-        assert records[symbol]["code"] == "SE3002"
-        assert records[symbol]["declarations"] == []
-    assert records["c"]["status"] == "extracted"
-    assert records["c"]["declarations"][0]["decorator"] == "scientific_method"
-
-
-def test_local_names_in_function_bodies_do_not_shadow() -> None:
-    text = (
-        "from scimeta import source\n"
-        "def helper():\n    source = 1\n    return source\n"
-        "@source('REF-X', where='eq. 1')\ndef f(): ...\n"
-    )
-    record = next(r for r in scan_source(text, "m.py") if r["symbol"] == "f")
-    assert record["status"] == "extracted"
-
-
 # --- regressions from the second external review of 2026-12-10 ---------------
 
 INF, NAN = float("inf"), float("nan")
@@ -395,28 +266,3 @@ def test_malformed_graphs_are_controlled_defects(graph: object) -> None:
 def test_claims_that_are_not_a_mapping_are_a_controlled_defect() -> None:
     assert check_certificate({"a": {"error": "0"}}, ["a"]) == ["claims: not a mapping"]  # type: ignore[arg-type]
     assert check_certificate({"a": {"error": "0"}}, {"a": "1/0"}) == ["a: invalid claimed bound"]
-
-
-@pytest.mark.parametrize(
-    "tamper",
-    [
-        "sm.source = print",
-        "del sm.source",
-        "setattr(sm, 'source', print)",
-        "vars(sm)['source'] = print",
-        "sm.__dict__['source'] = print",
-        "patch(sm)",
-        "other = sm",
-        "def g():\n    sm.source = print",
-    ],
-)
-def test_scanner_does_not_trust_a_module_alias_that_escapes(tamper: str) -> None:
-    text = f"import scimeta as sm\n{tamper}\n@sm.source('REF-X', where='eq. 1')\ndef f(): ...\n"
-    record = next(r for r in scan_source(text, "m.py") if r["symbol"] == "f")
-    assert (record["status"], record["code"], record["declarations"]) == ("unsupported", "SE3002", [])
-
-
-def test_plain_attribute_use_of_a_module_alias_stays_trusted() -> None:
-    text = "import scimeta as sm\nV = sm.PROTOCOL_VERSION\n@sm.source('REF-X', where='eq. 1')\ndef f(): ...\n"
-    record = next(r for r in scan_source(text, "m.py") if r["symbol"] == "f")
-    assert record["status"] == "extracted"
