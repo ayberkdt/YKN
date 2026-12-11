@@ -20,6 +20,7 @@ from __future__ import annotations
 import ast
 import copy
 import json
+import math
 import random
 import subprocess
 import sys
@@ -884,8 +885,11 @@ def test_random_graphs_are_certified_and_any_lowered_claim_is_rejected(seed: int
             low = claimed * Fraction(999_999, 1_000_000)
             lowered["bounds"][name] = f"{low.numerator}/{low.denominator}"
         else:
-            low = claimed - Fraction(1, 10**6)
-            lowered["bounds"][name] = f"{low:.6f}"
+            # Round down to six decimals by hand: Fraction.__format__ takes a
+            # format spec only from Python 3.12, and the package supports 3.11.
+            micros = math.floor((claimed - Fraction(1, 10**6)) * 10**6)
+            sign, whole = ("-" if micros < 0 else ""), abs(micros)
+            lowered["bounds"][name] = f"{sign}{whole // 10**6}.{whole % 10**6:06d}"
         report = check_certificate(lowered)
         assert report.status == "rejected"
         assert report.codes & {"SE6004", "SE6005"}
