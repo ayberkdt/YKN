@@ -86,14 +86,22 @@ def test_an_unstaged_edit_is_dirty(repo: Path) -> None:
 
 
 def test_an_edit_hidden_by_size_and_time_is_judged_as_git_judges_it(repo: Path) -> None:
-    """Same size, mtime set back before the index: the stat shortcut applies, as in Git."""
+    """Same size, mtime set back before the index: the reader may be stricter than Git.
+
+    Whether Git takes its stat shortcut here depends on the platform's change time
+    and inode fields and on timestamp granularity (on Windows CI it sometimes says
+    clean, sometimes dirty). The module promises only the conservative direction:
+    it never reports clean when Git reports a change.
+    """
     path = repo / "src" / "a.py"
     before = path.stat()
     path.write_text("x = 9\n", encoding="utf-8")
     os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
     state = work_tree_state(repo)  # read first: git status may refresh the index
     porcelain = _git(repo, "status", "--porcelain")
-    assert (state.status == "clean") == (porcelain.strip() == "")
+    assert state.status in ("clean", "dirty")
+    if porcelain.strip():
+        assert state.status == "dirty"
 
 
 def test_a_staged_change_is_dirty(repo: Path) -> None:

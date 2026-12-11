@@ -124,6 +124,7 @@
 ### Fixed
 
 - pytest eklentisi: `pytest11` giriş noktasının adı modül adıyla aynı (`ykn.evidence.pytest_plugin`) yapıldı. Paket kurulu olduğunda (CI) giriş noktası eklentiyi `ykn.evidence` adıyla yüklüyor, testlerdeki `-p ykn.evidence.pytest_plugin` aynı modülü ikinci kez kaydetmeye çalışıyordu; P3 commit'inde CI'daki altı test işi bu yüzden kaldı. Ad aynı olunca pytest ikinci kaydı atlar.
+- `tests/unit/test_worktree.py`: değişikliği boyut ve zamanla gizlenmiş dosya testi okuyucunun Git ile birebir aynı yanıtı vermesini bekliyordu; Windows CI'da Git bazen temiz dediği için zaman zaman kalıyordu. Modülün sözü yalnızca korumacı yöndür (Git değişiklik görürse okuyucu asla temiz demez); test artık bunu sınar.
 - `tests/unit/test_certificate.py`: rastgele çizge testi düşürülmüş sınırı `Fraction` biçim belirteciyle (`:.6f`) yazıyordu; bu belirteç Python 3.12'den önce yoktur ve 3.11'de CI'daki 25 test kalıyordu. Değer artık altı ondalığa elle aşağı yuvarlanır.
 - `tests/unit/test_worktree.py`: kip değişikliği testi Windows'ta atlanır; Windows'ta çalıştırılabilirlik biti yoktur ve git `core.filemode=false` ayarlar, okuyucu da bu ayara uyarak ağacı doğru biçimde temiz sayıyordu. `core.filemode=false` iken kip değişikliğinin yok sayıldığını sınayan bir test eklendi (POSIX).
 
