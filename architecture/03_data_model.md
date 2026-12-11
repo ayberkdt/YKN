@@ -101,6 +101,7 @@ stateDiagram-v2
 | `SE1001` | Kayıt şemaya uymuyor |
 | `SE1002` | Yinelenen JSON anahtarı ya da sonlu olmayan sayı |
 | `SE1003` | Boyut, derinlik ya da yol sınırı aşıldı |
+| `SE1004` | Not deposunda notlar arası kural bozuk: tanımsız ya da kaydı olmayan sürüme dayanak, yinelenen sürüm, denemeye dayanan türetilmiş not, döngü |
 | `SE2001` | Tanımsız `reference_id` |
 | `SE2002` | Aynı kaynak ve konum için çelişen bağlantı |
 | `SE2003` | `release` politikasında konumu olmayan bağlantı |

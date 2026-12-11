@@ -80,7 +80,7 @@ Kurallar üç soruyu ucuz kılmak için vardır.
 | Bunu değiştirirsem ne etkilenir? | `dependents`: herhangi bir sürümüne doğrudan ya da dolaylı dayanan güncel notlar | Bir tanım değişince yeniden derlenenler |
 | Bunu daha önce denedik mi? | `attempts_for`: hedefe yönelik denemeler ve sonuçları | Karşılığı yok; araştırma günlüğü |
 
-İkinci sütundaki üç işlev ve yukarıdaki altı kural `prototypes/notes.py` içinde çalışır; örnek bellek `schemas/examples/notes.example.json`, şema [note.schema.json](../schemas/note.schema.json) dosyasıdır. Şema tek notun biçimini, `check_store` notlar arası kuralları (tanımsız dayanak, olmayan sürüm, döngü, yinelenen kimlik) denetler.
+İkinci sütundaki üç işlev ve yukarıdaki altı kural `src/ykn/memory/notes.py` içinde çalışır ve `ykn why` ile `ykn impact` komutlarıyla sorulur; örnek bellek `schemas/examples/notes.example.json`, şema [note.schema.json](../schemas/note.schema.json) dosyasıdır. Şema tek notun biçimini, `check_store` notlar arası kuralları (tanımsız dayanak, olmayan sürüm, döngü, yinelenen kimlik) denetler.
 
 ## Örnek
 
@@ -96,7 +96,7 @@ flowchart BT
     V --> N
 ```
 
-`mean_unbiased` için durum `grounded`dir. `normal_interval` notu yakınsama hızını göstermediğini `gaps` alanında söyler ve `incomplete` olur; ona dayanan her not da öyle olur. `iid_sample` aksiyomunun ikinci sürümü eklendiğinde üç sonuç birden `stale` olur, `sample_mean` tanımı etkilenmez. Bu davranışların hepsi `prototypes/test_notes.py` içinde sınanmıştır.
+`mean_unbiased` için durum `grounded`dir. `normal_interval` notu yakınsama hızını göstermediğini `gaps` alanında söyler ve `incomplete` olur; ona dayanan her not da öyle olur. `iid_sample` aksiyomunun ikinci sürümü eklendiğinde üç sonuç birden `stale` olur, `sample_mean` tanımı etkilenmez. Bu davranışların hepsi `tests/unit/test_memory_notes.py` içinde sınanmıştır; aynı zincir `examples/notes/` altında dosya olarak durur.
 
 ## Yapı ekseni ile kanıt ekseni
 
@@ -106,7 +106,7 @@ flowchart BT
 |---|---|---|
 | Soru | Bu iddia için gereken denetimler geçti mi? | Bu not neye dayandığını eksiksiz söylüyor mu? |
 | Girdi | Kanıt kayıtları, kapsam, sürüm | `uses`, `gaps`, sürüm sabitlemeleri |
-| Çalışan karşılığı | `prototypes/claims.py` | `prototypes/notes.py` |
+| Çalışan karşılığı | `prototypes/claims.py` | `src/ykn/memory/notes.py` |
 
 Bir sonuç `grounded` ama `unsupported` olabilir: zinciri eksiksiz yazılmış, hiç sınanmamıştır. Tersi de olur: sayısal testi geçen ama neye dayandığı yazılmamış bir yöntem. İkisinden hiçbiri "doğru" anlamına gelmez; birlikte okunduklarında neyin bilindiğini ve neyin eksik olduğunu söylerler.
 

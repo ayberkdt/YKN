@@ -40,6 +40,6 @@ Bir teknik açıldığında önce hazır bir araç denenir. Seçimden önce bak�
 - Sekiz crate'lik depo düzeni ve yerel dil öncelikli yol haritası.
 - `ADR-001`–`ADR-014` numaraları; geçerli kararlar [decisions/](../decisions/README.md) altında dört haneli numarayla yeniden yazıldı.
 - `method:fit` biçimindeki kimlikler, `0/2/3/4/5` çıkış kodları ve ayrı enum listeleri; hepsi [veri modeline](../architecture/03_data_model.md) bağlandı.
-- Referans kod. Bağımlı kaydın bayatlamasını göstermiyordu ve kenarları sürüme bağlamıyordu; yerini `prototypes/notes.py` aldı.
+- Referans kod. Bağımlı kaydın bayatlamasını göstermiyordu ve kenarları sürüme bağlamıyordu; yerini `prototypes/notes.py` aldı (M1'den beri `src/ykn/memory/notes.py`).
 
 Özgün paketin kaynak defterindeki 23 bağlantı bu depo için açılıp okunmamıştır ve [REFERENCES.md](../REFERENCES.md) içine alınmamıştır.

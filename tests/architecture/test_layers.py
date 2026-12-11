@@ -217,3 +217,60 @@ def test_checker_accepts_allowed_imports(tmp_path: Path) -> None:
         "ykn/__main__.py": "from ykn.cli import main\n",
     }
     assert violations(_tree(tmp_path, files)) == []
+
+
+# --- the note layer (M1) --------------------------------------------------------------
+
+# Modules and builtins that would let note content run code or reach the network.
+FORBIDDEN_MODULES = {
+    "ctypes",
+    "ftplib",
+    "http",
+    "importlib",
+    "marshal",
+    "multiprocessing",
+    "pickle",
+    "runpy",
+    "shelve",
+    "smtplib",
+    "socket",
+    "ssl",
+    "subprocess",
+    "urllib",
+}
+FORBIDDEN_BUILTINS = {"eval", "exec", "compile", "__import__", "breakpoint"}
+FORBIDDEN_ATTRIBUTES = {"system", "popen", "startfile"} | FORBIDDEN_BUILTINS - {"compile"}
+
+
+def test_memory_imports_only_core_until_the_catalog_link() -> None:
+    """M1 rests on ``_core`` alone; the ``catalog`` edge of the table opens in M2."""
+    package = SRC / PACKAGE / "memory"
+    paths = sorted(package.rglob("*.py"))
+    assert paths, "src/ykn/memory is missing"
+    for path in paths:
+        module = module_name(path, SRC)
+        for line, target in imported_modules(
+            path.read_text(encoding="utf-8"), module, path.name == "__init__.py"
+        ):
+            if target.split(".")[0] == PACKAGE:
+                assert layer_of(target) in {"_core", "memory"}, f"{path.name}:{line}: {target}"
+
+
+def test_memory_has_no_path_to_code_execution_or_the_network() -> None:
+    problems = []
+    for path in sorted((SRC / PACKAGE / "memory").rglob("*.py")):
+        source = path.read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        module = module_name(path, SRC)
+        for line, target in imported_modules(source, module, path.name == "__init__.py"):
+            if target.split(".")[0] in FORBIDDEN_MODULES:
+                problems.append(f"{path.name}:{line}: imports {target}")
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                func = node.func
+                # ``re.compile`` is fine; a bare ``compile`` is the builtin.
+                bare = isinstance(func, ast.Name) and func.id in FORBIDDEN_BUILTINS
+                attr = isinstance(func, ast.Attribute) and func.attr in FORBIDDEN_ATTRIBUTES
+                if bare or attr:
+                    problems.append(f"{path.name}:{node.lineno}: calls {ast.unparse(func)}")
+    assert problems == []

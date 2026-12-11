@@ -4,6 +4,12 @@
 
 ### Added
 
+- **M1 not katmanı** (`ykn.memory`, yalnızca standart kütüphane ve `_core`): `prototypes/notes.py` pakete taşındı (`check_store`, `standing`, `footprint`, `dependents`, `attempts_for`; sorgular tek dizinlemeyle çalışan `NoteStore` üzerinden). Not dosyası ayrıştırıcısı: `<kimlik>@<sürüm>.md`, iki `---` satırı arasında JSON başlık, serbest Markdown gövde; `proposed/` ve nokta ile başlayan yollar depoya girmez; 256 KiB sınırı, sembolik bağ izlenmez. Biçim kararları [depo ve erişim](memory/03_store_and_retrieval.md) belgesine yazıldı. Her kusur dosya yolunu ve bulunabildiğinde satırı taşır.
+- **CLI:** `ykn check`, `ykn show`, `ykn why`, `ykn impact`; `--store DIR` (varsayılan `notes`), insan çıktısı ve P0 zarfıyla `--json`. Çıkış kodları: kusursuz `0`, kusurlu depo, bilinmeyen kimlik ya da hatalı hedef `2`, okunamayan dosya `3`.
+- **Tanı kodu `SE1004`:** notlar arası kural bozuk (tanımsız ya da kaydı olmayan sürüme dayanak, yinelenen sürüm, denemeye dayanan türetilmiş not, döngü). Tek not ve biçim kusurları `SE1001`, yinelenen anahtar `SE1002`, sınırlar `SE1003`.
+- **Örnek not deposu** `examples/notes/`: README'deki i.i.d. örnek ortalama zinciri yedi dosya olarak (sentetik); `schemas/examples/notes.example.json` ile birebir aynı olduğu sınanır.
+- **Testler:** prototipin 44 not testi `tests/unit/test_memory_notes.py`ye taşındı ve pakete karşı koşar; ayrıştırıcı testleri, CLI bütünleşme testleri (örnek depo ve bozuk kopyaları; ağ, süreç, yazma ve `exec`/`compile` olayını reddeden denetim kancası altında komutlar), katman testine `memory` için yalnızca `_core` içe aktarma ve kod çalıştırma ya da ağ modülü yasağı eklendi.
+
 - **P0 paket iskeleti:** `pyproject.toml` (dağıtım `ykn`, setuptools `>=77.0.3`, `license = "BSD-3-Clause"`, `license-files`, `requires-python >=3.11`, `ykn = ykn.cli:main`, `dev` bağımlılık grubu; ruff, `mypy --strict` ve pytest ayarları), `src/ykn/__init__.py` (yan etkisiz; `__version__` kurulu üstveriden), `py.typed`, `python -m ykn`.
 - **`ykn._core`** (yalnızca standart kütüphane): SE-CJ1 kanonik JSON (`prototypes/canon.py`'den taşındı; ayrıştırma ret hataları artık `SchemaError`/`SE1002`, yine `ValueError`), veri modelindeki kimlik dilbilgisi (`re.fullmatch` ile), 20 enum (`StrEnum`), tanı kodlu hata sınıfları.
 - **CLI iskeleti** (`ykn.cli`): `main(argv) -> int`, `--version`, `0/1/2/3` çıkış kodları, `schema_version`, `truncated`, `next_cursor`, `warnings` alanlı JSON yanıt zarfı.
@@ -20,6 +26,11 @@
 
 ### Changed
 
+- Not çekirdeğinde kimlik, sabitleme ve kaynak kimliği denetimi artık bütün dizgeyle eşleşir (`re.fullmatch`): prototip `re.match` ve `$` kullandığı için `"a.b\n"` gibi sonu satır sonlu değerleri kabul ediyordu; gerileme testi eklendi.
+- Not çekirdeği `schemas/note.schema.json` içindeki uzunluk sınırlarını (kimlik 128, ifade 4000, `uses` 64, `gaps` 32 × 1000, `sources` 32) uygular; önceden yalnızca şema reddediyordu.
+- `tools/check_blueprint.py` not enumlarını `ykn.memory`den okur; `examples/` altındaki not dosyalarını belge saymaz.
+- Belgelerdeki `prototypes/notes.py` başvuruları pakete çevrildi (`memory/01`–`04`, ADR-0007, README).
+
 - 10 Aralık 2026 tarihli ayrı bellek tasarım paketi depoya tek veri modeli üzerinden taşındı: kimlikler, enum değerleri, çıkış kodları ve ADR numaraları depodakilere bağlandı; ölçek odaklı kısımlar ertelendi.
 - [README.md](README.md) depo ana sayfası olarak yeniden düzenlendi: hızlı başlangıç, çalıştırılmış örnek, depo haritası.
 - `tools/check_blueprint.py` nokta ile başlayan dizinleri (`.git`, `.github`, araç önbellekleri) belge saymaz.
@@ -27,6 +38,7 @@
 
 ### Removed
 
+- `prototypes/notes.py` ve `prototypes/test_notes.py` (M1 uyarınca, bütün testleri `tests/` altına taşındıktan sonra).
 - `prototypes/canon.py` (P1.1 kabulü uyarınca, testleriyle birlikte pakete taşındıktan sonra).
 
 ### Fixed

@@ -62,6 +62,23 @@ Ortam: Linux konteyneri, Python 3.13.18, pytest 9.1.1, ruff 0.16.9, mypy 2.3.1, 
 
 V-26'daki içe aktarma yan etki testi `ykn` ve bütün alt modüllerini `-I -B` ile açılan alt süreçte, soket, yazma kipinde dosya açma, dosya sistemi değişikliği ve süreç başlatmayı reddeden bir denetim kancasıyla içe aktarır; aynı düzenek yedi kasıtlı ihlal modülünün her birini yakalamıştır.
 
+### 11 Aralık 2026, M1 not katmanı
+
+Ortam: Linux konteyneri, Python 3.13.18, pytest 9.1.1, ruff 0.16.9, mypy 2.3.1. Paket kurulmadı; komutlar kaynak ağacından (`PYTHONPATH=src`) koştu.
+
+| Kayıt | Komut | Sonuç |
+|---|---|---|
+| V-31 | `python3 -m pytest -q` (`tests` ve `prototypes`) | 307 geçti (223 `tests`, 84 `prototypes`), 0 kalan, 0 atlanan; çıkış 0. Prototipin 44 not testinin hepsi `tests/unit/test_memory_notes.py` içinde pakete karşı koşar |
+| V-32 | `ruff check src tests tools`; `ruff format --check src tests` | İkisi de çıkış 0 |
+| V-33 | `mypy --strict src` | 11 kaynak dosyada sorun yok, çıkış 0 |
+| V-34 | `python3 tools/check_blueprint.py` | 51 belge, 0 kusur, çıkış 0 |
+| V-35 | `PYTHONPATH=src python3 -m ykn check --store examples/notes` | `7 note(s), 0 defect(s)`, çıkış 0 |
+| V-36 | Aynı komut, örnek deponun `mean_variance` dosyasının 5. satırındaki virgül silinmiş kopyasında | `example.stats.mean_variance@1.md:6: SE1001: the header is not valid JSON: Expecting ',' delimiter (column 3)`, notlar arası kuralların atlandığı uyarısı; çıkış 2 |
+
+V-31'deki bütünleşme testi `check`, `show`, `why` ve `impact` komutlarını, soket, alt süreç, yazma kipinde dosya açma, içe aktarma, `exec` ve `compile` denetim olaylarını reddeden bir kancanın altında, yalıtılmış alt süreçte örnek depo üzerinde koşturur; dördü de `0` döndü ve hiçbir olay görülmedi. Bu yalnızca bu komutların bu girdide ağa çıkmadığını ve not içeriğinden kod derlemediğini gösterir; her girdi için bir ispat değildir. Sembolik bağ testi bu makinede koştu (atlanmadı); Windows'ta bağ oluşturulamazsa atlanır.
+
+Bu makinede doğrulanmayan: Python `jsonschema` paketi `pattern` için `re.search` kullandığından `note.schema.json` sonu satır sonlu kimliği (`"example.stats.x\n"`) kabul eder; elle yazılmış denetleyici artık reddeder. İkisi bu noktada ayrışır (şemanın ECMA-262 anlamında doğru olduğu varsayılmıştır, denenmemiştir).
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
@@ -75,7 +92,7 @@ V-26'daki içe aktarma yan etki testi `ykn` ve bütün alt modüllerini `-I -B` 
 | README rozetleri ve GitHub görünümü | Depo gönderildi; sayfa tarayıcıda açılıp bakılmadı |
 | Python 3.14 ve 3.15 ile uyum | Koşulmadı. Prototip testleri CI'da 3.11, 3.12 ve 3.13 ile geçti; `mypy`, `ruff` ve şablon derlemesi yalnızca 3.12.1'de koştu |
 | macOS'ta aynı özet | Koşulmadı. Testler Windows ve Ubuntu'da geçti |
-| Bellek katmanının faydası | Ölçülmedi. Not çekirdeği yalnızca yedi notluk yapay örnekle sınandı; gerçek notla M0 ölçümü yapılmadı |
+| Bellek katmanının faydası | Ölçülmedi. Not çekirdeği ve M1 komutları yalnızca yedi notluk yapay örnekle ve test verisiyle sınandı; gerçek notla M0 ölçümü yapılmadı |
 | `memory/04_deferred.md` içindeki süre ölçümleri | Özgün paketin referans koduyla tek makinede tek koşu; yinelenmedi, 6 saniyelik aykırı değerin nedeni araştırılmadı |
 | Kùzu deposunun arşiv durumu | Bir alt ajanın getirdiği sayfadan; sayfa doğrudan görülmedi |
 | Özgün bellek paketinin 23 kaynağı | Açılıp okunmadı; `REFERENCES.md` içine alınmadı |

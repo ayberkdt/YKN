@@ -4,8 +4,9 @@
 
 Checks: relative links resolve; every Markdown file is listed in README;
 rule IDs in the index and in the standards match one-to-one; fenced JSON
-blocks parse; enum values agree between the data model, the schemas and the
-prototypes. Exit code 0 means no defect was found by these checks only.
+blocks parse; enum values agree between the data model, the schemas, the
+package and the prototypes. Exit code 0 means no defect was found by these
+checks only. Note files under ``examples/`` are data, not blueprint documents.
 """
 
 from __future__ import annotations
@@ -22,11 +23,12 @@ FENCE = re.compile(r"^```(\w*)\n(.*?)^```", re.DOTALL | re.MULTILINE)
 
 
 def markdown_files() -> list[Path]:
-    """Blueprint documents; dot-directories (.git, .github, tool caches) are not part of it."""
+    """Blueprint documents; dot-directories (.git, .github, tool caches) and examples/ are not."""
     return sorted(
         p
         for p in ROOT.rglob("*.md")
         if not any(part.startswith(".") for part in p.relative_to(ROOT).parts)
+        and p.relative_to(ROOT).parts[0] != "examples"
     )
 
 
@@ -121,14 +123,16 @@ def check_enums(defects: list[str]) -> None:
         if declared.get(name) != values:
             defects.append(f"enum {name}: data model {declared.get(name)} != schema {values}")
     sys.path.insert(0, str(ROOT / "prototypes"))
+    sys.path.insert(0, str(ROOT / "src"))
     import logic3
-    import notes
     import scimeta_shim
 
+    from ykn.memory import notes
+
     if set(declared["note_kind"]) != set(notes.NOTE_KINDS) or set(declared["basis"]) != set(notes.BASES):
-        defects.append("enum note_kind or basis: data model != prototypes/notes.py")
+        defects.append("enum note_kind or basis: data model != src/ykn/memory/notes.py")
     if declared["standing"] != list(notes.STANDINGS):
-        defects.append("enum standing: data model != prototypes/notes.py")
+        defects.append("enum standing: data model != src/ykn/memory/notes.py")
     if set(declared["review"]) != set(scimeta_shim.REVIEW_STATUSES):
         defects.append("enum review: data model != prototypes/scimeta_shim.py")
     if set(declared["relation"]) != set(scimeta_shim.RELATIONS):

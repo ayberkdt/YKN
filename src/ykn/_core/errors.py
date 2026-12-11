@@ -24,6 +24,8 @@ DIAGNOSTIC_CODES: Final = MappingProxyType(
         "SE1001": "record does not conform to its schema",
         "SE1002": "duplicate JSON key or nonfinite number",
         "SE1003": "size, depth or path limit exceeded",
+        "SE1004": "note store rule between notes broken (undeclared or unrecorded pin, "
+        "duplicate revision, derived note resting on an attempt, cycle)",
         "SE2001": "undefined reference_id",
         "SE2002": "conflicting links for the same source and locator",
         "SE2003": "link without a locator under the release policy",

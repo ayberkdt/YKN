@@ -22,7 +22,7 @@ Depo "Scientific Software Blueprint" adıyla iki ürün tanımlıyordu: bir stan
 
 | Katman | Soru | Yer |
 |---|---|---|
-| Bellek | Ne biliyoruz, neye dayanıyor, ne denendi? | `memory/`, `prototypes/notes.py` |
+| Bellek | Ne biliyoruz, neye dayanıyor, ne denendi? | `memory/`, `src/ykn/memory/` |
 | Kanıt | Bu iddia hangi sürüm ve kapsamda destekleniyor? | `provenance/`, `schemas/` |
 | Standart (SSS) | Bilimsel kod nasıl yazılır ve denetlenir? | `standards/` |
 

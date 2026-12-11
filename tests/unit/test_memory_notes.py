@@ -1,4 +1,8 @@
-"""Tests of the axiomatic note core. Run: python -m pytest prototypes -q"""
+"""Spec tests of the note core, ported from prototypes/test_notes.py (ROADMAP M1).
+
+Every assertion of the prototype's tests runs here against ``ykn.memory``;
+the regressions and additions of M1 follow at the end.
+"""
 
 from __future__ import annotations
 
@@ -9,11 +13,30 @@ from typing import Any
 
 import pytest
 from jsonschema import Draft202012Validator
-from notes import NOTE_KINDS, STANDINGS, attempts_for, check_store, dependents, footprint, standing
 
-ROOT = Path(__file__).resolve().parent.parent
-STORE: list[dict[str, Any]] = json.loads((ROOT / "schemas/examples/notes.example.json").read_text(encoding="utf-8"))
-SCHEMA = Draft202012Validator(json.loads((ROOT / "schemas/note.schema.json").read_text(encoding="utf-8")))
+from ykn._core.enums import NoteKind, Standing
+from ykn._core.errors import DIAGNOSTIC_CODES
+from ykn.memory import (
+    NOTE_KINDS,
+    STANDINGS,
+    Defect,
+    NoteStore,
+    attempts_for,
+    check_store,
+    dependents,
+    find_defects,
+    footprint,
+    parse_pin,
+    standing,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+STORE: list[dict[str, Any]] = json.loads(
+    (ROOT / "schemas/examples/notes.example.json").read_text(encoding="utf-8")
+)
+SCHEMA = Draft202012Validator(
+    json.loads((ROOT / "schemas/note.schema.json").read_text(encoding="utf-8"))
+)
 P = "example.stats."
 
 
@@ -39,10 +62,18 @@ def test_the_example_store_is_valid_for_both_checkers() -> None:
 def test_a_complete_chain_is_grounded_and_a_gap_propagates() -> None:
     assert standing(STORE, P + "mean_unbiased") == ("grounded", [])
     state, reasons = standing(STORE, P + "normal_interval")
-    assert state == "incomplete" and len(reasons) == 1 and "no convergence rate" in reasons[0]
+    assert state == "incomplete"
+    assert len(reasons) == 1
+    assert "no convergence rate" in reasons[0]
     built_on_gap = [
         *STORE,
-        {"id": P + "report", "kind": "result", "rev": 1, "statement": "s", "uses": [P + "normal_interval@1"]},
+        {
+            "id": P + "report",
+            "kind": "result",
+            "rev": 1,
+            "statement": "s",
+            "uses": [P + "normal_interval@1"],
+        },
     ]
     assert standing(built_on_gap, P + "report")[0] == "incomplete"
 
@@ -54,7 +85,8 @@ def test_resting_on_a_conjecture_or_question_is_incomplete() -> None:
         {"id": P + "built", "kind": "result", "rev": 1, "statement": "s", "uses": [P + "guess@1"]},
     ]
     state, reasons = standing(store, P + "built")
-    assert state == "incomplete" and reasons == [P + "guess@1: a conjecture is not established"]
+    assert state == "incomplete"
+    assert reasons == [P + "guess@1: a conjecture is not established"]
     assert standing(STORE, P + "interval_small_n")[0] == "incomplete"
 
 
@@ -74,13 +106,18 @@ def test_footprint_lists_what_a_result_ultimately_rests_on() -> None:
     found = footprint(sourced, P + "normal_interval")
     assert found["axioms"] == [P + "iid_sample@1"]
     assert found["sources"] == ["REF-JCGM-100-2008"]
-    assert found["observations"] == [] and found["unestablished"] == []
+    assert found["observations"] == []
+    assert found["unestablished"] == []
     assert found["gaps"] == [P + "normal_interval@1: " + STORE[4]["gaps"][0]]
     assert footprint(STORE, P + "sample_mean")["axioms"] == []
 
 
 def test_dependents_and_attempts_answer_what_to_recheck_and_what_was_tried() -> None:
-    assert dependents(STORE, P + "iid_sample") == [P + "mean_unbiased", P + "mean_variance", P + "normal_interval"]
+    assert dependents(STORE, P + "iid_sample") == [
+        P + "mean_unbiased",
+        P + "mean_variance",
+        P + "normal_interval",
+    ]
     assert dependents(STORE, P + "normal_interval") == []
     assert attempts_for(STORE, P + "interval_small_n") == [(P + "try_simulation", "inconclusive")]
     assert attempts_for(STORE, P + "mean_unbiased") == []
@@ -114,11 +151,13 @@ def test_dependents_and_attempts_answer_what_to_recheck_and_what_was_tried() -> 
         ("try_simulation", {"goal": P + "nowhere@1"}, "uses undeclared"),
     ],
 )
-def test_malformed_notes_are_rejected_by_both_checkers(name: str, changes: dict[str, Any], fragment: str) -> None:
+def test_malformed_notes_are_rejected_by_both_checkers(
+    name: str, changes: dict[str, Any], fragment: str
+) -> None:
     store = edited(name, **changes)
     defects = check_store(store)
     assert any(fragment in d for d in defects), defects
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"SE100[14]"):
         standing(store, P + name)
     cross_note = fragment in {"uses undeclared", "not on record"}  # needs the whole store
     note = next(n for n in store if n["id"] == P + name)
@@ -172,7 +211,8 @@ def test_footprint_follows_the_pinned_revision_not_the_current_one() -> None:
         note("r", uses=[P + "a@1"]),
     ]
     found = footprint(store, P + "r")
-    assert found["sources"] == ["REF-OLD"] and found["axioms"] == [P + "a@1"]
+    assert found["sources"] == ["REF-OLD"]
+    assert found["axioms"] == [P + "a@1"]
     assert standing(store, P + "r") == ("stale", [f"{P}r@1 pins {P}a@1; current is @2"])
     assert footprint(store, P + "a")["sources"] == ["REF-NEW"]
     assert footprint(store, P + "a", rev=1)["sources"] == ["REF-OLD"]
@@ -184,7 +224,9 @@ def test_a_derived_note_cannot_rest_on_an_attempt() -> None:
     base = [note("q", "question"), note("t", "attempt", goal=P + "q@1", outcome="fail")]
     for kind in ("result", "method", "definition", "observation"):
         defects = check_store([*base, note("r", kind, uses=[P + "t@1"])])
-        assert defects == [f"{P}r: a {kind} cannot rest on an attempt; record what was found as an observation"]
+        assert defects == [
+            f"{P}r: a {kind} cannot rest on an attempt; record what was found as an observation"
+        ]
     decided = [*base, note("d", "decision", uses=[P + "t@1"])]
     assert check_store(decided) == []
     assert standing(decided, P + "d") == ("grounded", [])
@@ -207,12 +249,15 @@ def test_a_derived_note_cannot_rest_on_an_attempt() -> None:
 )
 def test_wrong_types_are_reported_as_defects_never_raised(bad: dict[Any, Any]) -> None:
     defects = check_store([{"id": P + "x", "kind": "result", "rev": 1, "statement": "s", **bad}])
-    assert defects and all(isinstance(d, str) for d in defects)
+    assert defects
+    assert all(isinstance(d, str) for d in defects)
 
 
 def test_a_deep_chain_does_not_exhaust_the_stack() -> None:
     depth = 5000  # names sort deepest first, so a recursive walk would start at the far end
-    chain = [note(f"n{depth - i:05d}", uses=[f"{P}n{depth - i + 1:05d}@1"]) for i in range(1, depth)]
+    chain = [
+        note(f"n{depth - i:05d}", uses=[f"{P}n{depth - i + 1:05d}@1"]) for i in range(1, depth)
+    ]
     chain.append(note(f"n{depth:05d}", "axiom", basis="assumption"))
     assert check_store(chain) == []
     assert standing(chain, f"{P}n00001") == ("grounded", [])
@@ -231,7 +276,9 @@ def test_dependents_follow_old_revisions_and_report_current_notes_only() -> None
     ]
     assert check_store(store) == []
     assert dependents(store, P + "a") == [P + "b", P + "c", P + "d"]
-    assert dependents(store, P + "b") == [P + "d"], "c@2 no longer rests on b; d still does through c@1"
+    assert dependents(store, P + "b") == [P + "d"], (
+        "c@2 no longer rests on b; d still does through c@1"
+    )
     assert standing(store, P + "d")[0] == "stale"
 
 
@@ -243,5 +290,109 @@ def test_a_conjecture_promoted_to_a_result_leaves_its_users_stale_not_incomplete
         note("r", uses=[P + "g@1"]),
     ]
     state, reasons = standing(store, P + "r")
-    assert state == "stale" and f"{P}g@1: a conjecture is not established" in reasons
+    assert state == "stale"
+    assert f"{P}g@1: a conjecture is not established" in reasons
     assert standing([*store, note("r", rev=2, uses=[P + "g@2"])], P + "r") == ("grounded", [])
+
+
+# --- M1: regressions and additions of the package port ---------------------------------------
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"id": P + "x\n"},
+        {"uses": [P + "a@1\n"]},
+        {"uses": [P + "a\n@1"]},
+        {"kind": "attempt", "goal": P + "a@1\n", "outcome": "fail", "uses": ...},
+        {"kind": "axiom", "basis": "source", "sources": ["REF-A\n"], "uses": ...},
+    ],
+)
+def test_identifiers_are_matched_as_whole_strings(bad: dict[str, Any]) -> None:
+    """Regression: the prototype used ``re.match`` with ``$``, which accepts a trailing newline."""
+    base = {"id": P + "x", "kind": "result", "rev": 1, "statement": "s", "uses": [P + "a@1"]}
+    candidate = {**base, **bad}
+    candidate = {k: v for k, v in candidate.items() if v is not ...}
+    store = [note("a", "axiom", basis="assumption"), candidate]
+    assert check_store(store) != []
+    with pytest.raises(ValueError, match="SE1001"):
+        NoteStore(store)
+
+
+def test_parse_pin_is_strict() -> None:
+    assert parse_pin("example.stats.a@12") == ("example.stats.a", 12)
+    for bad in ["example.stats.a@12\n", "example.stats.a@0", "a@1", "example..a@1", 3, None]:
+        assert parse_pin(bad) is None, bad
+
+
+@pytest.mark.parametrize(
+    ("changes", "fragment"),
+    [
+        ({"statement": "x" * 4001}, "statement"),
+        ({"gaps": ["g" * 1001]}, "gaps"),
+        ({"gaps": [f"g{i}" for i in range(33)]}, "gaps"),
+        ({"id": "example." + "a" * 121}, "invalid id"),
+    ],
+)
+def test_schema_length_limits_are_enforced(changes: dict[str, Any], fragment: str) -> None:
+    candidate = {**note("x", "conjecture"), **changes}
+    defects = check_store([candidate])
+    assert any(fragment in d for d in defects), defects
+    assert list(SCHEMA.iter_errors(candidate)), "the schema rejects it too"
+    assert check_store([{**note("x", "conjecture"), "statement": "x" * 4000}]) == []
+
+
+def test_too_many_uses_and_sources_are_defects() -> None:
+    axioms = [note(f"a{i:02d}", "axiom", basis="assumption") for i in range(65)]
+    many = note("r", uses=[f"{P}a{i:02d}@1" for i in range(65)])
+    assert any("at most 64" in d for d in check_store([*axioms, many]))
+    assert list(SCHEMA.iter_errors(many))
+    sourced = note("s", "axiom", basis="source", sources=[f"REF-S{i}" for i in range(33)])
+    assert any("reference ids" in d for d in check_store([sourced]))
+
+
+def test_defects_carry_codes_positions_and_fields() -> None:
+    shape = find_defects([note("a", "axiom")])
+    assert shape == [Defect(f"{P}a: an axiom states its basis", "SE1001", 0, "basis")]
+    loop = find_defects([note("a", uses=[P + "b@1"]), note("b", uses=[P + "a@1"])])
+    assert [(d.code, d.field) for d in loop] == [("SE1004", "uses")]
+    assert loop[0].index in {0, 1}
+    store_rules = find_defects(edited("mean_unbiased", uses=[P + "nowhere@1"]))
+    assert [(d.code, d.index, d.field) for d in store_rules] == [("SE1004", 2, "uses")]
+    duplicate = find_defects([*STORE, STORE[0]])
+    assert [(d.code, d.index, d.field) for d in duplicate] == [("SE1004", len(STORE), "rev")]
+    for code in {d.code for d in [*shape, *loop]}:
+        assert code in DIAGNOSTIC_CODES
+
+
+def test_note_store_indexes_once_and_answers_every_query() -> None:
+    store = NoteStore(revised("iid_sample", statement="X_i are exchangeable."))
+    assert len(store) == len(STORE) + 1
+    assert P + "iid_sample" in store
+    assert "nowhere" not in store
+    assert store.current_rev(P + "iid_sample") == 2
+    assert store.key(P + "iid_sample") == (P + "iid_sample", 2)
+    assert store.get(P + "iid_sample", 1)["statement"] == STORE[0]["statement"]
+    assert store.ids() == sorted({n["id"] for n in STORE})
+    assert store.standing(P + "mean_unbiased")[0] == "stale"
+    assert store.footprint(P + "normal_interval")["axioms"] == [P + "iid_sample@1"]
+    assert store.dependents(P + "iid_sample") == dependents(STORE, P + "iid_sample")
+    assert store.attempts_for(P + "interval_small_n") == [(P + "try_simulation", "inconclusive")]
+    with pytest.raises(KeyError):
+        store.get(P + "iid_sample", 3)
+    with pytest.raises(KeyError):
+        store.attempts_for(P + "nowhere")
+
+
+def test_note_store_does_not_share_records_with_its_input() -> None:
+    notes = copy.deepcopy(STORE)
+    store = NoteStore(notes)
+    notes[4]["gaps"].clear()
+    assert store.standing(P + "normal_interval")[0] == "incomplete"
+    store.get(P + "normal_interval")["gaps"].clear()
+    assert store.standing(P + "normal_interval")[0] == "incomplete"
+
+
+def test_enumerations_come_from_the_core() -> None:
+    assert {k.value for k in NoteKind} == NOTE_KINDS
+    assert tuple(s.value for s in Standing) == STANDINGS

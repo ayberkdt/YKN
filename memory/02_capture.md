@@ -30,9 +30,9 @@ Notlar Git'te duran düz metin dosyalarıdır ([ADR-0008](../decisions/ADR-0008-
 Türetim: bağımsızlık altında varyanslar toplanır; n terim, her biri sigma^2 / n^2.
 ```
 
-Başlık [note.schema.json](../schemas/note.schema.json) şemasına uyar ve denetimlerin tek girdisidir. Gövde insan içindir: türetim, şekil, bağlantı. Gövdedeki metin durum hesabına girmez; bir dayanak gövdede anılıp `uses` listesine yazılmamışsa yoktur ([SSS-MEM-001](01_axiomatic_notes.md)). Başlık biçimi olarak JSON seçilmiştir, çünkü standart kütüphaneyle ayrıştırılır ve depodaki kanonik kodlamayla özetlenebilir ([ADR-0004](../decisions/ADR-0004-canonical-json.md)). Dosya ayrıştırıcısı henüz yazılmamıştır; prototip başlığı sözlük olarak alır.
+Başlık [note.schema.json](../schemas/note.schema.json) şemasına uyar ve denetimlerin tek girdisidir. Gövde insan içindir: türetim, şekil, bağlantı. Gövdedeki metin durum hesabına girmez; bir dayanak gövdede anılıp `uses` listesine yazılmamışsa yoktur ([SSS-MEM-001](01_axiomatic_notes.md)). Başlık biçimi olarak JSON seçilmiştir, çünkü standart kütüphaneyle ayrıştırılır ve depodaki kanonik kodlamayla özetlenebilir ([ADR-0004](../decisions/ADR-0004-canonical-json.md)). Dosya ayrıştırıcısı M1'de yazılmıştır; biçimin ayrıntıları [depo ve erişim](03_store_and_retrieval.md) belgesindedir.
 
-Sürüm kuralı: ifadenin anlamı değişince bir sonraki `rev` ile yeni bir dosya yazılır; yazım düzeltmesi yeni sürüm açmaz. Eski sürümün dosyası silinmez, çünkü başka notlar ona sabitlenmiş olabilir ve denetim, anılan her sürümün kaydını ister. Dosya adının sürümü nasıl taşıyacağı M1'de belirlenecektir.
+Sürüm kuralı: ifadenin anlamı değişince bir sonraki `rev` ile yeni bir dosya yazılır; yazım düzeltmesi yeni sürüm açmaz. Eski sürümün dosyası silinmez, çünkü başka notlar ona sabitlenmiş olabilir ve denetim, anılan her sürümün kaydını ister. Dosya adı sürümü taşır: `<kimlik>@<sürüm>.md`.
 
 ## Oturum
 
@@ -50,7 +50,7 @@ Altyapıya geçmeden önce alışkanlığın işe yarayıp yaramadığı ölçü
 
 1. Son çalışmalardan 20–50 kayıt seçilir ve not biçiminde yazılır. Her notun yazım süresi kaydedilir.
 2. Yanıtı önceden bilinen 10 soru yazılır: beşi "bu sonuç neye dayanıyor", üçü "bunu daha önce denedik mi", ikisi "bunu değiştirirsem ne etkilenir" türünde.
-3. Her soru iki yolla yanıtlanır ve süre ölçülür: notlar olmadan (dosyalar, Git geçmişi, arama) ve notlarla (metin araması ve `prototypes/notes.py` sorguları).
+3. Her soru iki yolla yanıtlanır ve süre ölçülür: notlar olmadan (dosyalar, Git geçmişi, arama) ve notlarla (metin araması ve `ykn why`, `ykn impact` sorguları).
 4. İki hafta günlük işte not tutulur; haftalık toplam kayıt süresi yazılır.
 
 Geçmiş bir işi "notlar olmadan" ölçmek hafızayı kirletir: soruyu yazan kişi yanıtı bilir. Bu yüzden 10 sorunun en az yarısı, soruyu yazandan başka birine ya da bağlamı sıfırlanmış bir ajana sorulur. Bu yapılamıyorsa ölçüm yalnızca kaba bir gösterge sayılır ve öyle raporlanır.

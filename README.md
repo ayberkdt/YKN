@@ -29,14 +29,14 @@ YKN answers those questions by borrowing the working discipline of a proof assis
 
 Unlike a proof assistant, YKN checks the **structure** of what you wrote, not its truth. `grounded` means the chain of dependencies is complete and current. Whether a statement is correct is a separate question, answered by evidence.
 
-> **Status.** This repository is a design, an executable specification and implementation guidance. It is not a released package. The note core is implemented as a tested prototype. The installable package skeleton `ykn` (phase P0) exists with its shared foundation (`ykn._core`) and a command-line entry point that so far only answers `--version`; the note commands, index and search are not written yet. See [Project status](#project-status).
+> **Status.** This repository is a design, an executable specification and implementation guidance. It is not a released package. The installable package `ykn` exists with its shared foundation (`ykn._core`, phase P0) and the note layer (`ykn.memory`, phase M1): the note file parser and the offline commands `ykn check`, `show`, `why` and `impact`. The index, search and context bundles are not written yet. See [Project status](#project-status).
 
 ## Example
 
-[`prototypes/notes.py`](prototypes/notes.py) is the note core: one file, standard library only.
+[`ykn.memory`](src/ykn/memory/notes.py) is the note core, standard library only.
 
 ```python
-from notes import dependents, footprint, standing
+from ykn.memory import dependents, footprint, standing
 
 store = [
     {"id": "example.stats.iid_sample", "kind": "axiom", "rev": 1, "basis": "assumption",
@@ -67,6 +67,16 @@ Three queries carry most of the value:
 
 Failed and inconclusive attempts are first-class records. A derived result cannot rest on an attempt; what the attempt found is recorded as an observation, and the result rests on that.
 
+On disk, every note is one file `<id>@<rev>.md`: a JSON header between two `---` lines and a free Markdown body. [`examples/notes/`](examples/notes/) holds the chain above as files, and the same queries run from the command line, offline:
+
+```sh
+PYTHONPATH=src python -m ykn check --store examples/notes      # 7 note(s), 0 defect(s)
+PYTHONPATH=src python -m ykn why example.stats.normal_interval --store examples/notes
+PYTHONPATH=src python -m ykn impact example.stats.iid_sample --store examples/notes --json
+```
+
+A malformed file is reported with its name and line (`example.stats.mean_variance@1.md:6: SE1001: the header is not valid JSON: ...`); exit codes follow the [data model](architecture/03_data_model.md).
+
 ## Architecture
 
 YKN has three layers that share [one data model](architecture/03_data_model.md): one identifier grammar, one set of enumerations, one set of exit codes.
@@ -89,23 +99,23 @@ Requires Python 3.11 or newer.
 git clone https://github.com/ayberkdt/YKN.git
 cd YKN
 python -m pip install -r requirements-dev.txt
-python -m pytest prototypes -q
+python -m pytest -q
 python tools/check_blueprint.py
 ```
 
-`pytest` runs the executable specification (130 tests). `check_blueprint.py` verifies that the documents, schemas and prototypes agree with each other: links, rule identifiers, enumerations and JSON blocks. It uses the standard library only.
+`pytest` runs the package tests and the remaining executable specification under `prototypes/`. `check_blueprint.py` verifies that the documents, schemas and prototypes agree with each other: links, rule identifiers, enumerations and JSON blocks. It uses the standard library only.
 
 ## Project status
 
 | Component | State |
 |---|---|
-| Note core: kinds, pinned dependencies, gaps, derived standing, three queries | Prototype, tested |
+| Note core: kinds, pinned dependencies, gaps, derived standing, three queries | Implemented in `ykn.memory`, tested (every prototype test ported) |
 | Evidence model: claims, scope algebra, three-valued logic, certified bounds | Prototype, tested |
 | Static scanner and metadata decorator shim | Prototype, tested |
 | JSON schemas (5) with accepted and rejected examples | Validated in tests |
 | Scientific Software Standard: 65 identified rules | Written; enforcement tooling partial |
 | Package skeleton `ykn` (phase P0): `pyproject.toml`, `ykn._core` (canonical JSON, identifiers, enumerations, errors), CLI exit codes and JSON envelope, layering and import side-effect tests | Implemented, tested; wheel build and clean install not yet run (CI job written) |
-| Note file parser and CLI (`check`, `show`, `why`, `impact`) | Not written (phase M1) |
+| Note file parser and CLI (`check`, `show`, `why`, `impact`), phase M1 | Implemented, tested on a synthetic example store; not used on real notes yet (M0 not run); Git-diff check of edited revisions (ADR-0008) not written |
 | Index and full-text search | Not written (phase M2) |
 | Context bundles for language models | Not written (phase M3) |
 | Benefit in real research use | Not measured (phase M0) |
@@ -132,8 +142,9 @@ YKN/
 ├── adoption/       migration procedure and case studies
 ├── templates/      pyproject, CI, record and prompt templates
 ├── schemas/        JSON schemas and example records
-├── src/ykn/        the installable package (P0 skeleton: _core, cli)
-├── tests/          unit and architecture tests of the package
+├── src/ykn/        the installable package (_core, memory, cli)
+├── tests/          unit, integration and architecture tests of the package
+├── examples/       a small synthetic note store (examples/notes/)
 ├── prototypes/     executable specification and its tests
 └── tools/          consistency checker
 ```

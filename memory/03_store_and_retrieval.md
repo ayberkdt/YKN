@@ -1,6 +1,6 @@
 # Depo ve erişim
 
-Bu belge, [kayıt alışkanlığı](02_capture.md) M0 ölçümünü geçtikten sonra kurulacak en küçük altyapıyı tanımlar. Buradaki her şey tasarımdır; çalışan tek parça `prototypes/notes.py` dosyasıdır.
+Bu belge, [kayıt alışkanlığı](02_capture.md) M0 ölçümünü geçtikten sonra kurulacak en küçük altyapıyı tanımlar. M1 ile not çekirdeği, not dosyası ayrıştırıcısı ve dört kesin yol komutu (`check`, `show`, `why`, `impact`) `ykn.memory` paketinde ve `ykn` komut satırında çalışır; dizin, `search` ve bağlam paketi henüz tasarımdır.
 
 ## Tek doğruluk kaynağı
 
@@ -16,6 +16,25 @@ Yetkili kayıt Git'teki not dosyalarıdır. Arama dizini, dayanak çizgesi ve ba
 Dizin için SQLite ve onun FTS5 eklentisi öngörülür. Bu makinedeki Python 3.12.1 ile gelen SQLite 3.43.1'de FTS5 kullanılabilir durumdadır; başka kurulumlarda denetlenmesi gerekir. Dizin not dosyalarının gerisinde kalmışsa sorgu bunu `index_stale` uyarısıyla bildirir ya da dosyalardan yeniden okur; sessizce eski yanıt vermez.
 
 Büyük dosyalar not dosyasına gömülmez. Dosya önce geçici bir ada yazılır, özeti hesaplanır, sonra özet adıyla yerine taşınır; not ona `sha256:` özetiyle başvurur. Özetin tutması içeriğin değişmediğini gösterir, doğru olduğunu göstermez.
+
+## Not dosyası biçimi (M1)
+
+[Kayıt alışkanlığı](02_capture.md) belgesindeki biçim M1'de aşağıdaki ayrıntılarla sabitlenmiştir. Belgelerin açık bıraktığı her noktada en basit seçenek alınmıştır; ayrıştırıcı `src/ykn/memory/files.py` dosyasıdır.
+
+| Konu | Karar |
+|---|---|
+| Not deposu | Git altında bir dizin; komutlarda `--store` ile verilir, varsayılanı `notes` |
+| Dosya | Dizin içinde her derinlikteki her `*.md` dosyası tek bir not sürümüdür |
+| Dosya adı | `<kimlik>@<sürüm>.md`, örneğin `example.stats.mean_variance@1.md`; başlıktaki `id` ve `rev` ile uyuşmazsa kusur. Her sürüm ayrı dosyadır, eski sürüm dosyası silinmez |
+| Başlık | İlk satır tam olarak `---`; başlık bir sonraki tam `---` satırına kadar sürer ve tek bir JSON nesnesidir. Ayrıştırma kanonik JSON'un katı ayrıştırıcısıyladır: yinelenen anahtar ve `NaN` reddedilir |
+| Gövde | İkinci `---` satırından sonrası; serbest Markdown, hiçbir denetime girmez |
+| Kodlama | UTF-8; `\r\n` satır sonu `\n` gibi okunur; BOM ile başlayan dosya ilk satır kuralını bozar |
+| Depoya girmeyenler | Adı `.` ile başlayan dosya ve dizinler, üst düzeydeki `proposed/` dizini (sayısı uyarı olarak bildirilir), `.md` olmayan dosyalar |
+| Sınırlar | 256 KiB'tan büyük dosya okunmaz; sembolik bağ izlenmez; çok derin iç içe başlık reddedilir (`SE1003`) |
+
+Tanı kodları veri modelindeki kayıt ailesinden gelir ([03_data_model.md](../architecture/03_data_model.md)): `SE1001` biçim ve tek not kuralları (şema), `SE1002` yinelenen anahtar ya da sonlu olmayan sayı, `SE1003` boyut, derinlik ve bağ sınırı, `SE1004` notlar arası kurallar (tanımsız ya da kaydı olmayan sürüme dayanak, yinelenen sürüm, denemeye dayanan türetilmiş not, döngü). Her kusur dosyanın depo içindeki yolunu ve, bulunabiliyorsa, satırını (JSON hatasının ya da kusurlu alanın satırı) taşır. Bir dosya hiç ayrıştırılamazsa notlar arası kurallar denetlenmez, çünkü o dosyaya dayanan notlar yanlışlıkla "tanımsız dayanak" kusuru alırdı; bu durum uyarı olarak bildirilir.
+
+`check` kusur yoksa `0`, kusur varsa `2` (biçim, şema ve notlar arası kurallar şema hatası sayılır), bir dosya okunamadıysa `3` döner. M1'de politika katmanı olmadığından `check` `1` döndürmez; bayat not kusur değildir, sorgu sonucudur. Kusurlu bir depoda `show`, `why` ve `impact` yanıt vermez ve `2` döner. [ADR-0008](../decisions/ADR-0008-notes-as-files.md) içindeki, işlenmiş bir sürüm dosyasının Git farkında değiştiğini bulan denetim M1'de yazılmamıştır.
 
 ## İki ayrı yol
 
@@ -41,7 +60,7 @@ Yaklaşık yoldan gelen bir aday, `uses` listesine elle yazılana kadar hiçbir 
 | `impact <kimlik>` | `dependents` ve hedefe yönelik denemeler | Kesin |
 | `search <metin>` | Tam metin araması; tür ve ad alanı süzgeçleri | Yaklaşık |
 
-Komut adları öneridir; paket adı kararı açıktır ([ADR-0007](../decisions/ADR-0007-product-scope.md)).
+İlk dört komut M1'de `ykn check`, `ykn show`, `ykn why` ve `ykn impact` adlarıyla yazılmıştır; `search` M2'dedir. Paket adı kararı açıktır ([ADR-0007](../decisions/ADR-0007-product-scope.md)); kodda `ykn` kullanılır.
 
 ## Bağlam paketi
 
