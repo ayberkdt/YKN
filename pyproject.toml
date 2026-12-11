@@ -34,7 +34,7 @@ ykn = "ykn.cli:main"
 # it does nothing until a test is marked ykn_claim and --ykn-evidence is given.
 # Without installation: pytest -p ykn.evidence.pytest_plugin.
 [project.entry-points.pytest11]
-"ykn.evidence" = "ykn.evidence.pytest_plugin"
+"ykn.evidence.pytest_plugin" = "ykn.evidence.pytest_plugin"
 
 # Development tools are a PEP 735 dependency group, not a published extra, so they
 # never appear in the distribution metadata. CI installs the same list from

@@ -31,7 +31,9 @@ def test_project_metadata() -> None:
     assert project["requires-python"] == ">=3.11"
     assert project["dependencies"] == []
     assert project["scripts"] == {"ykn": "ykn.cli:main"}
-    assert project["entry-points"] == {"pytest11": {"ykn.evidence": "ykn.evidence.pytest_plugin"}}
+    assert project["entry-points"] == {
+        "pytest11": {"ykn.evidence.pytest_plugin": "ykn.evidence.pytest_plugin"}
+    }
     assert "optional-dependencies" not in project
 
 
