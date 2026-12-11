@@ -98,6 +98,24 @@ V-37'deki bütünleşme testi `search` komutunu (dizinsiz ve taze dizinle) soket
 
 Bu makinede doğrulanmayan: Windows ve macOS'ta dizin kurma ve arama; FTS5 içermeyen ya da başka sürümlü SQLite ile koşu (tasarım FTS5'e dayanmaz, denenmedi); büyük depolarda kurma ve arama süresi (ölçülmedi); `method_id` ile kod kataloğu arasındaki bağ (P2 yazılmadı, `pending`).
 
+### 11 Aralık 2026, M3 bağlam paketi
+
+Ortam: Linux konteyneri, Python 3.13.18, SQLite 3.45.1, pytest 9.1.1, jsonschema 4.26, ruff 0.16.9, mypy 2.3.1. Paket kurulmadı; komutlar kaynak ağacından (`PYTHONPATH=src`) koştu.
+
+| Kayıt | Komut | Sonuç |
+|---|---|---|
+| V-45 | `python3 -m pytest -q` (`tests` ve `prototypes`) | 448 geçti (364 `tests`, 84 `prototypes`), 0 kalan, 0 atlanan; çıkış 0 |
+| V-46 | `ruff check src tests tools`; `ruff format --check src tests` | İkisi de çıkış 0 |
+| V-47 | `mypy --strict src` | 14 kaynak dosyada sorun yok, çıkış 0 |
+| V-48 | `python3 tools/check_blueprint.py` | 51 belge, 0 kusur, çıkış 0 |
+| V-49 | Örnek deponun Git dışındaki kopyasında `ykn bundle example.stats.normal_interval --budget 1000 --store notes` | `complete`; 1000 tahmini belirteçten 353'ü kullanıldı, dayanak 353 ister; çıkış 0 |
+| V-50 | Aynı komut `--budget 150` ile | `partial`; hedef girdi, dört dayanak notu `omitted` içinde; çıkış 0 |
+| V-51 | `ykn bundle ... --budget 400 --question interval --body --json` dizin yokken, `ykn index build` sonrasında ve `notes/.ykn` silinip dizin yeniden kurulduktan sonra | `cmp` üç çıktıyı aynı buldu, çıkış 0; gövdelerle dayanak 487 ister, paket `partial` |
+
+V-45'teki bütünleşme testi `bundle` komutunu soket, alt süreç, yazma kipinde dosya açma, dosya silme ve taşıma, içe aktarma, `exec`, `compile` ve her `sqlite3.connect` olayını reddeden bir kancanın altında koşturur; komut `0` döndü ve hiçbir olay görülmedi. Bu yalnızca bu girdide gösterilmiştir.
+
+Bu makinede doğrulanmayan: tahmini belirteç sayısının herhangi bir modelin gerçek belirteç sayısına oranı (ölçülmedi; bütçe yalnızca belirlenimci bir boy ölçüsüdür); paketin bir modele verildiğinde yanıt kalitesine etkisi (deney yapılmadı); çalışma dosyalarının kaydedilen HEAD commit'iyle aynı olup olmadığı (`commit_check: pending`); Git çalışma ağacı ve alt modül biçimlerinin gerçek depolarda okunması (yalnızca sahte `.git` dizinleriyle ve bu klonla sınandı); büyük depolarda süre.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
@@ -111,7 +129,7 @@ Bu makinede doğrulanmayan: Windows ve macOS'ta dizin kurma ve arama; FTS5 içer
 | README rozetleri ve GitHub görünümü | Depo gönderildi; sayfa tarayıcıda açılıp bakılmadı |
 | Python 3.14 ve 3.15 ile uyum | Koşulmadı. Prototip testleri CI'da 3.11, 3.12 ve 3.13 ile geçti; `mypy`, `ruff` ve şablon derlemesi yalnızca 3.12.1'de koştu |
 | macOS'ta aynı özet | Koşulmadı. Testler Windows ve Ubuntu'da geçti |
-| Bellek katmanının faydası | Ölçülmedi. Not çekirdeği, M1 komutları ve M2 dizini ile araması yalnızca yedi notluk yapay örnekle ve test verisiyle sınandı; gerçek notla M0 ölçümü yapılmadı |
+| Bellek katmanının faydası | Ölçülmedi. Not çekirdeği, M1 komutları, M2 dizini ile araması ve M3 bağlam paketi yalnızca yedi notluk yapay örnekle ve test verisiyle sınandı; gerçek notla M0 ölçümü yapılmadı |
 | `memory/04_deferred.md` içindeki süre ölçümleri | Özgün paketin referans koduyla tek makinede tek koşu; yinelenmedi, 6 saniyelik aykırı değerin nedeni araştırılmadı |
 | Kùzu deposunun arşiv durumu | Bir alt ajanın getirdiği sayfadan; sayfa doğrudan görülmedi |
 | Özgün bellek paketinin 23 kaynağı | Açılıp okunmadı; `REFERENCES.md` içine alınmadı |

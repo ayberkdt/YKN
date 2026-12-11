@@ -43,7 +43,9 @@ Bir yöntemin üç ayrı kimlik katmanı vardır. `method_id` kavramsal matemati
   "extraction": ["extracted", "unsupported", "unclassified", "error"],
   "note_kind": ["axiom", "definition", "result", "method", "observation", "conjecture", "attempt", "decision", "question"],
   "basis": ["source", "assumption", "measurement"],
-  "standing": ["grounded", "incomplete", "stale"]
+  "standing": ["grounded", "incomplete", "stale"],
+  "bundle_scope": ["complete", "partial"],
+  "bundle_role": ["target", "basis", "attempt", "observation", "question", "dependent", "candidate"]
 }
 ```
 
@@ -140,7 +142,7 @@ erDiagram
     OPERATION ||--o{ VALUE : "üretir"
 ```
 
-Şemalar: [method](../schemas/method.schema.json), [evidence](../schemas/evidence.schema.json), [reference](../schemas/reference.schema.json), [find_response](../schemas/find_response.schema.json). Dört şema ve örnekleri `prototypes/test_prototypes.py` içinde `jsonschema` 4.22.0 ile sınanmıştır ([VERIFICATION.md](../VERIFICATION.md)). `Claim`, `Run`, `Operation` ve `Value` kayıtlarının şemaları P3 ve P4'te yazılacaktır; bu sürümde yalnızca alan listeleri vardır.
+Şemalar: [method](../schemas/method.schema.json), [evidence](../schemas/evidence.schema.json), [reference](../schemas/reference.schema.json), [find_response](../schemas/find_response.schema.json). Not katmanının şemaları [note](../schemas/note.schema.json) ve bağlam paketi yanıtı [bundle](../schemas/bundle.schema.json) dosyalarıdır; `bundle_scope` ve `bundle_role` enumları bu şemayla karşılaştırılır. Dört şema ve örnekleri `prototypes/test_prototypes.py` içinde `jsonschema` 4.22.0 ile sınanmıştır ([VERIFICATION.md](../VERIFICATION.md)). `Claim`, `Run`, `Operation` ve `Value` kayıtlarının şemaları P3 ve P4'te yazılacaktır; bu sürümde yalnızca alan listeleri vardır.
 
 ## Şema evrimi
 

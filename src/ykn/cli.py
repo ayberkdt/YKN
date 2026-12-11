@@ -36,6 +36,19 @@ Index and search (ROADMAP M2, memory/03_store_and_retrieval.md):
   index is reported as a warning (``index_stale``, ``index_missing``,
   ``index_unreadable``) and the query is answered from the note files.
 
+Context bundles (ROADMAP M3, memory/03_store_and_retrieval.md):
+
+* ``bundle <id>[@rev] --budget N``: the target's dependency closure at the
+  pinned revisions first, then attempts, observations, open questions,
+  dependents and, with ``--question``, search candidates, within a budget of
+  ``N`` estimated tokens (``ceil(utf8_bytes/4)`` of each item's canonical
+  JSON; not a model tokenizer). When the basis does not fit the bundle is
+  ``partial`` and lists what was left out; that is still a successful query
+  (``0``). ``--body`` adds the Markdown bodies, ``--candidates`` (0 to 25,
+  default 10) bounds the search candidates. The same files, Git HEAD and
+  options give the same bytes; the index is never read. ``3`` if the files
+  changed while the bundle was built.
+
 A query on a store with defects, or on an id that is not on record, is a
 usage or schema error (``2``).
 """
@@ -55,9 +68,12 @@ from typing import Any, Final, TextIO
 from ykn import __version__
 from ykn._core.identifiers import IdKind, is_valid
 from ykn.memory import (
+    DEFAULT_CANDIDATES,
     DEFAULT_LIMIT,
+    MAX_BUDGET,
     MAX_LIMIT,
     NOTE_KINDS,
+    BundleError,
     Corpus,
     FileDefect,
     IndexBuildError,
@@ -65,6 +81,7 @@ from ykn.memory import (
     NoteStore,
     SearchError,
     build_index,
+    bundle_store,
     load_store,
     open_source,
     parse_pin,
@@ -441,6 +458,62 @@ def _cmd_search(args: argparse.Namespace) -> _Reply:
     return _Reply(ExitCode.OK, payload, lines, warnings, page.next_cursor)
 
 
+# --- context bundles (M3) -----------------------------------------------------------
+
+
+def _cmd_bundle(args: argparse.Namespace) -> _Reply:
+    _store_dir(args.store)
+    name, rev = args.id, None
+    if "@" in args.id:
+        pin = parse_pin(args.id)
+        if pin is None:
+            raise _CommandError(f"expected an id@rev pin: {args.id!r}", kind="bad_target")
+        name, rev = pin
+    try:
+        loaded, bundle = bundle_store(
+            args.store,
+            name,
+            args.budget,
+            rev=rev,
+            question=args.question,
+            candidates=args.candidates,
+            body=args.body,
+        )
+    except BundleError as exc:
+        code = ExitCode.INCOMPLETE if exc.incomplete else ExitCode.USAGE_ERROR
+        raise _CommandError(exc.message, kind=exc.kind, code=code) from None
+    if bundle is None:
+        _valid_store(args.store)  # reports the defects exactly as every query does
+        raise AssertionError("unreachable: the store has defects")  # pragma: no cover
+    payload = {"command": "bundle", "store": args.store, "bundle": bundle}
+    target, budget = bundle["target"], bundle["budget"]
+    lines = [
+        f"bundle for {target['id']}@{target['rev']} ({target['standing']}): {bundle['scope']}",
+        f"budget: {budget['used']} of {budget['limit']} estimated tokens used; the basis "
+        f"needs {budget['basis_required']} (estimate {budget['estimator']}, not a model "
+        "tokenizer)",
+        "items:",
+    ]
+    lines += _bullets(
+        f"[{item['role']}] {item['id']}@{item['rev']} ({item['kind']}, {item['standing']})"
+        f"  ~{item['est_tokens']}"
+        for item in bundle["items"]
+    )
+    if bundle["omitted"]:
+        lines.append("omitted:")
+        lines += _bullets(
+            f"[{item['role']}] {item['id']}@{item['rev']}  ~{item['est_tokens']}"
+            f"  ({item['reason']})"
+            for item in bundle["omitted"]
+        )
+    if bundle["scope"] == "partial":
+        lines.append("partial: the dependency closure did not fit the budget; see omitted")
+    source = bundle["source"]
+    lines.append(f"store: {source['store_digest']}  commit: {source['commit'] or '(none)'}")
+    lines.append(f"digest: {bundle['digest']}  (use --json for the bundle itself)")
+    return _Reply(ExitCode.OK, payload, lines, list(loaded.warnings))
+
+
 def _run(args: argparse.Namespace) -> int:
     """Run a note command, print human or JSON output and return the exit code."""
     try:
@@ -479,6 +552,18 @@ def _limit(text: str) -> int:
     if not 1 <= value <= MAX_LIMIT:
         raise argparse.ArgumentTypeError(f"an integer from 1 to {MAX_LIMIT}")
     return value
+
+
+def _budget(text: str) -> int:
+    if re.fullmatch(r"[0-9]{1,10}", text) is None or int(text) > MAX_BUDGET:
+        raise argparse.ArgumentTypeError(f"an integer from 0 to {MAX_BUDGET} (estimated tokens)")
+    return int(text)
+
+
+def _candidates(text: str) -> int:
+    if re.fullmatch(r"[0-9]{1,2}", text) is None or int(text) > MAX_LIMIT:
+        raise argparse.ArgumentTypeError(f"an integer from 0 to {MAX_LIMIT}")
+    return int(text)
 
 
 def _namespace(text: str) -> str:
@@ -548,6 +633,32 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--cursor", default=None, help="next_cursor of the previous page")
     index_option(sub)
     common(sub, "search", _cmd_search)
+
+    text = "context bundle for a language model: the basis of a note within a budget"
+    sub = commands.add_parser("bundle", help=text, description=text)
+    sub.add_argument("id", metavar="ID[@REV]")
+    sub.add_argument(
+        "--budget",
+        type=_budget,
+        required=True,
+        metavar="N",
+        help="budget in estimated tokens, ceil(utf8_bytes/4) per item (not a model tokenizer)",
+    )
+    sub.add_argument(
+        "--question",
+        default=None,
+        metavar="TEXT",
+        help="the question; also searched for candidates",
+    )
+    sub.add_argument(
+        "--candidates",
+        type=_candidates,
+        default=DEFAULT_CANDIDATES,
+        metavar="K",
+        help=f"search candidates for --question, 0 to {MAX_LIMIT} (default: {DEFAULT_CANDIDATES})",
+    )
+    sub.add_argument("--body", action="store_true", help="include the Markdown body of each note")
+    common(sub, "bundle", _cmd_bundle)
 
     text = "the rebuildable note index"
     index = commands.add_parser("index", help=text, description=text)

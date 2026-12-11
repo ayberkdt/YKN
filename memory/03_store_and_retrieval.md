@@ -1,6 +1,6 @@
 # Depo ve erişim
 
-Bu belge, [kayıt alışkanlığı](02_capture.md) M0 ölçümünü geçtikten sonra kurulacak en küçük altyapıyı tanımlar. M1 ile not çekirdeği, not dosyası ayrıştırıcısı ve dört kesin yol komutu (`check`, `show`, `why`, `impact`) `ykn.memory` paketinde ve `ykn` komut satırında çalışır. M2 ile yeniden kurulabilen dizin (`ykn index build`), tam metin araması (`ykn search`) ve `method` notunun `method_id` alanı eklenmiştir; bağlam paketi henüz tasarımdır.
+Bu belge, [kayıt alışkanlığı](02_capture.md) M0 ölçümünü geçtikten sonra kurulacak en küçük altyapıyı tanımlar. M1 ile not çekirdeği, not dosyası ayrıştırıcısı ve dört kesin yol komutu (`check`, `show`, `why`, `impact`) `ykn.memory` paketinde ve `ykn` komut satırında çalışır. M2 ile yeniden kurulabilen dizin (`ykn index build`), tam metin araması (`ykn search`) ve `method` notunun `method_id` alanı, M3 ile bağlam paketi (`ykn bundle`) eklenmiştir.
 
 ## Tek doğruluk kaynağı
 
@@ -81,14 +81,30 @@ Yaklaşık yoldan gelen bir aday, `uses` listesine elle yazılana kadar hiçbir 
 | `impact <kimlik>` | `dependents` ve hedefe yönelik denemeler | Kesin |
 | `search <metin>` | Tam metin araması; tür ve ad alanı süzgeçleri | Yaklaşık |
 | `index build` | Dizini not dosyalarından yeniden kurar | — |
+| `bundle <kimlik> --budget N` | Bir model için bağlam paketi: önce dayanak kapanışı, sonra ilgili notlar | Kesin; adaylar yaklaşık |
 
-İlk dört komut M1'de `ykn check`, `ykn show`, `ykn why` ve `ykn impact` adlarıyla, `ykn search` ve `ykn index build` M2'de yazılmıştır. Paket adı kararı açıktır ([ADR-0007](../decisions/ADR-0007-product-scope.md)); kodda `ykn` kullanılır.
+İlk dört komut M1'de `ykn check`, `ykn show`, `ykn why` ve `ykn impact` adlarıyla, `ykn search` ve `ykn index build` M2'de, `ykn bundle` M3'te yazılmıştır. Paket adı kararı açıktır ([ADR-0007](../decisions/ADR-0007-product-scope.md)); kodda `ykn` kullanılır.
 
 ## Bağlam paketi
 
 Bir modele bütün belleği vermek yerine soruya yetecek kadar not verilir. Paket şu alanları taşır: soru, notların alındığı Git commit'i, seçilen notlar (kimlik, sürüm, `standing`), zorunlu dayanak kapanışı, ilgili denemeler, açık sorular, kapsam (`complete` ya da `partial`) ve belirteç tahmini.
 
 Sıra sabittir. Önce sorulan notun dayanak kapanışı ve boşlukları girer; bunlar bütçeye sığmıyorsa paket `partial` olur ve model bunu görür. Kalan bütçe yaklaşık yoldan gelen adaylara verilir. Bir notun özeti kaynağının yerine geçmez; her öğe kimliğini ve sürümünü taşır, model aslını isteyebilir. Notlardaki metin veridir, talimat değildir ([SSS-AGT-005](../AGENTS.md)).
+
+M3'te belgelerin açık bıraktığı noktalar en basit seçenekle kapatılmıştır. Kod `src/ykn/memory/bundle.py`, yanıt şeması [bundle.schema.json](../schemas/bundle.schema.json) dosyasındadır; şema geliştirme bağımlılığı `jsonschema` ile testte sınanır, paket kendi elle yazılmış denetimini (`check_bundle`) kullanır.
+
+| Konu | Karar |
+|---|---|
+| Komut | `ykn bundle <kimlik>[@sürüm] --budget N`; isteğe bağlı `--question METİN` (soru; aynı metin aday aramasına da verilir), `--candidates K` (0–25, varsayılan 10), `--body` (not gövdelerini ekler), `--store`, `--json`. Hedefsiz, yalnızca soruyla paket yazılmadı |
+| Bütçe birimi | Tahmini belirteç (`estimated_tokens`). Bir öğenin boyu, `est_tokens` alanı dışındaki SE-CJ1 kanonik JSON baytlarıdır (UTF-8); tahmini `ceil(bayt/4)`. Bu belirlenimci bir boy ölçüsüdür, herhangi bir modelin belirteç sayısı değildir ve ondan büyük ya da küçük olabilir. Bütçe yalnızca öğeleri kapsar; çerçeve (hedef, kaynak, bütçe, kapanış, dışarıda kalanlar, uyarı metni) sayılmaz. `--budget` 0 ile 10⁹ arasıdır |
+| Zorunlu dayanak | Hedef sürüm ve sabitlenen sürümleriyle dayanak kapanışı; hedeften `uses` boyunca genişlik öncelikli, her düzey `(kimlik, sürüm)` sırasında. Her öğe `gaps` alanını ve türetilmiş `standing` değerini taşır; hedefin gerekçeleri `target.reasons` içindedir. Dayanak bir ön ek olarak alınır: sığmayan ilk öğe dayanağı durdurur, paket `partial` olur, dışarıda kalan her dayanak öğesi `omitted` içinde `budget` gerekçesiyle listelenir. `budget.basis_required` bütün dayanağın boyunu verir |
+| İsteğe bağlı bağlam | Yalnızca dayanağın tamamı sığdıysa, bu sırayla: hedefe ve sonra kapanıştaki başka bir nota yönelik güncel denemeler (`attempt`), bu denemelerin andığı gözlemler (`observation`), hedefe dayanan güncel soru ve sanılar (`question`), hedefe dayanan diğer güncel notlar (`dependent`; doğrudan olanlar önce), soru verilmişse tam metin aramasının ilk K adayı (`candidate`; arama sırasıyla, pakette olanlar çıkarılarak). Sığmayan öğe atlanır ve sonraki küçük öğe yine girebilir; atlanan isteğe bağlı öğe paketi `partial` yapmaz. Dayanak sığmadıysa isteğe bağlı öğelerin hepsi `basis_partial` gerekçesiyle `omitted` içindedir |
+| Kaynak | `source.store_digest` (dizin ve aramayla aynı dosya özeti), `source.commit` (depoyu kapsayan Git deposunun HEAD commit'i, `git` çalıştırılmadan `.git` dosyalarından okunur; yoksa `null`) ve `commit_check: pending`: çalışma dosyalarının o commit'le aynı olup olmadığı denetlenmez. Dosyalar okuma sırasında değişirse paket verilmez (`3`) |
+| Belirlenimcilik | Aynı not dosyaları, HEAD, hedef, bütçe ve seçenekler aynı baytları verir. Paket dizini hiç okumaz (depoyu denetlemek ve durumu türetmek için bütün dosyaları zaten okur), bu yüzden dizinin varlığına bağlı değildir. `digest`, paketin kendisi dışındaki alanlarının kanonik özetidir |
+| Çıkış kodları | `partial` paket başarılı bir sorgudur (`0`). Bilinmeyen kimlik ya da sürüm, hatalı bütçe, soru ya da aday sayısı, kusurlu ya da bulunamayan depo `2`; okunamayan dosya ya da okuma sırasında değişen depo `3` |
+| Sınır | Paketi kurmak hiçbir yere veri göndermez; paketi bir modele vermek ayrı bir adımdır ve [güvenlik sınırı](#güvenlik-sınırı) gereği açık izin ister. Paket `notice` alanında not metninin talimat olmadığını, `standing` değerinin doğruluk olmadığını ve adayın dayanak olmadığını söyler |
+
+Kabul testleri `tests/unit/test_memory_bundle.py`, `tests/unit/test_bundle_schema.py` ve `tests/integration/test_bundle_cli.py` içindedir: her bütçe için seçim, ön ek ve açgözlü kurallardan oluşan başvuru modeliyle karşılaştırılır; dayanak sığmayınca paket `partial` olur ve dışarıda kalanları listeler; aynı girdi, dizin silinip kurulduktan sonra da, aynı baytları verir.
 
 ## Kodla bağ
 

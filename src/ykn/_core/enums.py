@@ -17,6 +17,8 @@ __all__ = [
     "Applicability",
     "Basis",
     "BibliographicCheck",
+    "BundleRole",
+    "BundleScope",
     "Check",
     "ConditionKind",
     "EstimateKind",
@@ -230,6 +232,25 @@ class Standing(StrEnum):
     STALE = "stale"
 
 
+class BundleScope(StrEnum):
+    """Whether the mandatory basis of a context bundle fit its budget."""
+
+    COMPLETE = "complete"
+    PARTIAL = "partial"
+
+
+class BundleRole(StrEnum):
+    """Why a note is in a context bundle, in priority order."""
+
+    TARGET = "target"
+    BASIS = "basis"
+    ATTEMPT = "attempt"
+    OBSERVATION = "observation"
+    QUESTION = "question"
+    DEPENDENT = "dependent"
+    CANDIDATE = "candidate"
+
+
 #: Data model enum name -> enumeration class, in data model order.
 ENUMS: Final[MappingProxyType[str, type[StrEnum]]] = MappingProxyType(
     {
@@ -253,5 +274,7 @@ ENUMS: Final[MappingProxyType[str, type[StrEnum]]] = MappingProxyType(
         "note_kind": NoteKind,
         "basis": Basis,
         "standing": Standing,
+        "bundle_scope": BundleScope,
+        "bundle_role": BundleRole,
     }
 )

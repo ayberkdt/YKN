@@ -3,11 +3,23 @@
 Standard library only; imports nothing but :mod:`ykn._core` (ROADMAP M1).
 See memory/01_axiomatic_notes.md for the rules and
 memory/03_store_and_retrieval.md for the file format, the rebuildable index
-and full-text search (ROADMAP M2).
+and full-text search (ROADMAP M2) and context bundles (ROADMAP M3).
 """
 
 from __future__ import annotations
 
+from ykn.memory.bundle import (
+    BUDGET_UNIT,
+    DEFAULT_CANDIDATES,
+    ESTIMATOR,
+    MAX_BUDGET,
+    BundleError,
+    build_bundle,
+    bundle_store,
+    check_bundle,
+    estimate_tokens,
+    git_head,
+)
 from ykn.memory.files import (
     MAX_NOTE_BYTES,
     FileDefect,
@@ -59,12 +71,17 @@ from ykn.memory.search import (
 __all__ = [
     "ATTEMPT_OUTCOMES",
     "BASES",
+    "BUDGET_UNIT",
+    "DEFAULT_CANDIDATES",
     "DEFAULT_LIMIT",
+    "ESTIMATOR",
+    "MAX_BUDGET",
     "MAX_LIMIT",
     "MAX_NOTE_BYTES",
     "NOTE_KINDS",
     "STANDINGS",
     "BuildResult",
+    "BundleError",
     "Corpus",
     "Defect",
     "DocMeta",
@@ -77,16 +94,21 @@ __all__ = [
     "SearchError",
     "SearchPage",
     "attempts_for",
+    "build_bundle",
     "build_index",
+    "bundle_store",
+    "check_bundle",
     "check_note",
     "check_store",
     "default_index_path",
     "dependents",
+    "estimate_tokens",
     "expected_file_name",
     "file_digests",
     "find_defects",
     "footprint",
     "format_key",
+    "git_head",
     "load_store",
     "open_source",
     "parse_note",

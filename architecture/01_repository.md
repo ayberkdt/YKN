@@ -38,7 +38,7 @@ scientific-software-blueprint/
 └── tools/                     # geliştirme betikleri; pakete girmez
 ```
 
-Bu ağaç hedeftir. Bir dizin, içine konacak ilk dosya yazılana kadar oluşturulmaz. Bu pakette şu an var olanlar belgeler, `schemas/`, `prototypes/`, `tools/`, `src/ykn/` (P0 iskeleti `_core` ve `cli.py`; M1–M2 not katmanı `memory`) ve `tests/` dizinleridir. Kodda içe aktarma ve dağıtım adı `ykn`dır ([ADR-0007](../decisions/ADR-0007-product-scope.md)); bu belgedeki `scievidence` adı o karar kesinleşene kadar korunmuştur. `prototypes/` P1–P3'te `src/ykn/` altındaki karşılıklarına taşınır ve silinir; `canon.py` P0'da taşınmıştır. Bilimsel alan paketleri (örneğin Uncertis) bu ağacı kopyalamaz; kendi `src/` ağaçlarında yalnızca üstveri taşırlar.
+Bu ağaç hedeftir. Bir dizin, içine konacak ilk dosya yazılana kadar oluşturulmaz. Bu pakette şu an var olanlar belgeler, `schemas/`, `prototypes/`, `tools/`, `src/ykn/` (P0 iskeleti `_core` ve `cli.py`; M1–M3 not katmanı `memory`) ve `tests/` dizinleridir. Kodda içe aktarma ve dağıtım adı `ykn`dır ([ADR-0007](../decisions/ADR-0007-product-scope.md)); bu belgedeki `scievidence` adı o karar kesinleşene kadar korunmuştur. `prototypes/` P1–P3'te `src/ykn/` altındaki karşılıklarına taşınır ve silinir; `canon.py` P0'da taşınmıştır. Bilimsel alan paketleri (örneğin Uncertis) bu ağacı kopyalamaz; kendi `src/` ağaçlarında yalnızca üstveri taşırlar.
 
 ## Üretilen ve izlenen dosyalar
 

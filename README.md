@@ -29,7 +29,7 @@ YKN answers those questions by borrowing the working discipline of a proof assis
 
 Unlike a proof assistant, YKN checks the **structure** of what you wrote, not its truth. `grounded` means the chain of dependencies is complete and current. Whether a statement is correct is a separate question, answered by evidence.
 
-> **Status.** This repository is a design, an executable specification and implementation guidance. It is not a released package. The installable package `ykn` exists with its shared foundation (`ykn._core`, phase P0) and the note layer (`ykn.memory`, phase M1): the note file parser and the offline commands `ykn check`, `show`, `why` and `impact`, plus a rebuildable index and full-text `ykn search` (phase M2). Context bundles are not written yet. See [Project status](#project-status).
+> **Status.** This repository is a design, an executable specification and implementation guidance. It is not a released package. The installable package `ykn` exists with its shared foundation (`ykn._core`, phase P0) and the note layer (`ykn.memory`, phase M1): the note file parser and the offline commands `ykn check`, `show`, `why` and `impact`, plus a rebuildable index and full-text `ykn search` (phase M2) and context bundles for language models, `ykn bundle` (phase M3). See [Project status](#project-status).
 
 ## Example
 
@@ -112,12 +112,12 @@ python tools/check_blueprint.py
 | Note core: kinds, pinned dependencies, gaps, derived standing, three queries | Implemented in `ykn.memory`, tested (every prototype test ported) |
 | Evidence model: claims, scope algebra, three-valued logic, certified bounds | Prototype, tested |
 | Static scanner and metadata decorator shim | Prototype, tested |
-| JSON schemas (5) with accepted and rejected examples | Validated in tests |
+| JSON schemas (6) with accepted and rejected examples | Validated in tests |
 | Scientific Software Standard: 65 identified rules | Written; enforcement tooling partial |
 | Package skeleton `ykn` (phase P0): `pyproject.toml`, `ykn._core` (canonical JSON, identifiers, enumerations, errors), CLI exit codes and JSON envelope, layering and import side-effect tests | Implemented, tested; wheel build and clean install not yet run (CI job written) |
 | Note file parser and CLI (`check`, `show`, `why`, `impact`), phase M1 | Implemented, tested on a synthetic example store; not used on real notes yet (M0 not run); Git-diff check of edited revisions (ADR-0008) not written |
 | Rebuildable index and full-text search (`ykn index build`, `ykn search`), `method_id` on method notes, phase M2 | Implemented, tested on the synthetic example store and test copies (after delete and rebuild every query gives the same JSON answer; a changed file reports `index_stale`); link to the code catalog pending (P2 not written); not used on real notes yet |
-| Context bundles for language models | Not written (phase M3) |
+| Context bundles for language models (`ykn bundle`), phase M3 | Implemented, tested on the synthetic example store and test copies (the bundle is `partial` and lists what was left out when the dependency closure does not fit; the same input gives the same bytes, also after the index is deleted and rebuilt); the budget is a documented size estimate, `ceil(utf8_bytes/4)`, not a model tokenizer; not used with a real model or real notes yet |
 | Benefit in real research use | Not measured (phase M0) |
 
 What was actually run or read from its source, and what was carried over unverified, is separated in [VERIFICATION.md](VERIFICATION.md). No performance or productivity claim is made without a measurement.
