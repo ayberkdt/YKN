@@ -4,7 +4,7 @@ Bir yöntemin "doğrulanmış" olduğu tek bir alanla söylenemez, çünkü fark
 
 ## Kayıtlar
 
-`Claim` bir önermedir: `claim_id`, konu (yöntem, uygulama ya da çıktı), önerme metni, koşullar, hedef kapsam, kullanım amacı, ölçüt ve tolerans, kanıt gereksinimi. `Evidence` tek bir denetimin sonucudur: tür, sonuç, konu sürümü, kapsam, oracle, dosya adresi ve özeti, güven düzeyi, üreten, inceleyen, zaman. Biçim: [evidence.schema.json](../schemas/evidence.schema.json). `EvidenceEvent` kanıtın yaşam döngüsünü kaydeder: oluşturma, yerine geçme, iptal, itiraz; gerekçesi ve kaynağıyla. Olay günlüğü yalnızca eklemelidir; türetilmiş dizinler ondan yeniden kurulur.
+`Claim` bir önermedir: `claim_id`, konu (yöntem, uygulama ya da çıktı), önerme metni, koşullar, hedef kapsam, kullanım amacı, ölçüt ve tolerans, kanıt gereksinimi. `Evidence` tek bir denetimin sonucudur: tür, sonuç, konu sürümü, kapsam, oracle, dosya adresi ve özeti, güven düzeyi, üreten, inceleyen, zaman. Biçimler: [claim.schema.json](../schemas/claim.schema.json), [evidence.schema.json](../schemas/evidence.schema.json). `EvidenceEvent` kanıtın yaşam döngüsünü kaydeder: oluşturma, yerine geçme, iptal, itiraz; gerekçesi ve kaynağıyla ([evidence_event.schema.json](../schemas/evidence_event.schema.json)). Olay günlüğü yalnızca eklemelidir; türetilmiş dizinler ondan yeniden kurulur. `evidence_id` ve `event_id` kaydın kanonik JSON özetinden türetilir ([ADR-0004](../decisions/ADR-0004-canonical-json.md)); adı içeriğine uymayan kayıt sayılmaz. Çalışan karşılığı `src/ykn/evidence/records.py` ve `src/ykn/evidence/store.py` dosyalarıdır.
 
 Kanıt türleri: kaynağın varlığı, kaynak metni incelemesi, denklem-kod incelemesi, analitik türetim, biçimsel ispat, kod testi, bağımsız sayısal test, yakınsama çalışması, sertifikalı sayısal sınır, deneysel geçerleme, kıyaslama, veri lisansı incelemesi.
 
@@ -23,7 +23,7 @@ C1, uygulama bağı kurulmadan C2'yi vermez; C2, C3 hakkında bir şey söylemez
 ### SSS-PRV-005: Destek durumu türetilir, elle yazılmaz
 
 - MUST: Hiçbir kayıt `verified` ya da eşdeğeri bir alan taşımaz. `support` sorgu anında, kanıt gereksinimi ile uygulanabilir kanıtlardan hesaplanır.
-- MUST: Kanıt gereksinimi açık ve sürümlüdür: yaprak bir kanıt türüdür; `all_of` ve `any_of` iç içe kullanılabilir. İkisi de boş olamaz: boş bir `all_of` hiç kanıt olmadan karşılanmış sayılırdı. Şema ve `prototypes/claims.py` boş listeyi reddeder. Bir düğüm tek bir biçim taşır: `kind` ile `all_of` birlikte yazılırsa biri sessizce yok sayılırdı, bu yüzden birden çok anahtar hata verir.
+- MUST: Kanıt gereksinimi açık ve sürümlüdür: yaprak bir kanıt türüdür; `all_of` ve `any_of` iç içe kullanılabilir. İkisi de boş olamaz: boş bir `all_of` hiç kanıt olmadan karşılanmış sayılırdı. Şema ve `ykn.evidence.support` boş listeyi reddeder. Bir düğüm tek bir biçim taşır: `kind` ile `all_of` birlikte yazılırsa biri sessizce yok sayılırdı, bu yüzden birden çok anahtar hata verir.
 - MUST: Uygulanabilir olumsuz kanıt, başka destek bulunsa da görünür kalır. Gereksinim karşılanıyor ve uygulanabilir bir `fail` varsa durum `review_required`dir; `supported` değildir.
 - MUST: `pass`, `fail` ya da `inconclusive` sonuçlu kayıt konu sürümünü, dosya özetini, üreteni ve zamanı taşır; şema bunu zorlar.
 
@@ -31,7 +31,7 @@ C1, uygulama bağı kurulmadan C2'yi vermez; C2, C3 hakkında bir şey söylemez
 {"all_of": [{"kind": "independent_numerical_test"}, {"any_of": [{"kind": "formal_proof"}, {"kind": "analytic_derivation"}]}]}
 ```
 
-Türetim tablosu [veri modelindedir](../architecture/03_data_model.md); çalışan karşılığı `prototypes/claims.py` dosyasıdır. Sınanmış sonuçlar: bayat bir `pass` gereksinimi karşılamaz ve nedeni `independent_numerical_test: pass/stale` olarak raporlanır; kapsam dışı bir `fail` desteği bozmaz; uygulanabilir bir `fail` desteği `review_required`e, destek yoksa `contradicted`e çevirir.
+Türetim tablosu [veri modelindedir](../architecture/03_data_model.md); çalışan karşılığı `src/ykn/evidence/support.py` dosyasıdır (P3'te `prototypes/claims.py` dosyasından taşındı). Sınanmış sonuçlar: bayat bir `pass` gereksinimi karşılamaz ve nedeni `independent_numerical_test: pass/stale` olarak raporlanır; kapsam dışı bir `fail` desteği bozmaz; uygulanabilir bir `fail` desteği `review_required`e, destek yoksa `contradicted`e çevirir. Açık itirazı (`disputed` olayı) olan uygulanabilir bir `pass` gereksinimi karşılamaya katılır, ama iddiayı `review_required` yapar.
 
 ### SSS-PRV-006: Sürümü ya da kapsamı uymayan kanıt sayılmaz
 
@@ -42,7 +42,7 @@ Türetim tablosu [veri modelindedir](../architecture/03_data_model.md); çalış
 
 ## Kapsam cebiri
 
-Kapsam, boyut adından kısıta bir eşlemedir. Dört kısıt türü vardır.
+Kapsam, boyut adından kısıta bir eşlemedir. Altı kısıt türü vardır.
 
 | Kısıt | Anlam | Örnek |
 |---|---|---|
@@ -50,8 +50,12 @@ Kapsam, boyut adından kısıta bir eşlemedir. Dört kısıt türü vardır.
 | `{"set": [...]}` | Kesin ayrık üyelik | `{"set": ["numpy"]}` |
 | `{"interval": [a, b]}` | Kapalı aralık; teorem ya da kapsama kanıtıyla | `{"interval": [0, 1]}` |
 | `{"points": [...]}` | Sınanmış noktalar | `{"points": [2, 3, 6]}` |
+| `{"version_range": [a, b]}` | Sürüm aralığı `a <= v < b`; `b` `null` olabilir | `{"version_range": ["1.24", "3"]}` |
+| `{"quantity": {"interval": [a, b], "unit": u}}` | `u` biriminde kapalı aralık | `{"quantity": {"interval": [9, 10], "unit": "m/s^2"}}` |
 
-Biçimi bozuk kısıt hiçbir zaman genişletilmez; hata verir. `{"any": false}`, boş ya da liste olmayan `set` ve `points`, iki sayıdan oluşmayan `interval` reddedilir. Bir boyutu kısıtlamamak için boyut yazılmaz. Değerler dize ya da sonlu sayıdır: `NaN`, sonsuz, `bool` ve iç içe değer reddedilir, çünkü JSON ilk ikisini taşıyamaz ve Python'da `True == 1` olduğundan `bool` bir tamsayıyla eşleşirdi. Sayılar sayısal değerle karşılaştırılır (`1` ile `1.0` eşittir); dize ile sayı hiçbir zaman eşit değildir. Yarı sonsuz aralık bu taslakta ifade edilemez.
+Biçimi bozuk kısıt hiçbir zaman genişletilmez; hata verir. `{"any": false}`, boş ya da liste olmayan `set` ve `points`, iki sayıdan oluşmayan `interval` reddedilir. Bir boyutu kısıtlamamak için boyut yazılmaz. Değerler dize ya da sonlu sayıdır: `NaN`, sonsuz, `bool` ve iç içe değer reddedilir, çünkü JSON ilk ikisini taşıyamaz ve Python'da `True == 1` olduğundan `bool` bir tamsayıyla eşleşirdi. Sayılar sayısal değerle karşılaştırılır (`1` ile `1.0` eşittir); dize ile sayı hiçbir zaman eşit değildir. Yarı sonsuz sayısal aralık bu taslakta ifade edilemez. Kalıcı kayıtlarda (`Evidence`, `Claim`) `interval`, `points` ve `quantity` sayıları JSON tamsayısıdır, çünkü kanonik JSON kayan nokta taşımaz ([ADR-0004](../decisions/ADR-0004-canonical-json.md)); kapsam cebirinin kendisi sonlu kayan noktayı da kabul eder.
+
+Sürüm, noktayla ayrılmış ondalık tamsayılardır (`1.2.0`); sayısal karşılaştırılır ve sondaki sıfırlar yok sayılır (`1.2 == 1.2.0`). Ön sürüm, son sürüm ve yerel sürüm ifade edilemez; böyle yazılmış bir sınır reddedilir, istekte böyle bir değer `unknown` verir. Boş sürüm aralığı reddedilir. Birim küçük bir dilbilgisine uyar (sembol, isteğe bağlı `^` ve tamsayı üs, `.`, `*` ya da `/` ile birleşir; boyutsuz için `1`); uymayan birim `SE4008` hatasıdır. Birimler yazıldığı gibi karşılaştırılır; dönüşüm denenmez.
 
 `contains(kanıt, istek)` her boyut için ayrı hesaplanır.
 
@@ -67,8 +71,15 @@ Biçimi bozuk kısıt hiçbir zaman genişletilmez; hata verir. `{"any": false}`
 | `points` ya da `set` | alt küme değil | `false` |
 | `points` ya da `set` | tek noktaya inmeyen `interval` | `false` |
 | `interval` | sayısal olmayan değerler | `unknown` |
+| `version_range` | içinde kalan `version_range`, ya da aralıktaki sürümler | `true` |
+| `version_range` | taşan aralık ya da aralık dışı bir sürüm | `false` |
+| `points` ya da `set` | `version_range` | `false` |
+| `interval` ile `version_range` | birbirine karşı | `unknown` |
+| `quantity` | aynı birimde içinde kalan `quantity` | `true` |
+| `quantity` | aynı birimde taşan `quantity` | `false` |
+| `quantity` | başka birim ya da birimsiz kısıt | `unknown` |
 
-Boyutların birleşimi: herhangi biri `false` ise sonuç `false`; hepsi `true` ise `true`; aksi hâlde `unknown`. Kanıtın söz etmediği bir boyut `unknown` üretir, çünkü sessizlik kapsama değildir. Bu tablo `prototypes/scope.py` içinde uygulanmış ve sınanmıştır. P3'te eklenecek kısıtlar: sürüm aralığı, birimli aralık ve iç içe kapsamlar.
+Boyutların birleşimi: herhangi biri `false` ise sonuç `false`; hepsi `true` ise `true`; aksi hâlde `unknown`. Kanıtın söz etmediği bir boyut `unknown` üretir, çünkü sessizlik kapsama değildir. Bu tablo `src/ykn/evidence/scope.py` içinde uygulanmış ve `tests/unit/test_scope.py` ile sınanmıştır (P3'te `prototypes/scope.py` dosyasından taşındı). Sürüm aralığı ve birimli aralık P3'te eklendi; iç içe kapsamlar eklenmedi ve açık iştir.
 
 ## Biçimsel ispatın bağlanması
 
@@ -88,4 +99,10 @@ Kanıt dizini ham çıktıdan kurulur; elle düzenlenebilen bir `pass` dosyasın
 
 ## P3 kabul testleri
 
-Şu durumların her biri ayrı bir tanı üretir: eksik kanıt (`SE4005`), başarısız test (`SE4004`), bayat kanıt (`SE4002`), kapsam dışı kanıt (`SE4003`), değiştirilmiş dosya (`SE4001`), uyuşmayan oracle sürümü, iptal edilmiş ispat, geçersiz birim, bilinmeyen inceleyici, olumlu ve olumsuz kanıt çatışması. Rapor, bir iddianın neden desteklenmediğini ve hangi kanıtın gerektiğini söyler. Bu test takımı kanıt ayrıştırmasını ve çizge mantığını doğrular; bilimsel yöntemlerin kendisini doğrulamaz.
+Şu durumların her biri ayrı bir tanı üretir: eksik kanıt (`SE4005`), başarısız test (`SE4004`), bayat kanıt (`SE4002`), kapsam dışı kanıt (`SE4003`), değiştirilmiş dosya (`SE4001`), uyuşmayan oracle sürümü (`SE4006`), iptal edilmiş ispat (`SE4007`), geçersiz birim (`SE4008`), bilinmeyen inceleyici (`SE4009`), olumlu ve olumsuz kanıt çatışması (`SE4010`). Her biri `tests/unit/test_evidence_audit.py` içinde ayrı bir testle sınanır. Hem kod özeti hem sözleşme `revision` değişikliği kanıtı `stale` yapar; bir test dosyasının varlığı kanıt sayılmaz, yalnızca günlükteki ve dosya özeti tutan kayıtlar sayılır. Rapor, bir iddianın neden desteklenmediğini ve hangi kanıtın gerektiğini söyler. Bu test takımı kanıt ayrıştırmasını ve çizge mantığını doğrular; bilimsel yöntemlerin kendisini doğrulamaz.
+
+## Kanıtın üretimi ve denetimi (P3)
+
+pytest eklentisi (`-p ykn.evidence.pytest_plugin` ya da kurulu pakette `pytest11` giriş noktası `ykn.evidence`) `ykn_claim` işaretiyle bir testi bir iddiaya ve kapsama bağlar. `--ykn-evidence` verildiğinde her işaretli test için gerçek koşunun ham çıktısı (her aşamanın sonucu, iddia, kapsam, konu sürümü, commit, çalışma ağacı durumu, ortam) içerik adresli bir dosyaya yazılır; kanıt kaydı bu dosyayı adres ve SHA-256 özetiyle gösterir. Kayıt ile ham dosya uyuşmazsa (örneğin başarısız bir koşunun üstüne yazılmış `pass`) denetim `SE4001` verir. Kayıt `CI` ortam değişkeni doğruysa `ci_attested`, değilse `self_declared` olur; kayıtlar imzalanmaz, bu yüzden `ci_attested` koşunun nerede yapıldığını beyan eder, kanıtlamaz. Elle yazılan kayıt her zaman `self_declared` olur.
+
+`ykn evidence audit --policy development|release --output audit.json` iddiaları (yöntem sözleşmelerindeki `required_claims` ve `[tool.ykn] claims` dosyaları) günlükteki kanıta karşı değerlendirir ve [SDK tasarımındaki](../architecture/02_sdk_design.md) iki politika tablosunu uygular. Sözleşmedeki `required_claims` kapsam taşımaz; boş kapsamlı bir iddiaya kapsamı kısıtlı kanıt `unknown` olur, çünkü kanıtın kısıtladığını iddia kısıtlamamıştır. Hedef kapsam bir iddia dosyasıyla verilir; iddia dosyası gereksinimi değiştiremez. `release` politikasında çalışma ağacı `.git` dizini okunarak denetlenir (süreç başlatılmaz); temiz değilse ya da temiz olduğu bilinmiyorsa `SE4011` verilir.

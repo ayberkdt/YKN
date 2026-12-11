@@ -155,6 +155,25 @@ G2 (`unknown` hiçbir yolda `compatible` üretmez) `tests/unit/test_logic.py` i�
 
 Bu makinede doğrulanmayan: iki gerçek işletim sisteminde aynı katalog özeti (yalnızca benzetim); katalogun wheel içinde dağıtımı ve CI'da iki kurulumun bayt karşılaştırması (ADR-0003; yazılmadı); kurulu wheel'in kaynaklarından üretilen dizin (P2 kabul listesinde, `pending`); ölçek kıyaslaması (P2.6; çalıştırılmadı, sayı yok, `pending`); E1 pilotu (P2.7; `pending`); gerçek bir bilimsel kod tabanında tarama.
 
+### 11 Aralık 2026, P3 kanıt kayıtları, pytest eklentisi ve `evidence audit`
+
+Ortam: Linux konteyneri, Python 3.13.18, pytest 9.1.1, jsonschema 4.26, ruff 0.16.9, mypy 2.3.1, git (örnek depolar için). Paket kurulmadı; komutlar kaynak ağacından (`PYTHONPATH=src`) koştu. Ağ kullanılmadı. Bütün projeler ve kanıt kayıtları testlerin ya da `/tmp/p3demo` altında elle yazılmış sentetik projelerdir; hiçbiri içe aktarılmadı (örnek modülün ilk satırı `raise RuntimeError(...)`).
+
+| Kayıt | Komut | Sonuç |
+|---|---|---|
+| V-69 | `python3 -m pytest -q` (`tests` ve `prototypes`) | 1115 geçti (1096 `tests`, 19 `prototypes`), 0 kalan, 0 atlanan; çıkış 0. Prototipin kapsam ve iddia testleri (33) `tests/unit/test_scope.py` ve `tests/unit/test_support.py` içinde pakete karşı koşar; `prototypes/scope.py` ve `prototypes/claims.py` silindi |
+| V-70 | `ruff check src tests tools`; `ruff format --check src tests` | İkisi de çıkış 0 |
+| V-71 | `mypy --strict src` | 41 kaynak dosyada sorun yok, çıkış 0 |
+| V-72 | `python3 tools/check_blueprint.py` | 51 belge, 0 kusur, çıkış 0 |
+| V-73 | `tests/unit/test_evidence_records.py` | Üç şema (`jsonschema` ile) ve elle yazılmış doğrulayıcılar 9 örnekte ve 45 değişiklikte aynı kararı verdi; belgelenmiş daha katı yerlerde (`2.0` tamsayı, takvim tarihi, `date-time` biçimi) şema kabul, doğrulayıcı ret verdi; dosyasız `pass`, `fail` ve `inconclusive` reddedildi |
+| V-74 | `tests/unit/test_evidence_audit.py` | Politika tablosunun sekiz satırı iki politikada ve on durumun her biri ayrı tanıyla (`SE4001`–`SE4010`) beklenen sonucu verdi; kod değişikliği ve sözleşme `revision` değişikliği kanıtı `stale` yaptı, yorum ve düzen değişikliği yapmadı; kanıtsız bir test dosyası iddiayı `unsupported` bıraktı |
+| V-75 | `/tmp/p3demo`: `pytest -p ykn.evidence.pytest_plugin --ykn-evidence` (önce `CI` yok, sonra `CI=true`), `ykn evidence audit`, `ykn evidence audit --policy release --output audit.json` | `CI` yokken kayıt `self_declared`: `development` çıkış 0, `release` çıkış 1 (`SE4005`, Git dışında `SE4011`). Sözleşmedeki iddianın kapsamı boş olduğundan `points` kapsamlı kanıt `unknown` kaldı (`SE4003` uyarısı); hedef kapsamı veren iddia dosyasıyla `supported`. `CI=true` ile kaydedilip commit edilen depoda `release` çıkış 0; kaynağa yorum eklenince çıkış 1 (`SE4011`, iddia `supported` kaldı); kod değişip commit edilince çıkış 1 (`SE4002`) |
+| V-76 | `tests/unit/test_worktree.py` | `git` ile kurulan örnek depolarda okuyucu temiz, değiştirilmiş, hazırlanmış, izlenmeyen, yok sayılan, silinmiş, kip değişmiş, süren birleştirme, çakışma, commit'siz depo, bağlı çalışma ağacı ve `git gc` sonrası paketlenmiş nesne durumlarında beklenen yanıtı verdi; bu klonda `git status --porcelain` ile aynı temiz ya da kirli kararı |
+
+pytest eklentisi `pytester` ile süreç içinde ve bir kez yeni yorumlayıcıda (`runpytest_subprocess`, `-p ykn.evidence.pytest_plugin`, yalnızca `PYTHONPATH=src`) sınandı. Ham çıktı dosyasıyla uyuşmayan bir `pass` kaydı (başarısız koşunun üstüne yazılmış) denetimde `SE4001` verdi. İlk sürümde çalışma ağacı okuyucusu yalnızca boyut ve `mtime` karşılaştırıyordu; aynı boyutta yazılıp `mtime` değeri geri alınan bir dosyayı temiz saydı, `git status` ise kirli. Okuyucu artık `ctime` ve inode da karşılaştırır; test bunu `git status` ile karşılaştırır.
+
+Bu makinede doğrulanmayan: kurulu paketteki `pytest11` giriş noktası (wheel kurulmadı; yalnızca `pyproject.toml` içeriği test edildi); Windows ve macOS'ta koşu ve çalışma ağacı okuyucusu; SHA-256 nesne biçimli, bölünmüş ya da seyrek dizinli depolar (okuyucu bunları `unknown` sayar, denenmedi); kayıtların imzalanması (yazılmadı; `ci_attested` yalnızca `CI` değişkeninin varlığını beyan eder); iç içe kapsamlar (yazılmadı); Uncertis pilotu (P3.6; depo bu ortamda yok, `pending`), dolayısıyla G3'ün gerçek kayıtlarla pilot koşulu karşılanmadı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

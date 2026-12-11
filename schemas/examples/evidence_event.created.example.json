@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0",
+  "event_id": "EE-78585fdf63fa1b7a",
+  "action": "created",
+  "evidence_id": "EV-1a3082b3fa34f280",
+  "evidence": {
+    "schema_version": "1.0",
+    "evidence_id": "EV-1a3082b3fa34f280",
+    "claim_id": "example.uq.linear_covariance#float64_implementation",
+    "kind": "independent_numerical_test",
+    "outcome": "pass",
+    "subject_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "scope": {
+      "backend": {
+        "set": [
+          "numpy"
+        ]
+      },
+      "dtype": {
+        "set": [
+          "float64"
+        ]
+      },
+      "dimension": {
+        "points": [
+          2,
+          3,
+          6
+        ]
+      },
+      "numpy": {
+        "version_range": [
+          "1.24",
+          "3"
+        ]
+      }
+    },
+    "oracle": {
+      "kind": "hand_derivation",
+      "revision": "notes/2026-12-01"
+    },
+    "artifact_uri": ".science/evidence/artifacts/2222222222222222222222222222222222222222222222222222222222222222.json",
+    "artifact_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+    "trust": "ci_attested",
+    "producer": "ykn-pytest/0.0.1.dev0",
+    "reviewer": null,
+    "executed_at": "2026-12-11T09:30:00Z",
+    "limitations": [
+      "synthetic example record: the digests are placeholders, not a real run"
+    ]
+  },
+  "replaced_by": null,
+  "reason": "recorded from a pytest run",
+  "source": "ykn.evidence.pytest_plugin",
+  "recorded_at": "2026-12-11T09:30:01Z"
+}

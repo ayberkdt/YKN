@@ -34,6 +34,8 @@ DIAGNOSTIC_CODES: Final = MappingProxyType(
         "more than once with identical content",
         "SE2006": "conflicting reference records: the same reference_id or alias with "
         "different content, or the same DOI, arXiv id or ISBN under different reference_ids",
+        "SE2007": "citation link with review pending in a method of the release claim set "
+        "under the release policy",
         "SE3001": "source file could not be parsed",
         "SE3002": "decorator argument is not a constant; not extracted",
         "SE3003": "unclassified public symbol",
@@ -45,6 +47,12 @@ DIAGNOSTIC_CODES: Final = MappingProxyType(
         "SE4003": "required evidence is out of scope",
         "SE4004": "claim is contradicted by an applicable fail",
         "SE4005": "required evidence is missing",
+        "SE4006": "evidence oracle revision does not match the oracle the claim names",
+        "SE4007": "required evidence was revoked",
+        "SE4008": "invalid unit in a scope constraint",
+        "SE4009": "unknown reviewer: not a configured independent reviewer, or the producer",
+        "SE4010": "positive and negative evidence conflict (applicable fail or open dispute)",
+        "SE4011": "work tree is not clean (or not known to be clean) under the release policy",
         "SE5001": "trace incomplete; lineage set reported as an upper bound, not a lower bound",
         "SE5002": "value handle belongs to another session",
         "SE6001": "certificate arithmetic or structure is invalid",

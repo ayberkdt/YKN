@@ -38,7 +38,7 @@ scientific-software-blueprint/
 └── tools/                     # geliştirme betikleri; pakete girmez
 ```
 
-Bu ağaç hedeftir. Bir dizin, içine konacak ilk dosya yazılana kadar oluşturulmaz. Bu pakette şu an var olanlar belgeler, `schemas/`, `prototypes/`, `tools/`, `src/ykn/` (P0 iskeleti `_core` ve `cli.py`; M1–M3 not katmanı `memory`; P1 `citations` ve `adapters`; P2 `contracts` ve `catalog`) ve `tests/` dizinleridir. Kodda içe aktarma ve dağıtım adı `ykn`dır ([ADR-0007](../decisions/ADR-0007-product-scope.md)); bu belgedeki `scievidence` adı o karar kesinleşene kadar korunmuştur. `prototypes/` P1–P3'te `src/ykn/` altındaki karşılıklarına taşınır ve silinir; `canon.py` P0'da, `logic3.py` ve `scan.py` P2'de taşınmıştır. Bilimsel alan paketleri (örneğin Uncertis) bu ağacı kopyalamaz; kendi `src/` ağaçlarında yalnızca üstveri taşırlar.
+Bu ağaç hedeftir. Bir dizin, içine konacak ilk dosya yazılana kadar oluşturulmaz. Bu pakette şu an var olanlar belgeler, `schemas/`, `prototypes/`, `tools/`, `src/ykn/` (P0 iskeleti `_core` ve `cli.py`; M1–M3 not katmanı `memory`; P1 `citations` ve `adapters`; P2 `contracts` ve `catalog`; P3 `evidence`) ve `tests/` dizinleridir. Kodda içe aktarma ve dağıtım adı `ykn`dır ([ADR-0007](../decisions/ADR-0007-product-scope.md)); bu belgedeki `scievidence` adı o karar kesinleşene kadar korunmuştur. `prototypes/` P1–P3'te `src/ykn/` altındaki karşılıklarına taşınır ve silinir; `canon.py` P0'da, `logic3.py` ve `scan.py` P2'de, `scope.py` ve `claims.py` P3'te taşınmıştır. Bilimsel alan paketleri (örneğin Uncertis) bu ağacı kopyalamaz; kendi `src/` ağaçlarında yalnızca üstveri taşırlar.
 
 ## Üretilen ve izlenen dosyalar
 
@@ -80,7 +80,7 @@ Bir katman yalnızca altındakileri içe aktarır.
 | `_core` | Kayıtlar, kimlikler, hatalar, kanonik JSON | Standart kütüphane dışına bağımlılık |
 | `citations`, `contracts` | Bağlantı ve koşul kayıtları, mantık | Birbirini içe aktarma; ağ |
 | `catalog` | Tarama, dizin, sorgu | Proje kodunu çalıştırma; ağ |
-| `evidence` | Kapsam, türetilmiş destek, politika | Test koşturma |
+| `evidence` | Kapsam, türetilmiş destek, politika; pytest eklentisi yalnızca koşunun sonucunu kaydeder | Test koşturma |
 | `tracing` | Oturum ve işlem çizgesi | Matematik |
 | `assurance` | Sınır, etki, plan | Zorunlu çalışma zamanı bağımlılığı olma |
 | `adapters` | Üçüncü taraf biçim ve kütüphaneler | Bağımlılığı çekirdeğe sızdırma |

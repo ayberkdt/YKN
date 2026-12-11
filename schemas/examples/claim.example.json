@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "claim_id": "example.uq.linear_covariance#float64_implementation",
+  "subject": {
+    "kind": "method",
+    "id": "example.uq.linear_covariance"
+  },
+  "proposition": "The float64 implementation agrees with an independent reference within the stated tolerance on the tested points.",
+  "conditions": [
+    "C.shape_compatible",
+    "C.covariance_psd"
+  ],
+  "scope": {
+    "backend": {
+      "set": [
+        "numpy"
+      ]
+    },
+    "dtype": {
+      "set": [
+        "float64"
+      ]
+    },
+    "dimension": {
+      "points": [
+        2,
+        3
+      ]
+    },
+    "numpy": {
+      "version_range": [
+        "1.26",
+        "2"
+      ]
+    }
+  },
+  "intended_use": "propagating a known covariance through a linear map",
+  "criterion": "max relative error against the hand-derived reference",
+  "tolerance": "1e-12",
+  "requirement": {
+    "all_of": [
+      {
+        "kind": "independent_numerical_test"
+      },
+      {
+        "kind": "equation_to_code_review"
+      }
+    ]
+  },
+  "oracle": {
+    "kind": "hand_derivation",
+    "revision": "notes/2026-12-01"
+  },
+  "limitations": [
+    "tested points only; no interval coverage is claimed"
+  ]
+}

@@ -45,7 +45,7 @@ public-manifest = "api_snapshot.json"
 
 ## Kalıcılık
 
-İlk fazlarda değişmez veri sınıfları, JSON dosyaları ve belirlenimci sıralama yeterlidir. Bellekteki `dict[str, MethodSpec]` bir görünümdür; yetkili biçim diskteki kanonik şemadır. Kanıt olayları yalnızca eklemeli bir günlükte tutulur; türetilmiş dizinler günlükten yeniden kurulur. Eşzamanlı yazımda dosya atomik yeniden adlandırmayla yerine konur; yarım yazılmış dosya okunmaz.
+İlk fazlarda değişmez veri sınıfları, JSON dosyaları ve belirlenimci sıralama yeterlidir. Bellekteki `dict[str, MethodSpec]` bir görünümdür; yetkili biçim diskteki kanonik şemadır. Kanıt olayları yalnızca eklemeli bir günlükte tutulur; türetilmiş dizinler günlükten yeniden kurulur. Eşzamanlı yazımda dosya atomik yeniden adlandırmayla yerine konur; yarım yazılmış dosya okunmaz. P3 düzeni: `.science/evidence/events/EE-*.json` (olay başına bir dosya, adı içerikten türetilir), `.science/evidence/artifacts/<sha256>.<uzantı>` (ham çıktılar) ve türetilmiş `.science/evidence/index.json`; dizin silinirse ya da günlük özeti değişirse yeniden kurulur ([src/ykn/evidence/store.py](../src/ykn/evidence/store.py)).
 
 Salt okunur SQLite modeli ve çizge veritabanı için karar ölçütü [provenance/03_registry.md](../provenance/03_registry.md) içindedir.
 

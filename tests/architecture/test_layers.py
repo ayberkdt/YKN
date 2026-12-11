@@ -259,7 +259,7 @@ def test_memory_imports_only_core_until_the_catalog_link() -> None:
                 assert layer_of(target) in {"_core", "memory"}, f"{path.name}:{line}: {target}"
 
 
-@pytest.mark.parametrize("layer", ["memory", "citations", "contracts", "catalog"])
+@pytest.mark.parametrize("layer", ["memory", "citations", "contracts", "catalog", "evidence"])
 def test_layer_has_no_path_to_code_execution_or_the_network(layer: str) -> None:
     """Note content, reference files, contracts and scanned code are data: none of
     these layers can run them or go online.

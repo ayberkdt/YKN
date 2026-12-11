@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "evidence_id": "EV-3fa12b1e1c11650d",
+  "claim_id": "example.uq.linear_covariance#float64_implementation",
+  "kind": "independent_numerical_test",
+  "outcome": "pass",
+  "subject_revision": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "scope": {
+    "length": {
+      "quantity": {
+        "interval": [
+          0,
+          10
+        ],
+        "unit": "metres per second"
+      }
+    }
+  },
+  "oracle": {
+    "kind": "hand_derivation",
+    "revision": "notes/2026-12-01"
+  },
+  "artifact_uri": ".science/evidence/artifacts/2222222222222222222222222222222222222222222222222222222222222222.json",
+  "artifact_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+  "trust": "ci_attested",
+  "producer": "ykn-pytest/0.0.1.dev0",
+  "reviewer": null,
+  "executed_at": "2026-12-11T09:30:00Z",
+  "limitations": [
+    "synthetic example record: the digests are placeholders, not a real run"
+  ]
+}

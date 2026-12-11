@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "event_id": "EE-db7d709932bf10d5",
+  "action": "revoked",
+  "evidence_id": "EV-1a3082b3fa34f280",
+  "evidence": null,
+  "replaced_by": null,
+  "reason": "the oracle derivation was found to contain a sign error",
+  "source": "reviewer:example",
+  "recorded_at": "2026-12-11T12:00:00Z"
+}

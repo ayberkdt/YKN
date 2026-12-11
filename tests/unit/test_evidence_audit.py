@@ -1,0 +1,659 @@
+"""``evidence audit``: derived support and the two policies (ROADMAP P3.3, P3.5).
+
+Every row of the policy table of architecture/02_sdk_design.md is tested under
+both policies, and each of the ten states of provenance/04_evidence.md gets
+its own diagnostic. Projects are written to a temporary directory and never
+imported; evidence is written through :class:`ykn.evidence.store.EvidenceLog`.
+The work tree check is injected, except in the test that reads a real
+fixture repository.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ykn._core.canonical import evidence_id
+from ykn._core.config import load_config
+from ykn.catalog.build import build_catalog, collect_inputs
+from ykn.evidence.audit import POLICY_TABLE, AuditReport, run_audit, severity
+from ykn.evidence.records import Evidence, content_id
+from ykn.evidence.store import EvidenceLog
+from ykn.evidence.subject import subject_revision
+from ykn.evidence.worktree import WorkTreeState
+
+CLEAN = WorkTreeState("clean", (), "0" * 40, None)
+DIRTY = WorkTreeState("dirty", ("untracked: scratch.txt",), "0" * 40, None)
+METHOD = "pkg.arith.double"
+CLAIM = f"{METHOD}#exact"
+
+REFERENCE = {
+    "schema_version": "1.0",
+    "reference_id": "REF-A",
+    "aliases": [],
+    "kind": "article",
+    "title": "A synthetic test reference",
+    "authors": ["Test Author"],
+    "year": 2020,
+    "edition": None,
+    "identifiers": {},
+    "license": None,
+    "bibliographic_check": {"status": "unchecked", "checked_at": None, "source": None},
+}
+
+
+def _module(
+    *,
+    requirement: str = '{"kind": "code_test"}',
+    citations: str = '@source("REF-A", where="eq. 1", review="equation_read")',
+    conditions: str = "",
+    revision: int = 1,
+    body: str = "return 2 * x",
+    extra: str = "",
+) -> str:
+    return f'''from ykn import scientific_method, source
+
+@scientific_method(
+    "{METHOD}",
+    operation="arith.double",
+    summary="doubles a number",
+    inputs=[{{"name": "x", "semantic": "number", "shape": [], "unit": None}}],
+    outputs=[{{"name": "y", "semantic": "number", "shape": [], "unit": None}}],
+    conditions=[{conditions}],
+    capabilities={{"deterministic": True}},
+    limitations=[],
+    revision={revision},
+    required_claims=[
+        {{"claim_id": "{CLAIM}", "proposition": "doubles exactly", "requirement": {requirement}}},
+    ],
+)
+{citations}
+def double(x):
+    {body}
+{extra}'''
+
+
+def _project(root: Path, module: str | None = None, *, toml: str = "") -> Path:
+    (root / "pyproject.toml").write_text(
+        '[tool.ykn]\nroots = ["src"]\nreferences = ["refs.json"]\n' + toml, encoding="utf-8"
+    )
+    (root / "refs.json").write_text(json.dumps([REFERENCE]), encoding="utf-8")
+    package = root / "src" / "pkg"
+    package.mkdir(parents=True, exist_ok=True)
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "arith.py").write_text(module or _module(), encoding="utf-8")
+    return root
+
+
+def _revision(root: Path) -> str:
+    config = load_config(cwd=root)
+    inputs = collect_inputs(config)
+    built = build_catalog(inputs.sources, settings=inputs.settings)
+    assert built.catalog is not None
+    revision = subject_revision(built.catalog["methods"][0])
+    assert revision is not None
+    return revision
+
+
+def _record(root: Path, *, revision: str | None = None, tag: str = "", **fields: Any) -> Evidence:
+    log = EvidenceLog(root)
+    raw = json.dumps({"tag": tag, **fields}, sort_keys=True).encode()
+    uri, digest = log.write_artifact(raw, "json")
+    body: dict[str, Any] = {
+        "claim_id": CLAIM,
+        "kind": "code_test",
+        "outcome": "pass",
+        "subject_revision": revision if revision is not None else _revision(root),
+        "scope": {},
+        "oracle": {"kind": "none", "revision": None},
+        "artifact_uri": uri,
+        "artifact_digest": digest,
+        "trust": "ci_attested",
+        "producer": "ci",
+        "reviewer": None,
+        "executed_at": "2026-12-11T10:00:00Z",
+    }
+    body.update(fields)
+    evidence = Evidence.create(**body)
+    log.record(evidence, reason="test", source="test", at=None)
+    return evidence
+
+
+def _audit(root: Path, policy: str, tree: WorkTreeState = CLEAN) -> AuditReport:
+    return run_audit(load_config(cwd=root), policy=policy, work_tree=tree)
+
+
+def _codes(report: AuditReport) -> dict[str, str]:
+    return {d.code: d.severity for d in report.diagnostics}
+
+
+def _support(report: AuditReport, claim_id: str = CLAIM) -> str:
+    return next(c["support"] for c in report.claims if c["claim_id"] == claim_id)
+
+
+# --- a supported claim, and the policy table as data ------------------------------------
+
+
+def test_a_ci_pass_supports_the_claim_under_both_policies(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    _record(root)
+    for policy in ("development", "release"):
+        report = _audit(root, policy)
+        assert report.diagnostics == [], [str(d) for d in report.diagnostics]
+        assert _support(report) == "supported"
+        assert report.methods == [
+            {
+                "method_id": METHOD,
+                "claims": {CLAIM: "supported"},
+                "conditions_unknown": [],
+                "supported": True,
+            }
+        ]
+        body = report.to_dict()
+        assert body["summary"]["support"] == {"supported": 1}
+        assert len(body["policy_table"]) == len(POLICY_TABLE) == 8
+
+
+def test_severity_table() -> None:
+    assert severity("SE2003", "development") == "warning"
+    assert severity("SE2003", "release") == "error"
+    assert severity("SE4011", "development") is None
+    assert severity("SE2007", "development") is None
+    assert severity("SE9999", "release") == "error"  # not an audit code: kept as an error
+    with pytest.raises(ValueError, match="policy"):
+        severity("SE2003", "strict")
+
+
+# --- row 1: unclassified public symbol ---------------------------------------------------
+
+
+def test_row_unclassified_public_symbol_is_an_error_in_both(tmp_path: Path) -> None:
+    root = _project(tmp_path, _module(extra="\n\ndef helper(y):\n    return y\n"))
+    _record(root)
+    for policy in ("development", "release"):
+        assert _codes(_audit(root, policy)) == {"SE3003": "error"}
+
+
+# --- row 2: undefined reference, duplicate id ---------------------------------------------
+
+
+def test_row_undefined_reference_is_an_error_in_both(tmp_path: Path) -> None:
+    module = _module(citations='@source("REF-NOPE", where="eq. 1", review="equation_read")')
+    root = _project(tmp_path, module)
+    _record(root)
+    for policy in ("development", "release"):
+        assert _codes(_audit(root, policy)) == {"SE2001": "error"}
+
+
+def test_row_duplicate_reference_id_is_an_error_in_both(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    (root / "refs.json").write_text(json.dumps([REFERENCE, REFERENCE]), encoding="utf-8")
+    _record(root)
+    for policy in ("development", "release"):
+        assert _codes(_audit(root, policy)) == {"SE2005": "error"}
+
+
+def test_row_duplicate_method_id_is_an_error_in_both(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    (root / "src" / "pkg" / "copy.py").write_text(_module(), encoding="utf-8")
+    for policy in ("development", "release"):
+        report = _audit(root, policy)
+        assert _codes(report) == {"SE3005": "error"}
+        assert report.claims == []
+        assert "could not be built" in report.notes[0]
+
+
+# --- row 3: link without a locator --------------------------------------------------------
+
+
+def test_row_link_without_locator_warns_in_development_and_fails_release(tmp_path: Path) -> None:
+    root = _project(tmp_path, _module(citations='@source("REF-A", where=None)'))
+    _record(root)
+    assert _codes(_audit(root, "development")) == {"SE2003": "warning"}
+    # Under release the link is also review: pending in a method with a claim.
+    assert _codes(_audit(root, "release")) == {"SE2003": "error", "SE2007": "error"}
+
+
+# --- row 4: review pending ---------------------------------------------------------------
+
+
+def test_row_review_pending_is_accepted_in_development_and_fails_release(tmp_path: Path) -> None:
+    root = _project(tmp_path, _module(citations='@source("REF-A", where="eq. 1")'))
+    _record(root)
+    assert _codes(_audit(root, "development")) == {}
+    assert _codes(_audit(root, "release")) == {"SE2007": "error"}
+
+
+def test_review_pending_outside_the_claim_set_is_accepted(tmp_path: Path) -> None:
+    claim_line = (
+        f'        {{"claim_id": "{CLAIM}", "proposition": "doubles exactly", '
+        '"requirement": {"kind": "code_test"}},\n'
+    )
+    module = _module(citations='@source("REF-A", where="eq. 1")')
+    assert claim_line in module
+    module = module.replace(claim_line, "")
+    root = _project(tmp_path, module)
+    assert _codes(_audit(root, "release")) == {}
+
+
+# --- row 5: missing or stale required evidence ----------------------------------------------
+
+
+def test_row_missing_evidence_warns_in_development_and_fails_release(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    assert _codes(_audit(root, "development")) == {"SE4005": "warning"}
+    report = _audit(root, "release")
+    assert _codes(report) == {"SE4005": "error"}
+    assert _support(report) == "unsupported"
+    assert report.methods[0]["supported"] is False
+
+
+def test_a_test_file_is_never_evidence(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    (root / "tests").mkdir()
+    (root / "tests" / "test_double.py").write_text(
+        "import pytest\n\n@pytest.mark.ykn_claim('pkg.arith.double#exact')\n"
+        "def test_double():\n    assert 2 * 2 == 4\n",
+        encoding="utf-8",
+    )
+    report = _audit(root, "release")
+    assert _support(report) == "unsupported"
+    assert "SE4005" in _codes(report)
+
+
+def test_row_stale_evidence_after_a_code_change(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    _record(root)
+    (root / "src" / "pkg" / "arith.py").write_text(_module(body="return x + x"), encoding="utf-8")
+    assert _codes(_audit(root, "development")) == {"SE4002": "warning"}
+    report = _audit(root, "release")
+    assert _codes(report) == {"SE4002": "error"}
+    assert report.claims[0]["evidence"][0]["applicability"] == "stale"
+
+
+def test_layout_and_comments_do_not_make_evidence_stale(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    _record(root)
+    (root / "src" / "pkg" / "arith.py").write_text(
+        _module(body="# a comment\n    return 2 * x  # same code"), encoding="utf-8"
+    )
+    assert _support(_audit(root, "release")) == "supported"
+
+
+def test_row_stale_evidence_after_a_contract_revision(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    _record(root)
+    (root / "src" / "pkg" / "arith.py").write_text(_module(revision=2), encoding="utf-8")
+    assert _codes(_audit(root, "release")) == {"SE4002": "error"}
+
+
+# --- row 6: self_declared evidence ----------------------------------------------------------
+
+
+def test_row_self_declared_counts_in_development_but_not_release(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    log = EvidenceLog(root)
+    uri, digest = log.write_artifact(b"hand-made", "txt")
+    document = {
+        "claim_id": CLAIM,
+        "kind": "code_test",
+        "outcome": "pass",
+        "subject_revision": _revision(root),
+        "scope": {},
+        "oracle": {"kind": "none", "revision": None},
+        "artifact_uri": uri,
+        "artifact_digest": digest,
+        "trust": "ci_attested",  # stated, and replaced: a hand-written record
+        "producer": "a person",
+        "reviewer": None,
+        "executed_at": "2026-12-11T11:00:00Z",
+    }
+    log.record_manual(document, source="a person")
+    development = _audit(root, "development")
+    assert (_codes(development), _support(development)) == ({}, "supported")
+    release = _audit(root, "release")
+    assert _support(release) == "unsupported"
+    assert _codes(release) == {"SE4005": "error"}
+    row = release.claims[0]["evidence"][0]
+    assert (row["trust"], row["counted"]) == ("self_declared", False)
+
+
+def test_review_kinds_need_an_independent_reviewer_under_release(tmp_path: Path) -> None:
+    module = _module(requirement='{"kind": "equation_to_code_review"}')
+    root = _project(tmp_path, module, toml='reviewers = ["alice"]\n')
+    _record(root, kind="equation_to_code_review", trust="ci_attested")
+    assert _support(_audit(root, "development")) == "supported"
+    assert _support(_audit(root, "release")) == "unsupported"
+    _record(
+        root,
+        kind="equation_to_code_review",
+        trust="independently_reviewed",
+        reviewer="alice",
+        producer="bob",
+        tag="review report",
+    )
+    assert _support(_audit(root, "release")) == "supported"
+
+
+# --- row 7: method with an unknown condition -------------------------------------------------
+
+
+def test_row_unknown_condition_is_accepted_but_not_counted_supported(tmp_path: Path) -> None:
+    analytic = (
+        '{"id": "A.finite", "kind": "analytic", "description": "finite input", "checker": None}'
+    )
+    root = _project(tmp_path, _module(conditions=analytic))
+    _record(root)
+    for policy in ("development", "release"):
+        report = _audit(root, policy)
+        assert _codes(report) == {}
+        assert _support(report) == "supported"
+        assert report.methods[0]["conditions_unknown"] == ["A.finite"]
+        assert report.methods[0]["supported"] is False
+        assert any("condition" in note for note in report.notes)
+
+
+# --- row 8: dirty work tree -----------------------------------------------------------------
+
+
+def test_row_dirty_work_tree_is_accepted_in_development_and_fails_release(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    _record(root)
+    assert _codes(_audit(root, "development", DIRTY)) == {}
+    report = _audit(root, "release", DIRTY)
+    assert _codes(report) == {"SE4011": "error"}
+    assert "scratch.txt" in report.diagnostics[0].message
+    unknown = WorkTreeState("unknown", ("not inside a Git work tree",), None, None)
+    assert _codes(_audit(root, "release", unknown)) == {"SE4011": "error"}
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+def test_release_reads_the_real_work_tree(tmp_path: Path) -> None:
+    (tmp_path / "repo").mkdir()
+    root = _project(tmp_path / "repo")
+    _record(root)
+    env = {
+        "PATH": "/usr/bin:/bin:/usr/local/bin",
+        "HOME": str(tmp_path),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_AUTHOR_NAME": "Fixture",
+        "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
+        "GIT_COMMITTER_NAME": "Fixture",
+        "GIT_COMMITTER_EMAIL": "fixture@example.invalid",
+    }
+    git = shutil.which("git")
+    assert git is not None
+    for args in (["init", "-q"], ["add", "."], ["commit", "-q", "-m", "fixture"]):
+        subprocess.run([git, *args], cwd=root, env=env, check=True, capture_output=True)
+    config = load_config(cwd=root)
+    assert run_audit(config, policy="release").diagnostics == []
+    (root / "scratch.txt").write_text("not committed", encoding="utf-8")
+    report = run_audit(config, policy="release")
+    assert _codes(report) == {"SE4011": "error"}
+    assert report.work_tree.status == "dirty"
+
+
+# --- the ten states of provenance/04_evidence.md ---------------------------------------------
+
+
+def test_state_failed_test_contradicts(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    _record(root, outcome="fail")
+    for policy in ("development", "release"):
+        report = _audit(root, policy)
+        assert _support(report) == "contradicted"
+        assert _codes(report)["SE4004"] == "error"
+
+
+def test_state_out_of_scope(tmp_path: Path) -> None:
+    root = _project(tmp_path, toml='claims = ["claims/*.json"]\n')
+    (root / "claims").mkdir()
+    claim = {
+        "schema_version": "1.0",
+        "claim_id": CLAIM,
+        "subject": {"kind": "method", "id": METHOD},
+        "proposition": "doubles exactly on the stated range",
+        "scope": {"x": {"interval": [0, 100]}},
+        "requirement": {"kind": "code_test"},
+    }
+    (root / "claims" / "double.json").write_text(json.dumps(claim), encoding="utf-8")
+    _record(root, scope={"x": {"points": [1, 2, 3]}})  # tested points never cover an interval
+    assert _codes(_audit(root, "development")) == {"SE4003": "warning"}
+    report = _audit(root, "release")
+    assert _codes(report) == {"SE4003": "error"}
+    assert report.claims[0]["origin"] == ["contract", "claim_file"]
+    _record(root, scope={"x": {"interval": [-5, 200]}})
+    assert _support(_audit(root, "release")) == "supported"
+
+
+def test_state_modified_artifact_file(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    evidence = _record(root)
+    (root / str(evidence.artifact_uri)).write_text("edited", encoding="utf-8")
+    for policy in ("development", "release"):
+        report = _audit(root, policy)
+        assert _codes(report)["SE4001"] == "error"
+        assert _support(report) == "unsupported"
+    (root / str(evidence.artifact_uri)).unlink()
+    assert "SE4001" in _codes(_audit(root, "development"))
+
+
+def test_a_run_artifact_that_disagrees_with_its_record_is_a_modified_file(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    log = EvidenceLog(root)
+    revision = _revision(root)
+    artifact = {
+        "schema": "ykn-pytest-artifact/1",
+        "claim_id": CLAIM,
+        "kind": "code_test",
+        "outcome": "fail",
+        "subject_revision": revision,
+        "phases": {
+            "setup": {"outcome": "passed"},
+            "call": {"outcome": "failed"},
+            "teardown": {"outcome": "passed"},
+        },
+    }
+    uri, digest = log.write_artifact(json.dumps(artifact).encode(), "json")
+    forged = Evidence.create(
+        claim_id=CLAIM,
+        kind="code_test",
+        outcome="pass",  # written over a failing run
+        subject_revision=revision,
+        scope={},
+        oracle={"kind": "none", "revision": None},
+        artifact_uri=uri,
+        artifact_digest=digest,
+        trust="ci_attested",
+        producer="ci",
+        reviewer=None,
+        executed_at="2026-12-11T11:00:00Z",
+    )
+    log.record(forged, reason="forged", source="test", at=None)
+    report = _audit(root, "development")
+    assert _codes(report)["SE4001"] == "error"
+    assert _support(report) == "unsupported"
+
+
+def test_state_oracle_revision_mismatch(tmp_path: Path) -> None:
+    root = _project(tmp_path, toml='claims = ["claims.json"]\n')
+    claim = {
+        "schema_version": "1.0",
+        "claim_id": CLAIM,
+        "subject": {"kind": "method", "id": METHOD},
+        "proposition": "agrees with the derivation in notes v2",
+        "scope": {},
+        "requirement": {"kind": "code_test"},
+        "oracle": {"kind": "hand_derivation", "revision": "notes-v2"},
+    }
+    (root / "claims.json").write_text(json.dumps([claim]), encoding="utf-8")
+    _record(root, oracle={"kind": "hand_derivation", "revision": "notes-v1"})
+    assert _codes(_audit(root, "development")) == {"SE4006": "warning"}
+    assert _codes(_audit(root, "release")) == {"SE4006": "error"}
+    _record(root, oracle={"kind": "hand_derivation", "revision": "notes-v2"})
+    assert _support(_audit(root, "release")) == "supported"
+
+
+def test_state_revoked(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    evidence = _record(root)
+    EvidenceLog(root).revoke(evidence.evidence_id, reason="wrong reference values", source="r")
+    assert _codes(_audit(root, "development")) == {"SE4007": "warning"}
+    report = _audit(root, "release")
+    assert _codes(report) == {"SE4007": "error"}
+    assert report.claims[0]["evidence"][0]["status"] == "revoked"
+
+
+def test_a_superseded_record_no_longer_counts(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    old = _record(root)
+    new = _record(root, outcome="fail", tag="rerun")
+    EvidenceLog(root).supersede(old.evidence_id, new.evidence_id, reason="rerun", source="ci")
+    assert _support(_audit(root, "release")) == "contradicted"
+
+
+def test_state_invalid_unit(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    log = EvidenceLog(root)
+    uri, digest = log.write_artifact(b"run", "txt")
+    record: dict[str, Any] = {
+        "schema_version": "1.0",
+        "claim_id": CLAIM,
+        "kind": "code_test",
+        "outcome": "pass",
+        "subject_revision": _revision(root),
+        "scope": {"g": {"quantity": {"interval": [9, 10], "unit": "metres per second"}}},
+        "oracle": {"kind": "none", "revision": None},
+        "artifact_uri": uri,
+        "artifact_digest": digest,
+        "trust": "ci_attested",
+        "producer": "ci",
+        "reviewer": None,
+        "executed_at": "2026-12-11T11:00:00Z",
+    }
+    record["evidence_id"] = evidence_id(record)
+    event = {
+        "schema_version": "1.0",
+        "action": "created",
+        "evidence_id": record["evidence_id"],
+        "evidence": record,
+        "replaced_by": None,
+        "reason": "r",
+        "source": "s",
+        "recorded_at": None,
+    }
+    event["event_id"] = content_id("EE-", event, "event_id")
+    log.events_dir.mkdir(parents=True)
+    (log.events_dir / f"{event['event_id']}.json").write_text(json.dumps(event), encoding="utf-8")
+    for policy in ("development", "release"):
+        codes = _codes(_audit(root, policy))
+        assert codes["SE4008"] == "error"
+        assert "SE4005" in codes  # the record was not read, so the evidence is missing
+
+
+def test_state_unknown_reviewer(tmp_path: Path) -> None:
+    module = _module(requirement='{"kind": "equation_to_code_review"}')
+    root = _project(tmp_path, module, toml='reviewers = ["alice"]\n')
+    _record(root, kind="equation_to_code_review", trust="independently_reviewed", reviewer="eve")
+    development = _audit(root, "development")
+    assert _codes(development) == {"SE4009": "warning"}
+    assert _support(development) == "supported"
+    release = _audit(root, "release")
+    assert _codes(release) == {"SE4009": "error", "SE4005": "error"}
+
+
+def test_a_reviewer_who_produced_the_record_is_not_independent(tmp_path: Path) -> None:
+    module = _module(requirement='{"kind": "equation_to_code_review"}')
+    root = _project(tmp_path, module, toml='reviewers = ["alice"]\n')
+    _record(
+        root,
+        kind="equation_to_code_review",
+        trust="independently_reviewed",
+        reviewer="alice",
+        producer="alice",
+    )
+    report = _audit(root, "release")
+    assert "SE4009" in _codes(report)
+    assert _support(report) == "unsupported"
+
+
+def test_state_positive_and_negative_conflict(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    _record(root)
+    _record(root, kind="benchmark", outcome="fail")
+    assert _codes(_audit(root, "development")) == {"SE4010": "warning"}
+    report = _audit(root, "release")
+    assert (_codes(report), _support(report)) == ({"SE4010": "error"}, "review_required")
+
+
+def test_an_open_dispute_needs_review(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    evidence = _record(root)
+    EvidenceLog(root).dispute(evidence.evidence_id, reason="tolerance too wide", source="r")
+    report = _audit(root, "release")
+    assert (_codes(report), _support(report)) == ({"SE4010": "error"}, "review_required")
+
+
+# --- claim files and log consistency -----------------------------------------------------------
+
+
+def test_a_claim_file_cannot_change_the_contract_requirement(tmp_path: Path) -> None:
+    root = _project(tmp_path, toml='claims = ["claims.json"]\n')
+    claim = {
+        "schema_version": "1.0",
+        "claim_id": CLAIM,
+        "subject": {"kind": "method", "id": METHOD},
+        "proposition": "weaker",
+        "scope": {},
+        "requirement": {"kind": "benchmark"},
+    }
+    (root / "claims.json").write_text(json.dumps(claim), encoding="utf-8")
+    _record(root)
+    report = _audit(root, "development")
+    assert _codes(report) == {"SE1001": "error"}
+    assert report.claims[0]["requirement"] == {"kind": "code_test"}
+
+
+def test_a_claim_about_an_unknown_method_is_reported(tmp_path: Path) -> None:
+    root = _project(tmp_path, toml='claims = ["claims.json"]\n')
+    claim = {
+        "schema_version": "1.0",
+        "claim_id": "pkg.other.method#x",
+        "subject": {"kind": "method", "id": "pkg.other.method"},
+        "proposition": "p",
+        "scope": {},
+        "requirement": {"kind": "code_test"},
+    }
+    (root / "claims.json").write_text(json.dumps(claim), encoding="utf-8")
+    _record(root)
+    codes = _codes(_audit(root, "development"))
+    assert codes["SE1001"] == "error"
+
+
+def test_evidence_for_no_known_claim_is_listed_as_orphan(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    _record(root)
+    orphan = _record(root, claim_id=f"{METHOD}#other")
+    report = _audit(root, "development")
+    assert report.orphans == [orphan.evidence_id]
+    assert report.to_dict()["summary"]["orphan_evidence"] == 1
+
+
+def test_an_inconsistent_log_is_a_schema_error(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    _record(root)
+    EvidenceLog(root).revoke("EV-0123456789abcdef", reason="r", source="s")
+    assert _codes(_audit(root, "development")) == {"SE1001": "error"}
+
+
+def test_the_report_is_deterministic(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    _record(root)
+    _record(root, kind="benchmark", outcome="fail")
+    first = json.dumps(_audit(root, "release").to_dict(), sort_keys=True)
+    assert json.dumps(_audit(root, "release").to_dict(), sort_keys=True) == first

@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "action": "superseded",
+  "evidence_id": "EV-1a3082b3fa34f280",
+  "evidence": null,
+  "replaced_by": null,
+  "reason": "rerun after a fix",
+  "source": "maintainer",
+  "recorded_at": null,
+  "event_id": "EE-d0094e5b899248ce"
+}

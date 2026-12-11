@@ -1,6 +1,9 @@
 """Tests of the executable specification. Run from the repository root:
 
     python -m pytest prototypes -q
+
+The scope and claim prototypes were ported to ``ykn.evidence`` in P3; their
+tests moved to ``tests/unit/test_scope.py`` and ``tests/unit/test_support.py``.
 """
 
 from __future__ import annotations
@@ -11,67 +14,10 @@ from pathlib import Path
 
 import pytest
 from bounds import check_certificate, compute_bounds
-from claims import claim_status
-from scope import applicability, contains
 
 from ykn._core.canonical import loads_strict
 
 ROOT = Path(__file__).resolve().parent.parent
-
-
-# --- scope ------------------------------------------------------------------
-
-def test_tested_points_do_not_cover_an_interval() -> None:
-    tested = {"dimension": {"points": [2, 3, 6]}}
-    assert contains(tested, {"dimension": {"points": [3, 6]}}) == "true"
-    assert contains(tested, {"dimension": {"interval": [2, 6]}}) == "false"
-    assert contains({"dimension": {"interval": [2, 6]}}, {"dimension": {"interval": [3, 5]}}) == "true"
-    assert contains({"dimension": {"interval": [2, 6]}}, {"dimension": {"interval": [3, 7]}}) == "false"
-
-
-def test_silence_is_unknown_and_any_false_dominates() -> None:
-    evidence = {"backend": {"set": ["numpy"]}}
-    assert contains(evidence, {"backend": {"set": ["numpy"]}, "dtype": {"set": ["float64"]}}) == "unknown"
-    assert contains(evidence, {}) == "unknown"
-    assert contains(evidence, {"backend": {"set": ["jax"]}, "dtype": {"set": ["float64"]}}) == "false"
-    assert contains({"backend": {"any": True}}, {"backend": {"set": ["jax"]}}) == "true"
-    assert contains(evidence, {"backend": {"any": True}}) == "false"
-
-
-def test_revision_mismatch_is_stale_even_when_scope_matches() -> None:
-    scope = {"backend": {"set": ["numpy"]}}
-    assert applicability(scope, scope, evidence_revision="r1", subject_revision="r2") == "stale"
-    assert applicability(scope, scope, evidence_revision="r1", subject_revision="r1") == "applicable"
-
-
-# --- claims -----------------------------------------------------------------
-
-REQ = {"all_of": [{"kind": "independent_numerical_test"}, {"any_of": [{"kind": "formal_proof"}, {"kind": "analytic_derivation"}]}]}
-
-
-def _ev(kind: str, outcome: str, applicability_: str = "applicable") -> dict[str, str]:
-    return {"kind": kind, "outcome": outcome, "applicability": applicability_}
-
-
-def test_supported_requires_applicable_passes() -> None:
-    good = [_ev("independent_numerical_test", "pass"), _ev("analytic_derivation", "pass")]
-    assert claim_status(REQ, good) == ("supported", [])
-    stale = [_ev("independent_numerical_test", "pass", "stale"), _ev("analytic_derivation", "pass")]
-    status, reasons = claim_status(REQ, stale)
-    assert status == "unsupported" and reasons == ["independent_numerical_test: pass/stale"]
-    assert claim_status(REQ, [])[0] == "unsupported"
-
-
-def test_negative_evidence_stays_visible() -> None:
-    mixed = [
-        _ev("independent_numerical_test", "pass"),
-        _ev("analytic_derivation", "pass"),
-        _ev("convergence_study", "fail"),
-    ]
-    assert claim_status(REQ, mixed)[0] == "review_required"
-    assert claim_status(REQ, [_ev("independent_numerical_test", "fail")])[0] == "contradicted"
-    out_of_scope_fail = [*mixed[:2], _ev("convergence_study", "fail", "out_of_scope")]
-    assert claim_status(REQ, out_of_scope_fail)[0] == "supported"
 
 
 # --- bounds -----------------------------------------------------------------
@@ -173,73 +119,9 @@ def test_certificate_rejects_float_and_negative_claims() -> None:
     assert check_certificate({"r": {"error": "0"}}, {"r": "-1"}) == ["r: invalid claimed bound"]
 
 
-@pytest.mark.parametrize(
-    "constraint",
-    [{"any": False}, {"any": 1}, {"set": "abc"}, {"points": 3}, {"interval": [1]}, {"interval": ["a", "b"]}, {}],
-)
-def test_malformed_constraints_are_rejected(constraint: dict[str, object]) -> None:
-    with pytest.raises(ValueError):
-        contains({"x": constraint}, {"x": {"set": [1]}})  # type: ignore[dict-item]
-    with pytest.raises(ValueError):
-        contains({"x": {"set": [1]}}, {"x": constraint})  # type: ignore[dict-item]
-
-
-@pytest.mark.parametrize("requirement", [{"all_of": []}, {"any_of": []}, {"all_of": [{"any_of": []}]}])
-def test_empty_requirements_are_rejected(requirement: dict[str, object]) -> None:
-    with pytest.raises(ValueError):
-        claim_status(requirement, [])
-
-
 # --- regressions from the second external review of 2026-12-10 ---------------
 
 INF, NAN = float("inf"), float("nan")
-
-
-@pytest.mark.parametrize(
-    "requirement",
-    [
-        {"kind": "code_test", "all_of": [{"kind": "formal_proof"}]},
-        {"all_of": [{"kind": "code_test"}], "any_of": [{"kind": "formal_proof"}]},
-        {"kind": "code_test", "typo_all_of": []},
-        {"kind": 3},
-        {"kind": ""},
-        {"all_of": [["kind", "code_test"]]},
-        {},
-    ],
-)
-def test_a_requirement_has_exactly_one_well_formed_form(requirement: dict[str, object]) -> None:
-    passing = [{"kind": "code_test", "outcome": "pass", "applicability": "applicable"}]
-    with pytest.raises(ValueError):
-        claim_status(requirement, passing)
-
-
-@pytest.mark.parametrize(
-    "constraint",
-    [
-        {"interval": [0, INF]},
-        {"interval": [-INF, 0]},
-        {"interval": [NAN, 1]},
-        {"interval": [False, True]},
-        {"points": [NAN]},
-        {"points": [INF]},
-        {"set": [True]},
-        {"set": [[1]]},
-        {"set": [None]},
-        {"points": [1, {"a": 1}]},
-    ],
-)
-def test_scope_values_are_finite_scalars(constraint: dict[str, object]) -> None:
-    with pytest.raises(ValueError):
-        contains({"x": constraint}, {"x": {"set": [1]}})  # type: ignore[dict-item]
-    with pytest.raises(ValueError):
-        contains({"x": {"set": [1]}}, {"x": constraint})  # type: ignore[dict-item]
-
-
-def test_scope_equality_is_numeric_for_numbers_and_never_crosses_types() -> None:
-    assert contains({"x": {"set": [1]}}, {"x": {"set": [1.0]}}) == "true"
-    assert contains({"x": {"set": [1]}}, {"x": {"set": ["1"]}}) == "false"
-    assert contains({"x": {"set": ["1"]}}, {"x": {"points": [1]}}) == "false"
-    assert contains({"x": {"interval": [0, 2]}}, {"x": {"set": ["1"]}}) == "unknown"
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,157 @@
+"""Evidence requirements and derived claim support (provenance/04_evidence.md, SSS-PRV-005).
+
+A requirement is one of::
+
+    {"kind": "<evidence kind>"}          a leaf
+    {"all_of": [requirement, ...]}       nonempty conjunction
+    {"any_of": [requirement, ...]}       nonempty disjunction
+
+Each node has exactly one form: a second key would otherwise be silently
+ignored, and an empty conjunction would be satisfied by no evidence at all.
+
+Support is derived, never stored (architecture/03_data_model.md):
+
+=================================================  ===========================  ===================
+requirement met by applicable ``pass`` records     applicable ``fail`` exists   ``support``
+=================================================  ===========================  ===================
+yes                                                no                           ``supported``
+yes                                                yes                          ``review_required``
+no                                                 yes                          ``contradicted``
+no                                                 no                           ``unsupported``
+=================================================  ===========================  ===================
+
+An evidence item here is a mapping with ``kind``, ``outcome`` and
+``applicability``; an optional ``disputed`` flag marks a record with an open
+dispute event. A disputed applicable ``pass`` still counts towards the
+requirement, but a claim it helps to satisfy is ``review_required``: positive
+and negative signals conflict and a person has to decide.
+
+Ported from ``prototypes/claims.py`` (ROADMAP P3.3).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import Any, Final
+
+from ykn._core.enums import EvidenceKind
+
+__all__ = [
+    "MAX_DEPTH",
+    "Requirement",
+    "claim_status",
+    "leaf_kinds",
+    "satisfied",
+    "validate_requirement",
+]
+
+Requirement = Mapping[str, Any]
+
+#: Deepest nesting accepted.
+MAX_DEPTH: Final = 32
+_KINDS: Final = frozenset(k.value for k in EvidenceKind)
+
+
+def validate_requirement(requirement: object, *, known_kinds: bool = False, depth: int = 1) -> None:
+    """Raise :class:`ValueError` unless ``requirement`` is well formed.
+
+    With ``known_kinds`` a leaf must name one of the evidence kinds of the data model.
+    """
+    if depth > MAX_DEPTH:
+        raise ValueError(f"requirements nest deeper than {MAX_DEPTH} levels")
+    # Exactly one form per node: a second key would be silently ignored otherwise.
+    if not isinstance(requirement, Mapping) or len(requirement) != 1:
+        raise ValueError(f"a requirement has exactly one of kind, all_of, any_of: {requirement!r}")
+    if "kind" in requirement:
+        kind = requirement["kind"]
+        if not isinstance(kind, str) or not kind:
+            raise ValueError(f"'kind' is a nonempty string: {kind!r}")
+        if known_kinds and kind not in _KINDS:
+            raise ValueError(f"unknown evidence kind {kind!r}")
+        return
+    for form in ("all_of", "any_of"):
+        if form in requirement:
+            parts = requirement[form]
+            # An empty conjunction would be vacuously satisfied: support with no evidence.
+            if not (isinstance(parts, list) and parts):
+                raise ValueError(f"'{form}' is a nonempty list of requirements")
+            for part in parts:
+                validate_requirement(part, known_kinds=known_kinds, depth=depth + 1)
+            return
+    raise ValueError(f"unknown requirement form: {requirement!r}")
+
+
+def leaf_kinds(requirement: Requirement) -> list[str]:
+    """The evidence kinds named by the leaves of ``requirement``, sorted, without repeats."""
+    validate_requirement(requirement)
+    out: set[str] = set()
+
+    def walk(node: Requirement) -> None:
+        if "kind" in node:
+            out.add(node["kind"])
+        else:
+            for part in node.get("all_of", node.get("any_of", [])):
+                walk(part)
+
+    walk(requirement)
+    return sorted(out)
+
+
+def _counts(item: Mapping[str, Any]) -> bool:
+    return bool(item["applicability"] == "applicable")
+
+
+def _satisfied(
+    requirement: Requirement, evidence: Sequence[Mapping[str, Any]]
+) -> tuple[bool, list[str]]:
+    if "kind" in requirement:
+        kind = requirement["kind"]
+        same = [e for e in evidence if e["kind"] == kind]
+        if any(_counts(e) and e["outcome"] == "pass" for e in same):
+            return True, []
+        if not same:
+            return False, [f"{kind}: missing"]
+        states = sorted({f"{e['outcome']}/{e['applicability']}" for e in same})
+        return False, [f"{kind}: {', '.join(states)}"]
+    if "all_of" in requirement:
+        parts = [_satisfied(r, evidence) for r in requirement["all_of"]]
+        return all(ok for ok, _ in parts), [m for ok, miss in parts if not ok for m in miss]
+    parts = [_satisfied(r, evidence) for r in requirement["any_of"]]
+    if any(ok for ok, _ in parts):
+        return True, []
+    return False, [m for _, miss in parts for m in miss]
+
+
+def satisfied(
+    requirement: Requirement, evidence: Sequence[Mapping[str, Any]]
+) -> tuple[bool, list[str]]:
+    """Return ``(satisfied, descriptions of the unmet leaves)``.
+
+    A leaf is met by one applicable ``pass`` of its kind. An unmet leaf is
+    described as ``"<kind>: missing"`` or by the sorted ``outcome/applicability``
+    pairs of the records of that kind (``"independent_numerical_test: pass/stale"``).
+    """
+    validate_requirement(requirement)
+    return _satisfied(requirement, evidence)
+
+
+def claim_status(
+    requirement: Requirement, evidence: Sequence[Mapping[str, Any]]
+) -> tuple[str, list[str]]:
+    """Derive ``support``; applicable negative evidence is never hidden by other support."""
+    ok, missing = satisfied(requirement, evidence)
+    refuted = sorted(e["kind"] for e in evidence if _counts(e) and e["outcome"] == "fail")
+    disputed = sorted(
+        e["kind"]
+        for e in evidence
+        if _counts(e) and e["outcome"] == "pass" and e.get("disputed", False)
+    )
+    if refuted and ok:
+        return "review_required", [f"{k}: applicable fail" for k in refuted]
+    if refuted:
+        return "contradicted", [f"{k}: applicable fail" for k in refuted] + missing
+    if ok and disputed:
+        return "review_required", [f"{k}: disputed pass" for k in disputed]
+    if ok:
+        return "supported", []
+    return "unsupported", missing

@@ -18,6 +18,9 @@ key                    type        meaning
 ``public-manifest``    str         public API snapshot (P2)
 ``notes``              str         note store directory (YKN addition, M1-M3)
 ``catalog``            str         catalog file (P2; default ``.science/catalog.json``)
+``evidence``           str         evidence log directory (P3; default ``.science/evidence``)
+``claims``             [str]       glob patterns of claim files (P3; ``*.claims.json``)
+``reviewers``          [str]       names of independent reviewers (P3; not paths)
 =====================  ==========  ====================================================
 
 An unknown key or a value of the wrong type is a :class:`ConfigError`, so a
@@ -54,9 +57,18 @@ POLICIES: Final = ("development", "release")
 #: Most entries in one list-valued key.
 MAX_LIST: Final = 256
 
-_LIST_KEYS: Final = ("roots", "decorator-modules", "sidecars", "references")
-_STR_KEYS: Final = ("policy", "public-manifest", "notes", "catalog")
-_PATH_KEYS: Final = ("roots", "sidecars", "references", "public-manifest", "notes", "catalog")
+_LIST_KEYS: Final = ("roots", "decorator-modules", "sidecars", "references", "claims", "reviewers")
+_STR_KEYS: Final = ("policy", "public-manifest", "notes", "catalog", "evidence")
+_PATH_KEYS: Final = (
+    "roots",
+    "sidecars",
+    "references",
+    "public-manifest",
+    "notes",
+    "catalog",
+    "evidence",
+    "claims",
+)
 
 
 class ConfigError(ValueError):
@@ -81,6 +93,9 @@ class ProjectConfig:
     public_manifest: str | None = None
     notes: str | None = None
     catalog: str | None = None
+    evidence: str | None = None
+    claims: tuple[str, ...] = ()
+    reviewers: tuple[str, ...] = ()
     warnings: tuple[str, ...] = field(default_factory=tuple)
 
 

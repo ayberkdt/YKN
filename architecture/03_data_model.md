@@ -68,7 +68,7 @@ Hiçbir şema `verified` gibi bir alan içermez; `method.schema.json` ek alanlar
 | hayır | evet | `contradicted` |
 | hayır | hayır | `unsupported` |
 
-`applicability` şu sırayla hesaplanır: kanıtın `subject_revision` değeri sorulan uygulama özetinden farklıysa `stale`; değilse kapsam içerme sonucu `true` ise `applicable`, `false` ise `out_of_scope`, `unknown` ise `unknown`. Kapsam içerme kuralları [provenance/04_evidence.md](../provenance/04_evidence.md) belgesindedir; çalışan karşılığı `prototypes/scope.py` ve `prototypes/claims.py` dosyalarıdır.
+`applicability` şu sırayla hesaplanır: kanıtın `subject_revision` değeri sorulan uygulama özetinden farklıysa `stale`; değilse kapsam içerme sonucu `true` ise `applicable`, `false` ise `out_of_scope`, `unknown` ise `unknown`. Kapsam içerme kuralları [provenance/04_evidence.md](../provenance/04_evidence.md) belgesindedir; çalışan karşılığı `src/ykn/evidence/scope.py` ve `src/ykn/evidence/support.py` dosyalarıdır (P3'te prototiplerden taşındı). Bir kaydın ya da sorulan yöntemin sürümü bilinmiyorsa (`null`) sonuç `unknown`dır, hiçbir zaman `applicable` değildir.
 
 ## Olgunluk tek bir merdiven değildir
 
@@ -110,6 +110,7 @@ stateDiagram-v2
 | `SE2004` | Bibliyografik kayıt dış kayıtla çelişiyor |
 | `SE2005` | Yinelenen kaynak kaydı: aynı `reference_id` ya da takma ad özdeş içerikle birden çok kez tanımlı |
 | `SE2006` | Çelişen kaynak kayıtları: aynı `reference_id` ya da takma ad farklı içerikle, ya da aynı DOI, arXiv ya da ISBN farklı kimliklerle tanımlı |
+| `SE2007` | `release` politikasında, sürüm iddia kümesindeki bir yöntemde incelemesi `pending` olan bağlantı |
 | `SE3001` | Kaynak dosya ayrıştırılamadı |
 | `SE3002` | Dekoratör bağımsız değişkeni sabit değil; çıkarılamadı |
 | `SE3003` | Sınıflandırılmamış public simge |
@@ -121,6 +122,12 @@ stateDiagram-v2
 | `SE4003` | Gerekli kanıt kapsam dışı |
 | `SE4004` | İddia uygulanabilir bir `fail` ile çelişiyor |
 | `SE4005` | Gerekli kanıt yok |
+| `SE4006` | Kanıtın oracle sürümü iddianın adlandırdığı oracle sürümüyle uyuşmuyor |
+| `SE4007` | Gerekli kanıt iptal edilmiş |
+| `SE4008` | Kapsam kısıtında geçersiz birim |
+| `SE4009` | Bilinmeyen inceleyici: yapılandırılmış bağımsız inceleyici değil ya da kaydı üretenle aynı |
+| `SE4010` | Olumlu ve olumsuz kanıt çatışıyor (uygulanabilir `fail` ya da açık itiraz) |
+| `SE4011` | `release` politikasında çalışma ağacı temiz değil ya da temiz olduğu bilinmiyor |
 | `SE5001` | İz eksik; soy kümesi alt sınır değil üst sınır olarak raporlandı |
 | `SE5002` | Değer tutamacı başka bir oturuma ait |
 | `SE6001` | Sertifika aritmetiği ya da yapısı geçersiz |

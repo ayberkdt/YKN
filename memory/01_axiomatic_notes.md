@@ -106,7 +106,7 @@ flowchart BT
 |---|---|---|
 | Soru | Bu iddia için gereken denetimler geçti mi? | Bu not neye dayandığını eksiksiz söylüyor mu? |
 | Girdi | Kanıt kayıtları, kapsam, sürüm | `uses`, `gaps`, sürüm sabitlemeleri |
-| Çalışan karşılığı | `prototypes/claims.py` | `src/ykn/memory/notes.py` |
+| Çalışan karşılığı | `src/ykn/evidence/support.py` | `src/ykn/memory/notes.py` |
 
 Bir sonuç `grounded` ama `unsupported` olabilir: zinciri eksiksiz yazılmış, hiç sınanmamıştır. Tersi de olur: sayısal testi geçen ama neye dayandığı yazılmamış bir yöntem. İkisinden hiçbiri "doğru" anlamına gelmez; birlikte okunduklarında neyin bilindiğini ve neyin eksik olduğunu söylerler.
 

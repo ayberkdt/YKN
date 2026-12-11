@@ -1,0 +1,762 @@
+"""``evidence audit``: derive the support of every claim and apply a policy (ROADMAP P3.5).
+
+The two policies of architecture/02_sdk_design.md, row by row:
+
+=================================================  ===========  ======================
+check                                              development  release
+=================================================  ===========  ======================
+unclassified public symbol (``SE3003``)            error        error
+undefined ``reference_id`` (``SE2001``),           error        error
+duplicate id (``SE3005``, ``SE2005``, ``SE2006``)
+link without a locator (``SE2003``)                warning      error
+``review: pending`` (``SE2007``)                   accepted     error in a method of
+                                                                the release claim set
+missing or stale required evidence                 warning      error
+(``SE4005``, ``SE4002``; also ``SE4003``,
+``SE4006``, ``SE4007`` for out of scope,
+oracle mismatch, revoked)
+``self_declared`` evidence                         accepted     does not satisfy a
+                                                                requirement
+method with an ``unknown`` condition               accepted     accepted; the method is
+                                                                not counted supported
+dirty work tree (``SE4011``)                       accepted     error
+=================================================  ===========  ======================
+
+Integrity findings are errors under both policies: a changed or missing
+artifact file (``SE4001``), a record with an invalid unit (``SE4008``), an
+applicable ``fail`` that leaves the requirement unmet (``SE4004``). Under
+``development`` an unknown reviewer (``SE4009``) and a conflict of positive
+and negative evidence (``SE4010``) are warnings; under ``release`` they are
+errors.
+
+Trust under ``release`` (provenance/04_evidence.md, "Güven düzeyleri"):
+``ci_attested`` records satisfy the automatic kinds (:data:`AUTOMATIC_KINDS`);
+only ``independently_reviewed`` records, by a reviewer listed in
+``[tool.ykn] reviewers`` who is not the producer, satisfy the kinds that
+need a person (:data:`REVIEW_KINDS`). ``self_declared`` records satisfy
+nothing. Under ``development`` every record counts.
+
+The release claim set is every claim the audit evaluates: the
+``required_claims`` of the methods in the catalog and the claims of the claim
+files. A claim file can narrow a claim (target scope, expected oracle) but
+not change its requirement.
+
+What the audit reads: the project configuration, the source tree (the catalog
+is built in memory, as ``catalog check`` does; nothing is imported or run),
+the reference store, the claim files, the evidence log with its artifact
+files, and the ``.git`` directory. It writes nothing; the CLI writes the
+report. A test file that exists is never evidence: only records in the log
+count, and only when their artifact files still have the recorded digest.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Final
+
+from ykn._core.config import POLICIES, ConfigError, ProjectConfig, project_path
+from ykn._core.diagnostics import Diagnostic, sort_diagnostics
+from ykn._core.errors import EvidenceMismatch, SchemaError
+from ykn.catalog.build import build_catalog, collect_inputs
+from ykn.citations.check import MAX_SIDECAR_BYTES, expand_sidecars
+from ykn.citations.store import load_references, read_json_file
+from ykn.evidence.records import Claim, Evidence
+from ykn.evidence.runs import mismatch
+from ykn.evidence.scope import applicability
+from ykn.evidence.store import (
+    DEFAULT_EVIDENCE_DIR,
+    EvidenceLog,
+    EvidenceState,
+    artifact_problem,
+    derive_states,
+)
+from ykn.evidence.subject import subject_revision
+from ykn.evidence.support import claim_status, satisfied
+from ykn.evidence.worktree import WorkTreeState, work_tree_state
+
+__all__ = [
+    "AUTOMATIC_KINDS",
+    "LEAF_CODES",
+    "POLICY_TABLE",
+    "REVIEW_KINDS",
+    "AuditIncomplete",
+    "AuditReport",
+    "run_audit",
+    "severity",
+]
+
+#: Evidence kinds a CI run can produce from raw output.
+AUTOMATIC_KINDS: Final = frozenset(
+    {
+        "reference_existence",
+        "formal_proof",
+        "code_test",
+        "independent_numerical_test",
+        "convergence_study",
+        "certified_numeric_bound",
+        "experimental_validation",
+        "benchmark",
+    }
+)
+#: Evidence kinds that need a person: only an independent review satisfies them under release.
+REVIEW_KINDS: Final = frozenset(
+    {"source_text_review", "equation_to_code_review", "analytic_derivation", "data_license_review"}
+)
+
+#: Severity of each audit code per policy; ``None`` means accepted (not reported).
+_SEVERITY: Final[Mapping[str, tuple[str | None, str | None]]] = {
+    "SE3003": ("error", "error"),
+    "SE3002": ("warning", "warning"),
+    "SE2001": ("error", "error"),
+    "SE2003": ("warning", "error"),
+    "SE2004": ("warning", "error"),
+    "SE2007": (None, "error"),
+    "SE4001": ("error", "error"),
+    "SE4002": ("warning", "error"),
+    "SE4003": ("warning", "error"),
+    "SE4004": ("error", "error"),
+    "SE4005": ("warning", "error"),
+    "SE4006": ("warning", "error"),
+    "SE4007": ("warning", "error"),
+    "SE4008": ("error", "error"),
+    "SE4009": ("warning", "error"),
+    "SE4010": ("warning", "error"),
+    "SE4011": (None, "error"),
+}
+
+#: The policy table of architecture/02_sdk_design.md as data: row, codes, development, release.
+POLICY_TABLE: Final = (
+    ("unclassified public symbol", ("SE3003",), "error", "error"),
+    (
+        "undefined reference_id, duplicate id",
+        ("SE2001", "SE3005", "SE2005", "SE2006"),
+        "error",
+        "error",
+    ),
+    ("link without a locator", ("SE2003",), "warning", "error"),
+    ("review: pending", ("SE2007",), "accepted", "error in the release claim set"),
+    ("missing or stale required evidence", ("SE4005", "SE4002"), "warning", "error"),
+    ("self_declared evidence", (), "accepted", "does not satisfy a requirement"),
+    ("method with an unknown condition", (), "accepted", "accepted; not counted supported"),
+    ("dirty work tree", ("SE4011",), "accepted", "error"),
+)
+
+#: Codes that explain why one leaf of a requirement is unmet, most specific first.
+LEAF_CODES: Final = ("SE4007", "SE4006", "SE4002", "SE4003", "SE4005")
+
+_MAX_CLAIM_FILES: Final = 10_000
+
+
+def severity(code: str, policy: str) -> str | None:
+    """``error``, ``warning`` or ``None`` (accepted) for ``code`` under ``policy``.
+
+    Codes not in the audit table keep the severity they were found with; this
+    function returns ``"error"`` for them.
+    """
+    if policy not in POLICIES:
+        raise ValueError(f"policy must be one of {list(POLICIES)}, not {policy!r}")
+    pair = _SEVERITY.get(code)
+    if pair is None:
+        return "error"
+    return pair[0] if policy == "development" else pair[1]
+
+
+class AuditIncomplete(Exception):
+    """An input could not be read; the audit did not complete (exit code 3)."""
+
+    def __init__(self, message: str, diagnostics: Sequence[Diagnostic] = ()) -> None:
+        super().__init__(message)
+        self.message = message
+        self.diagnostics = tuple(diagnostics)
+
+
+@dataclass
+class AuditReport:
+    """The result of one audit. :meth:`to_dict` is the ``audit.json`` payload."""
+
+    policy: str
+    catalog_digest: str | None
+    work_tree: WorkTreeState
+    claims: list[dict[str, Any]]
+    methods: list[dict[str, Any]]
+    orphans: list[str]
+    diagnostics: list[Diagnostic]
+    log_events: int = 0
+    evidence_dir: str = DEFAULT_EVIDENCE_DIR
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def errors(self) -> int:
+        return sum(d.severity == "error" for d in self.diagnostics)
+
+    @property
+    def warnings(self) -> int:
+        return sum(d.severity == "warning" for d in self.diagnostics)
+
+    @property
+    def schema_errors(self) -> int:
+        return sum(d.severity == "error" and d.code.startswith("SE1") for d in self.diagnostics)
+
+    def to_dict(self) -> dict[str, Any]:
+        counts: dict[str, int] = {}
+        for claim in self.claims:
+            counts[claim["support"]] = counts.get(claim["support"], 0) + 1
+        found = {d.code for d in self.diagnostics}
+        table = [
+            {
+                "check": row,
+                "codes": list(codes),
+                "development": dev,
+                "release": rel,
+                "applied": self.policy,
+                "findings": sum(d.code in codes for d in self.diagnostics),
+            }
+            for row, codes, dev, rel in POLICY_TABLE
+        ]
+        return {
+            "policy": self.policy,
+            "catalog_digest": self.catalog_digest,
+            "evidence_dir": self.evidence_dir,
+            "work_tree": self.work_tree.to_dict(),
+            "summary": {
+                "claims": len(self.claims),
+                "support": dict(sorted(counts.items())),
+                "methods": len(self.methods),
+                "methods_supported": sum(m["supported"] for m in self.methods),
+                "events": self.log_events,
+                "orphan_evidence": len(self.orphans),
+                "errors": self.errors,
+                "warnings": self.warnings,
+                "codes": sorted(found),
+            },
+            "policy_table": table,
+            "methods": self.methods,
+            "claims": self.claims,
+            "orphan_evidence": self.orphans,
+            "notes": self.notes,
+            "diagnostics": [d.as_dict() for d in self.diagnostics],
+        }
+
+
+# --- inputs -----------------------------------------------------------------------------
+
+
+@dataclass
+class _ClaimSource:
+    claim: Claim
+    path: str
+    origin: list[str]
+
+
+def _contract_claims(entry: Mapping[str, Any]) -> list[dict[str, Any]]:
+    claims = entry["spec"].get("required_claims")
+    return [c for c in claims if isinstance(c, dict)] if isinstance(claims, list) else []
+
+
+def _claim_files(
+    config: ProjectConfig, found: list[Diagnostic]
+) -> tuple[list[tuple[str, dict[str, Any]]], bool]:
+    """``(path, claim document)`` pairs from the claim files, and whether I/O failed."""
+    out: list[tuple[str, dict[str, Any]]] = []
+    io_failed = False
+    files = expand_sidecars(config.root, config.claims, found)[:_MAX_CLAIM_FILES]
+    for rel in files:
+        document, failed = read_json_file(config.root, rel, MAX_SIDECAR_BYTES, found)
+        io_failed |= failed
+        if document is None:
+            continue
+        items = document if isinstance(document, list) else [document]
+        for item in items:
+            if isinstance(item, dict):
+                out.append((rel, item))
+            else:
+                found.append(Diagnostic("SE1001", "error", rel, None, "a claim is a JSON object"))
+    return out, io_failed
+
+
+def _gather_claims(
+    methods: Mapping[str, Mapping[str, Any]],
+    files: list[tuple[str, dict[str, Any]]],
+    found: list[Diagnostic],
+) -> dict[str, _ClaimSource]:
+    claims: dict[str, _ClaimSource] = {}
+    for method_id, entry in sorted(methods.items()):
+        where = str(entry.get("location") or "").rsplit(":", 1)[0] or "."
+        for item in _contract_claims(entry):
+            claim_id = item.get("claim_id")
+            if not isinstance(claim_id, str) or claim_id in claims:
+                continue
+            document = {
+                "schema_version": "1.0",
+                "claim_id": claim_id,
+                "subject": {"kind": "method", "id": method_id},
+                "proposition": item.get("proposition"),
+                "scope": {},
+                "requirement": item.get("requirement"),
+            }
+            try:
+                claims[claim_id] = _ClaimSource(Claim.from_dict(document), where, ["contract"])
+            except (SchemaError, EvidenceMismatch):
+                continue  # the catalog already reports an invalid contract (SE1001)
+    seen_files: set[str] = set()
+    for rel, document in files:
+        claim_id = document.get("claim_id")
+        try:
+            claim = Claim.from_dict(document)
+        except (SchemaError, EvidenceMismatch) as exc:
+            found.append(
+                Diagnostic(
+                    exc.code,
+                    "error",
+                    rel,
+                    claim_id if isinstance(claim_id, str) else None,
+                    exc.message,
+                )
+            )
+            continue
+        if claim.claim_id in seen_files:
+            found.append(
+                Diagnostic(
+                    "SE1001",
+                    "error",
+                    rel,
+                    claim.claim_id,
+                    "claim defined in more than one claim file",
+                )
+            )
+            continue
+        seen_files.add(claim.claim_id)
+        known = claims.get(claim.claim_id)
+        if (
+            known is not None
+            and dict(known.claim.to_dict()["requirement"]) != claim.to_dict()["requirement"]
+        ):
+            found.append(
+                Diagnostic(
+                    "SE1001",
+                    "error",
+                    rel,
+                    claim.claim_id,
+                    "the claim file states another requirement than the method contract",
+                )
+            )
+            continue
+        if claim.method_id not in methods:
+            found.append(
+                Diagnostic(
+                    "SE1001",
+                    "error",
+                    rel,
+                    claim.claim_id,
+                    f"method {claim.method_id} is not in the catalog",
+                )
+            )
+        origin = [*(known.origin if known else []), "claim_file"]
+        claims[claim.claim_id] = _ClaimSource(claim, rel, origin)
+    return claims
+
+
+# --- per-record checks ------------------------------------------------------------------
+
+
+@dataclass
+class _Judged:
+    state: EvidenceState
+    evidence: Evidence
+    path: str
+    excluded: str | None = None  # why the record does not count, or None
+    code: str | None = None  # the leaf code that exclusion maps to
+    applicability: str = "unknown"
+    trust: str = "self_declared"  # effective trust after the reviewer check
+
+
+def _effective_trust(evidence: Evidence, reviewers: frozenset[str]) -> tuple[str, str | None]:
+    if evidence.trust != "independently_reviewed":
+        return evidence.trust, None
+    reviewer = evidence.reviewer
+    if reviewer is None or reviewer not in reviewers:
+        return "self_declared", f"reviewer {reviewer!r} is not a configured independent reviewer"
+    if reviewer == evidence.producer:
+        return "self_declared", f"reviewer {reviewer!r} also produced the record"
+    return "independently_reviewed", None
+
+
+def _trust_counts(kind: str, trust: str, policy: str) -> bool:
+    if policy == "development":
+        return True
+    if kind in REVIEW_KINDS:
+        return trust == "independently_reviewed"
+    return trust in ("ci_attested", "independently_reviewed")
+
+
+# --- the audit --------------------------------------------------------------------------
+
+
+def _report(
+    found: list[Diagnostic], policy: str, code: str, path: str, subject: str | None, message: str
+) -> None:
+    level = severity(code, policy)
+    if level is not None:
+        found.append(Diagnostic(code, level, path, subject, message))
+
+
+def run_audit(
+    config: ProjectConfig,
+    *,
+    policy: str | None = None,
+    work_tree: WorkTreeState | None = None,
+) -> AuditReport:
+    """Audit the project of ``config`` under ``policy`` (default: the configured one).
+
+    ``work_tree`` replaces the work tree check (tests); by default the ``.git``
+    directory above the project root is read. Raises :class:`ConfigError` for
+    a bad configuration and :class:`AuditIncomplete` when an input exists but
+    cannot be read.
+    """
+    chosen = config.policy if policy is None else policy
+    if chosen not in POLICIES:
+        raise ConfigError(f"policy must be one of {list(POLICIES)}, not {chosen!r}")
+    found: list[Diagnostic] = []
+    notes: list[str] = []
+
+    # Catalog, built in memory from the source tree (nothing is imported).
+    inputs = collect_inputs(config)
+    if inputs.io_failed:
+        raise AuditIncomplete("some source inputs could not be read", inputs.diagnostics)
+    built = build_catalog(
+        inputs.sources,
+        settings=inputs.settings,
+        sidecars=inputs.sidecars,
+        references=inputs.references,
+        reference_digests=inputs.reference_digests,
+        diagnostics=inputs.diagnostics,
+    )
+    methods: dict[str, Mapping[str, Any]] = {}
+    catalog_digest = None
+    for diagnostic in [*built.diagnostics, *built.conflicts]:
+        level = (
+            diagnostic.severity
+            if diagnostic.code not in _SEVERITY
+            else severity(diagnostic.code, chosen)
+        )
+        if level is not None:
+            found.append(
+                Diagnostic(
+                    diagnostic.code, level, diagnostic.path, diagnostic.subject, diagnostic.message
+                )
+            )
+    if built.catalog is not None:
+        catalog_digest = built.catalog["digest"]
+        methods = {m["method_id"]: m for m in built.catalog["methods"]}
+        for symbol in built.catalog["symbols"]:
+            if symbol["status"] in ("unclassified", "unsupported") and symbol["code"]:
+                where = f"{symbol['path']}:{symbol['line']}"
+                _report(
+                    found,
+                    chosen,
+                    symbol["code"],
+                    symbol["path"],
+                    symbol["symbol"],
+                    f"{where}: {symbol['message']}",
+                )
+    else:
+        notes.append(
+            "the catalog could not be built (conflicting declarations); no claim was evaluated"
+        )
+
+    # Reference store findings the catalog build does not repeat.
+    if config.references:
+        store = load_references(config.root, config.references)
+        if store.io_failed:
+            raise AuditIncomplete("the reference store could not be read", store.diagnostics)
+        found.extend(store.diagnostics)
+        for ref in store.references.values():
+            if ref.bibliographic_check.status == "conflict":
+                _report(
+                    found,
+                    chosen,
+                    "SE2004",
+                    ref.path,
+                    ref.reference_id,
+                    "the stored bibliographic check is 'conflict'",
+                )
+
+    # Claims: method contracts and claim files.
+    files, io_failed = _claim_files(config, found)
+    if io_failed:
+        raise AuditIncomplete("a claim file could not be read", found)
+    claims = _gather_claims(methods, files, found)
+    claimed_methods = {source.claim.method_id for source in claims.values()}
+
+    # Citation links of every method.
+    for method_id, entry in sorted(methods.items()):
+        where = str(entry.get("location") or "").rsplit(":", 1)[0] or "."
+        links = entry["spec"].get("citations")
+        for link in links if isinstance(links, list) else []:
+            if not isinstance(link, dict):
+                continue
+            reference_id = link.get("reference_id")
+            if link.get("locator") is None:
+                _report(
+                    found,
+                    chosen,
+                    "SE2003",
+                    where,
+                    method_id,
+                    f"link to {reference_id} has no locator",
+                )
+            if link.get("review") == "pending" and method_id in claimed_methods:
+                _report(
+                    found,
+                    chosen,
+                    "SE2007",
+                    where,
+                    method_id,
+                    f"link to {reference_id} is not reviewed (review: pending)",
+                )
+
+    # The evidence log.
+    directory = config.evidence or DEFAULT_EVIDENCE_DIR
+    log = EvidenceLog(config.root, directory)
+    contents = log.read()
+    if contents.io_failed:
+        raise AuditIncomplete("the evidence log could not be read", contents.diagnostics)
+    for diagnostic in contents.diagnostics:
+        found.append(diagnostic)
+    states, log_found = derive_states(contents.events)
+    found.extend(log_found)
+    paths = {
+        event.evidence_id: path for path, event in contents.events if event.action == "created"
+    }
+    reviewers = frozenset(config.reviewers)
+    by_claim: dict[str, list[_Judged]] = {}
+    orphans: list[str] = []
+    for evidence_id, state in sorted(states.items()):
+        if state.evidence is None:
+            continue
+        evidence = state.evidence
+        judged = _Judged(state, evidence, paths.get(evidence_id, log.events_dir.as_posix()))
+        if evidence.claim_id not in claims:
+            orphans.append(evidence_id)
+            continue
+        by_claim.setdefault(evidence.claim_id, []).append(judged)
+        trust, reviewer_problem = _effective_trust(evidence, reviewers)
+        judged.trust = trust
+        if reviewer_problem is not None:
+            _report(
+                found,
+                chosen,
+                "SE4009",
+                judged.path,
+                evidence.claim_id,
+                f"{evidence_id}: {reviewer_problem}",
+            )
+        if evidence.artifact_uri is not None and evidence.artifact_digest is not None:
+            problem = artifact_problem(config.root, evidence.artifact_uri, evidence.artifact_digest)
+            if problem is None:
+                data = project_path(config.root, evidence.artifact_uri).read_bytes()
+                problem = mismatch(evidence, data)
+            if problem is not None:
+                judged.excluded, judged.code = f"artifact: {problem}", "SE4001"
+                _report(
+                    found,
+                    chosen,
+                    "SE4001",
+                    judged.path,
+                    evidence.claim_id,
+                    f"{evidence_id}: {problem}",
+                )
+                continue
+        if state.status == "revoked":
+            judged.excluded, judged.code = "revoked: " + "; ".join(sorted(state.revoked)), "SE4007"
+        elif state.status == "superseded":
+            judged.excluded = "superseded by " + ", ".join(sorted(state.superseded_by))
+
+    # Claims, one by one.
+    claim_rows: list[dict[str, Any]] = []
+    for claim_id in sorted(claims):
+        source = claims[claim_id]
+        claim = source.claim
+        method_entry = methods.get(claim.method_id)
+        current = None if method_entry is None else subject_revision(method_entry)
+        items: list[dict[str, Any]] = []
+        rows: list[dict[str, Any]] = []
+        for judged in by_claim.get(claim_id, []):
+            evidence = judged.evidence
+            if judged.excluded is None:
+                expected = claim.oracle
+                if (
+                    expected is not None
+                    and expected.revision is not None
+                    and evidence.oracle.kind == expected.kind
+                    and evidence.oracle.revision != expected.revision
+                ):
+                    judged.excluded, judged.code = (
+                        f"oracle revision {evidence.oracle.revision!r}, "
+                        f"the claim names {expected.revision!r}",
+                        "SE4006",
+                    )
+            judged.applicability = applicability(
+                evidence.scope,
+                claim.scope,
+                evidence_revision=evidence.subject_revision,
+                subject_revision=current,
+            )
+            counts_by_trust = _trust_counts(evidence.kind, judged.trust, chosen)
+            if judged.excluded is None and not counts_by_trust:
+                judged.excluded = (
+                    f"trust {judged.trust} does not satisfy {evidence.kind} under release"
+                )
+            if judged.excluded is None:
+                items.append(
+                    {
+                        "kind": evidence.kind,
+                        "outcome": evidence.outcome,
+                        "applicability": judged.applicability,
+                        "disputed": bool(judged.state.disputed),
+                    }
+                )
+            rows.append(
+                {
+                    "evidence_id": evidence.evidence_id,
+                    "kind": evidence.kind,
+                    "outcome": evidence.outcome,
+                    "trust": evidence.trust,
+                    "effective_trust": judged.trust,
+                    "applicability": judged.applicability,
+                    "status": judged.state.status,
+                    "disputed": sorted(judged.state.disputed),
+                    "counted": judged.excluded is None,
+                    "excluded": judged.excluded,
+                }
+            )
+        support, reasons = claim_status(claim.requirement, items)
+        _, unmet = satisfied(claim.requirement, items)
+        unmet_kinds = sorted({line.split(":", 1)[0] for line in unmet})
+        where = source.path
+        if support == "contradicted":
+            _report(found, chosen, "SE4004", where, claim_id, "; ".join(reasons))
+        if support == "review_required":
+            _report(found, chosen, "SE4010", where, claim_id, "; ".join(reasons))
+        if support in ("unsupported", "contradicted"):
+            for kind in unmet_kinds:
+                same = [j for j in by_claim.get(claim_id, []) if j.evidence.kind == kind]
+                codes: dict[str, list[str]] = {}
+                for judged in same:
+                    if judged.code in ("SE4007", "SE4006"):
+                        codes.setdefault(judged.code, []).append(judged.evidence.evidence_id)
+                    elif judged.excluded is None and judged.applicability == "stale":
+                        codes.setdefault("SE4002", []).append(judged.evidence.evidence_id)
+                    elif judged.excluded is None and judged.applicability in (
+                        "out_of_scope",
+                        "unknown",
+                    ):
+                        codes.setdefault("SE4003", []).append(judged.evidence.evidence_id)
+                if not codes:
+                    seen_states = sorted(
+                        {
+                            f"{j.evidence.outcome}/{j.applicability}"
+                            + (f" ({j.excluded})" if j.excluded else "")
+                            for j in same
+                        }
+                    )
+                    detail = (
+                        "no record"
+                        if not same
+                        else "no counted applicable pass: " + "; ".join(seen_states)
+                    )
+                    _report(found, chosen, "SE4005", where, claim_id, f"{kind} required: {detail}")
+                messages = {
+                    "SE4007": "revoked",
+                    "SE4006": "recorded against another oracle revision",
+                    "SE4002": "stale (recorded against another subject revision; "
+                    f"current {current})",
+                    "SE4003": "not applicable to the claim's scope (out of scope or unknown)",
+                }
+                for code in LEAF_CODES:
+                    if code in codes:
+                        _report(
+                            found,
+                            chosen,
+                            code,
+                            where,
+                            claim_id,
+                            f"{kind} required: {', '.join(codes[code])} {messages[code]}",
+                        )
+        claim_rows.append(
+            {
+                "claim_id": claim_id,
+                "method_id": claim.method_id,
+                "origin": source.origin,
+                "path": source.path,
+                "support": support,
+                "reasons": reasons,
+                "required_evidence": unmet,
+                "subject_revision": current,
+                "scope": claim.to_dict()["scope"],
+                "requirement": claim.to_dict()["requirement"],
+                "evidence": rows,
+            }
+        )
+
+    # Methods: supported only with every claim supported and no unknown condition.
+    method_rows: list[dict[str, Any]] = []
+    support_of = {row["claim_id"]: row["support"] for row in claim_rows}
+    for method_id, entry in sorted(methods.items()):
+        spec = entry["spec"]
+        conditions = spec.get("conditions")
+        unknown = (
+            sorted(
+                str(c["id"])
+                for c in conditions
+                if isinstance(c, dict) and isinstance(c.get("id"), str)
+            )
+            if isinstance(conditions, list)
+            else None
+        )
+        own = sorted(cid for cid in support_of if cid.partition("#")[0] == method_id)
+        all_supported = bool(own) and all(support_of[c] == "supported" for c in own)
+        method_rows.append(
+            {
+                "method_id": method_id,
+                "claims": {c: support_of[c] for c in own},
+                "conditions_unknown": unknown,
+                "supported": all_supported and unknown == [],
+            }
+        )
+    if any(m["conditions_unknown"] for m in method_rows):
+        notes.append(
+            "the audit evaluates no condition (it has no input data): a method with conditions "
+            "is accepted but not counted as supported"
+        )
+
+    tree = work_tree if work_tree is not None else work_tree_state(config.root)
+    if tree.status != "clean":
+        what = "dirty" if tree.status == "dirty" else "not known to be clean"
+        shown = "; ".join(tree.reasons[:5]) + (" ..." if len(tree.reasons) > 5 else "")
+        _report(found, chosen, "SE4011", ".", None, f"the work tree is {what}: {shown}")
+
+    return AuditReport(
+        policy=chosen,
+        catalog_digest=catalog_digest,
+        work_tree=tree,
+        claims=claim_rows,
+        methods=method_rows,
+        orphans=orphans,
+        diagnostics=sort_diagnostics(_unique(found)),
+        log_events=len(contents.events),
+        evidence_dir=directory,
+        notes=notes,
+    )
+
+
+def _unique(found: Iterable[Diagnostic]) -> list[Diagnostic]:
+    seen: set[tuple[str, str, str, str | None, str]] = set()
+    out = []
+    for d in found:
+        key = (d.code, d.severity, d.path, d.subject, d.message)
+        if key not in seen:
+            seen.add(key)
+            out.append(d)
+    return out

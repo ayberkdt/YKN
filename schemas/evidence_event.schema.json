@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/scievidence/evidence_event-1.0.schema.json",
+  "title": "EvidenceEvent",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "event_id", "action", "evidence_id", "evidence", "replaced_by", "reason", "source", "recorded_at"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "event_id": {"type": "string", "pattern": "^EE-[0-9a-f]{16}$"},
+    "action": {"enum": ["created", "superseded", "revoked", "disputed"]},
+    "evidence_id": {"type": "string", "pattern": "^EV-[0-9a-f]{16}$"},
+    "evidence": {"oneOf": [{"type": "null"}, {"$ref": "evidence-1.0.schema.json"}]},
+    "replaced_by": {"type": ["string", "null"], "pattern": "^EV-[0-9a-f]{16}$"},
+    "reason": {"type": "string", "minLength": 1, "maxLength": 500},
+    "source": {"type": "string", "minLength": 1, "maxLength": 200},
+    "recorded_at": {"type": ["string", "null"], "format": "date-time"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"action": {"const": "created"}}},
+      "then": {"properties": {"evidence": {"type": "object"}, "replaced_by": {"type": "null"}}},
+      "else": {"properties": {"evidence": {"type": "null"}}}
+    },
+    {
+      "if": {"properties": {"action": {"const": "superseded"}}},
+      "then": {"properties": {"replaced_by": {"type": "string"}}},
+      "else": {"properties": {"replaced_by": {"type": "null"}}}
+    }
+  ]
+}

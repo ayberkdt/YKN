@@ -87,6 +87,16 @@ project code, and is not tracked in Git (ADR-0003); its default path is
   ``catalog_stale`` warning; a catalog that fails its own digest is ``2``.
 * ``method show ID [--detail SECTIONS]`` and ``method compare A B``.
 
+Evidence (ROADMAP P3, provenance/04_evidence.md, architecture/02_sdk_design.md):
+
+* ``evidence audit [--policy development|release] [--output FILE]``: derive
+  the support of every claim (method contracts and ``[tool.ykn] claims``)
+  from the evidence log (``[tool.ykn] evidence``, else ``.science/evidence``)
+  and apply the policy table; ``--output`` also writes the report as JSON
+  (atomically). ``2`` on a schema error (``SE1xxx``), ``1`` on any other
+  error under the policy, ``3`` if an input could not be read, ``0``
+  otherwise. Nothing is imported or run; a test file is never evidence.
+
 ``show`` and ``search --method-id`` resolve a note's ``method_id`` against the
 catalog when one is found (``code_link``); without a catalog the link stays
 ``pending``.
@@ -137,6 +147,8 @@ from ykn.catalog.query import (
 from ykn.citations.check import CitationReport, check_citations, report_dict
 from ykn.citations.store import load_references
 from ykn.citations.verify import DEFAULT_MAX_AGE_DAYS, Transport, verify_references
+from ykn.evidence.audit import AuditIncomplete, run_audit
+from ykn.evidence.store import write_replace
 from ykn.memory import (
     DEFAULT_CANDIDATES,
     DEFAULT_LIMIT,
@@ -965,6 +977,56 @@ def _cmd_catalog_check(args: argparse.Namespace) -> _Reply:
     return _Reply(code, payload, lines, list(config.warnings))
 
 
+def _cmd_evidence_audit(args: argparse.Namespace) -> _Reply:
+    config = _config(args)
+    try:
+        report = run_audit(config, policy=args.policy)
+    except ConfigError as exc:
+        raise _CommandError(str(exc), kind="bad_config", warnings=config.warnings) from None
+    except AuditIncomplete as exc:
+        raise _CommandError(
+            exc.message,
+            kind="inputs_unreadable",
+            code=ExitCode.INCOMPLETE,
+            diagnostics=exc.diagnostics,
+            warnings=config.warnings,
+        ) from None
+    body = report.to_dict()
+    if args.output is not None:
+        try:
+            write_replace(Path(args.output), (json.dumps(body, indent=2) + "\n").encode("utf-8"))
+        except OSError as exc:
+            raise _CommandError(
+                f"the report could not be written: {exc}",
+                kind="report_unwritable",
+                code=ExitCode.INCOMPLETE,
+            ) from None
+    if report.schema_errors:
+        code = ExitCode.USAGE_ERROR
+    elif report.errors:
+        code = ExitCode.POLICY_VIOLATION
+    else:
+        code = ExitCode.OK
+    # The catalog digest travels in the envelope; the payload carries the rest of the report.
+    payload = {
+        "command": "evidence audit",
+        "output": args.output,
+        **{k: v for k, v in body.items() if k != "catalog_digest"},
+    }
+    lines = [str(d) for d in report.diagnostics]
+    lines.extend(f"note: {n}" for n in report.notes)
+    for claim in report.claims:
+        lines.append(f"{claim['claim_id']}: {claim['support']}")
+    summary = body["summary"]
+    lines.append(
+        f"policy {report.policy}: {summary['claims']} claim(s), "
+        f"{summary['methods_supported']}/{summary['methods']} method(s) supported, "
+        f"work tree {report.work_tree.status}; "
+        f"{report.errors} error(s), {report.warnings} warning(s)"
+    )
+    return _Reply(code, payload, lines, list(config.warnings), None, report.catalog_digest)
+
+
 def _open_catalog(args: argparse.Namespace) -> tuple[Catalog, list[str]]:
     config = _config(args)
     path = _catalog_path(config, args.catalog)
@@ -1350,6 +1412,23 @@ def build_parser() -> argparse.ArgumentParser:
         "--digest", default=None, metavar="SHA256", help="compare with this digest, not a file"
     )
     plain(sub, "catalog check", _cmd_catalog_check)
+
+    text = "evidence records and the audit of claims against them"
+    group = commands.add_parser("evidence", help=text, description=text)
+    actions = group.add_subparsers(dest="action", metavar="<action>")
+    text = "derive claim support from the evidence log and apply a policy (offline)"
+    sub = actions.add_parser("audit", help=text, description=text)
+    config_option(sub)
+    sub.add_argument(
+        "--policy",
+        choices=POLICIES,
+        default=None,
+        help="development or release (default: [tool.ykn] policy, else development)",
+    )
+    sub.add_argument(
+        "--output", default=None, metavar="FILE", help="also write the report to FILE as JSON"
+    )
+    plain(sub, "evidence audit", _cmd_evidence_audit)
 
     text = "method discovery over the catalog (a match class is not evidence)"
     group = commands.add_parser("method", help=text, description=text)

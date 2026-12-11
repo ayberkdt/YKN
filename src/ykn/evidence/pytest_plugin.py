@@ -1,0 +1,353 @@
+"""pytest plugin: evidence records from real test runs (ROADMAP P3.4, SSS-TST-008).
+
+Enable it with ``-p ykn.evidence.pytest_plugin`` (no installation needed when
+``src`` is on the path) or through the ``pytest11`` entry point
+``ykn.evidence`` of an installed ``ykn``. It does nothing until asked:
+
+* the ``ykn_claim`` marker maps a test to a claim::
+
+      @pytest.mark.ykn_claim(
+          "pkg.mod.method#claim",
+          kind="code_test",                      # an evidence kind (default)
+          scope={"n": {"interval": [1, 100]}},   # the scope the test covers (default {})
+          oracle={"kind": "hand_derivation", "revision": "notes-v2"},  # default kind none
+      )
+
+  A malformed marker is a test error (raised during setup), never a silent
+  record.
+
+* ``--ykn-evidence`` (optionally ``=DIR``; default the ``evidence`` setting of
+  ``[tool.ykn]`` or ``.science/evidence``) turns recording on. For every
+  marked test and every claim marker it writes, after the teardown phase,
+
+  1. a run artifact (:data:`ykn.evidence.runs.ARTIFACT_SCHEMA`): node id,
+     claim, kind, scope, oracle, the raw outcome of each phase, the evidence
+     outcome derived from them, the subject revision, the Git commit and work
+     tree state, the environment and the time; stored content-addressed, and
+  2. a ``created`` event with the evidence record that points at the artifact
+     by URI and SHA-256 digest.
+
+  ``--ykn-config PATH`` names the ``pyproject.toml`` (default: the one in the
+  pytest root directory).
+
+The subject revision is computed from the static catalog of the project,
+built in memory at session start (nothing is imported for it). A claim whose
+method is not in the catalog, or has no subject revision (an implementation
+without a source digest), gets no record: such a record could never be
+applicable. The terminal summary lists what was written and what was not.
+
+Trust: a record is ``ci_attested`` when the environment variable ``CI`` is
+set to a true value (as CI services do) and ``self_declared`` otherwise.
+Records are not signed; ``ci_attested`` states where the run happened, it does
+not prove it (architecture/04_threat_model.md, T6 and its limits).
+
+The plugin does not import pytest: it only defines hook functions, so the
+``evidence`` layer stays standard-library only.
+"""
+
+from __future__ import annotations
+
+import os
+import platform
+import sys
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Final
+
+from ykn._core.canonical import canonical_bytes
+from ykn._core.config import ConfigError, ProjectConfig, load_config
+from ykn._core.enums import EvidenceKind
+from ykn._core.errors import EvidenceMismatch, SchemaError
+from ykn.catalog.build import build_catalog, collect_inputs
+from ykn.evidence.records import ORACLE_KINDS, Evidence, validate_evidence
+from ykn.evidence.runs import ARTIFACT_SCHEMA, map_outcome
+from ykn.evidence.scope import validate_scope
+from ykn.evidence.store import DEFAULT_EVIDENCE_DIR, EvidenceLog
+from ykn.evidence.subject import subject_revision
+from ykn.evidence.worktree import work_tree_state
+
+__all__ = ["MARKER", "MarkerError", "Recorder", "parse_marker"]
+
+#: The marker name.
+MARKER: Final = "ykn_claim"
+_KINDS: Final = frozenset(k.value for k in EvidenceKind)
+_TRUE: Final = frozenset({"1", "true", "yes", "on"})
+_PLUGIN_NAME: Final = "ykn-evidence-recorder"
+
+
+class MarkerError(ValueError):
+    """A ``ykn_claim`` marker that cannot be turned into a record."""
+
+
+@dataclass(frozen=True)
+class ClaimMark:
+    """One ``ykn_claim`` marker, validated."""
+
+    claim_id: str
+    kind: str
+    scope: Mapping[str, Any]
+    oracle: Mapping[str, Any]
+
+
+def parse_marker(args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> ClaimMark:
+    """Validate the arguments of one ``ykn_claim`` marker (module notes)."""
+    if len(args) != 1 or not isinstance(args[0], str):
+        raise MarkerError(f"{MARKER} takes exactly one positional argument, the claim_id")
+    unknown = set(kwargs) - {"kind", "scope", "oracle"}
+    if unknown:
+        raise MarkerError(f"{MARKER}: unknown keyword arguments {sorted(unknown)}")
+    kind = kwargs.get("kind", "code_test")
+    if kind not in _KINDS:
+        raise MarkerError(f"{MARKER}: kind {kind!r} is not an evidence kind")
+    scope = kwargs.get("scope") or {}
+    oracle = kwargs.get("oracle") or {"kind": "none", "revision": None}
+    if not isinstance(scope, Mapping):
+        raise MarkerError(f"{MARKER}: scope must be a mapping")
+    try:
+        validate_scope(scope)
+    except ValueError as exc:
+        raise MarkerError(f"{MARKER}: invalid scope: {exc}") from None
+    if not isinstance(oracle, Mapping) or set(oracle) - {"kind", "revision", "shared_dependencies"}:
+        raise MarkerError(f"{MARKER}: oracle is a mapping with kind, revision, shared_dependencies")
+    oracle = {"kind": oracle.get("kind"), "revision": oracle.get("revision"), **oracle}
+    if oracle["kind"] not in ORACLE_KINDS:
+        raise MarkerError(f"{MARKER}: oracle kind {oracle['kind']!r} is not one of {ORACLE_KINDS}")
+    # Validate the whole record shape now, so a bad claim_id or scope fails the test.
+    probe = {
+        "schema_version": "1.0",
+        "evidence_id": "EV-0000000000000000",
+        "claim_id": args[0],
+        "kind": kind,
+        "outcome": "not_run",
+        "subject_revision": None,
+        "scope": dict(scope),
+        "oracle": dict(oracle),
+        "artifact_uri": None,
+        "artifact_digest": None,
+        "trust": "self_declared",
+        "producer": None,
+        "reviewer": None,
+        "executed_at": None,
+    }
+    problems = [p for p in validate_evidence(probe) if p.path != "$.evidence_id"]
+    if problems:
+        shown = "; ".join(str(p) for p in problems[:3])
+        raise MarkerError(f"{MARKER}: {shown}")
+    return ClaimMark(args[0], kind, dict(scope), dict(oracle))
+
+
+def _marks(item: Any) -> list[ClaimMark]:
+    return [parse_marker(tuple(m.args), dict(m.kwargs)) for m in item.iter_markers(name=MARKER)]
+
+
+def _now() -> str:
+    return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+@dataclass
+class _Test:
+    marks: list[ClaimMark]
+    error: MarkerError | None = None
+    phases: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+
+class Recorder:
+    """Collects phase reports of marked tests and writes their evidence."""
+
+    def __init__(
+        self, project: ProjectConfig, directory: str, *, environ: Mapping[str, str]
+    ) -> None:
+        self.project = project
+        self.log = EvidenceLog(project.root, directory)
+        self.tests: dict[str, _Test] = {}
+        self.written: list[str] = []
+        self.skipped: list[str] = []
+        self.failed: list[str] = []
+        self.trust = (
+            "ci_attested" if environ.get("CI", "").strip().lower() in _TRUE else "self_declared"
+        )
+        self.producer = "ykn.evidence.pytest_plugin"
+        self.revisions: dict[str, str | None] = {}
+        self.catalog_problem: str | None = None
+        inputs = collect_inputs(project)
+        built = build_catalog(
+            inputs.sources,
+            settings=inputs.settings,
+            sidecars=inputs.sidecars,
+            references=inputs.references,
+            reference_digests=inputs.reference_digests,
+            diagnostics=inputs.diagnostics,
+        )
+        if built.catalog is None:
+            self.catalog_problem = "the catalog has conflicting declarations; nothing is recorded"
+        else:
+            for entry in built.catalog["methods"]:
+                self.revisions[entry["method_id"]] = subject_revision(entry)
+        state = work_tree_state(project.root)
+        self.work_tree = {
+            "status": state.status,
+            "head": state.head,
+            "reasons": list(state.reasons),
+        }
+
+    # --- hooks (registered on the plugin manager) ------------------------------------
+
+    def pytest_collection_modifyitems(self, items: list[Any]) -> None:
+        # Markers are read at collection, so a test skipped before setup is still recorded.
+        for item in items:
+            if any(True for _ in item.iter_markers(name=MARKER)):
+                try:
+                    self.tests[item.nodeid] = _Test(_marks(item))
+                except MarkerError as exc:
+                    self.tests[item.nodeid] = _Test([], exc)
+
+    def pytest_runtest_setup(self, item: Any) -> None:
+        test = self.tests.get(item.nodeid)
+        if test is not None and test.error is not None:
+            raise test.error  # a setup error of this test; nothing is recorded for it
+
+    def pytest_runtest_logreport(self, report: Any) -> None:
+        test = self.tests.get(report.nodeid)
+        if test is None:
+            return
+        phase: dict[str, Any] = {"outcome": report.outcome}
+        if getattr(report, "wasxfail", None) is not None and report.when == "call":
+            phase["xfailed" if report.outcome == "skipped" else "xpassed"] = True
+        test.phases[report.when] = phase
+        if report.when == "teardown":
+            self._write(report.nodeid, test)
+
+    def pytest_terminal_summary(self, terminalreporter: Any) -> None:
+        write = terminalreporter.write_line
+        terminalreporter.section("ykn evidence")
+        if self.catalog_problem is not None:
+            write(self.catalog_problem)
+        where = self.log._relative(self.log.directory)
+        write(f"{len(self.written)} evidence record(s) written to {where}")
+        for line in self.skipped:
+            write(f"not recorded: {line}")
+        for line in self.failed:
+            write(f"could not record: {line}")
+
+    # --- writing ---------------------------------------------------------------------
+
+    def _write(self, nodeid: str, test: _Test) -> None:
+        if self.catalog_problem is not None:
+            return
+        outcome = map_outcome(test.phases)
+        for mark in test.marks:
+            method_id = mark.claim_id.partition("#")[0]
+            revision = self.revisions.get(method_id)
+            if revision is None:
+                why = (
+                    "not in the catalog"
+                    if method_id not in self.revisions
+                    else "no subject revision"
+                )
+                self.skipped.append(f"{nodeid} -> {mark.claim_id}: method {why}")
+                continue
+            executed_at = _now()
+            artifact = {
+                "schema": ARTIFACT_SCHEMA,
+                "nodeid": nodeid,
+                "claim_id": mark.claim_id,
+                "kind": mark.kind,
+                "scope": dict(mark.scope),
+                "oracle": dict(mark.oracle),
+                "phases": test.phases,
+                "outcome": outcome,
+                "subject_revision": revision,
+                "work_tree": self.work_tree,
+                "environment": {
+                    "python": platform.python_version(),
+                    "implementation": platform.python_implementation(),
+                    "platform": sys.platform,
+                    "pytest": str(getattr(sys.modules.get("pytest"), "__version__", "unknown")),
+                },
+                "executed_at": executed_at,
+            }
+            try:
+                uri, digest = self.log.write_artifact(canonical_bytes(artifact))
+                evidence = Evidence.create(
+                    claim_id=mark.claim_id,
+                    kind=mark.kind,
+                    outcome=outcome,
+                    subject_revision=revision,
+                    scope=dict(mark.scope),
+                    oracle=dict(mark.oracle),
+                    artifact_uri=uri,
+                    artifact_digest=digest,
+                    trust=self.trust,
+                    producer=self.producer,
+                    reviewer=None,
+                    executed_at=executed_at,
+                    limitations=["produced by the ykn pytest plugin; the record is not signed"],
+                )
+                self.log.record(
+                    evidence, reason=f"pytest run of {nodeid}", source=self.producer, at=executed_at
+                )
+            except (OSError, SchemaError, EvidenceMismatch, ValueError) as exc:
+                self.failed.append(f"{nodeid} -> {mark.claim_id}: {exc}")
+                continue
+            self.written.append(evidence.evidence_id)
+
+
+# --- module-level hooks -----------------------------------------------------------------
+
+
+def _usage_error(message: str) -> Exception:
+    # pytest is loaded whenever its hooks run; its UsageError ends the run cleanly.
+    error = getattr(sys.modules.get("pytest"), "UsageError", RuntimeError)
+    return error(message)
+
+
+def pytest_addoption(parser: Any) -> None:
+    group = parser.getgroup("ykn", "ykn evidence records")
+    group.addoption(
+        "--ykn-evidence",
+        action="store",
+        nargs="?",
+        const="",
+        default=None,
+        metavar="DIR",
+        help="record evidence for tests marked ykn_claim (DIR defaults to [tool.ykn] evidence "
+        f"or {DEFAULT_EVIDENCE_DIR})",
+    )
+    group.addoption(
+        "--ykn-config",
+        action="store",
+        default=None,
+        metavar="PATH",
+        help="the pyproject.toml with [tool.ykn] (default: the one in the pytest root directory)",
+    )
+
+
+def pytest_configure(config: Any) -> None:
+    config.addinivalue_line(
+        "markers",
+        f"{MARKER}(claim_id, *, kind='code_test', scope=None, oracle=None): "
+        "map this test to a claim; with --ykn-evidence its run becomes an evidence record",
+    )
+    directory = config.getoption("--ykn-evidence")
+    if directory is None:
+        return
+    given = config.getoption("--ykn-config")
+    root = Path(str(config.rootpath))
+    try:
+        project = load_config(Path(given) if given else None, cwd=root)
+    except (ConfigError, OSError) as exc:
+        raise _usage_error(f"ykn: {exc}") from None
+    chosen = directory or project.evidence or DEFAULT_EVIDENCE_DIR
+    try:
+        recorder = Recorder(project, chosen, environ=os.environ)
+    except ConfigError as exc:
+        raise _usage_error(f"ykn: {exc}") from None
+    config.pluginmanager.register(recorder, _PLUGIN_NAME)
+
+
+def pytest_runtest_setup(item: Any) -> None:
+    """Validate the markers of every test, recording or not (a malformed one is an error)."""
+    if item.config.pluginmanager.get_plugin(_PLUGIN_NAME) is None:
+        _marks(item)
