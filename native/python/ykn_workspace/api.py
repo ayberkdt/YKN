@@ -7,16 +7,21 @@ import re
 import tempfile
 import unicodedata
 import zipfile
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
+from importlib import import_module
 from pathlib import Path
-from typing import Any, Self
+from typing import TYPE_CHECKING, Any, Self
 
 from . import _native
+
+if TYPE_CHECKING:
+    from ykn.memory import NoteStore
 
 Document = dict[str, Any]
 MAX_FILE = 16 << 20
 MAX_MANIFEST = 48 << 20
 MAX_EXPORT = 256 << 20
+Counter = Callable[[str], int]
 
 
 class WorkspaceError(ValueError):
@@ -53,6 +58,73 @@ def _parse(data: bytes) -> Any:
 
 def _digest(data: bytes) -> str:
     return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def local_counter(path: Path | str) -> Counter:
+    """Tokenize locally without silently padding or truncating the prompt."""
+    try:
+        tokenizer = import_module("tokenizers").Tokenizer.from_file(str(path))
+        tokenizer.no_padding()
+        tokenizer.no_truncation()
+    except ModuleNotFoundError as exc:
+        raise WorkspaceError(2, "install the optional tokenizer extra") from exc
+    except Exception as exc:
+        raise WorkspaceError(2, "cannot open local tokenizer") from exc
+    return lambda text: len(tokenizer.encode(text, add_special_tokens=False).ids)
+
+
+def _fit_prompt(pack: Document, budget: int, counter: Counter) -> Document:
+    """Count the actual serialized payload. BPE counts are not additive."""
+    candidates = pack["items"]
+
+    def render(n: int) -> tuple[str, int]:
+        prompt = _json(
+            {
+                "snapshot": pack["snapshot"],
+                "policy": pack["policy"],
+                "query": pack["query"],
+                "projects": pack["projects"],
+                "gaps": pack["gaps"],
+                "items": candidates[:n],
+                "coverage": pack["coverage"] if n == len(candidates) else "partial",
+                "omitted_count": len(pack["omitted"]) + len(candidates) - n,
+            }
+        )
+        count = counter(prompt)
+        if type(count) is not int or count < 0:
+            raise WorkspaceError(2, "invalid token count")
+        return prompt, count
+
+    n = len(candidates)
+    prompt, count = render(n)
+    if count > budget:
+        # Search for a fitting prefix, always retaining an actually counted result.
+        n = 0
+        prompt, count = render(0)
+        if count > budget:
+            raise WorkspaceError(4, "budget too small for context metadata")
+        high = len(candidates)
+        while n + 1 < high:
+            mid = (n + high) // 2
+            text, cost = render(mid)
+            if cost <= budget:
+                n, prompt, count = mid, text, cost
+            else:
+                high = mid
+    if n < len(candidates):
+        pack["coverage"] = "partial"
+        pack["omitted"] = [r["key"] for r in candidates[n:]] + pack["omitted"]
+        pack["items"] = candidates[:n]
+    pack.pop("token_estimate")
+    pack.update(max_tokens=budget, token_count=count, estimator="provided_tokenizer", prompt=prompt)
+    return pack
+
+
+def _memory() -> Any:
+    try:
+        return import_module("ykn.memory")
+    except ModuleNotFoundError as exc:
+        raise WorkspaceError(2, "YKN note headers require the Python SDK") from exc
 
 
 def evaluate(cases: Sequence[Document]) -> list[Document]:
@@ -118,9 +190,43 @@ class Workspace:
         return str(_decode(_native.put(str(self.path), data)))
 
     def stage(self, records: Sequence[Document], *, dry_run: bool = True) -> Document:
+        headers = []
         for r in records:
             if not isinstance(r, dict) or r.get("project", self.project) != self.project:
                 raise WorkspaceError(2, "invalid record or project")
+            note = r.get("meta")
+            if isinstance(note, dict) and "statement" in note and "id" in note:
+                errors = _memory().check_note(note)
+                if errors:
+                    raise WorkspaceError(2, errors[0].message)
+                prefix = "note:" if r.get("id") == "note:" + note["id"] else ""
+                if (
+                    r.get("id") != prefix + note["id"]
+                    or r.get("rev") != note["rev"]
+                    or r.get("kind") != note["kind"]
+                    or r.get("text") != note["statement"]
+                ):
+                    raise WorkspaceError(2, "note projection differs from SDK header")
+                required = {("uses", prefix + p) for p in note.get("uses", [])}
+                if "goal" in note:
+                    required.add(("goal", prefix + note["goal"]))
+                actual = {
+                    (edge["relation"], edge["target"])
+                    for edge in r.get("links", [])
+                    if edge["relation"] in {"uses", "goal"}
+                    and (not prefix or edge["target"].startswith(prefix))
+                }
+                if required != actual:
+                    raise WorkspaceError(2, "note links differ from SDK header")
+                headers.append(note)
+        if headers:
+            existing = self._call("notes")["items"]
+            stored = {(n["id"], n["rev"]): n for n in existing}
+            for header in headers:
+                key = (header["id"], header["rev"])
+                if stored.setdefault(key, header) != header:
+                    raise WorkspaceError(3, "conflicting note revision")
+            _memory().NoteStore(stored.values())
         return self._call(
             "stage", records=[dict(r, project=self.project) for r in records], dry_run=dry_run
         )
@@ -153,16 +259,14 @@ class Workspace:
                 h = _digest(data)
                 objects[h] = data
                 if body.startswith("---\n"):
-                    head, sep, _ = body[4:].partition("\n---\n")
-                    note = _parse(head.encode())
-                    if (
-                        not sep
-                        or not isinstance(note, dict)
-                        or not {"id", "rev", "kind", "statement"} <= note.keys()
-                    ):
-                        raise WorkspaceError(2, "invalid note header")
-                    if not isinstance(note.get("uses", []), list):
-                        raise WorkspaceError(2, "invalid uses")
+                    sdk = _memory()
+                    parsed, defects = sdk.parse_note(body, locator)
+                    if defects:
+                        raise WorkspaceError(2, str(defects[0]))
+                    note = parsed.header
+                    errors = sdk.check_note(note)
+                    if errors:
+                        raise WorkspaceError(2, errors[0].message)
                     links = [{"relation": "uses", "target": t} for t in note.get("uses", [])]
                     if "goal" in note:
                         links.append({"relation": "goal", "target": note["goal"]})
@@ -205,6 +309,11 @@ class Workspace:
             self.put(data)
         return self.stage(records, dry_run=False)
 
+    def note_store(self, *, as_of_seq: int | None = None) -> NoteStore:
+        """Use the SDK's validation, standing, footprint and attempts on accepted headers."""
+        store: NoteStore = _memory().NoteStore(self._call("notes", as_of_seq=as_of_seq)["items"])
+        return store
+
     def proposals(self) -> list[Document]:
         return list(self._call("queue")["items"])
 
@@ -227,12 +336,49 @@ class Workspace:
         return self._call("search", query=query, limit=limit, as_of_seq=as_of_seq)
 
     def explain(
-        self, key: str, *, policy: str = "development", as_of_seq: int | None = None
+        self,
+        key: str,
+        *,
+        policy: str = "development",
+        as_of_seq: int | None = None,
+        include_projects: Sequence[str] = (),
     ) -> Document:
-        return self._call("explain", key=key, policy=policy, as_of_seq=as_of_seq)
+        return self._call(
+            "explain",
+            key=key,
+            policy=policy,
+            as_of_seq=as_of_seq,
+            include_projects=include_projects,
+        )
 
-    def impact(self, key: str, *, as_of_seq: int | None = None, file: bool = False) -> Document:
-        return self._call("impact_file" if file else "impact", key=key, as_of_seq=as_of_seq)
+    def impact(
+        self,
+        key: str,
+        *,
+        as_of_seq: int | None = None,
+        file: bool = False,
+        include_projects: Sequence[str] = (),
+    ) -> Document:
+        return self._call(
+            "impact_file" if file else "impact",
+            key=key,
+            as_of_seq=as_of_seq,
+            include_projects=include_projects,
+        )
+
+    def _context(
+        self, op: str, max_tokens: int, token_counter: Counter | None, **options: Any
+    ) -> Document:
+        if type(max_tokens) is not int or not 1 <= max_tokens <= 1_000_000:
+            raise WorkspaceError(2, "max_tokens")
+        # Use the maximum candidate window for an exact second pass. Any
+        # upstream omissions stay visible and keep coverage partial.
+        pack = self._call(
+            op, max_tokens=max_tokens if token_counter is None else 1_000_000, **options
+        )
+        if token_counter is None:
+            return pack
+        return _fit_prompt(pack, max_tokens, token_counter)
 
     def ask(
         self,
@@ -242,17 +388,38 @@ class Workspace:
         as_of_seq: int | None = None,
         policy: str = "development",
         exact: bool = False,
+        include_projects: Sequence[str] = (),
+        token_counter: Counter | None = None,
+        limit: int = 20,
     ) -> Document:
-        return self._call(
+        return self._context(
             "ask",
-            max_tokens=max_tokens,
+            max_tokens,
+            token_counter,
             policy=policy,
             as_of_seq=as_of_seq,
+            include_projects=include_projects,
+            limit=limit,
             **{("key" if exact else "query"): query},
         )
 
-    def resume(self, *, max_tokens: int = 1800, as_of_seq: int | None = None) -> Document:
-        return self._call("resume", max_tokens=max_tokens, as_of_seq=as_of_seq)
+    def resume(
+        self,
+        *,
+        max_tokens: int = 1800,
+        as_of_seq: int | None = None,
+        include_projects: Sequence[str] = (),
+        token_counter: Counter | None = None,
+        limit: int = 20,
+    ) -> Document:
+        return self._context(
+            "resume",
+            max_tokens,
+            token_counter,
+            as_of_seq=as_of_seq,
+            include_projects=include_projects,
+            limit=limit,
+        )
 
     def doctor(self) -> Document:
         return self._call("doctor")

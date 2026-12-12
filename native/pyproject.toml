@@ -9,6 +9,9 @@ requires-python = ">=3.11"
 description = "Local versioned research memory for YKN"
 license = {file = "LICENSE"}
 
+[project.optional-dependencies]
+tokenizer = ["tokenizers>=0.20,<1"]
+
 [project.scripts]
 ykn-memory = "ykn_workspace.cli:main"
 

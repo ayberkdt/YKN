@@ -1,5 +1,8 @@
 # Mimari karar kayıtları
 
+[ADR-0011](ADR-0011-linked-workspaces.md) proje sınırlarını, SDK notlarının
+ortak kullanımını, kanıt makbuzlarını ve belirteç sayımını tanımlar.
+
 [ADR-0010](ADR-0010-native-workspace.md) Rust çalışma alanı ve Uncertis için uygulanıyor.
 Bu alanın depolama ve dil kararı 0008 ve 0009'dan ayrılır. Aşağıdaki tablo ilk önerileri korur.
 

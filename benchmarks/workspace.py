@@ -81,6 +81,12 @@ def synthetic(count: int) -> dict[str, Any]:
             "W4_batches": batches,
             "W1_lookup": measure(lambda: db.lookup(["id0"]), 200),
         }
+        leaf = f"id{count - 1}"
+        path = db.explain(leaf)
+        if path["loaded_records"] != count.bit_length() or path["gaps"]:
+            raise ValueError("explain loaded more than the ancestor path")
+        stats["W2_loaded_records"] = path["loaded_records"]
+        stats["W2_leaf_explain"] = measure(lambda: db.explain(leaf), 50)
         for root in [0, 7, 63, 511]:
 
             def impact(k: int = root) -> list[str]:

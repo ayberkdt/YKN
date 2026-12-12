@@ -71,6 +71,9 @@ impl Id {
 pub struct Link {
     pub relation: String,
     pub target: String,
+    // Omission keeps existing serialized records and proposal digests unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<Id>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -163,6 +166,23 @@ impl Record {
         let mut links = BTreeSet::new();
         for l in &self.links {
             pin(&l.target)?;
+            if let Some(project) = &l.project {
+                if project == &self.project
+                    || !matches!(
+                        l.relation.as_str(),
+                        "uses"
+                            | "requires"
+                            | "cites"
+                            | "derives_from"
+                            | "implements"
+                            | "related_to"
+                    )
+                {
+                    return invalid(
+                        "cross-project link must name another project and a dependency relation",
+                    );
+                }
+            }
             if !matches!(
                 l.relation.as_str(),
                 "requires"

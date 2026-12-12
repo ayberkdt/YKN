@@ -382,6 +382,52 @@ ADR-0010 ve `memory/04_deferred.md` değişti. V-106–109 dosyaları da
 çalışma ağacında korunuyor. Yedek dalı `codex/backup-scievidence-20261212`
 üzerinde `99163f1`. Ana dal `6c53daa`. Yeni çalışma yereldir.
 
+#### V-114 · Bağlı projeler ve ortak not sözleşmesi · `verified in scope`
+
+Windows x64, Python 3.12.1, Rust 1.91.1, Lean 4.33.1. Yerel çalışma
+`0041783` üzerinden başladı. [ADR-0011](decisions/ADR-0011-linked-workspaces.md)
+proje kapsamını ve yetki varsayımını kaydeder. Şema 1'e ait Uncertis
+arşivi ayrı dizinde geri yüklendi. Önceki 11 karar, dokuz SDK notu ve
+manifest özeti korundu. İkinci bir yapay proje eklendiğinde yöntem
+etkisi yerelde 13, iki proje birlikte 14 kayıt oldu. Asıl depo korunuyor.
+
+İlk pytest çağrısındaki dosya deseni PowerShell'de açılmadı, çıkış 4.
+Dosya adlarını açarak yapılan başlangıç koşusu 241 geçti, 0 başarısız,
+1 atlandı, çıkış 0. Yeni test ilk denemede SDK'nın kabul etmediği kısa
+bir not kimliğiyle başarısız oldu (6 geçti, 1 başarısız, 0 atlandı,
+çıkış 1). Örnekte geçerli ad alanı kullanıldı. SDK kuralları değiştirilmedi.
+
+| Komut | Çıkış ve gözlem |
+|---|---|
+| `cargo test --release --workspace --locked --quiet` | 0, 7 geçti, 0 başarısız, 0 atlandı |
+| `cargo clippy --workspace --release --locked --all-targets -- -D warnings`, `cargo build --release --locked -p ykn-cli`, `cargo fmt --all --manifest-path native/Cargo.toml -- --check` | 0, 0, 0. İlk ikisi native dizininden |
+| `maturin build --release --locked -i python`, `python -m pip install --no-index --force-reinstall WHEEL` | 0, 0. Kurulu Windows abi3 wheel ile denendi |
+| `python -m pytest -q native/tests tests/unit/test_memory_notes.py tests/unit/test_memory_files.py tests/unit/test_memory_bundle.py tests/unit/test_memory_search.py tests/unit/test_memory_index.py tests/architecture --tb=short` | 0, 255 geçti, 0 başarısız, 1 Windows sembolik bağ testi atlandı. 33 test native dizininden |
+| `python -m pytest -q --tb=short` | 0, 1.707 geçti, 0 başarısız, 8 atlandı. Altı sembolik bağ, iki çalıştırma biti. Hedefli takımla ortak testler var |
+| `python -m ruff check --no-cache src tests tools native/python native/tests adoption/uncertis_snapshot.py adoption/uncertis_workspace.py benchmarks/workspace.py` ve aynı yollarla `python -m ruff format --no-cache --check` | 0, 0. 145 dosya |
+| `python -m mypy --strict --no-incremental src native/python`, `python tools/check_blueprint.py`, `git diff --check` | 0, 0, 0. 75 kaynak ve 55 belge |
+| `lake build`, `lake env lean --stdin`, `python -I tools/lean_evidence.py --check-workspace .ykn/formal-linked` | 0, 0, 0. YKN.recurrence aksiyomsuz, YKN.ratLaws için V-106 listesi korundu. Makbuz development altında supported, release altında unsupported |
+| `python benchmarks/workspace.py .ykn/uncertis` | 0. [Ham ölçümler](benchmarks/workspace_windows_linked.json) |
+
+İkili ağaçtaki yaprak açıklaması 1.000 kayıttan 10, 10.000 kayıttan 14 kayıt
+yükledi. Medyan süreler sırasıyla 5,08 ve 3,31 ms. Ölçüm sırasında başka
+işler de çalıştı. Bu sayılar tepe bellek veya genel hızlanma ölçüsü değildir.
+Uncertis'te 47 kaydın 3–8'i tek iddia açıklamasına, 21'i yörünge bağlamına
+girdi. [Pilot notları](adoption/uncertis.md) önceki paket boyutlarını günceller.
+
+`ykn memory ask .ykn/uncertis uncertis.orbital_cubature_transform --project uncertis --exact --budget 2000 --tokenizer-json LOCAL_JSON`
+çıkış 4 verdi. 21 öğe sığdı, araştırma boşlukları açık kaldı. Teste özel
+WordLevel tokenizer 0.23.3 ile `prompt` yeniden sayılınca 1.917 değeri eşleşti.
+Belirli bir üretim modeli, sohbet şablonu ve uzaktaki CI çalışması `pending`.
+Lean makbuzu ve deney kayıtları bağımsız inceleme sağlamaz.
+
+Değişen dosyalar `native/crates/{domain,kernel,service,storage}/src/lib.rs`,
+`native/python/ykn_workspace/{api,cli}.py`, `native/pyproject.toml`,
+`native/tests/{test_workspace,test_linked}.py`, `tools/lean_evidence.py`,
+`.github/workflows/ci.yml`, `benchmarks/workspace.py` ve yukarıdaki ham JSON,
+`README.md`, `native/README.md`, `decisions/README.md`, ADR-0011, pilot
+notları, `CHANGELOG.md` ve bu defterdir.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

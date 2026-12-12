@@ -133,14 +133,23 @@ fn dispatch(path: &Path, v: &Value) -> Result<Value> {
     if !(1..=200).contains(&limit) {
         return invalid("limit");
     }
+    let mut projects = BTreeSet::from([project.to_string()]);
+    if let Some(extra) = v.get("include_projects") {
+        for id in serde_json::from_value::<Vec<Id>>(extra.clone())? {
+            projects.insert(id.as_str().into());
+        }
+    }
+    let seq = db.sequence(at)?;
+    if op == "notes" {
+        return db.notes(project, seq);
+    }
     if op == "impact" {
-        return db.affected(project, text(v, "key")?, db.sequence(at)?);
+        return db.affected(project, text(v, "key")?, seq, &projects);
     }
     if op == "impact_file" {
-        return db.affected_file(project, text(v, "key")?, db.sequence(at)?);
+        return db.affected_file(project, text(v, "key")?, seq, &projects);
     }
     if op == "search" {
-        let seq = db.sequence(at)?;
         let mut keys = db.search(project, text(v, "query")?, seq, limit + 1)?;
         let truncated = keys.len() > limit as usize;
         keys.truncate(limit as usize);
@@ -155,38 +164,33 @@ fn dispatch(path: &Path, v: &Value) -> Result<Value> {
             json!({"items":items,"engine":"fts5","limit":limit,"snapshot":seq,"truncated":truncated}),
         );
     }
-    let s = db.snapshot(project, at)?;
+    let mut keys = match op {
+        "explain" => vec![db.resolve(project, text(v, "key")?, seq)?],
+        "resume" => db.resume_keys(project, seq, limit + 1)?,
+        "ask" if v.get("key").is_some() => vec![db.resolve(project, text(v, "key")?, seq)?],
+        "ask" => db.search(project, text(v, "query")?, seq, limit + 1)?,
+        _ => return invalid("unknown operation"),
+    };
+    let mut gaps = BTreeSet::new();
+    if keys.len() > limit as usize {
+        gaps.insert(
+            if op == "resume" {
+                "resume truncated"
+            } else {
+                "search truncated"
+            }
+            .to_string(),
+        );
+        keys.truncate(limit as usize);
+    }
+    let s = db.focus(&projects, &keys, seq, op != "explain")?;
     let graph = Graph::new(&s.rows, &s.current, &s.corrupt);
     let mut answer = match op {
-        "explain" => graph.explain(text(v, "key")?, policy)?,
+        "explain" => graph.explain(&keys[0], policy)?,
         "resume" | "ask" => {
             let budget = number(v, "max_tokens", 1800)?;
             if !(1..=1_000_000).contains(&budget) {
                 return invalid("max_tokens");
-            }
-            let mut keys = if op == "resume" {
-                let mut ks: Vec<_> = s
-                    .current
-                    .values()
-                    .filter(|k| {
-                        matches!(
-                            s.rows[*k].kind.as_str(),
-                            "decision" | "attempt" | "task" | "run" | "question" | "conjecture"
-                        )
-                    })
-                    .cloned()
-                    .collect();
-                ks.sort_by_key(|k| std::cmp::Reverse(s.order[k]));
-                ks
-            } else if v.get("key").is_some() {
-                vec![graph.resolve(text(v, "key")?)?]
-            } else {
-                db.search(project, text(v, "query")?, s.seq, limit + 1)?
-            };
-            let mut gaps = BTreeSet::new();
-            if op == "ask" && keys.len() > limit as usize {
-                gaps.insert("search truncated".to_string());
-                keys.truncate(limit as usize);
             }
             if keys.is_empty() {
                 gaps.insert("no matches".to_string());
@@ -242,7 +246,7 @@ fn dispatch(path: &Path, v: &Value) -> Result<Value> {
                     continue;
                 }
                 let Some(r) = s.rows.get(&pin) else { continue };
-                let mut entry = json!({"key":pin,"kind":r.kind,"text":r.text,"locator":r.locator,"artifact":r.artifact,"seq":s.order[&pin]});
+                let mut entry = json!({"key":pin,"project":r.project,"links":r.links,"kind":r.kind,"text":r.text,"locator":r.locator,"artifact":r.artifact,"seq":s.order[&pin]});
                 if r.kind == "claim" {
                     entry["decision"] = graph.explain(&pin, policy)?["decision"].clone();
                     entry["scope"] = r.meta["scope"].clone();
@@ -265,6 +269,8 @@ fn dispatch(path: &Path, v: &Value) -> Result<Value> {
         _ => return invalid("unknown operation"),
     };
     answer["snapshot"] = json!(s.seq);
+    answer["projects"] = json!(projects);
+    answer["loaded_records"] = json!(s.rows.len());
     Ok(answer)
 }
 fn encode(result: Result<Value>) -> String {
@@ -340,13 +346,17 @@ mod tests {
             store.review(ids, &format!("commit{revision}"), "test", true, None)?;
         }
         for seq in 1..=3 {
-            let s = store.snapshot("p", Some(seq))?;
+            let projects = BTreeSet::from(["p".to_string()]);
+            let seeds = (1..=seq)
+                .flat_map(|v| (0..32).map(move |i| format!("id{i}@{v}")))
+                .collect::<Vec<_>>();
+            let s = store.focus(&projects, &seeds, seq, true)?;
             let graph = Graph::new(&s.rows, &s.current, &s.corrupt);
             for key in s.current.keys().chain(s.rows.keys()) {
-                let indexed = store.affected("p", key, seq)?;
+                let indexed = store.affected("p", key, seq, &projects)?;
                 assert_eq!(indexed["affected"], json!(graph.impact(key)?));
                 assert_eq!(indexed["changed"], graph.resolve(key)?);
-                assert!(store.affected("other", key, seq).is_err());
+                assert!(store.affected("other", key, seq, &projects).is_err());
             }
         }
         Ok(())

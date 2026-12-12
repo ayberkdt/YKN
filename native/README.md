@@ -9,7 +9,7 @@ Depo kökünde temiz bir Python 3.11+ ortamı, Rust 1.91.1, rustfmt, clippy ve
 hedefin C araç zinciri gerekir. Wheel kuruluysa kullanım için derleyici gerekmez.
 
 ```sh
-python -m pip install . maturin==1.16.0 pytest
+python -m pip install . maturin==1.16.0 pytest "tokenizers>=0.20,<1"
 cd native
 cargo fmt --all -- --check
 cargo clippy --workspace --release --locked --all-targets -- -D warnings
@@ -70,6 +70,88 @@ Her çağrı ayrı bağlantı açar. Yerel Rust CLI aynı hizmeti kullanır.
 5 depolama hatası. `explain` için 0, sorgunun çalıştığını gösterir. Bilimsel
 kararı `decision.status` alanından oku.
 
+## Projeler arası dayanaklar
+
+Bir çalışma alanı içinde hedef kaydın önce kabul edilmiş veya aynı kabul
+işleminde bulunması gerekir. Bir bağlantıda proje belirtilmezse yalnız
+aynı projedeki hedefler kabul edilir. Kimlikler bütün depoda tekildir.
+
+```python
+from ykn_workspace import Workspace
+
+consumer = Workspace.open("lab", project="consumer")
+rows = [{
+    "id": "consumer.transform", "rev": 1, "kind": "method",
+    "text": "Transform using the imported rule", "locator": "design.md#transform",
+    "links": [{"relation": "uses", "target": "library.rule@1", "project": "library"}],
+}]
+print(consumer.stage(rows))  # preview
+```
+
+`uses`, `requires`, `cites`, `derives_from`, `implements` ve `related_to`
+projeler arasında kullanılabilir. Destek ve karşı kanıt hedef iddiayla aynı
+projede kalır. Sorgu daima `--project` içinde başlar. Her ek proje için bir
+`--include-project` kullanılır. Seçilmeyen bağlantının adı yerel üstveride
+kalır, hedefin metni yüklenmez. Eksik zorunlu bağlantı destek veremez.
+Ters etki yalnızca yanıttaki `projects` kapsamı için yorumlanır.
+
+```sh
+ykn memory explain lab consumer.transform --project consumer --include-project library
+ykn memory impact lab library.rule@1 --project library --include-project consumer
+ykn memory ask lab consumer.transform --project consumer --include-project library --exact
+```
+
+`explain`, `ask` ve `resume` erişilen kayıtları indekslerle izler.
+`loaded_records` materyalize edilen kayıt sayısıdır. Bağlı bileşen bütün
+depoyu kapsıyorsa maliyet hâlâ büyüyebilir. `resume` ile metin tabanlı
+`ask` varsayılan olarak 20, en fazla 200 başlangıç kaydı seçer. Kesilen
+sonuçlar `partial` olur. `--at` bütün dahil edilen projeler için aynı
+işlem sırasını sabitler.
+
+## Notlar ve bağlam
+
+Markdown başlıkları SDK'nın `parse_note`, `check_note` ve `NoteStore`
+kurallarından geçer. Kabul edilen başlıklar `db.note_store(as_of_seq=1)`
+ile aynı SDK nesnesine döner. Örneğin `db.note_store().standing("example.law")`
+notun yapısal durumunu verir. `goal` denemenin hedefidir, dayanağı
+`uses` belirler. Genel araştırma kayıtları ve SDK notları aynı şemaya
+zorlanmaz. SDK notlarını kullanmak için ana YKN paketi gerekir.
+
+Her bağlam öğesinin `project` ve `links` alanı bulunur. Her bağlantı
+`relation` ve sabit `target` içerir. Bağlantıda `project` yoksa öğenin
+projesi geçerlidir. Hedef öğe bütçeye sığmasa bile bağlantısı korunur.
+
+```sh
+ykn memory ask lab consumer.transform --exact --project consumer --include-project library --budget 2000 --tokenizer-json tokenizer.json
+```
+
+İsteğe bağlı `tokenizers` paketiyle yerel JSON seçilebilir. Python API'sinde
+`db.ask("example.law", exact=True, token_counter=lambda text: len(encoder.encode(text)))`
+ve `db.resume(token_counter=...)` aynı yolu kullanır. `token_count` yalnızca
+yanıttaki `prompt` dizgesine aittir. Bu dizge doğrudan modele gönderilecek
+metindir. Öğeler, ilişkiler, sorgu, proje kapsamı, işlem sırası, eksikler ve
+kesilme bilgisi birlikte sayılır. Üstveri bile sığmazsa çıkış 4 döner.
+Sayaç verilmediğinde `token_estimate` yaklaşımı sürer. Yerel tokenizer
+eklenti belirteçleri, kırpma ve dolguyu devre dışı bırakır. Modelin kendi
+sohbet şablonu ve hizmetin eklediği belirteçler ayrıca hesaplanmalıdır.
+
+## Bilimsel kanıt
+
+Önceki pytest biçimine ek iki makbuz türü vardır. Her ikisi de iddia
+revizyonunu `claim_pin` ile sabitler. İçerik özeti, konu sürümü, kapsam,
+tür, sonuç, zaman ve oracle alanları kontrol edilir.
+
+* `ykn-lean-artifact/1` teorem adını, araç zincirini, kaynak özetini,
+  sıfır çıkışı ve boş aksiyom listesini denetler. Depo kökünden
+  `python tools/lean_evidence.py --output proof.json --check-workspace proof-lab`
+  güvenilen Lean hedefini derler ve yeni bir dizinde kararları sınar.
+  Önceden saklanmış makbuzu okumak Lean'i çalıştırmaz.
+* `ykn-study-artifact/1` sayısal test, yakınsama, deneysel geçerleme
+  ve kıyaslama kayıtlarında boş olmayan `protocol` ve `checks` ister.
+  Her gözlemde `criterion`, `observed` metinleri ve `passed` mantıksal
+  değeri bulunur. Olumlu sonuç bütün gözlemlerin geçmesini gerektirir.
+  Biçim ve tutarlılık kontrolü deneyin bağımsız tekrarını sağlamaz.
+
 ## Veri ve karar sınırları
 
 * `domain` kimlikleri, NFC metnini, pozitif revizyonu, sabitlenmiş bağlantıları
@@ -94,13 +176,13 @@ kararı `decision.status` alanından oku.
   `reindex` yalnızca FTS5'i yeniler. Arşiv, yeni ve boş bir yola geri yüklenir.
 * `ask --exact` kimlikle başlar. Metin araması bütün terimleri ve kimlik
   sırasını kullanır. `resume` güncel görev, karar, deneme, koşu, soru ve
-  sanıları öne alır. Bütçe, her öğenin UTF-8 bayt uzunluğundan yaklaşık
+  sanıları öne alır. Varsayılan bütçe her öğenin UTF-8 bayt uzunluğundan yaklaşık
   hesaplanır. Zarf ve eksik listeleri bütçenin dışındadır. `omitted`,
   `gaps` ve `coverage` birlikte okunur. Döngüler ve bayat dayanaklar
   tam kapsam sayılmaz. Bir başka iddiaya dayanan kanıt ihtiyatla dışlanır.
 * `explain` kapsam için sonlu değer kümelerini, noktaları, kapalı tamsayı
   aralıklarını ve açıkça belirtilmiş `any` biçimini işler. Geçer kanıt için
-  konu özeti ve pytest dosyası denetlenir. Yerel kayıtların doğrulanmış
+  konu özeti ve ilgili kanıt dosyası denetlenir. Yerel kayıtların doğrulanmış
   güven zinciri olmadığı için `release` bunlara dayanarak destek vermez.
 * `ykn memory tools` tek yerleşik aracı listeler. `run STORE ykn.kernel.evaluate@1 CLAIM`
   önce istek özetini gösterir. İncelenen özeti `--approve` ile tekrar vermek

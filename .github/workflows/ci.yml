@@ -57,11 +57,20 @@ jobs:
       - run: cargo clippy --workspace --release --locked --all-targets -- -D warnings
       - run: cargo test --workspace --release --locked
       - run: cargo build --release --locked -p ykn-cli
-      - run: python -m pip install .. maturin==1.16.0 pytest
+      - run: python -m pip install .. maturin==1.16.0 pytest "tokenizers>=0.20,<1"
       - run: maturin build --release --locked -i python
       - run: python -m pip install --no-index --find-links target/wheels ykn-workspace
       - run: python -I -m ykn memory --help
       - run: python -m pytest -q tests
+      - name: Install Lean toolchain manager
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y elan
+      - name: Build Lean proofs, check axioms and verify the Rust evidence decision
+        if: runner.os == 'Linux'
+        working-directory: formal
+        run: |
+          elan toolchain install "$(cat lean-toolchain)"
+          python ../tools/lean_evidence.py --output "$RUNNER_TEMP/lean-receipt.json" --check-workspace "$RUNNER_TEMP/lean-memory"
 
   package:
     # Builds the sdist and, from it, the wheel (python -m build does both in

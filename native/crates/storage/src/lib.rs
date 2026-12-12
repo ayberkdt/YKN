@@ -317,7 +317,7 @@ impl Store {
                 let Some((project, kind)) = info else {
                     return invalid("missing pinned dependency");
                 };
-                if project != r.project.as_str()
+                if project != edge.project.as_ref().unwrap_or(&r.project).as_str()
                     || (matches!(edge.relation.as_str(), "supports" | "challenges")
                         && kind != "claim")
                 {
@@ -355,7 +355,7 @@ impl Store {
         }
         Ok(seq)
     }
-    pub fn affected(&self, project: &str, key: &str, seq: i64) -> Result<Value> {
+    pub fn resolve(&self, project: &str, key: &str, seq: i64) -> Result<String> {
         let query = if key.contains('@') {
             "SELECT pin FROM revisions WHERE pin=? AND project=? AND seq<=?"
         } else {
@@ -367,21 +367,39 @@ impl Store {
             .optional()
             .map_err(sql)?
             .ok_or_else(|| Error::Invalid(format!("unknown record {key}")))?;
+        Ok(pin)
+    }
+    pub fn affected(
+        &self,
+        project: &str,
+        key: &str,
+        seq: i64,
+        projects: &BTreeSet<String>,
+    ) -> Result<Value> {
+        let pin = self.resolve(project, key, seq)?;
         // UNION also terminates walks through cycles. Keep relation filtering
         // aligned with Graph::impact, the full-snapshot algorithm.
         let mut q = self.conn.prepare(IMPACT_SQL).map_err(sql)?;
         let affected = q
-            .query_map(params![pin, project, seq], |r| r.get(0))
+            .query_map(params![pin, serde_json::to_string(projects)?, seq], |r| {
+                r.get(0)
+            })
             .map_err(sql)?
             .collect::<rusqlite::Result<Vec<String>>>()
             .map_err(sql)?;
         Ok(
-            json!({"snapshot":seq,"changed":pin,"affected":affected,"action":"review","executed":false}),
+            json!({"snapshot":seq,"changed":pin,"affected":affected,"projects":projects,"action":"review","executed":false}),
         )
     }
     /// Resolve a repository-relative name against declared method attachments.
     /// Never open a path supplied by a record or a query.
-    pub fn affected_file(&self, project: &str, name: &str, seq: i64) -> Result<Value> {
+    pub fn affected_file(
+        &self,
+        project: &str,
+        name: &str,
+        seq: i64,
+        projects: &BTreeSet<String>,
+    ) -> Result<Value> {
         if name.is_empty()
             || name.len() > 4096
             || name.contains([':', '\\'])
@@ -412,19 +430,64 @@ impl Store {
         let mut affected = BTreeSet::new();
         for pin in &methods {
             affected.insert(pin.clone());
-            let result = self.affected(project, pin, seq)?;
+            let result = self.affected(project, pin, seq, projects)?;
             affected.extend(serde_json::from_value::<Vec<String>>(
                 result["affected"].clone(),
             )?);
         }
         Ok(
-            json!({"snapshot":seq,"file":name,"methods":methods,"affected":affected,
+            json!({"snapshot":seq,"file":name,"methods":methods,"affected":affected,"projects":projects,
             "coverage":if methods.is_empty() {"partial"} else {"declared_only"},
             "action":"review","executed":false}),
         )
     }
-    pub fn snapshot(&mut self, project: &str, at: Option<i64>) -> Result<Snapshot> {
-        let seq = self.sequence(at)?;
+    pub fn notes(&self, project: &str, seq: i64) -> Result<Value> {
+        let mut q = self.conn.prepare(
+            "SELECT r.pin,p.body,p.pid FROM revisions r JOIN proposals p USING(pid)
+             WHERE r.project=?1 AND r.seq<=?2 AND json_type(p.body,'$.meta.statement')='text'
+              AND r.entity IN (json_extract(p.body,'$.meta.id'),'note:'||json_extract(p.body,'$.meta.id'))
+             ORDER BY r.entity,r.rev").map_err(sql)?;
+        let mut result = q.query(params![project, seq]).map_err(sql)?;
+        let mut notes = Vec::new();
+        while let Some(row) = result.next().map_err(sql)? {
+            let body: String = row.get(1).map_err(sql)?;
+            let rec: Record = serde_json::from_str(&body)?;
+            if rec.key() != row.get::<_, String>(0).map_err(sql)?
+                || rec.project.as_str() != project
+                || digest(body.as_bytes()) != row.get::<_, String>(2).map_err(sql)?
+                || rec.meta["kind"] != rec.kind
+                || rec.meta["rev"] != rec.rev
+                || rec.meta["statement"] != rec.text
+            {
+                return Err(Error::Integrity(rec.key()));
+            }
+            notes.push(rec.meta);
+        }
+        Ok(json!({"items":notes,"snapshot":seq}))
+    }
+    pub fn resume_keys(&self, project: &str, seq: i64, limit: i64) -> Result<Vec<String>> {
+        let mut q = self.conn.prepare(
+            "SELECT pin FROM revisions r WHERE project=?1 AND seq<=?2
+             AND kind IN ('decision','attempt','task','run','question','conjecture')
+             AND NOT EXISTS(SELECT 1 FROM revisions n WHERE n.entity=r.entity AND n.rev>r.rev AND n.seq<=?2)
+             ORDER BY seq DESC,entity LIMIT ?3").map_err(sql)?;
+        let pins = q
+            .query_map(params![project, seq, limit], |r| r.get(0))
+            .map_err(sql)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(sql)?;
+        Ok(pins)
+    }
+
+    /// Load only reachable records. Current heads come from the watermark,
+    /// never from the subset visited by this walk.
+    pub fn focus(
+        &mut self,
+        projects: &BTreeSet<String>,
+        seeds: &[String],
+        seq: i64,
+        context: bool,
+    ) -> Result<Snapshot> {
         let tx = self.conn.transaction().map_err(sql)?;
         let mut snap = Snapshot {
             seq,
@@ -433,21 +496,36 @@ impl Store {
             order: BTreeMap::new(),
             corrupt: BTreeSet::new(),
         };
-        let mut q = tx
-            .prepare(
-                "SELECT r.pin,p.body,p.pid,r.seq FROM revisions r JOIN proposals p USING(pid)
-    WHERE r.seq<=? AND r.project=? ORDER BY r.seq,r.rev",
-            )
-            .map_err(sql)?;
-        let mut rows = q.query(params![seq, project]).map_err(sql)?;
+        let mut read = tx.prepare(
+            "SELECT p.body,p.pid,r.seq,r.project,
+              (SELECT n.pin FROM revisions n WHERE n.entity=r.entity AND n.seq<=?2 ORDER BY n.rev DESC LIMIT 1)
+             FROM revisions r JOIN proposals p USING(pid)
+             WHERE r.pin=?1 AND r.seq<=?2 AND r.project IN (SELECT value FROM json_each(?3))"
+        ).map_err(sql)?;
+        let mut incoming = tx.prepare(
+            "SELECT e.src FROM edges e INDEXED BY incoming CROSS JOIN revisions r ON r.pin=e.src
+             WHERE e.dst=?1 AND r.seq<=?2 AND +r.project IN (SELECT value FROM json_each(?3))
+              AND ((r.kind='evidence' AND e.relation IN ('supports','challenges'))
+                OR (?4 AND r.kind IN ('claim','attempt') AND e.relation NOT IN ('related_to','candidate_for')
+                 AND NOT EXISTS (SELECT 1 FROM revisions n WHERE n.entity=r.entity AND n.rev>r.rev AND n.seq<=?2)))"
+        ).map_err(sql)?;
+        let scope = serde_json::to_string(projects)?;
+        let mut pending: BTreeSet<_> = seeds.iter().cloned().collect();
+        let mut visited = BTreeSet::new();
         let mut checked = BTreeMap::new();
-        while let Some(row) = rows.next().map_err(sql)? {
-            let pin: String = row.get(0).map_err(sql)?;
-            let body: String = row.get(1).map_err(sql)?;
+        while let Some(pin) = pending.pop_first() {
+            if !visited.insert(pin.clone()) {
+                continue;
+            }
+            let mut result = read.query(params![pin, seq, scope]).map_err(sql)?;
+            let Some(row) = result.next().map_err(sql)? else {
+                continue;
+            };
+            let body: String = row.get(0).map_err(sql)?;
             let r: Record = serde_json::from_str(&body)?;
             if r.key() != pin
-                || r.project.as_str() != project
-                || digest(body.as_bytes()) != row.get::<_, String>(2).map_err(sql)?
+                || r.project.as_str() != row.get::<_, String>(3).map_err(sql)?
+                || digest(body.as_bytes()) != row.get::<_, String>(1).map_err(sql)?
             {
                 return Err(Error::Integrity(pin));
             }
@@ -462,8 +540,30 @@ impl Store {
                     snap.corrupt.insert(pin.clone());
                 }
             }
-            snap.current.insert(r.id.as_str().to_string(), pin.clone());
-            snap.order.insert(pin.clone(), row.get(3).map_err(sql)?);
+            for link in &r.links {
+                if link.relation != "candidate_for"
+                    && (context
+                        || (link.relation != "related_to"
+                            && !(r.kind == "attempt" && link.relation == "goal")))
+                    && link
+                        .project
+                        .as_ref()
+                        .is_none_or(|id| projects.contains(id.as_str()))
+                {
+                    pending.insert(link.target.clone());
+                }
+            }
+            if context || r.kind == "claim" {
+                let mut edges = incoming
+                    .query(params![pin, seq, scope, context])
+                    .map_err(sql)?;
+                while let Some(edge) = edges.next().map_err(sql)? {
+                    pending.insert(edge.get(0).map_err(sql)?);
+                }
+            }
+            snap.current
+                .insert(r.id.as_str().to_string(), row.get(4).map_err(sql)?);
+            snap.order.insert(pin.clone(), row.get(2).map_err(sql)?);
             snap.rows.insert(pin, r);
         }
         Ok(snap)
@@ -627,10 +727,11 @@ fn evidence_matches(rec: &Record, path: &Path) -> Result<bool> {
         .iter()
         .filter(|l| matches!(l.relation.as_str(), "supports" | "challenges"))
         .collect();
-    Ok(doc["schema"] == "ykn-pytest-artifact/1"
-        && targets.len() == 1
+    if !(targets.len() == 1
         && ykn_domain::pin(&targets[0].target)?.0 == claim
-        && doc["executed_at"].is_string()
+        && doc["executed_at"]
+            .as_str()
+            .is_some_and(|s| !s.trim().is_empty())
         && doc["oracle"].is_object()
         && doc["subject_revision"]
             .as_str()
@@ -644,8 +745,13 @@ fn evidence_matches(rec: &Record, path: &Path) -> Result<bool> {
             "executed_at",
         ]
         .iter()
-        .all(|k| doc[k] == rec.meta[k])
-        && match doc["outcome"].as_str() {
+        .all(|k| doc[k] == rec.meta[k]))
+    {
+        return Ok(false);
+    }
+    let target = targets[0];
+    if doc["schema"] == "ykn-pytest-artifact/1" {
+        return Ok(match doc["outcome"].as_str() {
             Some("pass") => {
                 targets[0].relation == "supports"
                     && ["setup", "call", "teardown"]
@@ -659,7 +765,70 @@ fn evidence_matches(rec: &Record, path: &Path) -> Result<bool> {
                         .any(|p| doc["phases"][p]["outcome"] == "failed")
             }
             _ => false,
-        })
+        });
+    }
+    if doc["claim_pin"] != target.target || doc["kind"].as_str().is_none_or(str::is_empty) {
+        return Ok(false);
+    }
+    let pass = doc["outcome"] == "pass" && target.relation == "supports";
+    let fail = doc["outcome"] == "fail" && target.relation == "challenges";
+    match doc["schema"].as_str() {
+        Some("ykn-lean-artifact/1") => {
+            // Verify a local proof receipt. Reading an artifact never runs Lean.
+            let (Some(theorem), Some(source), Some(version)) = (
+                doc["theorem"].as_str(),
+                doc["source"].as_str(),
+                doc["toolchain"].as_str(),
+            ) else {
+                return Ok(false);
+            };
+            Ok(pass
+                && doc["kind"] == "formal_proof"
+                && doc["exit_code"] == 0
+                && !source.is_empty()
+                && doc["subject_revision"] == digest(source.as_bytes())
+                && !theorem.is_empty()
+                && source
+                    .split(|ch: char| !ch.is_alphanumeric() && ch != '_')
+                    .all(|word| !matches!(word, "sorry" | "admit" | "sorryAx"))
+                && theorem
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._".contains(&b))
+                && version.starts_with("leanprover/lean4:v")
+                && doc["scope"]
+                    == json!({"theorem":{"set":[theorem]},"toolchain":{"set":[version]}})
+                && doc["axioms"] == json!([])
+                && doc["stdout"] == format!("'{theorem}' does not depend on any axioms"))
+        }
+        Some("ykn-study-artifact/1") => {
+            let Some(checks) = doc["checks"].as_array() else {
+                return Ok(false);
+            };
+            if !matches!(
+                doc["kind"].as_str(),
+                Some(
+                    "benchmark"
+                        | "convergence_study"
+                        | "experimental_validation"
+                        | "independent_numerical_test"
+                )
+            ) || doc["protocol"].as_str().is_none_or(|s| s.trim().is_empty())
+                || checks.is_empty()
+                || !checks.iter().all(|c| {
+                    c["criterion"]
+                        .as_str()
+                        .is_some_and(|s| !s.trim().is_empty())
+                        && c["observed"].as_str().is_some_and(|s| !s.trim().is_empty())
+                        && c["passed"].is_boolean()
+                })
+            {
+                return Ok(false);
+            }
+            let all_pass = checks.iter().all(|c| c["passed"] == true);
+            Ok((pass && all_pass) || (fail && !all_pass))
+        }
+        _ => Ok(false),
+    }
 }
 // Drive each recursive step by the small frontier. Unary + on the TEXT
 // project column prevents a per-pin scan of all rows of the same project.
@@ -669,7 +838,8 @@ const IMPACT_SQL: &str = "WITH RECURSIVE walk(pin) AS (
     SELECT e.src FROM walk w
     CROSS JOIN edges e INDEXED BY incoming ON e.dst=w.pin
     CROSS JOIN revisions r ON r.pin=e.src
-    WHERE +r.project=?2 AND r.seq<=?3 AND e.relation NOT IN ('related_to','candidate_for')
+    WHERE +r.project IN (SELECT value FROM json_each(?2))
+      AND r.seq<=?3 AND e.relation NOT IN ('related_to','candidate_for')
 ) SELECT pin FROM walk WHERE pin<>?1 ORDER BY pin";
 
 #[cfg(test)]

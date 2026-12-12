@@ -4,6 +4,13 @@
 
 ### Added
 
+- [Bağlı projeler](decisions/ADR-0011-linked-workspaces.md) açık proje seçimiyle
+  sürüm sabitli bilimsel bağımlılıkları ve ters etki sorgularını destekliyor.
+  Bağlamda ilişki türleri, hedefler ve proje adları var. Yerel tokenizer dosyasıyla
+  gönderilecek metin sayılabiliyor.
+- Rust çalışma alanı notları SDK ile doğruluyor. Lean ve çalışma raporları
+  için dosya kontrolleri, Linux CI için Lean derlemesi ve karar sınaması eklendi.
+
 - [Rust çalışma alanı](native/README.md) sürümlü SQLite kayıtlarını, içerik deposunu, inceleme kuyruğunu ve kanıt sorgularını `ykn memory` komutuna bağlar.
 - [Uncertis pilotu](adoption/uncertis.md) için dış çalışma kopyası ve aktarım betikleri eklendi. `x_dependency_files` bildirilen yöntemlerin kanıt kimliği yardımcı dosyalar değişince yenilenir.
 

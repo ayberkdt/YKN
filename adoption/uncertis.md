@@ -26,11 +26,20 @@ $method = "uncertis.orbital_cubature_transform"
 ```
 
 `ask` ve `resume` eksikleri bildirirken çıkış kodu 4 verebilir.
-Yörünge sorgusunda 500 birimde 7 öğe sığdı, 14 öğe dışarıda kaldı.
-2.000 birimde 21 öğe de sığdı. Açık sorular ve desteklenmeyen iddia
+Bağlantıların paketlere eklenmesinden sonra yörünge sorgusunda varsayılan
+tahminle 500 birimde 4, 2.000 birimde 17, 8.000 birimde 21 öğe sığdı.
+Bu ölçümde 47 kaydın 21'i belleğe yüklendi. Tek iddia açıklamalarında
+3–8 kayıt yeterli oldu. Açık sorular ve desteklenmeyen iddia
 nedeniyle bağlam yine kısmi. Eski kanıt etkisini sınamak için yalnızca
 geri yüklenen geçici kopyada ikinci yöntem revizyonu oluşturuldu.
 İlk revizyonun 13 bağımlısı bulundu. Bu işlem hiçbir testi kendiliğinden çalıştırmaz.
+
+Önceki yedek ayrı bir dizine geri yüklendi. SDK `note_store()` görünümünde
+dokuz başlık, geliştirme politikasında aynı 11 karar ve dışa aktarımda
+aynı manifest özeti elde edildi. Bu geçici kopyada yapay `consumer` projesi,
+`uncertis.orbital_cubature_transform@1` için `project="uncertis"` ile
+`uses` bağı kurdu. Sorgu kapsamına `consumer` eklenince bağımlı sayısı
+14 oldu. Bu sınama gerçek ikinci bir kütüphanede bilimsel doğrulama sağlamaz.
 
 ## Kaynak ve kapsam
 

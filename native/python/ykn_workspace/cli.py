@@ -9,7 +9,7 @@ import zipfile
 from collections.abc import Sequence
 from typing import Any
 
-from .api import Workspace, WorkspaceError
+from .api import Workspace, WorkspaceError, local_counter
 from .execution import registry, replay
 from .git_source import ingest_git
 
@@ -52,15 +52,24 @@ def _execute(a: argparse.Namespace) -> Any:
     if op == "lookup":
         return db.lookup(a.keys, as_of_seq=a.at)
     if op == "impact":
-        return db.impact(a.value, as_of_seq=a.at, file=a.file)
+        return db.impact(a.value, as_of_seq=a.at, file=a.file, include_projects=a.include_project)
     if op == "explain":
-        return db.explain(a.value, policy=a.policy, as_of_seq=a.at)
+        return db.explain(
+            a.value, policy=a.policy, as_of_seq=a.at, include_projects=a.include_project
+        )
     if op == "search":
         return db.search(a.value, limit=a.limit, as_of_seq=a.at)
-    if op == "resume":
-        return db.resume(max_tokens=a.budget, as_of_seq=a.at)
-    if op == "ask":
-        return db.ask(a.value, max_tokens=a.budget, as_of_seq=a.at, policy=a.policy, exact=a.exact)
+    if op in {"ask", "resume"}:
+        options: dict[str, Any] = dict(
+            max_tokens=a.budget,
+            as_of_seq=a.at,
+            limit=a.limit,
+            include_projects=a.include_project,
+            token_counter=local_counter(a.tokenizer_json) if a.tokenizer_json else None,
+        )
+        if op == "resume":
+            return db.resume(**options)
+        return db.ask(a.value, policy=a.policy, exact=a.exact, **options)
     raise WorkspaceError(2, "unsupported command")
 
 
@@ -122,6 +131,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             p.add_argument("--policy", choices=["development", "release"], default="development")
         if name in {"resume", "ask"}:
             p.add_argument("--budget", type=int, default=1800)
+            p.add_argument("--tokenizer-json", help="count the exact prompt with a local tokenizer")
+            p.add_argument("--limit", type=int, default=20)
+        if name in {"ask", "resume", "explain", "impact"}:
+            p.add_argument("--include-project", action="append", default=[])
         if name == "ask":
             p.add_argument("--exact", action="store_true")
         if name == "impact":

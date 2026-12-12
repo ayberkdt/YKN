@@ -33,6 +33,12 @@ Unlike a proof assistant, YKN checks the **structure** of what you wrote, not it
 
 ## Rust workspace and Uncertis
 
+[Linked project queries](decisions/ADR-0011-linked-workspaces.md) follow explicitly
+pinned dependencies. The workspace reads SDK note headers, shows typed links in
+context, and accepts local tokenizer files for exact prompt counts. The Linux
+CI job builds the [Lean proof](formal/Recurrence.lean) and checks the resulting
+[proof receipt](tools/lean_evidence.py) through the Rust engine.
+
 The [native workspace](native/README.md) runs offline with SQLite, versioned records, full-text search, evidence decisions and impact queries. Install the separate wheel to enable `ykn memory`. The [Uncertis pilot](adoption/uncertis.md) follows seven methods through cataloging, testing, evidence review and recovery. The release audit remains open.
 
 ## Example

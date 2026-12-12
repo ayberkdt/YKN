@@ -1,0 +1,326 @@
+"""Cross-project scope, shared note semantics and serialized prompt budgets."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+import pytest
+from ykn_workspace import Workspace, WorkspaceError
+from ykn_workspace.api import local_counter
+
+from ykn.memory import NoteStore
+
+Doc = dict[str, Any]
+
+
+def row(key: str, kind: str = "source", rev: int = 1, **extra: Any) -> Doc:
+    return dict(id=key, rev=rev, kind=kind, text=key, locator="test.md", **extra)
+
+
+def commit(db: Workspace, *rows: Doc) -> None:
+    ids = db.stage(rows, dry_run=False)["proposals"]
+    db.commit_proposals(list(ids), actor="reviewer", idempotency_key=next(iter(ids)))
+
+
+def test_linked_projects_are_explicit_and_revision_pinned(tmp_path: Path) -> None:
+    a = Workspace.open(tmp_path / "db", "library", create=True)
+    b = Workspace.open(a.path, "consumer")
+    commit(a, row("library.law"), row("other"))
+    link = dict(target="library.law@1", relation="uses", project="library")
+    for n, edge in enumerate(
+        [
+            dict(target="library.law@1", relation="uses"),
+            dict(link, project="wrong"),
+            dict(link, relation="supports"),
+        ]
+    ):
+        with pytest.raises(WorkspaceError):
+            commit(b, row(f"wrong{n}", "evidence", links=[edge]))
+    commit(b, row("consumer.method", "method", links=[link]))
+    assert b.explain("consumer.method")["gaps"] == ["missing:library.law@1"]
+    assert b.ask("consumer.method", exact=True)["coverage"] == "partial"
+    with pytest.raises(WorkspaceError):
+        b.explain("library.law", include_projects=["library"])
+    pack = b.ask("consumer.method", exact=True, include_projects=["library"])
+    assert pack["coverage"] == "complete"
+    assert pack["loaded_records"] == 2
+    assert [r["project"] for r in pack["items"]] == ["consumer", "library"]
+    assert pack["items"][0]["links"] == [link]
+    assert not a.impact("library.law")["affected"]
+    assert a.impact("library.law", include_projects=["consumer"])["affected"] == [
+        "consumer.method@1"
+    ]
+    assert not a.impact("library.law", as_of_seq=1, include_projects=["consumer"])["affected"]
+    commit(a, row("library.law", rev=2))
+    report = b.explain("consumer.method", include_projects=["library"])
+    assert report["stale"] == ["library.law@1"]
+    assert not b.explain("consumer.method", include_projects=["library"], as_of_seq=2)["stale"]
+    archive = tmp_path / "copy.zip"
+    b.export(archive)
+    copy = Workspace.restore(archive, tmp_path / "copy", "consumer")
+    assert copy.explain("consumer.method", include_projects=["library"]) == report
+
+
+def test_context_reads_only_required_objects_and_current_seeds(tmp_path: Path) -> None:
+    db = Workspace.open(tmp_path, create=True)
+    commit(
+        db,
+        row("focus"),
+        row("dep", "task", links=[{"relation": "uses", "target": "focus@1"}]),
+        *[row(f"other{i}") for i in range(1000)],
+    )
+    assert db.explain("focus")["loaded_records"] == 1
+    assert db.ask("focus", exact=True)["loaded_records"] == 1
+    assert db.resume()["loaded_records"] == 2
+    # An unrelated corrupted record is found by doctor, not deserialized on this read.
+    with sqlite3.connect(db.path / "memory.sqlite3") as conn:
+        conn.execute(
+            "UPDATE proposals SET body='{}' WHERE pid="
+            "(SELECT pid FROM revisions WHERE entity='other1')"
+        )
+    assert db.explain("focus")["closure"] == ["focus@1"]
+    assert not db.doctor()["ok"]
+
+
+def test_sdk_note_roundtrip_and_defects(tmp_path: Path) -> None:
+    db = Workspace.open(tmp_path / "db", create=True)
+    folder = tmp_path / "notes"
+    folder.mkdir()
+    headers = [
+        dict(id="example.law", rev=1, kind="axiom", statement="Given", basis="assumption"),
+        dict(
+            id="example.derived", rev=1, kind="result", statement="Result", uses=["example.law@1"]
+        ),
+    ]
+
+    def save(h: Doc) -> None:
+        path = folder / f"{h['id']}@{h['rev']}.md"
+        path.write_text("---\n" + json.dumps(h) + "\n---\nbody", encoding="utf8")
+
+    for h in headers:
+        save(h)
+    ids = db.ingest([folder], dry_run=False)["proposals"]
+    db.commit_proposals(list(ids), actor="user", idempotency_key="one")
+    assert db.note_store().footprint("example.derived") == NoteStore(headers).footprint(
+        "example.derived"
+    )
+    assert not db.explain("example.derived")["stale"]
+    new = dict(headers[0], rev=2, statement="Updated")
+    save(new)
+    ids = db.ingest([folder / "example.law@2.md"], dry_run=False)["proposals"]
+    db.commit_proposals(list(ids), actor="user", idempotency_key="two")
+    assert db.note_store().standing("example.derived") == NoteStore([*headers, new]).standing(
+        "example.derived"
+    )
+    assert db.note_store(as_of_seq=1).standing("example.derived")[0] == "grounded"
+    assert db.explain("example.derived")["stale"] == ["example.law@1"]
+    save(dict(headers[0], id="example.invalid", uses=["example.law@1"]))
+    with pytest.raises(WorkspaceError, match="axiom"):
+        db.ingest([folder], dry_run=False)
+    assert not db.proposals()
+
+
+def test_exact_tokenizer_counts_links_metadata_and_utf8(tmp_path: Path) -> None:
+    from tokenizers import Tokenizer, models, pre_tokenizers
+
+    tok = Tokenizer(models.WordLevel({"[UNK]": 0}, unk_token="[UNK]"))
+    tok.pre_tokenizer = pre_tokenizers.Whitespace()
+    tok.enable_truncation(max_length=1)
+    file = tmp_path / "tokenizer.json"
+    tok.save(str(file))
+    counter = local_counter(file)
+    db = Workspace.open(tmp_path / "db", create=True)
+    commit(
+        db,
+        row("root", "task", links=[{"relation": "uses", "target": "dep@1"}]),
+        {**row("dep"), "text": "Ölçüm 🌍 " * 200},
+    )
+    whole = db.ask("root", exact=True, token_counter=counter, max_tokens=5000)
+    tok.no_truncation()
+    actual = len(tok.encode(whole["prompt"], add_special_tokens=False).ids)
+    assert whole["token_count"] == actual
+    assert "token_estimate" not in whole
+    assert json.loads(whole["prompt"])["items"] == whole["items"]
+    short = db.ask("root", exact=True, token_counter=counter, max_tokens=actual - 1)
+    assert short["coverage"] == "partial"
+    assert short["omitted"] == ["dep@1"]
+    assert short["token_count"] == counter(short["prompt"]) < actual
+    assert db.resume(token_counter=len, max_tokens=1000)["token_count"] <= 1000
+    with pytest.raises(WorkspaceError, match="metadata"):
+        db.ask("root", exact=True, token_counter=counter, max_tokens=1)
+
+
+@pytest.mark.parametrize(
+    ("valid", "outcome", "expected"),
+    [(True, "pass", "supported"), (True, "fail", "contradicted"), (False, "pass", "unsupported")],
+)
+def test_scientific_receipts(tmp_path: Path, valid: bool, outcome: str, expected: str) -> None:
+    db = Workspace.open(tmp_path, create=True)
+    scope = {"fixture": {"set": ["synthetic"]}}
+    subject = "sha256:" + "1" * 64
+    meta = dict(
+        kind="convergence_study",
+        subject_revision=subject,
+        scope=scope,
+        outcome=outcome,
+        executed_at="2026-12-12T00:00:00Z",
+        oracle={"kind": "none"},
+        applicability="applicable",
+    )
+    doc = dict(
+        schema="ykn-study-artifact/1",
+        claim_id="claim",
+        claim_pin="claim@1",
+        **meta,
+        protocol="synthetic receipt format",
+        checks=[
+            dict(criterion="fixture", observed="synthetic", passed=valid and outcome == "pass")
+        ],
+    )
+    tag = db.put(json.dumps(doc).encode())
+    commit(
+        db,
+        row(
+            "claim",
+            "claim",
+            meta={
+                "scope": scope,
+                "subject_revision": subject,
+                "requirement": {"kind": "convergence_study"},
+            },
+        ),
+        row(
+            "receipt",
+            "evidence",
+            meta=meta,
+            artifact=tag,
+            links=[
+                dict(relation="supports" if outcome == "pass" else "challenges", target="claim@1")
+            ],
+        ),
+    )
+    assert db.explain("claim")["decision"]["status"] == expected
+    assert db.explain("claim", policy="release")["decision"]["status"] != "supported"
+
+
+@pytest.mark.parametrize("fault", ["axioms", "exit_code", "source", "claim_pin", "scope", "stdout"])
+def test_invalid_lean_receipt_fails_closed(tmp_path: Path, fault: str) -> None:
+    import hashlib
+
+    db = Workspace.open(tmp_path, create=True)
+    source = "theorem example_fixture : True := by trivial"
+    theorem = "example_fixture"
+    version = "leanprover/lean4:v4.33.1"
+    scope = {"theorem": {"set": [theorem]}, "toolchain": {"set": [version]}}
+    subject = "sha256:" + hashlib.sha256(source.encode()).hexdigest()
+    meta = dict(
+        kind="formal_proof",
+        subject_revision=subject,
+        scope=scope,
+        outcome="pass",
+        executed_at="2026-12-12T00:00:00Z",
+        oracle={"kind": "none"},
+        applicability="applicable",
+    )
+    doc = dict(
+        schema="ykn-lean-artifact/1",
+        claim_id="c",
+        claim_pin="c@1",
+        **meta,
+        source=source,
+        axioms=[],
+        exit_code=0,
+        theorem=theorem,
+        toolchain=version,
+        stdout=f"'{theorem}' does not depend on any axioms",
+    )
+    doc[fault] = {
+        "axioms": ["sorryAx"],
+        "exit_code": 1,
+        "source": source + " -- edited",
+        "claim_pin": "c@2",
+        "scope": {},
+        "stdout": "unrelated",
+    }[fault]
+    artifact = db.put(json.dumps(doc).encode())
+    commit(
+        db,
+        row(
+            "c",
+            "claim",
+            meta={
+                "scope": scope,
+                "subject_revision": subject,
+                "requirement": {"kind": "formal_proof"},
+            },
+        ),
+        row(
+            "e",
+            "evidence",
+            meta=meta,
+            artifact=artifact,
+            links=[dict(relation="supports", target="c@1")],
+        ),
+    )
+    explanation = db.explain("c")
+    assert explanation["decision"]["status"] == "unsupported"
+    assert explanation["evidence"][0]["applicability"] == "incomplete"
+
+
+def test_cross_project_dependencies_cannot_grant_implicit_support(tmp_path: Path) -> None:
+    from hashlib import sha256
+
+    db = Workspace.open(tmp_path, "lib", create=True)
+    other = Workspace.open(tmp_path, "consumer")
+    commit(db, row("basis"))
+    scope = {"case": {"set": ["test"]}}
+    subject = "sha256:" + sha256(b"synthetic-test").hexdigest()
+    meta = dict(
+        kind="benchmark",
+        subject_revision=subject,
+        scope=scope,
+        outcome="pass",
+        executed_at="2026-12-12T00:00:00Z",
+        oracle={"kind": "none"},
+        applicability="applicable",
+    )
+    doc = dict(
+        schema="ykn-study-artifact/1",
+        claim_id="c",
+        claim_pin="c@1",
+        **meta,
+        protocol="schema test",
+        checks=[dict(criterion="fixture", observed="fixture", passed=True)],
+    )
+    artifact = other.put(json.dumps(doc).encode())
+    commit(
+        other,
+        row(
+            "c",
+            "claim",
+            meta={
+                "scope": scope,
+                "subject_revision": subject,
+                "requirement": {"kind": "benchmark"},
+            },
+            links=[dict(relation="uses", target="basis@1", project="lib")],
+        ),
+        row(
+            "e",
+            "evidence",
+            meta=meta,
+            artifact=artifact,
+            links=[dict(relation="supports", target="c@1")],
+        ),
+    )
+    assert other.explain("c")["decision"]["status"] == "unsupported"
+    assert other.explain("c", include_projects=["lib"])["decision"]["status"] == "supported"
+    commit(db, row("basis", rev=2))
+    assert other.explain("c", include_projects=["lib"])["decision"]["status"] == "unsupported"
+    assert (
+        other.explain("c", include_projects=["lib"], as_of_seq=2)["decision"]["status"]
+        == "supported"
+    )

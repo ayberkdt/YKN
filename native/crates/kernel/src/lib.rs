@@ -73,7 +73,7 @@ impl<'a> Graph<'a> {
         let mut pins: Pins = row
             .links
             .iter()
-            .filter(|e| e.relation == "related_to")
+            .filter(|e| matches!(e.relation.as_str(), "related_to" | "goal"))
             .map(|e| e.target.clone())
             .collect();
         for src in self.reverse.get(key).into_iter().flatten() {
@@ -120,7 +120,11 @@ impl<'a> Graph<'a> {
             }
             active.insert(k.clone());
             stack.push((k, true));
-            for link in row.links.iter().rev().filter(|l| hard(&l.relation)) {
+            for link in
+                row.links.iter().rev().filter(|l| {
+                    hard(&l.relation) && !(row.kind == "attempt" && l.relation == "goal")
+                })
+            {
                 stack.push((link.target.clone(), false));
             }
         }
