@@ -26,10 +26,9 @@ loads the producer. No other layer imports this namespace. ``bounds`` and
 ``certificate`` rest on ``_core`` alone; the P7 modules also use the public
 functions of ``evidence``, ``tracing`` and ``memory``.
 
-No formal proof exists yet: the Lean proof of the recurrence (P6.1) is
-pending, so the checker reports a fully re-checked bound as ``heuristic``,
-never ``certified``, unless the certificate cites passing ``formal_proof``
-evidence for both the recurrence and the checker.
+The Lean theorem in formal/Recurrence.lean covers the mathematical recurrence.
+The checker itself has no formal proof. A certificate needs applicable
+``formal_proof`` evidence for both before it can be marked ``certified``.
 """
 
 from __future__ import annotations

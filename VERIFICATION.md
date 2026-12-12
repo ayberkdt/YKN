@@ -241,14 +241,155 @@ Ortam: Linux konteyneri, Python 3.13.18, pytest 9.1.1, jsonschema 4.26.0, ruff 0
 
 Bu makinede doğrulanmayan: gerçek bir projede, gerçek bir test takımında ya da gerçek bağımlılık çizgesiyle etki çözümlemesi (P8); gerçek CPU ve duvar saati maliyetleri (plan maliyetleri sentetik tahminlerdir); sonuç düzeyinde tolerans uyumu (ölçülmedi); kapsam içerme ve kanıt aktarımının yeniden değerlendirilmesi (yazılmadı); literatürdeki gerileme testi seçimi araçlarıyla karşılaştırma. Sertifikalı profilin sıfır kaçırması yalnızca gizli bağımlılıkların eksik işaretlendiği sentetik dünyalarda gösterildi; işaretlenmeyen gizli bağımlılıkta kaçırma vardır (V-101, `unflagged`).
 
+### 12 Aralık 2026, P6.1 ve P2.6, Windows 11
+
+Yerel temel `6c53daa`, Python 3.12.1. Aşağıdaki kayıtlar bu çalışma ağacı için geçerlidir. Önceki tarihlerin sonuçları kendi sürümlerine aittir.
+
+Bu çalışmadaki dosyalar (V-106–109)
+
+- İspat ve açıklamalar — `formal/Recurrence.lean`, `formal/lean-toolchain`, `formal/lakefile.toml`, `formal/lake-manifest.json`, `.gitignore`, `provenance/06_quantitative.md`, `src/ykn/experimental/{__init__,bounds,certificate}.py`, `tests/unit/test_certificate.py`. Python değişiklikleri bu grupta yalnızca açıklamaları günceller.
+- Katalog ve kurulum — `benchmarks/catalog_scale.py`, `provenance/03_registry.md`, `tools/check_install.py`, `.github/workflows/ci.yml`.
+- Platform testleri — `tests/conftest.py`, `tests/integration/test_revalidate_cli.py`, `tests/unit/test_{catalog_build,citation_check,config,memory_files,reference_store}.py`.
+- Durum kayıtları — `README.md`, `ROADMAP.md`, `CHANGELOG.md`, `VERIFICATION.md`. `python tools/check_blueprint.py` 51 belgede 0 kusur, `git diff --check` 0 bulgu verdi. İki çıkış da 0.
+
+#### V-106 · Yineleme · `verified in scope`
+
+[Recurrence.lean](formal/Recurrence.lean) için sınır 30 dakikalık ilk denemeydi. `formal/` içinde `lake build` çıkış 0 verdi (3 iş başarılı). Lean 4.33.1, araç zinciri commit'i `819816b2e0a3bf405af45ae5c7af2491d8f5bee6`, doğrudan içe aktarma `Init`, mathlib yok. `#print axioms` çıktısına göre `YKN.recurrence` aksiyom kullanmıyor. `YKN.ratLaws` için liste `propext`, `Classical.choice`, `Quot.sound`. Kaynakta `sorry`, `admit` veya ek aksiyom bildirimi bulunmadı. Son ispat adımı bellekte `sorry` ile değiştirilince `lean --stdin` çıkış 1 verdi. `#guard_msgs` eklenen `sorryAx` bağımlılığını yakaladı.
+
+- Önerme özeti SHA-256 (dosyanın sonuna `#check YKN.recurrence` eklenerek `lean --stdin`, çıktı başı ve sonundaki boşluklar atılmış, LF, UTF-8) `3579f8b380327bb4a008214b2eee1a348db9e10a2033955ee9ad91129c801ac5`.
+- Kaynak SHA-256 (UTF-8, LF) `07bff35b908b7bb80e9d1c007e67bc77db529e4fb505f3cdddd55adc164605de`.
+- [Varsayım eşlemesi](provenance/06_quantitative.md) H1–H4 altında her düğüm için hata üst sınırını kapsar. Bağımsız inceleme, belirli bir Python hesabına eşleme ve sertifika denetleyicisinin sağlamlık ispatı `pending`. İki sertifika alanı da varsayılan olarak `pending` kalır.
+
+#### V-107 · Statik katalog · `verified in scope`
+
+`python benchmarks/catalog_scale.py N` her satırda yeni bir süreçte bir kez çalıştı, dört çıkış da 0. Bellekte oluşturulan her Python modülü 100 sabit bildirim içerir. Kurulum süresi AST taraması, doğrulama, özet ve diske atomik yazmayı içerir. Sentetik kaynakları üretme süresi hariçtir. Dosyadan yeniden yükleme ve özet doğrulama ayrı ölçüldü. Yüklenen katalogda 100 ayrı işlem için birer `find_methods` ilk sayfa sorgusu çalıştı. Her sorgu kayıtların yüzde birini eşledi. p95 sıralı 100 sürenin 95'incisidir. Bellek, Windows'un süreç boyunca bildirdiği en yüksek çalışma kümesidir.
+
+| Yöntem | Katalog (bayt) | Kurulum (ms) | Yükleme (ms) | Ortanca (ms) | p95 (ms) | Tepe bellek (bayt) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 171873 | 70,51 | 13,75 | 0,090 | 0,117 | 29130752 |
+| 1000 | 1714340 | 612,33 | 92,31 | 0,688 | 0,891 | 43294720 |
+| 10000 | 17138992 | 6783,93 | 1315,58 | 8,496 | 10,217 | 225009664 |
+| 100000 | 171385494 | 75218,29 | 13239,39 | 90,889 | 106,062 | 2046640128 |
+
+Tek makine, küçük sözleşmeler ve sabit sorgu dağılımı kullanıldı. CLI başlangıcı ve dosya okuma her sorguda yinelenmedi. Gerçek projelerde süre ve bellek gereksinimi bu koşudan çıkarılamaz.
+
+#### V-108 · Windows testleri · `verified in scope`
+
+- Başlangıçta `python -m pytest -q tests/unit/test_bounds.py tests/unit/test_certificate.py` 197 geçti, 0 kalan, 0 atlanan, çıkış 0. Katalog kurulum ve CLI testleri 26 geçti, 1 kaldı, 0 atlandı, çıkış 1 (Windows 1314).
+- İlk `python -m pytest -q --tb=line` 1689 geçti, 6 kaldı, 4 atlandı, 2 hata, çıkış 1. Dört test sembolik bağ oluşturamadı. İki Git testi yalıtılmış geçici dizinde 128 verdi ve normal geçici dizinde geçti. Aynı uzun parametre kimliği Windows ortam değişkeni sınırını kurulum ve kapanışta aştı. Girdi aynen korunarak kimlik kısaltıldı.
+- Düzenlemeden sonra hedef takım (`test_bounds`, `test_certificate`, `test_catalog_build`, `test_catalog_cli`, `test_citation_check`, `test_config`, `test_memory_files`, `test_reference_store`, `test_revalidate_cli`) 375 geçti, 0 kalan, 6 atlanan, çıkış 0.
+- `python -m ruff check --no-cache src tests tools benchmarks/catalog_scale.py`, `python -m ruff format --check --no-cache src tests benchmarks/catalog_scale.py`, `python -m mypy --strict --no-incremental src` çıkış 0. `python -m pytest -q tests/architecture` 49 geçti, 0 kalan, 0 atlanan, çıkış 0.
+- Normal geçici dizinde `python -m pytest -q --tb=short` 1694 geçti, 0 kalan, 8 atlanan, çıkış 0. Altı sembolik bağ testi dosya sisteminde bağlantı oluşturulabildiğinde otomatik çalışır (bu makinede Windows 1314). Katalog, yapılandırma, yan bildirim, kaynak deposu, not ve yeniden doğrulama girdilerinin bağlantı davranışı bu koşuda sınanmadı. Diğer iki test Windows'ta Git çalıştırma bitini izleyemediği için atlandı. Bu iki kontrol çalıştırma bitini destekleyen ortam gerektirir.
+
+#### V-109 · Temiz kurulum ve katalog · `verified in scope`
+
+`python -m build` ilk denemede yalıtılmış ortamın derleme gereksinimleri kurulamadığı için çıkış 1 verdi. Ağ erişimli derleme çıkış 0 ile `ykn-0.0.1.dev0.tar.gz` ve `ykn-0.0.1.dev0-py3-none-any.whl` üretti. `python tools/check_install.py` çıkış 0 verdi. Wheel ve sdist ayrı geçici ortamlara kuruldu. İki ortamda da `pip check`, paket konumu, lisans, sürüm, Python alt sınırı, `py.typed`, `ykn --version`, `python -m ykn --version`, `ykn workflow list`, `ykn catalog build --root ykn` ve `ykn catalog check` geçti.
+
+İki kurulu kaynaktan üretilen kataloglar bayt bayt aynıydı (160136 bayt, katalog özeti `sha256:51d0dd33f1da805bb22240f5bad4d7cdb3f0b9fac68aa2bacc6ec249b745240d`). Her ikisinde 304 sınıflandırılmamış simge, 0 yöntem ve 0 tanı bulundu. Bu, kurulumların tutarlılığını sınar. Gerçek bir yöntem kataloğunun kapsamı, iki işletim sisteminde karşılaştırma ve GitHub Actions koşusu `pending`.
+
+#### V-110 · Rust çekirdeği ve yerel kurulum · `verified in scope`
+
+12 Aralık 2026, Windows x64, Python 3.12.1, Rust 1.91.1 GNU, maturin 1.16.0.
+[Dosyalar ve katmanlar](native/README.md), [karar](decisions/ADR-0010-native-workspace.md).
+Başlangıçtaki iki hedefli Python koşusu 150 geçen, 2 atlanan, 1 seçilmeyen
+ve 57 geçen, 1 seçilmeyen test verdi. Yeni Rust paketinin önceden çalışan bir testi yoktu.
+Rust derlemesi yerel Zig araç zinciriyle, Windows geçici dosya adı değişiklikleri
+korumalı alanda hata 650 verdiği için ilgili koşular dışarıda yapıldı.
+
+| Komut | Çıkış ve gözlem |
+|---|---|
+| `cargo fmt --all -- --check`, `cargo clippy --workspace --release --locked --all-targets -- -D warnings` | 0, 0 |
+| `cargo test --release --locked --workspace --quiet` | 0, 7 geçti, 0 başarısız, 0 atlandı |
+| `cargo build --release --locked -p ykn-cli`, `maturin build --release --locked -i python` | 0, 0. Yerel CLI ve cp311-abi3-win_amd64 wheel |
+| `python -m pip install --no-index --force-reinstall WHEEL` | 0, .venv/binding ortamı |
+| `python -m pytest -q native/tests tests/unit/test_subject_dependencies.py tests/architecture --tb=short` | 0, 81 geçti, 0 başarısız, 0 atlandı. 62 test SDK takımıyla ortak |
+| `python -m pytest -q --tb=short` | 0, 1.707 geçti, 0 başarısız, 8 atlandı. Altı sembolik bağ izni, iki Windows çalıştırma biti |
+| `python -m build`, `python tools/check_install.py` | 0, 0. SDK wheel ve sdist temiz kurulumları aynı kataloğu üretti |
+| `python -I -m ykn memory doctor .ykn/uncertis`, Rust CLI ile `doctor` | 0, 0. 47 öneri, yabancı anahtar, dizin ve kenar uyumsuzluğu yok |
+| `python -I -m ykn memory ingest-git .ykn/uncertis . (git rev-parse HEAD) README.md --project uncertis --dry-run` | 0, tek öneri önizlendi. İnceleme kuyruğu boş kaldı |
+
+Bağlayıcı testleri kullanılan wheel'i yükler. Python karar işleviyle 512 durum,
+üç revizyonda tam grafikle SQL etki sonuçları, 51 kez güncellenen karar,
+işlem içinde sonlanan yazıcı, bozuk nesne, eksik kenar, süre aşımı ve yedekten
+dönüş denetlendi. Yazıcı testi SQLite işlemi sırasında süreci sonlandırır.
+Fiziksel güç kaybı ve işletim sistemi düzeyinde kaynak yalıtımı denenmedi.
+
+#### V-111 · Uncertis P3.6 · `verified in scope` ve yayın için `not validated`
+
+[Kaynaklar ve tam komutlar](adoption/uncertis.md). Orijinal çalışma ağacındaki
+katalog biçimi desteklenmedi. İlk keşif komutları SE3006 ile 2 döndürdü.
+YKN içinde hazırlanan ilk kopyanın Git bağlamı pilot için geçersizdi.
+Depo dışındaki 1.109 girdili kopya esas alındı. Hazırlama ve katalog derlemesi
+0, seçili beş dosyada pytest 0 (43 geçti, 0 başarısız, 0 atlandı).
+Katalog özeti `sha256:a4d22f1dbaa5b89a82a41cc4b4798433752503e1abdd44acd87ac13cbf616739`.
+Development ve release denetimleri sırasıyla 1 ve 1 döndürdü.
+Yerel denetim raporları `.ykn/uncertis-inputs.zip` içinde saklanır.
+
+`python -B adoption/uncertis_workspace.py SNAPSHOT .ykn/uncertis` çıkış 0.
+Aynı dosyadaki iki Lean teoreminin dosya bağı tekilleştirildikten sonra
+aktarımın tekrarı da işlem 1'i verdi. `.ykn/uncertis-summary.json` ve
+`ykn-memory export .ykn/uncertis .ykn/uncertis.zip --project uncertis` (0)
+aynı manifest özetini verdi.
+`sha256:437b9dcdb38056ec8d2fe6169746eb5fac57cd47dbac174c89b19f0df37aa87a`.
+Kurulu CLI ile pilot raporundaki `impact` çıkış 0 ve 13 bağımlı,
+`explain` çıkış 0 ve eksik `experimental_validation`, `ask` çıkış 4 ve
+1.845 tahmini belirteç verdi. Bunlar bağımsız inceleme değildir.
+
+#### V-112 · Sorgu ölçümü · `verified in scope`
+
+`python benchmarks/workspace.py .ykn/uncertis` iki kez çıkış 0.
+[Önceki plan](benchmarks/workspace_windows_before.json) ve
+[indeksli plan](benchmarks/workspace_windows_indexed.json) nanosaniye cinsinden
+ham gözlemleri içerir. Beş yeni süreç, beş ısınmış süreç, işlem başına yeni
+bağlantı. Sentetik ikili ağaçta 10.000 kayıttan 9.999'unun etki listesi için
+beşer çağrının medyanı 51.375,73 ms ve 43,79 ms. Her boyutta dönen kimlikler
+tam taramayla eşleşti. Pilot etki sorguları aynı sırayla 4,71 ve 7,68 ms
+medyan verdi. Makine yükü denetlenmedi, işletim sistemi önbelleği sıfırlanmadı.
+Bu deneyden genel hızlanma, RSS kazancı veya kullanıcı zamanı sonucu çıkmaz.
+
+#### V-113 · Dosya bağımlılıkları ve teslim kapsamı
+
+`python -m pytest -q tests/unit/test_revalidation_graph.py tests/unit/test_subject_dependencies.py --tb=short`
+değişiklik öncesi 38, sonrasında 39 geçen test verdi. Her iki çıkış 0.
+Pilot kopyasındaki `development.json`, katalogdan kurulan `GraphBuilder` ve
+`Workspace.explain` karşılaştırması çıkış 0 verdi. Yedi yöntem, 14 dosya
+düğümü ve 11 eşleşen konu özeti bulundu.
+
+`ykn memory impact .ykn/uncertis tests/test_aerospace_orbit_uncertainty.py --file --project uncertis`
+çıkış 0, 2 yöntem dahil 19 kayıt. Aynı sorguda `science/ykn/cases.json`
+çıkış 0, 7 yöntem dahil 34 kayıt. İki sonuçta da kapsam `declared_only`.
+Bu dosyalara yazılmadı.
+
+Son kontrollerde aşağıdaki komutların her biri çıkış 0 verdi.
+Ruff 143 dosyayı, mypy 75 kaynağı, belge denetimi 54 Markdown dosyasını inceledi.
+İlk dizin denetiminde ADR-0010 bağlantısı eksikti (çıkış 1). Bağlantı eklendi.
+
+```sh
+python -m ruff check --no-cache src tests tools native/python native/tests adoption/uncertis_snapshot.py adoption/uncertis_workspace.py benchmarks/workspace.py
+python -m ruff format --no-cache --check src tests tools native/python native/tests adoption/uncertis_snapshot.py adoption/uncertis_workspace.py benchmarks/workspace.py
+python -m mypy --strict --no-incremental src native/python
+python tools/check_blueprint.py
+git diff --check
+```
+
+Değişen dosyalar için `git status --short --untracked-files=all` esas alındı.
+Bu turda `native/` içindeki altı Cargo paketi, SQL şeması, bağımlılık kilidi,
+Python paketi ve testler, `adoption/uncertis*`, `benchmarks/workspace*`,
+`src/ykn/cli.py`, `src/ykn/evidence/{audit,pytest_plugin,subject}.py`,
+`src/ykn/experimental/graph.py`, `tests/unit/test_subject_dependencies.py`,
+CI, gitignore, README, ROADMAP, CHANGELOG, VERIFICATION, karar dizini,
+ADR-0010 ve `memory/04_deferred.md` değişti. V-106–109 dosyaları da
+çalışma ağacında korunuyor. Yedek dalı `codex/backup-scievidence-20261212`
+üzerinde `99163f1`. Ana dal `6c53daa`. Yeni çalışma yereldir.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
 |---|---|
-| Kozmos, Uncertis, RPL ve Toporlogy'nin mevcut kodu, API'si ve politikaları | v0.1'den aktarıldı; depolar açılmadı |
+| Kozmos, RPL ve Toporlogy'nin güncel durumu, Uncertis'in pilot dışı kapsamı | Uncertis için yalnız V-111 kapsamı incelendi |
 | İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |
 | V-02, V-03, V-06 kayıtlarının bibliyografik alanları | Sayfalar okunamadı |
-| `.github/workflows/ci.yml` içindeki P0 adımları ve `package` işi (`python -m build`, temiz sanal ortama wheel kurulumu, `pip check`, içe aktarma, `ykn --version`) | Bu makinede çalıştırılamadı: `build` kurulu değil ve setuptools 77.0.3'ten eski (V-30). G0'ın derleme ve temiz kurulum koşulu CI koşusuyla doğrulanacak |
+| Güncel CI matrisi ve paket işi | V-109 yerel Windows koşusudur. GitHub Actions üzerindeki yeni iş akışı bu çalışma sırasında çalıştırılmadı |
 | [Şablondaki](templates/01_bootstrap.md) CI iş akışı | Çalıştırılmadı. Bu deponun CI'ı `checkout@v7` ve `setup-python@v7` etiketlerini 3.11–3.13 ile kullandı; şablonun 3.14–3.15 hücreleri, `upload-artifact@v7` ve derleme işi denenmedi |
 | `CITATION.cff` | YAML olarak ayrıştı; CFF şemasına karşı doğrulanmadı |
 | README rozetleri ve GitHub görünümü | Depo gönderildi; sayfa tarayıcıda açılıp bakılmadı |
@@ -262,7 +403,7 @@ Bu makinede doğrulanmayan: gerçek bir projede, gerçek bir test takımında ya
 | `twine check` | Kurulu değil; koşulmadı |
 | PyPI adının alınabilirliği | 404 yalnızca kayıtlı proje olmadığını gösterir; benzer ad kuralları ve marka denetlenmedi |
 | P7 etki çözümlemesinin yararı | Yalnızca sentetik eklenmiş hata kümesinde ölçüldü (V-101); gerçek proje ve test takımıyla değerlendirme P8'e kaldı |
-| Hata yayılım yinelemesinin ispatı | Kâğıt üzerinde taslak; Lean'de biçimselleştirilmedi (P6.1 bekliyor). P6.2 denetleyicisi bu yüzden gerçek sertifikalara en iyi durumda `heuristic` (`SE6015`) verir |
+| Hata sınırının Python ile eşlemesi | Yineleme V-106'da denetlendi. Python denetleyicisinin sağlamlık ispatı ve gerçek girdilere eşleme bekliyor |
 | Standart belgelerindeki genel mühendislik bilgisi (örneğin `python -O` ve `assert`, `log1p`, `SeedSequence.spawn`, OIDC ile yayın) | Yaygın bilgiye dayanır; bu sürümde kaynağından okunmadı |
 | Dergi kapsamları (JOSS, JoCS, CiSE, TOMS, SISC) | v0.1'den aktarıldı; denetlenmedi |
 

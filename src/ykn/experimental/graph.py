@@ -50,6 +50,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Final
 
 from ykn._core.canonical import digest, normalize
@@ -367,7 +368,11 @@ class GraphBuilder:
     # --- the layers below ---------------------------------------------------------
 
     def add_catalog(
-        self, entries: Iterable[Mapping[str, Any]], *, assume_complete: bool = False
+        self,
+        entries: Iterable[Mapping[str, Any]],
+        *,
+        assume_complete: bool = False,
+        root: Path | None = None,
     ) -> dict[str, str | None]:
         """Methods of static catalog entries; returns ``method_id -> subject revision``.
 
@@ -375,7 +380,9 @@ class GraphBuilder:
         the equations named by its citations; each required claim of its
         contract rests on the method. The catalog lists neither calls between
         methods nor library dependencies, so method nodes are incomplete
-        unless ``assume_complete``.
+        unless ``assume_complete``. Pass the same project root used by the
+        audit for ``x_dependency_files``. Unknown revisions with attachments
+        cannot be marked complete.
         """
         revisions: dict[str, str | None] = {}
         for entry in entries:
@@ -383,8 +390,20 @@ class GraphBuilder:
             spec = entry.get("spec")
             if not isinstance(method_id, str) or not isinstance(spec, Mapping):
                 continue
-            revisions[method_id] = subject_revision(entry)
+            revisions[method_id] = subject_revision(entry, root=root)
             method = self.add_node(f"method:{method_id}", complete=assume_complete)
+            if "x_dependency_files" in spec:
+                if revisions[method_id] is None:
+                    self.mark_incomplete(method)
+                else:
+                    for name in spec["x_dependency_files"]:
+                        # Keep identity stable when the file contents change.
+                        source = self.add_node(
+                            "dependency:file." + digest(name).split(":")[-1],
+                            complete=True,
+                            file=name if len(name) <= 500 else None,
+                        )
+                        self.add_edge(source, method, "uses")
             location = entry.get("location")
             path = location.rsplit(":", 1)[0] if isinstance(location, str) else None
             for item in spec.get("implementations") or []:

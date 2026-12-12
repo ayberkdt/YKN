@@ -11,8 +11,8 @@ reported ``unknown`` or ``heuristic``, each with a specific SE6xxx code.
 
 The negative cases start from a base certificate that cites synthetic
 ``formal_proof`` evidence for both proofs, so the base is ``certified`` and
-each verdict comes from the injected defect alone. No such proof exists in
-the repository (P6.1 is pending); the shipped example is ``heuristic``.
+each verdict comes from the injected defect alone. The shipped example
+remains ``heuristic`` because it cites neither proof.
 """
 
 from __future__ import annotations

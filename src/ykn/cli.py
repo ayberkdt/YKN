@@ -1605,6 +1605,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ykn",
         description="YKN: axiomatic research memory and evidence provenance.",
+        epilog="For the optional Rust workspace run 'ykn memory --help' (ykn-workspace wheel).",
     )
     parser.add_argument("--version", action="version", version=f"ykn {__version__}")
     commands = parser.add_subparsers(dest="command", metavar="<command>")
@@ -1993,6 +1994,18 @@ def main(
     ``transport`` and ``today`` replace the network transport and the clock
     of ``refs verify`` (tests inject a fake; no test reaches the network).
     """
+    arguments = sys.argv[1:] if argv is None else list(argv)
+    if arguments[:1] == ["memory"]:
+        from importlib import import_module
+
+        try:
+            memory_main = import_module("ykn_workspace.cli").main
+        except ModuleNotFoundError as exc:
+            if exc.name != "ykn_workspace":
+                raise
+            print("ykn memory requires the optional ykn-workspace wheel", file=sys.stderr)
+            return int(ExitCode.USAGE_ERROR)
+        return int(memory_main(arguments[1:]))
     parser = build_parser()
     try:
         args = parser.parse_args(None if argv is None else list(argv))

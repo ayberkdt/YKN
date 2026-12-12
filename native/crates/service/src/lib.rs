@@ -1,0 +1,366 @@
+#![forbid(unsafe_code)]
+use serde_json::{json, Value};
+use std::{collections::BTreeSet, path::Path};
+use ykn_domain::{invalid, Error, Id, Result};
+use ykn_kernel::{decide, Graph};
+use ykn_storage::Store;
+
+fn text<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
+    v[k].as_str()
+        .ok_or_else(|| Error::Invalid(format!("missing or invalid {k}")))
+}
+fn number(v: &Value, k: &str, default: i64) -> Result<i64> {
+    if v.get(k).is_none() {
+        Ok(default)
+    } else {
+        v[k].as_i64()
+            .ok_or_else(|| Error::Invalid(format!("invalid {k}")))
+    }
+}
+fn dispatch(path: &Path, v: &Value) -> Result<Value> {
+    let op = text(v, "op")?;
+    if op == "evaluate" {
+        let rows = v["cases"]
+            .as_array()
+            .ok_or_else(|| Error::Invalid("cases".into()))?;
+        let mut results = Vec::new();
+        for row in rows {
+            results.push(decide(
+                &row["requirement"],
+                row["evidence"]
+                    .as_array()
+                    .ok_or_else(|| Error::Invalid("evidence".into()))?,
+            )?);
+        }
+        return Ok(json!(results));
+    }
+    let mut db = Store::open(path, op == "init")?;
+    match op {
+        "init" => return Ok(json!({"schema_version":1})),
+        "stage" => {
+            return db.stage(
+                serde_json::from_value(v["records"].clone())?,
+                !matches!(v.get("dry_run"), Some(Value::Bool(false))),
+            )
+        }
+        "queue" => return Ok(json!({"items":db.queue()?})),
+        "review" => {
+            let accept = match text(v, "action")? {
+                "accept" => true,
+                "reject" => false,
+                _ => return invalid("action"),
+            };
+            return db.review(
+                serde_json::from_value(v["ids"].clone())?,
+                text(v, "key")?,
+                text(v, "actor")?,
+                accept,
+                None,
+            );
+        }
+        "doctor" => return db.doctor(),
+        "dump" => return db.dump(),
+        "reindex" => {
+            db.reindex()?;
+            return db.doctor();
+        }
+        "replay" => {
+            // Only a fresh, private restore target can be populated.
+            if db.dump()?["records"] != json!([]) {
+                return invalid("restore needs an empty workspace");
+            }
+            let archive = &v["archive"];
+            if archive["schema_version"] != 1 {
+                return invalid("archive schema");
+            }
+            let records = archive["records"]
+                .as_array()
+                .ok_or_else(|| Error::Invalid("records".into()))?;
+            for batch in records.chunks(1000) {
+                db.stage(
+                    batch
+                        .iter()
+                        .map(|x| serde_json::from_value(x["record"].clone()))
+                        .collect::<std::result::Result<_, _>>()?,
+                    false,
+                )?;
+            }
+            for b in archive["batches"]
+                .as_array()
+                .ok_or_else(|| Error::Invalid("batches".into()))?
+            {
+                let ids = records
+                    .iter()
+                    .filter(|r| r["seq"] == b["seq"])
+                    .map(|r| text(r, "pid").map(str::to_owned))
+                    .collect::<Result<Vec<_>>>()?;
+                db.review(
+                    ids,
+                    text(b, "key")?,
+                    text(b, "actor")?,
+                    text(b, "action")? == "accept",
+                    Some(number(b, "recorded_at", -1)?),
+                )?;
+            }
+            if &db.dump()? != archive {
+                return Err(Error::Integrity("archive replay mismatch".into()));
+            }
+            return db.doctor();
+        }
+        _ => {}
+    }
+    let project = text(v, "project")?;
+    Id::try_from(project.to_string())?;
+    let at = match v.get("as_of_seq") {
+        None | Some(Value::Null) => None,
+        Some(_) => Some(number(v, "as_of_seq", -1)?),
+    };
+    let policy = match v.get("policy") {
+        None => "development",
+        Some(_) => text(v, "policy")?,
+    };
+    if !matches!(policy, "release" | "development") {
+        return invalid("policy");
+    }
+    if op == "lookup" {
+        return db.lookup(
+            project,
+            &serde_json::from_value::<Vec<String>>(v["keys"].clone())?,
+            at,
+        );
+    }
+    let limit = number(v, "limit", 20)?;
+    if !(1..=200).contains(&limit) {
+        return invalid("limit");
+    }
+    if op == "impact" {
+        return db.affected(project, text(v, "key")?, db.sequence(at)?);
+    }
+    if op == "impact_file" {
+        return db.affected_file(project, text(v, "key")?, db.sequence(at)?);
+    }
+    if op == "search" {
+        let seq = db.sequence(at)?;
+        let mut keys = db.search(project, text(v, "query")?, seq, limit + 1)?;
+        let truncated = keys.len() > limit as usize;
+        keys.truncate(limit as usize);
+        let mut items = Vec::new();
+        if !keys.is_empty() {
+            let found = db.lookup(project, &keys, Some(seq))?;
+            for i in 0..keys.len() {
+                items.push(found["items"][i]["record"].clone());
+            }
+        }
+        return Ok(
+            json!({"items":items,"engine":"fts5","limit":limit,"snapshot":seq,"truncated":truncated}),
+        );
+    }
+    let s = db.snapshot(project, at)?;
+    let graph = Graph::new(&s.rows, &s.current, &s.corrupt);
+    let mut answer = match op {
+        "explain" => graph.explain(text(v, "key")?, policy)?,
+        "resume" | "ask" => {
+            let budget = number(v, "max_tokens", 1800)?;
+            if !(1..=1_000_000).contains(&budget) {
+                return invalid("max_tokens");
+            }
+            let mut keys = if op == "resume" {
+                let mut ks: Vec<_> = s
+                    .current
+                    .values()
+                    .filter(|k| {
+                        matches!(
+                            s.rows[*k].kind.as_str(),
+                            "decision" | "attempt" | "task" | "run" | "question" | "conjecture"
+                        )
+                    })
+                    .cloned()
+                    .collect();
+                ks.sort_by_key(|k| std::cmp::Reverse(s.order[k]));
+                ks
+            } else if v.get("key").is_some() {
+                vec![graph.resolve(text(v, "key")?)?]
+            } else {
+                db.search(project, text(v, "query")?, s.seq, limit + 1)?
+            };
+            let mut gaps = BTreeSet::new();
+            if op == "ask" && keys.len() > limit as usize {
+                gaps.insert("search truncated".to_string());
+                keys.truncate(limit as usize);
+            }
+            if keys.is_empty() {
+                gaps.insert("no matches".to_string());
+            }
+            let mut seen = BTreeSet::new();
+            let mut scheduled: BTreeSet<_> = keys.iter().cloned().collect();
+            let mut index = 0;
+            while index < keys.len() {
+                let k = keys[index].clone();
+                index += 1;
+                if !s.rows.contains_key(&k) {
+                    gaps.insert(format!("missing:{k}"));
+                    continue;
+                }
+                if !seen.contains(&k) {
+                    let c = graph.closure(&k);
+                    gaps.extend(c.gaps);
+                    for p in c.stale {
+                        gaps.insert(format!("stale:{p}"));
+                    }
+                    seen.extend(c.pins.iter().cloned());
+                    keys.extend(c.pins.into_iter().filter(|p| scheduled.insert(p.clone())));
+                }
+                keys.extend(
+                    graph
+                        .context_neighbors(&k)
+                        .into_iter()
+                        .filter(|p| scheduled.insert(p.clone())),
+                );
+                if s.rows[&k].kind == "claim" {
+                    let report = graph.explain(&k, policy)?;
+                    if report["decision"]["status"] != "supported" {
+                        gaps.insert(format!(
+                            "{}:{}",
+                            report["decision"]["status"].as_str().unwrap_or("unknown"),
+                            k
+                        ));
+                    }
+                    for e in report["evidence"].as_array().into_iter().flatten() {
+                        let key = text(e, "id")?.to_owned();
+                        if scheduled.insert(key.clone()) {
+                            keys.push(key);
+                        }
+                    }
+                }
+            }
+            let mut unique = BTreeSet::new();
+            let mut items = Vec::new();
+            let mut omitted = Vec::new();
+            let mut used = 0;
+            for pin in keys {
+                if !unique.insert(pin.clone()) {
+                    continue;
+                }
+                let Some(r) = s.rows.get(&pin) else { continue };
+                let mut entry = json!({"key":pin,"kind":r.kind,"text":r.text,"locator":r.locator,"artifact":r.artifact,"seq":s.order[&pin]});
+                if r.kind == "claim" {
+                    entry["decision"] = graph.explain(&pin, policy)?["decision"].clone();
+                    entry["scope"] = r.meta["scope"].clone();
+                }
+                if matches!(r.kind.as_str(), "evidence" | "attempt" | "run") {
+                    entry["outcome"] = r.meta["outcome"].clone();
+                }
+                let cost = (serde_json::to_vec(&entry)?.len() as i64 + 4) / 4;
+                if used + cost > budget {
+                    omitted.push(pin)
+                } else {
+                    used += cost;
+                    items.push(entry);
+                }
+            }
+            json!({"items":items,"omitted":omitted,"gaps":gaps,"policy":policy,
+                "coverage":if omitted.is_empty()&&gaps.is_empty(){"complete"}else{"partial"},
+                "max_tokens":budget,"token_estimate":used,"estimator":"items_utf8_div4","query":v.get("query").or(v.get("key"))})
+        }
+        _ => return invalid("unknown operation"),
+    };
+    answer["snapshot"] = json!(s.seq);
+    Ok(answer)
+}
+fn encode(result: Result<Value>) -> String {
+    match result {
+        Ok(value) => json!({"ok":true,"value":value}).to_string(),
+        Err(e) => {
+            let code = match e {
+                Error::Invalid(_) | Error::Json(_) => 2,
+                Error::Conflict(_) => 3,
+                Error::Integrity(_) => 4,
+                Error::Storage(_) | Error::Io(_) => 5,
+            };
+            json!({"ok":false,"code":code,"error":e.to_string()}).to_string()
+        }
+    }
+}
+pub fn request(root: &str, body: &str) -> String {
+    encode(if body.len() > 64 * 1024 * 1024 {
+        invalid("request exceeds 64 MiB")
+    } else {
+        serde_json::from_str(body)
+            .map_err(Error::from)
+            .and_then(|v| dispatch(Path::new(root), &v))
+    })
+}
+pub fn put(root: &str, bytes: &[u8]) -> String {
+    encode(
+        Store::open(Path::new(root), false)
+            .and_then(|db| db.put(bytes))
+            .map(Value::String),
+    )
+}
+pub fn exit_code(reply: &str) -> Option<i32> {
+    let value = serde_json::from_str::<Value>(reply).ok()?;
+    if value["value"]["ok"] == false || value["value"]["coverage"] == "partial" {
+        return Some(4);
+    }
+    value["code"].as_i64().map(|n| n as i32)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn indexed_impact_matches_recomputed_graph_across_revisions() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut store = Store::open(root.path(), true)?;
+        for revision in 1..=3 {
+            let rows = (0..32)
+                .map(|i| {
+                    let j = (i + 1) % 32;
+                    let relation = if revision == 1 || i % 4 != 0 {
+                        "uses"
+                    } else {
+                        "related_to"
+                    };
+                    serde_json::from_value(json!({
+                        "id":format!("id{i}"),"project":"p","rev":revision,"kind":"source",
+                        "text":"sample","locator":"file","links":[
+                            {"target":format!("id{j}@{revision}"),"relation":relation},
+                            {"target":format!("id{}@1",(i+3)%32),"relation":"candidate_for"}
+                        ]
+                    }))
+                })
+                .collect::<serde_json::Result<Vec<_>>>()?;
+            let staged = store.stage(rows, false)?;
+            let ids = staged["proposals"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .cloned()
+                .collect();
+            store.review(ids, &format!("commit{revision}"), "test", true, None)?;
+        }
+        for seq in 1..=3 {
+            let s = store.snapshot("p", Some(seq))?;
+            let graph = Graph::new(&s.rows, &s.current, &s.corrupt);
+            for key in s.current.keys().chain(s.rows.keys()) {
+                let indexed = store.affected("p", key, seq)?;
+                assert_eq!(indexed["affected"], json!(graph.impact(key)?));
+                assert_eq!(indexed["changed"], graph.resolve(key)?);
+                assert!(store.affected("other", key, seq).is_err());
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn malformed_input_does_not_initialize_storage() {
+        let root = tempfile::tempdir().unwrap();
+        for body in ["{", "[]", r#"{"op":"evaluate","cases":null}"#] {
+            assert_eq!(
+                exit_code(&request(root.path().to_str().unwrap(), body)),
+                Some(2)
+            );
+        }
+        assert_eq!(root.path().read_dir().unwrap().count(), 0);
+    }
+}

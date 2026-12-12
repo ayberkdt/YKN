@@ -1,0 +1,144 @@
+"""Offline owner CLI. Output is JSON even without --json."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import zipfile
+from collections.abc import Sequence
+from typing import Any
+
+from .api import Workspace, WorkspaceError
+from .execution import registry, replay
+from .git_source import ingest_git
+
+
+def _execute(a: argparse.Namespace) -> Any:
+    op = a.command
+    if op == "tools":
+        return registry()
+    if op in ("restore", "import"):
+        return Workspace.restore(a.archive, a.store, a.project).doctor()
+    db = Workspace.open(a.store, a.project, create=op == "init")
+    if op == "run":
+        return replay(
+            db,
+            a.tool,
+            a.claim,
+            policy=a.policy,
+            timeout_ms=a.timeout_ms,
+            approval=a.approve,
+            as_of_seq=a.at,
+        )
+    if op in ("init", "doctor"):
+        return db.doctor()
+    if op == "reindex":
+        return db.reindex()
+    if op == "ingest":
+        return db.ingest(a.files, dry_run=not a.stage)
+    if op == "ingest-git":
+        return ingest_git(db, a.repo, a.commit, a.files, dry_run=not a.stage)
+    if op == "review":
+        if not a.ids:
+            if a.action or a.actor or a.key:
+                raise WorkspaceError(2, "provide proposal IDs")
+            return db.proposals()
+        if not a.actor or not a.key or not a.action:
+            raise WorkspaceError(2, "review needs --actor, --key and --action")
+        return db.commit_proposals(a.ids, actor=a.actor, idempotency_key=a.key, action=a.action)
+    if op in ("export", "backup"):
+        return db.export(a.archive)
+    if op == "lookup":
+        return db.lookup(a.keys, as_of_seq=a.at)
+    if op == "impact":
+        return db.impact(a.value, as_of_seq=a.at, file=a.file)
+    if op == "explain":
+        return db.explain(a.value, policy=a.policy, as_of_seq=a.at)
+    if op == "search":
+        return db.search(a.value, limit=a.limit, as_of_seq=a.at)
+    if op == "resume":
+        return db.resume(max_tokens=a.budget, as_of_seq=a.at)
+    if op == "ask":
+        return db.ask(a.value, max_tokens=a.budget, as_of_seq=a.at, policy=a.policy, exact=a.exact)
+    raise WorkspaceError(2, "unsupported command")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="ykn-memory")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("tools")
+    for name in [
+        "run",
+        "init",
+        "ingest",
+        "ingest-git",
+        "review",
+        "lookup",
+        "search",
+        "ask",
+        "explain",
+        "resume",
+        "impact",
+        "doctor",
+        "export",
+        "backup",
+        "restore",
+        "import",
+        "reindex",
+    ]:
+        p = commands.add_parser(name)
+        p.add_argument("store")
+        p.add_argument("--project", default="default")
+        p.add_argument("--json", action="store_true", help="JSON is the default")
+        if name == "run":
+            p.add_argument("tool")
+            p.add_argument("claim")
+            p.add_argument("--timeout-ms", type=int, default=5000)
+            p.add_argument("--approve", help="exact fingerprint of the preview")
+            p.add_argument("--at", type=int)
+        if name == "ingest-git":
+            p.add_argument("repo")
+            p.add_argument("commit")
+        if name in {"ingest", "ingest-git"}:
+            p.add_argument("files", nargs="+")
+            group = p.add_mutually_exclusive_group()
+            group.add_argument("--dry-run", action="store_true", help="default")
+            group.add_argument("--stage", action="store_true")
+        if name == "review":
+            p.add_argument("ids", nargs="*")
+            p.add_argument("--actor")
+            p.add_argument("--key")
+            p.add_argument("--action", choices=["accept", "reject"])
+        if name in {"export", "backup", "restore", "import"}:
+            p.add_argument("archive")
+        if name in {"lookup", "search", "ask", "resume", "explain", "impact"}:
+            p.add_argument("--at", type=int)
+            if name == "lookup":
+                p.add_argument("keys", nargs="+")
+            elif name != "resume":
+                p.add_argument("value")
+        if name in {"explain", "ask", "run"}:
+            p.add_argument("--policy", choices=["development", "release"], default="development")
+        if name in {"resume", "ask"}:
+            p.add_argument("--budget", type=int, default=1800)
+        if name == "ask":
+            p.add_argument("--exact", action="store_true")
+        if name == "impact":
+            p.add_argument("--file", action="store_true", help="match declared project path")
+        if name == "search":
+            p.add_argument("--limit", type=int, default=20)
+    try:
+        result = _execute(parser.parse_args(argv))
+        print(json.dumps(result, sort_keys=True, ensure_ascii=True))
+        if isinstance(result, dict) and (
+            result.get("coverage") == "partial" or result.get("ok") is False
+        ):
+            return 4
+        return 0
+    except SystemExit as e:
+        return int(e.code or 0)
+    except (ValueError, TypeError, KeyError, RecursionError, OSError, zipfile.BadZipFile) as e:
+        code = e.code if isinstance(e, WorkspaceError) else 5 if isinstance(e, OSError) else 2
+        print(json.dumps({"code": code, "error": str(e)}), file=sys.stderr)
+        return code

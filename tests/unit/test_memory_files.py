@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import shutil
 from pathlib import Path
 
@@ -89,7 +88,10 @@ def test_crlf_line_ends_are_accepted() -> None:
         (b'---\n{"rev": NaN}\n---\n', 2, "SE1002", "nonfinite"),
         (b'---\n["not", "an", "object"]\n---\n', 2, "SE1001", "JSON object"),
         (b'---\n{"id": "x"}\n---\nok\n\xff\n', 5, "SE1001", "UTF-8"),
-        (b"---\n" + b"[" * 100_000 + b"\n---\n", 2, "SE1003", "nests too deeply"),
+        # PYTEST_CURRENT_TEST must fit in a Windows environment variable.
+        pytest.param(
+            b"---\n" + b"[" * 100_000 + b"\n---\n", 2, "SE1003", "nests too deeply", id="deep"
+        ),
     ],
 )
 def test_malformed_files_name_the_line(data: bytes, line: int, code: str, fragment: str) -> None:
@@ -204,15 +206,13 @@ def test_oversized_file_is_not_read(tmp_path: Path) -> None:
     assert (defect.path, defect.line, defect.code) == (f"{P}a@1.md", None, "SE1003")
 
 
+@pytest.mark.usefixtures("symlink_support")
 def test_symbolic_links_are_not_followed(tmp_path: Path) -> None:
     store, outside = tmp_path / "store", tmp_path / "outside"
     write(outside, f"{P}a@1.md", axiom("a"))
     store.mkdir()
-    try:
-        os.symlink(outside / f"{P}a@1.md", store / f"{P}a@1.md")
-        os.symlink(outside, store / "linked", target_is_directory=True)
-    except (OSError, NotImplementedError):
-        pytest.skip("symbolic links are not available")
+    (store / f"{P}a@1.md").symlink_to(outside / f"{P}a@1.md")
+    (store / "linked").symlink_to(outside, target_is_directory=True)
     loaded = load_store(store)
     assert loaded.files == ()
     assert sorted((d.path, d.code) for d in loaded.defects) == [

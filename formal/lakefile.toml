@@ -1,0 +1,6 @@
+name = "ykn"
+defaultTargets = ["Recurrence"]
+
+[[lean_lib]]
+name = "Recurrence"
+leanOptions = { warningAsError = true }

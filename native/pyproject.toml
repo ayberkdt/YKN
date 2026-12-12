@@ -1,0 +1,18 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "ykn-workspace"
+version = "0.1.0"
+requires-python = ">=3.11"
+description = "Local versioned research memory for YKN"
+license = {file = "LICENSE"}
+
+[project.scripts]
+ykn-memory = "ykn_workspace.cli:main"
+
+[tool.maturin]
+manifest-path = "crates/bindings/Cargo.toml"
+module-name = "ykn_workspace._native"
+python-source = "python"

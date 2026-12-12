@@ -8,7 +8,6 @@ the same digest and the same bytes. No test imports the scanned code.
 from __future__ import annotations
 
 import json
-import os
 import random
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
@@ -279,7 +278,7 @@ def test_collect_and_build_from_disk(tmp_path: Path) -> None:
     assert build_catalog(again.sources, settings=again.settings).catalog == _catalog()
 
 
-@pytest.mark.skipif(not hasattr(os, "symlink"), reason="no symbolic links")
+@pytest.mark.usefixtures("symlink_support")
 def test_symbolic_links_are_not_followed(tmp_path: Path) -> None:
     root = _project(tmp_path)
     outside = tmp_path.parent / f"{tmp_path.name}-outside"

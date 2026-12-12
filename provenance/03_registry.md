@@ -88,4 +88,4 @@ MVP bellekte dizin ve JSON dosyaları kullanır. Ölçüm gerektirdiğinde salt 
 
 Ölçek kıyaslaması 100, 1 000, 10 000 ve 100 000 sentetik kayıtla yapılır; dizin boyutu, kurulum süresi, sorgu gecikmesinin ortancası ve 95. yüzdeliği ile bellek raporlanır. Ölçümden önce başarım vaadi verilmez.
 
-P2 durumu: yukarıdaki kabul testlerinden kurulu wheel'in kaynaklarından üretilen dizin ve eksik isteğe bağlı eklenti dışındakiler `tests/` altında yazıldı ([VERIFICATION.md](../VERIFICATION.md)). Ölçek kıyaslaması (P2.6) çalıştırılmadı; sayı yoktur.
+Kurulu wheel ve kaynak dağıtımından ayrı ayrı katalog oluşturma ve karşılaştırma [temiz kurulum denetiminde](../tools/check_install.py) çalıştı ([V-109](../VERIFICATION.md)). Eksik isteğe bağlı eklenti senaryosu açık. [Kıyaslama betiği](../benchmarks/catalog_scale.py) dört boyutta çalıştırıldı. [V-107](../VERIFICATION.md) ölçüm kapsamını ve sonuçları verir.

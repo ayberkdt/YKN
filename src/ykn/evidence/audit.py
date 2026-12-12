@@ -575,11 +575,15 @@ def run_audit(
 
     # Claims, one by one.
     claim_rows: list[dict[str, Any]] = []
+    revisions = {
+        key: subject_revision(entry, root=config.root)
+        for key, entry in methods.items()
+        if key in claimed_methods
+    }
     for claim_id in sorted(claims):
         source = claims[claim_id]
         claim = source.claim
-        method_entry = methods.get(claim.method_id)
-        current = None if method_entry is None else subject_revision(method_entry)
+        current = revisions.get(claim.method_id)
         items: list[dict[str, Any]] = []
         rows: list[dict[str, Any]] = []
         for judged in by_claim.get(claim_id, []):

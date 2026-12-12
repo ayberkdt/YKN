@@ -15,9 +15,23 @@ Bu hipotezler altında üçgen eşitsizliği yinelemeyi verir:
 
 $$E_v = \lVert \hat f_v(\hat z) - f_v(z)\rVert \le \lVert \hat f_v(\hat z) - f_v(\hat z)\rVert + \lVert f_v(\hat z) - f_v(z)\rVert \le \varepsilon_v + \sum_{u \in pa(v)} L_{vu} E_u .$$
 
-Kök düğümlerin hatası `E_r` girdi olarak verilir. Topolojik sırayla tümevarım `B_v = ε_v + Σ L_vu B_u` değerinin `E_v` için üst sınır olduğunu gösterir. Bu bir ispat taslağıdır; Lean'de biçimselleştirilmemiştir.
+Kök düğümlerin hatası `E_r` girdi olarak verilir. Topolojik sırayla tümevarım `B_v = ε_v + Σ L_vu B_u` değerinin `E_v` için üst sınır olduğunu gösterir. [Lean ispatı](../formal/Recurrence.lean) bu toplamın üstünde kalan bütçeleri de kapsar.
 
 Hipotezler uygulamada şunları gerektirir. `L_vu` çıktı birimi bölü girdi birimi taşır ve hatalar aynı normda ölçülür. H3'ün ayrı ayrı kısmi sabitlerle yazılabilmesi için `D_v` çarpım kümesi ya da dışbükey olmalıdır. Pertürbasyon bir dalı aşabiliyorsa H4 doğrulanmış dal kapsamasıyla gösterilir; gösterilemiyorsa sonuç `unknown`dur. Sonsuz ya da taşan değer `unbounded` ya da `unknown` raporlanır (`SE6002`); iyimser bir sonlu değere çevrilmez.
+
+## P6.1 yineleme ispatı
+
+`formal/` dizininde `lake build` çalıştırılır. Lean 4.33.1 yalnızca `Init` modülünü kullanır. `#guard_msgs` her derlemede teorem ve rasyonel aritmetik yardımcı ispatının aksiyom listelerini denetler. Kayıt [V-106](../VERIFICATION.md) içindedir.
+
+| Matematiksel koşul | `YKN.recurrence` içindeki karşılığı |
+|---|---|
+| H1 | Düğümler `Fin n` ile numaralanır. Her ebeveynin sıra numarası daha küçüktür. `ValidAt.input` girdi hatası için doğrudan bir üst sınır ister. |
+| H2 | `ValidAt.step` içindeki `localError` her geçerli atamada yaklaşık ve ideal işlemin uzaklığını sınırlar. `ideal` ve `computed` bu işlevleri iki yürütmenin değerlerine bağlar. |
+| H3 | `lip` yalnızca sayılan ebeveynlerin uzaklıklarını kullanır. `weighted_mono` negatif olmayan katsayılarla her ebeveyn hatasının yerine üst sınırını koyar. |
+| H4 | `D`, ebeveyn girdilerine ait bölgenin tam atamalar üzerindeki karşılığıdır. Hem `coveredX` hem `coveredY` gerekir. |
+| Sonuç | Düğüm uzaklığının üçgen eşitsizliği, `Laws` sıralama kuralları ve her işlemde `ε + Σ L B ≤ B_v` altında her düğümde `E_v ≤ B_v` elde edilir. |
+
+Her düğümün değer tipi ve uzaklığı ayrı seçilebilir. Hatalar ve katsayılar ortak bir sayı tipindedir. `YKN.ratLaws` sıralama kurallarını `Rat` için sağlar. Bir uygulama normu, birimleri, isimlerin sıra numaralarına eşlenmesini ve atamaların yürütmeyle uyuştuğunu ayrıca gerekçelendirmelidir. Teorem kayan nokta işlemlerini, Python kodunu, JSON okuyucusunu veya dışa yuvarlamanın doğru yapıldığını doğrulamaz.
 
 ### SSS-PRV-008: Sertifikalı sınır bağımsız denetleyiciden geçer
 
@@ -65,7 +79,7 @@ Sertifika biçimi [bound_certificate](../schemas/bound_certificate.schema.json),
 
 Öncelik `rejected` > `unknown` > `heuristic` > `certified` sırasıdır. Raporda her önkoşul (H1 çizge, H2 her `ε_v`, H3 her `L_vu`, girdi hatası, H4 dal kapsaması, iki ispat) adıyla ve durumuyla açıkça listelenir. H4 için tanım kümesi, girdi düğümünün adını taşıyan boyutta o girdinin hata sınırı kadar genişletilerek sınanır.
 
-P6.1 (Lean ispatı) yapılmamıştır; bu depoda Lean kurulu değildir ve biçimsel ispat yoktur. Bu yüzden şu anki üreticinin verdiği her sertifika `pending` ispat durumu taşır ve denetleyici en iyi durumda `heuristic` (`SE6015`) döndürür. `certified` kararı yalnızca testlerdeki sentetik `formal_proof` kayıtlarıyla üretilir; bu, denetleyicinin karar mantığını sınar, bir ispatın varlığını göstermez.
+P6.1 teoreminin belirli bir hesapla eşlemesi ve denetleyicinin sağlamlık ispatı hâlâ açıktır. Üretici iki ispat alanını da varsayılan olarak `pending` bırakır. Bu durumda en iyi karar `heuristic` (`SE6015`) olur. Testlerdeki sentetik `formal_proof` kayıtları yalnızca `certified` karar mantığını sınar.
 
 ## Araştırma soruları ve karşılaştırma
 

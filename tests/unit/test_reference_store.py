@@ -200,14 +200,18 @@ def test_malformed_files_get_schema_diagnostics(tmp_path: Path, content: object,
     assert code in codes(tmp_path, write(tmp_path, "refs.json", content))
 
 
-def test_limits_missing_files_and_links(tmp_path: Path) -> None:
+def test_limits_missing_files_and_encoding(tmp_path: Path) -> None:
     assert codes(tmp_path, "missing.json") == ["SE1001"]
     big = tmp_path / "big.json"
     big.write_bytes(b"[" + b" " * MAX_REFERENCE_FILE_BYTES + b"]")
     assert codes(tmp_path, "big.json") == ["SE1003"]
+    (tmp_path / "bad.json").write_bytes(b"\xff\xfe")
+    assert codes(tmp_path, "bad.json") == ["SE1001"]
+
+
+@pytest.mark.usefixtures("symlink_support")
+def test_reference_link_is_rejected(tmp_path: Path) -> None:
     target = tmp_path / "target.json"
     target.write_text("[]", encoding="utf-8")
     (tmp_path / "link.json").symlink_to(target)
     assert codes(tmp_path, "link.json") == ["SE1003"]
-    (tmp_path / "bad.json").write_bytes(b"\xff\xfe")
-    assert codes(tmp_path, "bad.json") == ["SE1001"]

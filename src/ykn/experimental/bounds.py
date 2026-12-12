@@ -19,10 +19,9 @@ Two layers:
   ``schemas/bound_certificate.schema.json``. The certificate is verified by
   :mod:`ykn.experimental.certificate`, which does not import this module.
 
-No formal proof of the recurrence exists (P6.1 pending). A produced
-certificate therefore records both proofs as ``pending`` unless the caller
-cites ``formal_proof`` evidence, and the independent checker reports it as
-``heuristic`` at best.
+The Lean recurrence theorem is conditional on the mathematical hypotheses.
+Its application to any particular computation and the checker itself each
+require separate evidence. Both proof fields default to ``pending``.
 """
 
 from __future__ import annotations

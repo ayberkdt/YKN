@@ -1,5 +1,9 @@
 # Ertelenenler ve açılma koşulları
 
+12 Aralık 2026 güncellemesi. [ADR-0010](../decisions/ADR-0010-native-workspace.md) ile
+[Rust çalışma alanı](../native/README.md) açıldı. Aşağıdaki dil koşulu yalnızca
+mevcut Python not komutlarının yeniden yazılmasına uygulanır.
+
 Aşağıdaki teknikler 10 Aralık 2026 tarihli "Scientific Memory Infrastructure" tasarım paketinde ayrıntılı anlatılmıştı. Hiçbiri reddedilmedi; her biri ölçülen bir ihtiyaca bağlandı. Bu belge neyin neden beklediğini ve hangi ölçümle açılacağını söyler. Koşulu sağlanmadan bunlardan biri için kod yazılmaz.
 
 | Teknik | Açılma koşulu | Açılırsa ilk adım |

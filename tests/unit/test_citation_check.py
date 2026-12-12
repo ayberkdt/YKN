@@ -136,6 +136,7 @@ def test_malformed_sidecars_are_schema_errors(project: Path, body: str, fragment
     assert report.outcome is Outcome.SCHEMA_ERROR
 
 
+@pytest.mark.usefixtures("symlink_support")
 def test_sidecar_links_out_of_the_project_are_not_followed(project: Path, tmp_path: Path) -> None:
     outside = tmp_path / "outside.method.json"
     outside.write_text('{"method_id": "example.a.b", "citations": []}', encoding="utf-8")

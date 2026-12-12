@@ -6,7 +6,9 @@ the revision of the code asked about; a difference makes the evidence
 
 * the ``method_id``,
 * the contract ``revision`` (an integer that grows when the meaning of the
-  contract changes), and
+  contract changes),
+* the bytes of any explicit project-relative ``x_dependency_files`` (including
+  helpers, verification sources and the registered test implementations), and
 * every implementation's ``symbol``, ``backend`` and ``source_digest`` (the
   AST digest the scanner records, insensitive to layout and comments),
 
@@ -18,15 +20,45 @@ its evidence can never be ``applicable``, only ``unknown``.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from ykn._core.canonical import digest
+from ykn._core.config import ConfigError, project_path
 
 __all__ = ["subject_revision"]
 
 
-def subject_revision(entry: Mapping[str, Any]) -> str | None:
+def _dependencies(root: Path, files: list[str]) -> dict[str, str] | None:
+    # Bound the total work requested by a single, possibly untrusted sidecar.
+    remaining = 32 * 1024 * 1024
+    result: dict[str, str] = {}
+    for name in files:
+        if not isinstance(name, str) or ":" in name or "\\" in name or name in result:
+            return None
+        try:
+            path = project_path(root, name)
+            if not path.is_file() or path.relative_to(root).as_posix() != name:
+                return None
+            for part in [path, *path.parents]:
+                if part == root:
+                    break
+                if part.is_symlink() or getattr(part.lstat(), "st_file_attributes", 0) & 0x400:
+                    return None
+            with path.open("rb") as stream:
+                data = stream.read(remaining + 1)
+            remaining -= len(data)
+            if remaining < 0:
+                return None
+        except (ConfigError, OSError, RuntimeError, ValueError):
+            return None
+        result[name] = "sha256:" + hashlib.sha256(data).hexdigest()
+    return result
+
+
+def subject_revision(entry: Mapping[str, Any], *, root: Path | None = None) -> str | None:
     """The subject revision of the catalog ``entry`` of a method, or ``None`` (module notes)."""
     spec = entry.get("spec")
     if not isinstance(spec, Mapping):
@@ -45,10 +77,16 @@ def subject_revision(entry: Mapping[str, Any]) -> str | None:
     revision = spec.get("revision")
     if not isinstance(revision, int) or isinstance(revision, bool):
         return None
-    return digest(
-        {
-            "method_id": entry.get("method_id"),
-            "revision": revision,
-            "implementations": sorted(parts),
-        }
-    )
+    body = {
+        "method_id": entry.get("method_id"),
+        "revision": revision,
+        "implementations": sorted(parts),
+    }
+    files = spec.get("x_dependency_files", [])
+    if not isinstance(files, list) or len(files) > 256:
+        return None
+    if files:
+        if root is None or (dependencies := _dependencies(root, files)) is None:
+            return None
+        body["dependencies"] = dependencies
+    return digest(body)

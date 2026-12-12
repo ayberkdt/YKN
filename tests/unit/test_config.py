@@ -97,6 +97,7 @@ def test_oversized_configuration_is_refused(tmp_path: Path) -> None:
         load_config(path)
 
 
+@pytest.mark.usefixtures("symlink_support")
 def test_project_path_refuses_links_out_of_the_project(tmp_path: Path) -> None:
     root = tmp_path / "project"
     root.mkdir()
@@ -104,7 +105,10 @@ def test_project_path_refuses_links_out_of_the_project(tmp_path: Path) -> None:
     (root / "link.json").symlink_to(tmp_path / "secret.json")
     with pytest.raises(ConfigError, match="leaves the project"):
         project_path(root, "link.json")
-    assert project_path(root, "inside.json") == root / "inside.json"
+
+
+def test_project_path_accepts_a_local_file(tmp_path: Path) -> None:
+    assert project_path(tmp_path, "inside.json") == tmp_path / "inside.json"
 
 
 def test_runs_key_is_a_relative_path(tmp_path: Path) -> None:

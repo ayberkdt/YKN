@@ -2,6 +2,12 @@
 
 Fazlar bağımlılık sırasına göre dizilmiştir; takvim ya da tamamlanma taahhüdü içermez. Her faz, kabul testleri önceden yazılmış iş paketlerinden oluşur ve bir kapıyla kapanır. Bir fazın testlerinin geçmesi başka bir fazın tamamlandığını göstermez.
 
+## Rust çalışma alanı ve pilot
+
+Kullanıcının seçtiği ilk pilot Uncertis. [Özgün iş paketleri ve güncel durum](native/README.md)
+WP00–WP15 numaralarını korur. Aşağıdaki P0–P8 numaraları Python SDK planına aittir.
+[Pilot raporunda](adoption/uncertis.md) P3.6 denetimleri, kalan kapsam ve tekrarlama adımları bulunur.
+
 ## Fazlar
 
 | Faz | Teslim | Sürüm | Tür |
@@ -81,7 +87,7 @@ M1 paket iskeletini (P0) bekler. M2'nin kod bağı statik kataloğu (P2) bekler;
 | P2.3 | Dizin kurucu ve `catalog build`, `catalog check` | İki işletim sisteminde aynı özet |
 | P2.4 | Üç değerli mantık ve denetleyici kaydı | Üstveri ifadesi çalıştırılmaz; izinli olmayan denetleyici reddedilir |
 | P2.5 | `method find`, `show`, `compare` | Yanıtlar şemaya uyar; sayfalama kararlı |
-| P2.6 | Ölçek kıyaslaması | Dört boyutta ölçüm raporu |
+| P2.6 | [Ölçek kıyaslaması](benchmarks/catalog_scale.py) | Dört boyutta ölçüm raporu [V-107](VERIFICATION.md) · `verified in scope` |
 | P2.7 | E1 pilotu: 8–12 görev, A ve D kolları | Protokol önceden yazılmış; sonuç ve açıklama maliyeti raporlanmış |
 
 ### P3: kanıt
@@ -104,7 +110,7 @@ M1 paket iskeletini (P0) bekler. M2'nin kod bağı statik kataloğu (P2) bekler;
 | P4.3 | Dört kipte ek yük kıyaslaması | Rapor |
 | P5.1 | Dışa aktarma paketi; PROV ve RO-Crate eşlemesi | Dış doğrulayıcılardan geçer ya da "kısmi" etiketlenir |
 | P5.2 | Soru üretimi ve elle yazılmış iş akışı şablonları | Bilinen girdi yeniden sorulmaz |
-| P6.1 | Yinelemenin Lean ispatı | `sorry` yok; aksiyom listesi kayıtlı |
+| P6.1 | [Yinelemenin Lean ispatı](formal/Recurrence.lean) | `sorry` yok, aksiyom listesi [V-106](VERIFICATION.md) · `verified in scope` |
 | P6.2 | Sertifika biçimi ve bağımsız denetleyici | Olumsuz testlerin tamamı |
 | P7.1 | Olay modeli ve korumacı etki algoritması | Eklenmiş hata kümesinde kritik kaçırma sayısı raporlanmış |
 | P7.2 | Plan kurucu: açgözlü ve kesin | Taban çizgileriyle karşılaştırma |

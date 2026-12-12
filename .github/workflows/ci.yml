@@ -35,10 +35,37 @@ jobs:
       - run: python -m pytest -q
       - run: python tools/check_blueprint.py
 
+  native:
+    name: Rust workspace / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: rustup toolchain install 1.91.1 --profile minimal --component clippy,rustfmt
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --release --locked --all-targets -- -D warnings
+      - run: cargo test --workspace --release --locked
+      - run: cargo build --release --locked -p ykn-cli
+      - run: python -m pip install .. maturin==1.16.0 pytest
+      - run: maturin build --release --locked -i python
+      - run: python -m pip install --no-index --find-links target/wheels ykn-workspace
+      - run: python -I -m ykn memory --help
+      - run: python -m pytest -q tests
+
   package:
     # Builds the sdist and, from it, the wheel (python -m build does both in
-    # that order), installs the wheel into a clean venv outside the checkout
-    # and smoke-tests the installed distribution (SSS-PKG-002).
+    # that order), then checks both distributions independently (SSS-PKG-002).
     name: Build and clean install
     runs-on: ubuntu-latest
     steps:
@@ -50,34 +77,5 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install build
       - run: python -m build
-      - name: Install the wheel in a clean venv and import ykn
-        run: |
-          set -euo pipefail
-          ls -l dist
-          python -m venv "$RUNNER_TEMP/clean"
-          VENV="$RUNNER_TEMP/clean"
-          "$VENV/bin/python" -m pip install "$(ls "$GITHUB_WORKSPACE"/dist/*.whl)"
-          cd "$RUNNER_TEMP"
-          "$VENV/bin/python" -m pip check
-          "$VENV/bin/python" - <<'PY'
-          import importlib.metadata as md
-          import importlib.resources as res
-          import pathlib
-          import sys
-
-          import ykn
-
-          prefix = pathlib.Path(sys.prefix).resolve()
-          location = pathlib.Path(ykn.__file__).resolve()
-          assert location.is_relative_to(prefix), (location, prefix)
-          assert ykn.__version__ == md.version("ykn"), ykn.__version__
-          meta = md.metadata("ykn")
-          assert meta["License-Expression"] == "BSD-3-Clause", meta["License-Expression"]
-          assert meta["Requires-Python"] == ">=3.11", meta["Requires-Python"]
-          assert res.files("ykn").joinpath("py.typed").is_file()
-          licenses = [f for f in md.files("ykn") if "licenses" in f.parts]
-          assert any(f.name == "LICENSE" for f in licenses), licenses
-          print("ykn", ykn.__version__, "from", location)
-          PY
-          "$VENV/bin/ykn" --version
-          "$VENV/bin/python" -m ykn --version
+      - name: Check clean installs and compare catalogs
+        run: python tools/check_install.py

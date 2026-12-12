@@ -6,6 +6,10 @@ build/
 dist/
 
 # Araç önbellekleri
+formal/.lake/
+native/target/
+native/python/ykn_workspace/_native*.pyd
+native/python/ykn_workspace/_native*.so
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
@@ -22,7 +26,7 @@ venv/
 .DS_Store
 Thumbs.db
 
-# Not dizini (türev; `ykn index build` yeniden kurar, ADR-0008)
+# Yerel veriler. Yalnızca not dizini türevdir. Rust çalışma alanını yedekle.
 .ykn/
 
 # Kod kataloğu (türev; `ykn catalog build` yeniden kurar, ADR-0003)

@@ -184,7 +184,7 @@ class Recorder:
             self.catalog_problem = "the catalog has conflicting declarations; nothing is recorded"
         else:
             for entry in built.catalog["methods"]:
-                self.revisions[entry["method_id"]] = subject_revision(entry)
+                self.revisions[entry["method_id"]] = subject_revision(entry, root=project.root)
         state = work_tree_state(project.root)
         self.work_tree = {
             "status": state.status,

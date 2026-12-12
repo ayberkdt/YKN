@@ -1,5 +1,8 @@
 # Mimari karar kayıtları
 
+[ADR-0010](ADR-0010-native-workspace.md) Rust çalışma alanı ve Uncertis için uygulanıyor.
+Bu alanın depolama ve dil kararı 0008 ve 0009'dan ayrılır. Aşağıdaki tablo ilk önerileri korur.
+
 Aşağıdaki kararlar **Önerildi** durumundadır; iki istisna vardır: ADR-0001'in lisans kısmı (BSD-3-Clause, sahibi 10 Aralık 2026'da seçti) ve ADR-0007'nin ad kısmı (YKN, sahibi 11 Aralık 2026'da belirledi). Her biri v0.1'de açık bırakılmış ya da belgeler arasında çelişen bir noktayı kapatmak için yazılmıştır. Onaylanan karar `Kabul edildi` durumuna geçer; değişen karar düzenlenmez, yeni bir ADR onun yerine geçer ([SSS-DOC-003](../standards/05_docs_governance.md)).
 
 | ADR | Karar | Öneri | Engellediği faz |

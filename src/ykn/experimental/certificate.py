@@ -37,12 +37,11 @@ Verdicts (``certificate_status`` in the data model):
     The arithmetic and structure are re-checked, but some backing is missing:
     a local value has no applicable evidence (missing, stale, out of scope,
     not passed, or an empirical kind), or a formal proof is not established.
-    While the Lean proof of the recurrence (P6.1) is pending this is the best
-    verdict any real certificate can get.
+    The Lean recurrence theorem alone cannot establish either proof field.
 ``certified``
     Every check passed and the certificate cites passing ``formal_proof``
-    evidence for both the recurrence and the checker. No such proof exists in
-    this repository; the verdict is reachable only with such a citation.
+    evidence for both the recurrence and the checker. The checker proof and
+    the correspondence between the Lean model and Python remain open.
 
 What the checker does not do: it does not establish H2-H4 (the evidence
 entries do), it does not compare the embedded evidence summaries with an

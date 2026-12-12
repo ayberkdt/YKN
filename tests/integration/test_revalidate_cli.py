@@ -210,12 +210,10 @@ def test_usage_errors_are_exit_two(capsys: pytest.CaptureFixture[str], tmp_path:
     assert code == 2
 
 
+@pytest.mark.usefixtures("symlink_support")
 def test_symlinked_input_is_refused(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     link = tmp_path / "link.json"
-    try:
-        link.symlink_to(CHANGED)
-    except OSError:
-        pytest.skip("symbolic links not available")
+    link.symlink_to(CHANGED)
     code, doc = run_json(capsys, "revalidate", "impact", "--graph", GRAPH, "--changed", str(link))
     assert code == 2
     assert doc["error"]["kind"] == "bad_input"
