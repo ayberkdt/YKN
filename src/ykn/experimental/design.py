@@ -37,7 +37,7 @@ from __future__ import annotations
 import itertools
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Final
 
@@ -367,78 +367,128 @@ def plan_experiments(design: Design, budget: float | None = None) -> dict[str, A
     }
 
 
-#: Most parameters :func:`sensitivity` perturbs (priors first, then the error
-#: rates of the experiments the plan or the top of the ranking uses).
+#: Most single-parameter changes :func:`sensitivity` tries (priors first, then
+#: the error rates of the experiments the plan or the top of the ranking uses).
 MAX_SENSITIVITY_PARAMETERS: Final = 64
 
+#: Most two-parameter changes :func:`sensitivity` tries.
+MAX_SENSITIVITY_PAIRS: Final = 512
 
-def _perturbed(design: Design, delta: float) -> list[tuple[str, str, Design]]:
-    out: list[tuple[str, str, Design]] = []
-    for hid, prior in design.priors.items():
-        for sign, value in (("-", prior - delta), ("+", prior + delta)):
-            clipped = min(1.0, max(0.0, value))
-            if clipped != prior:
-                priors = {**design.priors, hid: clipped}
-                out.append((f"prior {hid}", sign, replace(design, priors=priors)))
+_Edit = tuple[str, str, Callable[[Design], Design]]
+
+
+def _clipped(base: float, delta: float) -> list[tuple[str, float]]:
+    out = []
+    for sign, value in (("-", base - delta), ("+", base + delta)):
+        clipped = min(1.0, max(0.0, value))
+        if clipped != base:
+            out.append((sign, clipped))
     return out
 
 
-def _rate_changes(
-    design: Design, ids: Sequence[str], delta: float
-) -> list[tuple[str, str, Design]]:
-    out: list[tuple[str, str, Design]] = []
+def _set_prior(hid: str, value: float) -> Callable[[Design], Design]:
+    def apply(design: Design) -> Design:
+        return replace(design, priors={**design.priors, hid: value})
+
+    return apply
+
+
+def _set_rate(index: int, j: int, field: str, value: float) -> Callable[[Design], Design]:
+    def apply(design: Design) -> Design:
+        experiment = design.experiments[index]
+        tests = list(experiment.tests)
+        old = tests[j]
+        tests[j] = (
+            replace(old, p_pass_if_true=value)
+            if field == "p_pass_if_true"
+            else replace(old, p_pass_if_false=value)
+        )
+        experiments = list(design.experiments)
+        experiments[index] = replace(experiment, tests=tuple(tests))
+        return replace(design, experiments=tuple(experiments))
+
+    return apply
+
+
+def _edits(design: Design, watched: Sequence[str], delta: float) -> list[_Edit]:
+    out: list[_Edit] = []
+    for hid, prior in design.priors.items():
+        out += [(f"prior {hid}", s, _set_prior(hid, v)) for s, v in _clipped(prior, delta)]
     for index, experiment in enumerate(design.experiments):
-        if experiment.experiment_id not in ids:
+        if experiment.experiment_id not in watched:
             continue
         for j, test in enumerate(experiment.tests):
             for field in ("p_pass_if_true", "p_pass_if_false"):
-                base = getattr(test, field)
-                for sign, value in (("-", base - delta), ("+", base + delta)):
-                    clipped = min(1.0, max(0.0, value))
-                    if clipped == base:
-                        continue
-                    tests = list(experiment.tests)
-                    tests[j] = replace(test, **{field: clipped})
-                    experiments = list(design.experiments)
-                    experiments[index] = replace(experiment, tests=tuple(tests))
-                    name = f"{field} {experiment.experiment_id}/{test.hypothesis}"
-                    out.append((name, sign, replace(design, experiments=tuple(experiments))))
+                name = f"{field} {experiment.experiment_id}/{test.hypothesis}"
+                out += [
+                    (name, s, _set_rate(index, j, field, v))
+                    for s, v in _clipped(getattr(test, field), delta)
+                ]
     return out
 
 
 def sensitivity(design: Design, budget: float | None = None, delta: float = 0.1) -> dict[str, Any]:
-    """Does the plan change when one prior or one error rate moves by ``delta``?
+    """Does the plan change when priors or error rates move by ``delta``?
 
-    One parameter at a time, both directions, clipped to ``[0, 1]``. A change
-    is reported when the chosen set of experiments or its first step differs
-    from the unperturbed plan. The plan's total gain over all perturbations is
-    given as a range. Priors come first, then the error rates of the
-    experiments in the plan and in the top five of the ranking, at most
-    :data:`MAX_SENSITIVITY_PARAMETERS` perturbed designs.
+    Every parameter is moved alone, both directions, clipped to ``[0, 1]``;
+    then every pair of two different parameters is moved together (all four
+    sign combinations). A change is reported when the chosen set of
+    experiments or its first step differs from the unperturbed plan. A pair is
+    listed under ``joint_changes`` only when neither of its two moves changes
+    the plan alone, so the list shows interactions, not repeats. Priors come
+    first, then the error rates of the experiments in the plan and in the top
+    five of the ranking; at most :data:`MAX_SENSITIVITY_PARAMETERS` single and
+    :data:`MAX_SENSITIVITY_PAIRS` paired changes are tried, and ``truncated``
+    says when the limit cut the search. Three or more parameters moved at once
+    are not explored. The plan's total gain over every change tried is given
+    as a range.
     """
     if not 0.0 < delta <= 0.5:
         raise ValueError("delta must be in (0, 0.5]")
     base = plan_experiments(design, budget)
     chosen = [s["experiment_id"] for s in base["plan"]]
     watched = list(dict.fromkeys([*chosen, *(r["experiment_id"] for r in base["ranking"][:5])]))
-    variants = [*_perturbed(design, delta), *_rate_changes(design, watched, delta)]
-    cut = len(variants) > MAX_SENSITIVITY_PARAMETERS
-    changes: list[dict[str, Any]] = []
+    edits = _edits(design, watched, delta)
+    singles = edits[:MAX_SENSITIVITY_PARAMETERS]
     gains = [float(base["plan_gain_bits"])]
-    for name, sign, variant in variants[:MAX_SENSITIVITY_PARAMETERS]:
+
+    def run(variant: Design) -> list[str] | None:
         plan = plan_experiments(variant, budget)
-        steps = [s["experiment_id"] for s in plan["plan"]]
         gains.append(float(plan["plan_gain_bits"]))
-        if set(steps) != set(chosen) or steps[:1] != chosen[:1]:
+        steps = [s["experiment_id"] for s in plan["plan"]]
+        return steps if set(steps) != set(chosen) or steps[:1] != chosen[:1] else None
+
+    changes: list[dict[str, Any]] = []
+    moved: set[tuple[str, str]] = set()
+    for name, sign, apply in singles:
+        steps = run(apply(design))
+        if steps is not None:
+            moved.add((name, sign))
             changes.append(
                 {"parameter": name, "direction": sign, "first": steps[:1], "plan": steps}
             )
+    pairs = [(a, b) for i, a in enumerate(singles) for b in singles[i + 1 :] if a[0] != b[0]]
+    joint: list[dict[str, Any]] = []
+    for a, b in pairs[:MAX_SENSITIVITY_PAIRS]:
+        if (a[0], a[1]) in moved or (b[0], b[1]) in moved:
+            continue
+        steps = run(b[2](a[2](design)))
+        if steps is not None:
+            joint.append(
+                {
+                    "parameters": [[a[0], a[1]], [b[0], b[1]]],
+                    "first": steps[:1],
+                    "plan": steps,
+                }
+            )
     return {
         "delta": delta,
-        "parameters_checked": min(len(variants), MAX_SENSITIVITY_PARAMETERS),
-        "truncated": cut,
-        "stable": not changes,
+        "parameters_checked": len(singles),
+        "pairs_checked": min(len(pairs), MAX_SENSITIVITY_PAIRS),
+        "truncated": len(edits) > MAX_SENSITIVITY_PARAMETERS or len(pairs) > MAX_SENSITIVITY_PAIRS,
+        "stable": not changes and not joint,
         "changes": changes,
+        "joint_changes": joint,
         "plan_gain_bits_range": [_bits(min(gains)), _bits(max(gains))],
-        "note": "one parameter at a time; joint changes are not explored",
+        "note": "one and two parameters at a time; three or more together are not explored",
     }

@@ -226,14 +226,19 @@ def _cmd_design(args: argparse.Namespace) -> tuple[int, dict[str, Any], list[str
     sens = plan["sensitivity"]
     if sens["stable"]:
         lines.append(
-            f"stable: no single prior or error rate moved by {sens['delta']:g} changes the plan"
+            f"stable: no prior or error rate, alone or in pairs, moved by {sens['delta']:g}"
+            " changes the plan"
         )
     else:
-        lines.append(f"sensitive to {len(sens['changes'])} change(s) of {sens['delta']:g}:")
-        lines += [
-            f"  {c['parameter']} {c['direction']}: plan {', '.join(c['plan']) or '(empty)'}"
-            for c in sens["changes"][:10]
+        found = len(sens["changes"]) + len(sens["joint_changes"])
+        lines.append(f"sensitive: {found} change(s) of {sens['delta']:g} alter the plan")
+        shown = [(f"{c['parameter']} {c['direction']}", c["plan"]) for c in sens["changes"]] + [
+            (" and ".join(f"{n} {s}" for n, s in j["parameters"]), j["plan"])
+            for j in sens["joint_changes"]
         ]
+        lines += [f"  {what}: plan {', '.join(plan) or '(empty)'}" for what, plan in shown[:10]]
+        if len(shown) > 10:
+            lines.append(f"  ... {len(shown) - 10} more (--json lists all)")
     lines.append("priors and error rates are your numbers; a gain is not evidence")
     return _OK, {"command": "design plan", "plan": plan}, lines, []
 

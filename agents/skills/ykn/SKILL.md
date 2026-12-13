@@ -73,7 +73,8 @@ To choose which experiment to run first, write the hypotheses with priors and
 each experiment's cost and error rates in a design file, then
 `python -m ykn.experimental design plan DESIGN.json --budget N`. It ranks by
 expected information gain per cost and marks redundant runs. It also reports
-which single prior or error rate, moved by 0.1, would change the plan. The
+which prior or error rate, moved by 0.1 alone or in pairs, would change
+the plan. The
 priors are yours; a gain is not evidence.
 
 ## Execute

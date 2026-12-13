@@ -184,6 +184,21 @@ def test_a_near_tie_is_reported_with_the_parameter_that_flips_it() -> None:
         sensitivity(parse_design(two((0.9, 0.1), (0.88, 0.12))), delta=0.0)
 
 
+def test_a_flip_only_two_moves_together_cause_is_a_joint_change() -> None:
+    # A: 1 - h(0.93) = 0.634 bits, B: 1 - h(0.9) = 0.531. Either A rate moved by
+    # 0.05 alone leaves A at 0.551; both together (0.88/0.12) give 0.471 < B.
+    result = sensitivity(parse_design(two((0.93, 0.07), (0.9, 0.1))), delta=0.05)
+    assert result["changes"] == []
+    assert result["stable"] is False
+    pairs = {tuple(map(tuple, j["parameters"])): j["plan"] for j in result["joint_changes"]}
+    assert pairs[(("p_pass_if_true A/H1", "-"), ("p_pass_if_false A/H1", "+"))] == ["B"]
+    assert result["pairs_checked"] == 60
+    assert result["truncated"] is False
+    low, high = result["plan_gain_bits_range"]
+    assert low == pytest.approx(1 - entropy(0.9), abs=1e-6)
+    assert high == pytest.approx(1 - entropy(0.98), abs=1e-6)
+
+
 def test_cli_design_plan(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path = tmp_path / "design.json"
     path.write_text(json.dumps(design(budget=2)), encoding="utf-8")
@@ -195,7 +210,7 @@ def test_cli_design_plan(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     text = capsys.readouterr().out
     assert "plan 3: costly" in text  # greedy: the cheap ones first
     assert "a gain is not evidence" in text
-    assert "stable:" in text or "sensitive to" in text
+    assert "stable:" in text or "sensitive:" in text
     path.write_text(json.dumps(design(schema_version="9")), encoding="utf-8")
     assert main(["design", "plan", str(path)]) == 2
     assert main(["design", "plan", str(path), "--budget", "0"]) == 2
