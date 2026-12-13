@@ -140,6 +140,7 @@ def _crate() -> dict[str, Any]:
             {"@id": "audit.md", "@type": "File", "encodingFormat": "text/markdown"},
             {"@id": "#op-1", "@type": "CreateAction", "instrument": {"@id": "#method-m"}},
             {"@id": "#method-m", "@type": "SoftwareApplication", "name": "m"},
+            {"@id": PROCESS_RUN_PROFILE, "@type": "CreativeWork", "name": "Process Run Crate"},
         ],
     }
 
@@ -179,6 +180,12 @@ def test_listed_file_must_exist(tmp_path: Path) -> None:
         (lambda d: d["@graph"][3].pop("instrument"), "instrument"),
         (lambda d: d["@graph"][1].update({"conformsTo": []}), "wfrun/process"),
         (lambda d: d["@graph"][1].update({"mentions": []}), "mention"),
+        (
+            lambda d: d.update(
+                {"@graph": [e for e in d["@graph"] if e["@id"] != PROCESS_RUN_PROFILE]}
+            ),
+            "CreativeWork entity",
+        ),
     ],
 )
 def test_crate_rules_reject(change: Any, fragment: str) -> None:

@@ -107,8 +107,9 @@ jobs:
   interop:
     # Optional: the export package stays labelled "partial" until this job is
     # green and its log is recorded in VERIFICATION.md. Until then it must not
-    # block merges. The pinned versions were chosen without being installed or
-    # run on the author's machine (unverified); adjust them to what resolves.
+    # block merges. The validator is published as roc-validator (its command is
+    # rocrate-validator); both pins ran green in a python:3.13 container on
+    # 13 December 2026.
     name: Export interop (RO-Crate, PROV)
     runs-on: ubuntu-latest
     continue-on-error: true
@@ -119,5 +120,5 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: python -m pip install -e . "rocrate-validator==0.7.2" "prov[rdf]==2.0.1"
+      - run: python -m pip install -e . "roc-validator==0.14.0" "prov[rdf]==3.3.1"
       - run: python tools/interop_check.py

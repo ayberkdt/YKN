@@ -186,6 +186,15 @@ def to_rocrate(
     if not root["mentions"]:
         del root["mentions"]
     add(root)
+    # Process Run Crate 0.5, MUST 2.1: the profile is a contextual CreativeWork.
+    add(
+        {
+            "@id": PROCESS_RUN_PROFILE,
+            "@type": "CreativeWork",
+            "name": "Process Run Crate",
+            "version": "0.5",
+        }
+    )
     graph = [entities[k] for k in sorted(entities, key=_order)]
     return {"@context": CRATE_CONTEXT, "@graph": graph}
 
@@ -309,6 +318,9 @@ def check_rocrate(document: object, package_dir: Path | None = None) -> list[str
     if actions:
         if PROCESS_RUN_PROFILE not in set(_refs(root.get("conformsTo"))):
             problems.append(f"the root must conformTo {PROCESS_RUN_PROFILE} when it has actions")
+        profile = by_id.get(PROCESS_RUN_PROFILE)
+        if profile is None or "CreativeWork" not in _types(profile):
+            problems.append(f"{PROCESS_RUN_PROFILE} must be a CreativeWork entity in the graph")
         missing = sorted(set(actions) - set(_refs(root.get("mentions"))))
         if missing:
             problems.append(f"the root does not mention {len(missing)} action(s)")
