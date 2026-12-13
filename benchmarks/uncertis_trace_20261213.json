@@ -1,0 +1,3457 @@
+{
+ "schema": "ykn-uncertis-trace-pilot/1",
+ "generated_at": "2026-12-13T12:54:48Z",
+ "command": "python benchmarks/uncertis_trace.py --catalog full --repeats 21 --edits all",
+ "python": "3.12.1",
+ "platform": "Windows-11-10.0.26300-SP0",
+ "machine": "AMD64",
+ "processor": "Intel64 Family 6 Model 158 Stepping 10, GenuineIntel",
+ "cpu_count": 12,
+ "uncertis": {
+  "version": "0.27.0",
+  "file_digests": {
+   "science/ykn/contracts.json": "sha256:fcea8b4a66ea6070455f008f8e08ec5cdb3e60d2ae4814da147c1b146a5b5330",
+   "src/uncertis/engineering/aerospace/orbit_uncertainty.py": "sha256:3b59d055fa9a94c773351b1a38b68b145b8dd2aaba3ee2402a0bff536a6defea",
+   "src/uncertis/measurement/estimation/directional_cubature.py": "sha256:5e0ff7e3d4fa9f34a041de20827a20ed495b5141cb6b5c740b61d5254858cbe2",
+   "src/uncertis/measurement/estimation/positive_cubature.py": "sha256:0cc99a9bae899e6f1a41b61850793fa1e1a74f73c82737a1ea09cd42e31d5373",
+   "src/uncertis/measurement/estimation/unscented_smoother.py": "sha256:9d5fe04376a3e6d8ef35444000a8547065af519d2628cf49b2a54addcba059d8",
+   "src/uncertis/numerics/linalg/dense.py": "sha256:86b330b15fda2dfb35259925bccbb3292a2d733a22ddf0b396e6557218e70793",
+   "tests/test_aerospace_orbit_uncertainty.py": "sha256:4221db5c3b571466ad19309e63d1bff17839cb517284e48301948ed53a3d9820"
+  },
+  "catalog": {
+   "mode": "full",
+   "builder": "ykn.catalog.build.build_catalog",
+   "digest": "sha256:a4d22f1dbaa5b89a82a41cc4b4798433752503e1abdd44acd87ac13cbf616739",
+   "methods": [
+    "uncertis.directional_cubature_transform",
+    "uncertis.directional_gaussian_rule",
+    "uncertis.orbital_cubature_transform",
+    "uncertis.positive_cubature_expectation",
+    "uncertis.positive_cubature_transform",
+    "uncertis.positive_gaussian_rule",
+    "uncertis.semi_major_axis_gradient"
+   ],
+   "build_s": 52.128,
+   "same_digest_as_stored_catalog": true
+  }
+ },
+ "workflow": {
+  "source": "tests/test_aerospace_orbit_uncertainty.py::OrbitalCubatureTests::test_mean_error_after_long_propagation",
+  "outputs": [
+   "directional",
+   "isotropic",
+   "reference",
+   "larger",
+   "error_directional",
+   "error_isotropic",
+   "error_larger"
+  ]
+ },
+ "bit_identity": {
+  "identical": true,
+  "outputs": {
+   "directional": true,
+   "isotropic": true,
+   "reference": true,
+   "larger": true,
+   "error_directional": true,
+   "error_isotropic": true,
+   "error_larger": true
+  },
+  "plain_digest": "sha256:0c14ed10d0a180ce6c5352f751a5bd01cd3639fa9d923f8c2844655a84ecefc5",
+  "traced_digest": "sha256:0c14ed10d0a180ce6c5352f751a5bd01cd3639fa9d923f8c2844655a84ecefc5"
+ },
+ "usability": {
+  "measure": "non-blank, non-comment physical lines after ruff format; difflib match",
+  "plain_lines": 27,
+  "traced_lines": 63,
+  "lines_kept": 17,
+  "traced_lines_new_or_changed": 46,
+  "plain_lines_removed_or_changed": 10,
+  "plain_statements": 17,
+  "traced_statements": 22,
+  "session_calls_in_source": {
+   "apply": 8,
+   "input": 2,
+   "output": 1
+  },
+  "adapter_lambdas": 3
+ },
+ "trace": {
+  "run_id": "RUN-0000000000000a11",
+  "events_by_kind": {
+   "boundary": 4,
+   "input": 2,
+   "operation": 10,
+   "output": 7
+  },
+  "operations": 10,
+  "distinct_methods": 7,
+  "implementation_links": 4,
+  "catalog_status_counts": {
+   "not_in_catalog": 5,
+   "purity_undeclared": 5
+  },
+  "boundaries": [
+   {
+    "boundary": "opaque_call",
+    "detail": "input TV-000003 of uncertis.directional_cubature_transform is an untraced callable"
+   },
+   {
+    "boundary": "opaque_call",
+    "detail": "input TV-000003 of uncertis.orbital_cubature_transform is an untraced callable"
+   },
+   {
+    "boundary": "opaque_call",
+    "detail": "input TV-000003 of uncertis.positive_cubature_transform is an untraced callable"
+   },
+   {
+    "boundary": "opaque_call",
+    "detail": "input TV-000003 of uncertis.directional_cubature_transform is an untraced callable"
+   }
+  ],
+  "output_digests_recorded": 6
+ },
+ "lineage": {
+  "recorded_catalog": {
+   "directional": {
+    "trace_complete": false,
+    "reasons": [
+     "not_in_catalog",
+     "opaque_call",
+     "purity_undeclared"
+    ],
+    "methods": [
+     "pilot.orbit.nominal_state",
+     "uncertis.orbital_cubature_transform"
+    ],
+    "known_sources": [
+     "REF-ADURTHI-2018"
+    ],
+    "possible_methods": [
+     "pilot.linalg.cholesky_semidefinite",
+     "uncertis.directional_cubature_transform",
+     "uncertis.semi_major_axis_gradient"
+    ],
+    "possible_sources": [],
+    "operations": 2,
+    "structure": {
+     "operations": 2,
+     "methods": 2,
+     "values": 4
+    }
+   },
+   "isotropic": {
+    "trace_complete": false,
+    "reasons": [
+     "not_in_catalog",
+     "opaque_call",
+     "purity_undeclared"
+    ],
+    "methods": [
+     "pilot.orbit.nominal_state",
+     "uncertis.positive_cubature_transform"
+    ],
+    "known_sources": [],
+    "possible_methods": [
+     "pilot.linalg.cholesky_semidefinite",
+     "uncertis.directional_cubature_transform",
+     "uncertis.orbital_cubature_transform",
+     "uncertis.semi_major_axis_gradient"
+    ],
+    "possible_sources": [
+     "REF-ADURTHI-2018"
+    ],
+    "operations": 2,
+    "structure": {
+     "operations": 2,
+     "methods": 2,
+     "values": 4
+    }
+   },
+   "reference": {
+    "trace_complete": false,
+    "reasons": [
+     "not_in_catalog",
+     "opaque_call",
+     "purity_undeclared"
+    ],
+    "methods": [
+     "pilot.orbit.nominal_state",
+     "uncertis.directional_cubature_transform",
+     "uncertis.semi_major_axis_gradient"
+    ],
+    "known_sources": [],
+    "possible_methods": [],
+    "possible_sources": [],
+    "operations": 3,
+    "structure": {
+     "operations": 3,
+     "methods": 3,
+     "values": 5
+    }
+   },
+   "larger": {
+    "trace_complete": false,
+    "reasons": [
+     "not_in_catalog",
+     "opaque_call",
+     "purity_undeclared"
+    ],
+    "methods": [
+     "pilot.orbit.nominal_state",
+     "uncertis.directional_cubature_transform",
+     "uncertis.semi_major_axis_gradient"
+    ],
+    "known_sources": [],
+    "possible_methods": [
+     "pilot.linalg.cholesky_semidefinite",
+     "uncertis.orbital_cubature_transform",
+     "uncertis.positive_cubature_transform"
+    ],
+    "possible_sources": [
+     "REF-ADURTHI-2018"
+    ],
+    "operations": 3,
+    "structure": {
+     "operations": 3,
+     "methods": 3,
+     "values": 5
+    }
+   },
+   "error_directional": {
+    "trace_complete": false,
+    "reasons": [
+     "not_in_catalog",
+     "opaque_call",
+     "purity_undeclared"
+    ],
+    "methods": [
+     "pilot.linalg.cholesky_semidefinite",
+     "pilot.metric.mahalanobis",
+     "pilot.orbit.nominal_state",
+     "uncertis.directional_cubature_transform",
+     "uncertis.orbital_cubature_transform",
+     "uncertis.semi_major_axis_gradient"
+    ],
+    "known_sources": [
+     "REF-ADURTHI-2018"
+    ],
+    "possible_methods": [
+     "uncertis.positive_cubature_transform"
+    ],
+    "possible_sources": [],
+    "operations": 6,
+    "structure": {
+     "operations": 6,
+     "methods": 6,
+     "values": 8
+    }
+   },
+   "error_isotropic": {
+    "trace_complete": false,
+    "reasons": [
+     "not_in_catalog",
+     "opaque_call",
+     "purity_undeclared"
+    ],
+    "methods": [
+     "pilot.linalg.cholesky_semidefinite",
+     "pilot.metric.mahalanobis",
+     "pilot.orbit.nominal_state",
+     "uncertis.directional_cubature_transform",
+     "uncertis.positive_cubature_transform",
+     "uncertis.semi_major_axis_gradient"
+    ],
+    "known_sources": [],
+    "possible_methods": [
+     "uncertis.orbital_cubature_transform"
+    ],
+    "possible_sources": [
+     "REF-ADURTHI-2018"
+    ],
+    "operations": 6,
+    "structure": {
+     "operations": 6,
+     "methods": 6,
+     "values": 8
+    }
+   },
+   "error_larger": {
+    "trace_complete": false,
+    "reasons": [
+     "not_in_catalog",
+     "opaque_call",
+     "purity_undeclared"
+    ],
+    "methods": [
+     "pilot.linalg.cholesky_semidefinite",
+     "pilot.metric.mahalanobis",
+     "pilot.orbit.nominal_state",
+     "uncertis.directional_cubature_transform",
+     "uncertis.semi_major_axis_gradient"
+    ],
+    "known_sources": [],
+    "possible_methods": [
+     "uncertis.orbital_cubature_transform",
+     "uncertis.positive_cubature_transform"
+    ],
+    "possible_sources": [
+     "REF-ADURTHI-2018"
+    ],
+    "operations": 6,
+    "structure": {
+     "operations": 6,
+     "methods": 5,
+     "values": 8
+    }
+   },
+   "executed": {
+    "trace_complete": false,
+    "reasons": [
+     "opaque_call"
+    ],
+    "methods": [
+     "pilot.linalg.cholesky_semidefinite",
+     "pilot.metric.mahalanobis",
+     "pilot.orbit.nominal_state",
+     "uncertis.directional_cubature_transform",
+     "uncertis.orbital_cubature_transform",
+     "uncertis.positive_cubature_transform",
+     "uncertis.semi_major_axis_gradient"
+    ],
+    "known_sources": [
+     "REF-ADURTHI-2018"
+    ],
+    "possible_methods": [],
+    "possible_sources": [],
+    "operations": 10,
+    "structure": {
+     "operations": 10,
+     "methods": 7,
+     "values": 12
+    }
+   }
+  },
+  "annotated_catalog": {
+   "note": "hypothetical: every method declared pure, pilot helpers catalogued",
+   "directional": {
+    "trace_complete": false,
+    "reasons": [
+     "opaque_call"
+    ],
+    "methods": [
+     "pilot.orbit.nominal_state",
+     "uncertis.orbital_cubature_transform"
+    ],
+    "known_sources": [
+     "REF-ADURTHI-2018"
+    ],
+    "possible_methods": [],
+    "possible_sources": [],
+    "operations": 2,
+    "structure": {
+     "operations": 2,
+     "methods": 2,
+     "values": 4
+    }
+   },
+   "isotropic": {
+    "trace_complete": false,
+    "reasons": [
+     "opaque_call"
+    ],
+    "methods": [
+     "pilot.orbit.nominal_state",
+     "uncertis.positive_cubature_transform"
+    ],
+    "known_sources": [],
+    "possible_methods": [],
+    "possible_sources": [],
+    "operations": 2,
+    "structure": {
+     "operations": 2,
+     "methods": 2,
+     "values": 4
+    }
+   },
+   "reference": {
+    "trace_complete": false,
+    "reasons": [
+     "opaque_call"
+    ],
+    "methods": [
+     "pilot.orbit.nominal_state",
+     "uncertis.directional_cubature_transform",
+     "uncertis.semi_major_axis_gradient"
+    ],
+    "known_sources": [],
+    "possible_methods": [],
+    "possible_sources": [],
+    "operations": 3,
+    "structure": {
+     "operations": 3,
+     "methods": 3,
+     "values": 5
+    }
+   },
+   "larger": {
+    "trace_complete": false,
+    "reasons": [
+     "opaque_call"
+    ],
+    "methods": [
+     "pilot.orbit.nominal_state",
+     "uncertis.directional_cubature_transform",
+     "uncertis.semi_major_axis_gradient"
+    ],
+    "known_sources": [],
+    "possible_methods": [],
+    "possible_sources": [],
+    "operations": 3,
+    "structure": {
+     "operations": 3,
+     "methods": 3,
+     "values": 5
+    }
+   },
+   "error_directional": {
+    "trace_complete": false,
+    "reasons": [
+     "opaque_call"
+    ],
+    "methods": [
+     "pilot.linalg.cholesky_semidefinite",
+     "pilot.metric.mahalanobis",
+     "pilot.orbit.nominal_state",
+     "uncertis.directional_cubature_transform",
+     "uncertis.orbital_cubature_transform",
+     "uncertis.semi_major_axis_gradient"
+    ],
+    "known_sources": [
+     "REF-ADURTHI-2018"
+    ],
+    "possible_methods": [],
+    "possible_sources": [],
+    "operations": 6,
+    "structure": {
+     "operations": 6,
+     "methods": 6,
+     "values": 8
+    }
+   },
+   "error_isotropic": {
+    "trace_complete": false,
+    "reasons": [
+     "opaque_call"
+    ],
+    "methods": [
+     "pilot.linalg.cholesky_semidefinite",
+     "pilot.metric.mahalanobis",
+     "pilot.orbit.nominal_state",
+     "uncertis.directional_cubature_transform",
+     "uncertis.positive_cubature_transform",
+     "uncertis.semi_major_axis_gradient"
+    ],
+    "known_sources": [],
+    "possible_methods": [],
+    "possible_sources": [],
+    "operations": 6,
+    "structure": {
+     "operations": 6,
+     "methods": 6,
+     "values": 8
+    }
+   },
+   "error_larger": {
+    "trace_complete": false,
+    "reasons": [
+     "opaque_call"
+    ],
+    "methods": [
+     "pilot.linalg.cholesky_semidefinite",
+     "pilot.metric.mahalanobis",
+     "pilot.orbit.nominal_state",
+     "uncertis.directional_cubature_transform",
+     "uncertis.semi_major_axis_gradient"
+    ],
+    "known_sources": [],
+    "possible_methods": [],
+    "possible_sources": [],
+    "operations": 6,
+    "structure": {
+     "operations": 6,
+     "methods": 5,
+     "values": 8
+    }
+   },
+   "executed": {
+    "trace_complete": false,
+    "reasons": [
+     "opaque_call"
+    ],
+    "methods": [
+     "pilot.linalg.cholesky_semidefinite",
+     "pilot.metric.mahalanobis",
+     "pilot.orbit.nominal_state",
+     "uncertis.directional_cubature_transform",
+     "uncertis.orbital_cubature_transform",
+     "uncertis.positive_cubature_transform",
+     "uncertis.semi_major_axis_gradient"
+    ],
+    "known_sources": [
+     "REF-ADURTHI-2018"
+    ],
+    "possible_methods": [],
+    "possible_sources": [],
+    "operations": 10,
+    "structure": {
+     "operations": 10,
+     "methods": 7,
+     "values": 12
+    }
+   }
+  }
+ },
+ "overhead": {
+  "repeats": 21,
+  "order": "plain, traced, traced+lineage per repeat",
+  "plain": {
+   "median_s": 0.351585,
+   "min_s": 0.260173,
+   "max_s": 0.613723
+  },
+  "traced": {
+   "median_s": 0.346966,
+   "min_s": 0.275122,
+   "max_s": 0.557532,
+   "median_overhead_s": -0.004619,
+   "median_overhead_pct": -1.314
+  },
+  "traced_with_lineage": {
+   "median_s": 0.364354,
+   "min_s": 0.26555,
+   "max_s": 0.731252,
+   "median_overhead_s": 0.01277,
+   "median_overhead_pct": 3.632
+  }
+ },
+ "impact": {
+  "graph": {
+   "nodes": 64,
+   "edges": 138,
+   "graph_complete": false,
+   "results": 18,
+   "outputs": [
+    "output:RUN-0000000000000a11/directional",
+    "output:RUN-0000000000000a11/error_directional",
+    "output:RUN-0000000000000a11/error_isotropic",
+    "output:RUN-0000000000000a11/error_larger",
+    "output:RUN-0000000000000a11/isotropic",
+    "output:RUN-0000000000000a11/larger",
+    "output:RUN-0000000000000a11/reference"
+   ],
+   "claims": [
+    "claim:uncertis.directional_cubature_transform#linear_fixture",
+    "claim:uncertis.directional_gaussian_rule#product_moments",
+    "claim:uncertis.orbital_cubature_transform#collision_validation",
+    "claim:uncertis.orbital_cubature_transform#identity_fixture",
+    "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+    "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+    "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+    "claim:uncertis.positive_cubature_transform#linear_fixture",
+    "claim:uncertis.positive_gaussian_rule#small_moments",
+    "claim:uncertis.semi_major_axis_gradient#central_difference_fixture",
+    "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+   ],
+   "evidence_records": 10,
+   "evidence_log_problems": 0,
+   "evidence_applicability": {
+    "stale": 10
+   },
+   "incomplete_nodes": 34
+  },
+  "subset_revisions_match_graph": true,
+  "baseline": {
+   "plain_rerun_ok": true,
+   "plain_rerun_equals_in_process": true,
+   "pytest_exit_code": 0,
+   "case_outcomes": {
+    "science.ykn.test_orbital_reference::test_independent_tensor_reference": "passed",
+    "science.ykn.test_sma_formal::test_sma_cartesian_kernel_and_axioms": "skipped",
+    "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_identity_propagation_returns_the_input_moments": "passed",
+    "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_mean_error_after_long_propagation": "passed",
+    "tests.test_aerospace_orbit_uncertainty.SemiMajorAxisGradientTests::test_matches_central_differences": "passed",
+    "tests.test_measurement_directional_cubature.DirectionalRuleTests::test_product_polynomials_are_exact": "passed",
+    "tests.test_measurement_directional_cubature.DirectionalTransformTests::test_linear_map": "passed",
+    "tests.test_measurement_positive_cubature.TestPropagation::test_linear_map": "passed",
+    "tests.test_measurement_positive_cubature.TestPropagation::test_quadratic_expectation": "passed",
+    "tests.test_measurement_positive_cubature.TestRules::test_all_monomials_small_dimensions": "passed"
+   }
+  },
+  "ground_truth": {
+   "outputs": "changed when any bit of the re-executed output differs",
+   "claims": "changed when a registered test outcome differs; skipped -> none"
+  },
+  "edits": [
+   {
+    "edit": {
+     "edit_id": "E01",
+     "path": "src/uncertis/engineering/aerospace/orbit_uncertainty.py",
+     "symbol": "uncertis.engineering.aerospace.orbit_uncertainty.semi_major_axis_gradient",
+     "old": "speed2 = math.fsum(c * c for c in v_vec)",
+     "new": "speed2 = sum(c * c for c in v_vec)",
+     "note": "refactor: plain sum instead of compensated summation of v.v"
+    },
+    "function_ast_changed": true,
+    "rerun_error": null,
+    "pytest_exit_code": 0,
+    "case_outcomes": {
+     "science.ykn.test_orbital_reference::test_independent_tensor_reference": "passed",
+     "science.ykn.test_sma_formal::test_sma_cartesian_kernel_and_axioms": "skipped",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_identity_propagation_returns_the_input_moments": "passed",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_mean_error_after_long_propagation": "passed",
+     "tests.test_aerospace_orbit_uncertainty.SemiMajorAxisGradientTests::test_matches_central_differences": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalRuleTests::test_product_polynomials_are_exact": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalTransformTests::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_quadratic_expectation": "passed",
+     "tests.test_measurement_positive_cubature.TestRules::test_all_monomials_small_dimensions": "passed"
+    },
+    "outputs_changed": [],
+    "largest_relative_change": {
+     "output:RUN-0000000000000a11/directional": 0.0,
+     "output:RUN-0000000000000a11/error_directional": 0.0,
+     "output:RUN-0000000000000a11/error_isotropic": 0.0,
+     "output:RUN-0000000000000a11/error_larger": 0.0,
+     "output:RUN-0000000000000a11/isotropic": 0.0,
+     "output:RUN-0000000000000a11/larger": 0.0,
+     "output:RUN-0000000000000a11/reference": 0.0
+    },
+    "claims_outcome_changed": [],
+    "claims_without_ground_truth": [
+     "claim:uncertis.orbital_cubature_transform#collision_validation",
+     "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+    ],
+    "variants": {
+     "revision": {
+      "events": [
+       {
+        "target": "method:uncertis.semi_major_axis_gradient",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       true
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/error_larger": "stale_evidence",
+       "output:RUN-0000000000000a11/isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/larger": "stale_evidence",
+       "output:RUN-0000000000000a11/reference": "stale_evidence"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 7,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 7,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 1,
+        "tn": 8,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     },
+     "symbol": {
+      "events": [
+       {
+        "target": "implementation:uncertis.engineering.aerospace.orbit_uncertainty.semi_major_axis_gradient",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       true
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/error_larger": "stale_evidence",
+       "output:RUN-0000000000000a11/isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/larger": "stale_evidence",
+       "output:RUN-0000000000000a11/reference": "stale_evidence"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 7,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 7,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 1,
+        "tn": 8,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "edit": {
+     "edit_id": "E02",
+     "path": "src/uncertis/engineering/aerospace/orbit_uncertainty.py",
+     "symbol": "uncertis.engineering.aerospace.orbit_uncertainty.orbital_cubature_transform",
+     "old": "line_points: int = 15,",
+     "new": "line_points: int = 17,",
+     "note": "tuning: default Gauss-Hermite line points 15 -> 17"
+    },
+    "function_ast_changed": true,
+    "rerun_error": null,
+    "pytest_exit_code": 1,
+    "case_outcomes": {
+     "science.ykn.test_orbital_reference::test_independent_tensor_reference": "passed",
+     "science.ykn.test_sma_formal::test_sma_cartesian_kernel_and_axioms": "skipped",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_identity_propagation_returns_the_input_moments": "failed",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_mean_error_after_long_propagation": "failed",
+     "tests.test_aerospace_orbit_uncertainty.SemiMajorAxisGradientTests::test_matches_central_differences": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalRuleTests::test_product_polynomials_are_exact": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalTransformTests::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_quadratic_expectation": "passed",
+     "tests.test_measurement_positive_cubature.TestRules::test_all_monomials_small_dimensions": "passed"
+    },
+    "outputs_changed": [
+     "output:RUN-0000000000000a11/directional",
+     "output:RUN-0000000000000a11/error_directional"
+    ],
+    "largest_relative_change": {
+     "output:RUN-0000000000000a11/directional": 1.8671664165226075e-12,
+     "output:RUN-0000000000000a11/error_directional": 0.000438325839395476,
+     "output:RUN-0000000000000a11/error_isotropic": 0.0,
+     "output:RUN-0000000000000a11/error_larger": 0.0,
+     "output:RUN-0000000000000a11/isotropic": 0.0,
+     "output:RUN-0000000000000a11/larger": 0.0,
+     "output:RUN-0000000000000a11/reference": 0.0
+    },
+    "claims_outcome_changed": [
+     "claim:uncertis.orbital_cubature_transform#identity_fixture",
+     "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture"
+    ],
+    "claims_without_ground_truth": [
+     "claim:uncertis.orbital_cubature_transform#collision_validation",
+     "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+    ],
+    "variants": {
+     "revision": {
+      "events": [
+       {
+        "target": "method:uncertis.orbital_cubature_transform",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       true
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/error_larger": "stale_evidence",
+       "output:RUN-0000000000000a11/isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/larger": "stale_evidence",
+       "output:RUN-0000000000000a11/reference": "unknown"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 5,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 7,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 4,
+        "tn": 1,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 1,
+        "tn": 6,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     },
+     "symbol": {
+      "events": [
+       {
+        "target": "implementation:uncertis.engineering.aerospace.orbit_uncertainty.orbital_cubature_transform",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       true
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/error_larger": "stale_evidence",
+       "output:RUN-0000000000000a11/isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/larger": "stale_evidence",
+       "output:RUN-0000000000000a11/reference": "unknown"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 5,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 7,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 4,
+        "tn": 1,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 1,
+        "tn": 6,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "edit": {
+     "edit_id": "E03",
+     "path": "src/uncertis/measurement/estimation/directional_cubature.py",
+     "symbol": "uncertis.measurement.estimation.directional_cubature._gauss_hermite",
+     "old": "if abs(step) < 1e-14 * max(1.0, abs(z)):",
+     "new": "if abs(step) < 1e-12 * max(1.0, abs(z)):",
+     "note": "tolerance: looser Newton stop for Gauss-Hermite nodes (private helper)"
+    },
+    "function_ast_changed": true,
+    "rerun_error": null,
+    "pytest_exit_code": 0,
+    "case_outcomes": {
+     "science.ykn.test_orbital_reference::test_independent_tensor_reference": "passed",
+     "science.ykn.test_sma_formal::test_sma_cartesian_kernel_and_axioms": "skipped",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_identity_propagation_returns_the_input_moments": "passed",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_mean_error_after_long_propagation": "passed",
+     "tests.test_aerospace_orbit_uncertainty.SemiMajorAxisGradientTests::test_matches_central_differences": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalRuleTests::test_product_polynomials_are_exact": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalTransformTests::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_quadratic_expectation": "passed",
+     "tests.test_measurement_positive_cubature.TestRules::test_all_monomials_small_dimensions": "passed"
+    },
+    "outputs_changed": [
+     "output:RUN-0000000000000a11/directional",
+     "output:RUN-0000000000000a11/error_directional"
+    ],
+    "largest_relative_change": {
+     "output:RUN-0000000000000a11/directional": 9.305058059066291e-16,
+     "output:RUN-0000000000000a11/error_directional": 1.4177980314363023e-05,
+     "output:RUN-0000000000000a11/error_isotropic": 0.0,
+     "output:RUN-0000000000000a11/error_larger": 0.0,
+     "output:RUN-0000000000000a11/isotropic": 0.0,
+     "output:RUN-0000000000000a11/larger": 0.0,
+     "output:RUN-0000000000000a11/reference": 0.0
+    },
+    "claims_outcome_changed": [],
+    "claims_without_ground_truth": [
+     "claim:uncertis.orbital_cubature_transform#collision_validation",
+     "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+    ],
+    "variants": {
+     "revision": {
+      "events": [
+       {
+        "target": "method:uncertis.orbital_cubature_transform",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       true
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/error_larger": "stale_evidence",
+       "output:RUN-0000000000000a11/isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/larger": "stale_evidence",
+       "output:RUN-0000000000000a11/reference": "unknown"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 5,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 4,
+        "tn": 1,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 3,
+        "tn": 6,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     },
+     "symbol": {
+      "events": [
+       {
+        "target": "implementation:uncertis.measurement.estimation.directional_cubature._gauss_hermite",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       false
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "unknown",
+       "output:RUN-0000000000000a11/error_directional": "unknown",
+       "output:RUN-0000000000000a11/error_isotropic": "unknown",
+       "output:RUN-0000000000000a11/error_larger": "unknown",
+       "output:RUN-0000000000000a11/isotropic": "unknown",
+       "output:RUN-0000000000000a11/larger": "unknown",
+       "output:RUN-0000000000000a11/reference": "unknown"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 5,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 0,
+        "fn": 2,
+        "fp": 0,
+        "tn": 5,
+        "misses": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional"
+        ],
+        "false_alarms": [],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 9,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "edit": {
+     "edit_id": "E04",
+     "path": "src/uncertis/measurement/estimation/directional_cubature.py",
+     "symbol": "uncertis.measurement.estimation.directional_cubature._complement_basis",
+     "old": "sign = -1.0 if u[0] < 0.0 else 1.0",
+     "new": "sign = 1.0 if u[0] > 0.0 else -1.0",
+     "note": "convention: sign of a zero first entry in the Householder basis (private helper)"
+    },
+    "function_ast_changed": true,
+    "rerun_error": null,
+    "pytest_exit_code": 0,
+    "case_outcomes": {
+     "science.ykn.test_orbital_reference::test_independent_tensor_reference": "passed",
+     "science.ykn.test_sma_formal::test_sma_cartesian_kernel_and_axioms": "skipped",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_identity_propagation_returns_the_input_moments": "passed",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_mean_error_after_long_propagation": "passed",
+     "tests.test_aerospace_orbit_uncertainty.SemiMajorAxisGradientTests::test_matches_central_differences": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalRuleTests::test_product_polynomials_are_exact": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalTransformTests::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_quadratic_expectation": "passed",
+     "tests.test_measurement_positive_cubature.TestRules::test_all_monomials_small_dimensions": "passed"
+    },
+    "outputs_changed": [],
+    "largest_relative_change": {
+     "output:RUN-0000000000000a11/directional": 0.0,
+     "output:RUN-0000000000000a11/error_directional": 0.0,
+     "output:RUN-0000000000000a11/error_isotropic": 0.0,
+     "output:RUN-0000000000000a11/error_larger": 0.0,
+     "output:RUN-0000000000000a11/isotropic": 0.0,
+     "output:RUN-0000000000000a11/larger": 0.0,
+     "output:RUN-0000000000000a11/reference": 0.0
+    },
+    "claims_outcome_changed": [],
+    "claims_without_ground_truth": [
+     "claim:uncertis.orbital_cubature_transform#collision_validation",
+     "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+    ],
+    "variants": {
+     "revision": {
+      "events": [
+       {
+        "target": "method:uncertis.orbital_cubature_transform",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       true
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/error_larger": "stale_evidence",
+       "output:RUN-0000000000000a11/isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/larger": "stale_evidence",
+       "output:RUN-0000000000000a11/reference": "unknown"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 7,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 6,
+        "tn": 1,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 3,
+        "tn": 6,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     },
+     "symbol": {
+      "events": [
+       {
+        "target": "implementation:uncertis.measurement.estimation.directional_cubature._complement_basis",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       false
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "unknown",
+       "output:RUN-0000000000000a11/error_directional": "unknown",
+       "output:RUN-0000000000000a11/error_isotropic": "unknown",
+       "output:RUN-0000000000000a11/error_larger": "unknown",
+       "output:RUN-0000000000000a11/isotropic": "unknown",
+       "output:RUN-0000000000000a11/larger": "unknown",
+       "output:RUN-0000000000000a11/reference": "unknown"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 7,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 7,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 9,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "edit": {
+     "edit_id": "E05",
+     "path": "src/uncertis/measurement/estimation/directional_cubature.py",
+     "symbol": "uncertis.measurement.estimation.directional_cubature._place",
+     "old": "mean[i] + math.fsum(factor[i][j] * xi[j] for j in range(i + 1))",
+     "new": "mean[i] + sum(factor[i][j] * xi[j] for j in range(i + 1))",
+     "note": "refactor: plain sum when placing directional points (private helper)"
+    },
+    "function_ast_changed": true,
+    "rerun_error": null,
+    "pytest_exit_code": 0,
+    "case_outcomes": {
+     "science.ykn.test_orbital_reference::test_independent_tensor_reference": "passed",
+     "science.ykn.test_sma_formal::test_sma_cartesian_kernel_and_axioms": "skipped",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_identity_propagation_returns_the_input_moments": "passed",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_mean_error_after_long_propagation": "passed",
+     "tests.test_aerospace_orbit_uncertainty.SemiMajorAxisGradientTests::test_matches_central_differences": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalRuleTests::test_product_polynomials_are_exact": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalTransformTests::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_quadratic_expectation": "passed",
+     "tests.test_measurement_positive_cubature.TestRules::test_all_monomials_small_dimensions": "passed"
+    },
+    "outputs_changed": [],
+    "largest_relative_change": {
+     "output:RUN-0000000000000a11/directional": 0.0,
+     "output:RUN-0000000000000a11/error_directional": 0.0,
+     "output:RUN-0000000000000a11/error_isotropic": 0.0,
+     "output:RUN-0000000000000a11/error_larger": 0.0,
+     "output:RUN-0000000000000a11/isotropic": 0.0,
+     "output:RUN-0000000000000a11/larger": 0.0,
+     "output:RUN-0000000000000a11/reference": 0.0
+    },
+    "claims_outcome_changed": [],
+    "claims_without_ground_truth": [
+     "claim:uncertis.orbital_cubature_transform#collision_validation",
+     "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+    ],
+    "variants": {
+     "revision": {
+      "events": [
+       {
+        "target": "method:uncertis.orbital_cubature_transform",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       true
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/error_larger": "stale_evidence",
+       "output:RUN-0000000000000a11/isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/larger": "stale_evidence",
+       "output:RUN-0000000000000a11/reference": "unknown"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 7,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 6,
+        "tn": 1,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 3,
+        "tn": 6,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     },
+     "symbol": {
+      "events": [
+       {
+        "target": "implementation:uncertis.measurement.estimation.directional_cubature._place",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       false
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "unknown",
+       "output:RUN-0000000000000a11/error_directional": "unknown",
+       "output:RUN-0000000000000a11/error_isotropic": "unknown",
+       "output:RUN-0000000000000a11/error_larger": "unknown",
+       "output:RUN-0000000000000a11/isotropic": "unknown",
+       "output:RUN-0000000000000a11/larger": "unknown",
+       "output:RUN-0000000000000a11/reference": "unknown"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 7,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 7,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 9,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "edit": {
+     "edit_id": "E06",
+     "path": "src/uncertis/measurement/estimation/positive_cubature.py",
+     "symbol": "uncertis.measurement.estimation.positive_cubature._rule7_stored",
+     "old": "weights.append(total / len(unit))",
+     "new": "weights.append(total * (1.0 / len(unit)))",
+     "note": "refactor: multiply by a reciprocal in the stored degree-seven rule (private helper)"
+    },
+    "function_ast_changed": true,
+    "rerun_error": null,
+    "pytest_exit_code": 0,
+    "case_outcomes": {
+     "science.ykn.test_orbital_reference::test_independent_tensor_reference": "passed",
+     "science.ykn.test_sma_formal::test_sma_cartesian_kernel_and_axioms": "skipped",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_identity_propagation_returns_the_input_moments": "passed",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_mean_error_after_long_propagation": "passed",
+     "tests.test_aerospace_orbit_uncertainty.SemiMajorAxisGradientTests::test_matches_central_differences": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalRuleTests::test_product_polynomials_are_exact": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalTransformTests::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_quadratic_expectation": "passed",
+     "tests.test_measurement_positive_cubature.TestRules::test_all_monomials_small_dimensions": "passed"
+    },
+    "outputs_changed": [
+     "output:RUN-0000000000000a11/larger"
+    ],
+    "largest_relative_change": {
+     "output:RUN-0000000000000a11/directional": 0.0,
+     "output:RUN-0000000000000a11/error_directional": 0.0,
+     "output:RUN-0000000000000a11/error_isotropic": 0.0,
+     "output:RUN-0000000000000a11/error_larger": 0.0,
+     "output:RUN-0000000000000a11/isotropic": 0.0,
+     "output:RUN-0000000000000a11/larger": 2.7101900006040786e-16,
+     "output:RUN-0000000000000a11/reference": 0.0
+    },
+    "claims_outcome_changed": [],
+    "claims_without_ground_truth": [
+     "claim:uncertis.orbital_cubature_transform#collision_validation",
+     "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+    ],
+    "variants": {
+     "revision": {
+      "events": [
+       {
+        "target": "method:uncertis.directional_cubature_transform",
+        "effective": true
+       },
+       {
+        "target": "method:uncertis.directional_gaussian_rule",
+        "effective": true
+       },
+       {
+        "target": "method:uncertis.orbital_cubature_transform",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       true,
+       true,
+       true
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/error_larger": "stale_evidence",
+       "output:RUN-0000000000000a11/isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/larger": "stale_evidence",
+       "output:RUN-0000000000000a11/reference": "stale_evidence"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 6,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 6,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 5,
+        "tn": 4,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     },
+     "symbol": {
+      "events": [
+       {
+        "target": "implementation:uncertis.measurement.estimation.positive_cubature._rule7_stored",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       false
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "unknown",
+       "output:RUN-0000000000000a11/error_directional": "unknown",
+       "output:RUN-0000000000000a11/error_isotropic": "unknown",
+       "output:RUN-0000000000000a11/error_larger": "unknown",
+       "output:RUN-0000000000000a11/isotropic": "unknown",
+       "output:RUN-0000000000000a11/larger": "unknown",
+       "output:RUN-0000000000000a11/reference": "unknown"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 6,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 0,
+        "fn": 1,
+        "fp": 0,
+        "tn": 6,
+        "misses": [
+         "output:RUN-0000000000000a11/larger"
+        ],
+        "false_alarms": [],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 9,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "edit": {
+     "edit_id": "E07",
+     "path": "src/uncertis/measurement/estimation/positive_cubature.py",
+     "symbol": "uncertis.measurement.estimation.positive_cubature.positive_cubature_transform",
+     "old": "Propagate ``N(mean, covariance)`` through ``f`` with a positive rule.",
+     "new": "Propagate ``N(mean, covariance)`` through ``f`` with a positive-weight rule.",
+     "note": "docstring only: wording of the summary line"
+    },
+    "function_ast_changed": true,
+    "rerun_error": null,
+    "pytest_exit_code": 0,
+    "case_outcomes": {
+     "science.ykn.test_orbital_reference::test_independent_tensor_reference": "passed",
+     "science.ykn.test_sma_formal::test_sma_cartesian_kernel_and_axioms": "skipped",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_identity_propagation_returns_the_input_moments": "passed",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_mean_error_after_long_propagation": "passed",
+     "tests.test_aerospace_orbit_uncertainty.SemiMajorAxisGradientTests::test_matches_central_differences": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalRuleTests::test_product_polynomials_are_exact": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalTransformTests::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_quadratic_expectation": "passed",
+     "tests.test_measurement_positive_cubature.TestRules::test_all_monomials_small_dimensions": "passed"
+    },
+    "outputs_changed": [],
+    "largest_relative_change": {
+     "output:RUN-0000000000000a11/directional": 0.0,
+     "output:RUN-0000000000000a11/error_directional": 0.0,
+     "output:RUN-0000000000000a11/error_isotropic": 0.0,
+     "output:RUN-0000000000000a11/error_larger": 0.0,
+     "output:RUN-0000000000000a11/isotropic": 0.0,
+     "output:RUN-0000000000000a11/larger": 0.0,
+     "output:RUN-0000000000000a11/reference": 0.0
+    },
+    "claims_outcome_changed": [],
+    "claims_without_ground_truth": [
+     "claim:uncertis.orbital_cubature_transform#collision_validation",
+     "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+    ],
+    "variants": {
+     "revision": {
+      "events": [
+       {
+        "target": "method:uncertis.directional_cubature_transform",
+        "effective": true
+       },
+       {
+        "target": "method:uncertis.directional_gaussian_rule",
+        "effective": true
+       },
+       {
+        "target": "method:uncertis.orbital_cubature_transform",
+        "effective": true
+       },
+       {
+        "target": "method:uncertis.positive_cubature_transform",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       true,
+       true,
+       true,
+       true
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/error_larger": "stale_evidence",
+       "output:RUN-0000000000000a11/isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/larger": "stale_evidence",
+       "output:RUN-0000000000000a11/reference": "stale_evidence"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 7,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 7,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 6,
+        "tn": 3,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_transform#linear_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     },
+     "symbol": {
+      "events": [
+       {
+        "target": "implementation:uncertis.measurement.estimation.positive_cubature.positive_cubature_transform",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       true
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "unknown",
+       "output:RUN-0000000000000a11/error_directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/error_larger": "stale_evidence",
+       "output:RUN-0000000000000a11/isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/larger": "stale_evidence",
+       "output:RUN-0000000000000a11/reference": "unknown"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 7,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 5,
+        "tn": 2,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 1,
+        "tn": 8,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.positive_cubature_transform#linear_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "edit": {
+     "edit_id": "E08",
+     "path": "src/uncertis/measurement/estimation/unscented_smoother.py",
+     "symbol": "uncertis.measurement.estimation.unscented_smoother._moments",
+     "old": "cov[i][j] += w * dy[i] * dy[j]",
+     "new": "cov[i][j] += w * (dy[i] * dy[j])",
+     "note": "refactor: reassociate the covariance outer-product update (shared helper)"
+    },
+    "function_ast_changed": true,
+    "rerun_error": null,
+    "pytest_exit_code": 0,
+    "case_outcomes": {
+     "science.ykn.test_orbital_reference::test_independent_tensor_reference": "passed",
+     "science.ykn.test_sma_formal::test_sma_cartesian_kernel_and_axioms": "skipped",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_identity_propagation_returns_the_input_moments": "passed",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_mean_error_after_long_propagation": "passed",
+     "tests.test_aerospace_orbit_uncertainty.SemiMajorAxisGradientTests::test_matches_central_differences": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalRuleTests::test_product_polynomials_are_exact": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalTransformTests::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_quadratic_expectation": "passed",
+     "tests.test_measurement_positive_cubature.TestRules::test_all_monomials_small_dimensions": "passed"
+    },
+    "outputs_changed": [
+     "output:RUN-0000000000000a11/directional",
+     "output:RUN-0000000000000a11/error_directional",
+     "output:RUN-0000000000000a11/error_isotropic",
+     "output:RUN-0000000000000a11/error_larger",
+     "output:RUN-0000000000000a11/isotropic",
+     "output:RUN-0000000000000a11/larger",
+     "output:RUN-0000000000000a11/reference"
+    ],
+    "largest_relative_change": {
+     "output:RUN-0000000000000a11/directional": 2.1985854279360964e-16,
+     "output:RUN-0000000000000a11/error_directional": 2.7527264236114927e-11,
+     "output:RUN-0000000000000a11/error_isotropic": 4.700350269315134e-11,
+     "output:RUN-0000000000000a11/error_larger": 2.7640800286469207e-12,
+     "output:RUN-0000000000000a11/isotropic": 2.0712406843052672e-16,
+     "output:RUN-0000000000000a11/larger": 2.077084302273543e-16,
+     "output:RUN-0000000000000a11/reference": 2.0292134662684012e-16
+    },
+    "claims_outcome_changed": [],
+    "claims_without_ground_truth": [
+     "claim:uncertis.orbital_cubature_transform#collision_validation",
+     "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+    ],
+    "variants": {
+     "revision": {
+      "events": [
+       {
+        "target": "method:uncertis.directional_cubature_transform",
+        "effective": true
+       },
+       {
+        "target": "method:uncertis.directional_gaussian_rule",
+        "effective": true
+       },
+       {
+        "target": "method:uncertis.orbital_cubature_transform",
+        "effective": true
+       },
+       {
+        "target": "method:uncertis.positive_cubature_expectation",
+        "effective": true
+       },
+       {
+        "target": "method:uncertis.positive_cubature_transform",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       true,
+       true,
+       true,
+       true,
+       true
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/error_larger": "stale_evidence",
+       "output:RUN-0000000000000a11/isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/larger": "stale_evidence",
+       "output:RUN-0000000000000a11/reference": "stale_evidence"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 7,
+        "fn": 0,
+        "fp": 0,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 7,
+        "fn": 0,
+        "fp": 0,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 7,
+        "tn": 2,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     },
+     "symbol": {
+      "events": [
+       {
+        "target": "implementation:uncertis.measurement.estimation.unscented_smoother._moments",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       false
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "unknown",
+       "output:RUN-0000000000000a11/error_directional": "unknown",
+       "output:RUN-0000000000000a11/error_isotropic": "unknown",
+       "output:RUN-0000000000000a11/error_larger": "unknown",
+       "output:RUN-0000000000000a11/isotropic": "unknown",
+       "output:RUN-0000000000000a11/larger": "unknown",
+       "output:RUN-0000000000000a11/reference": "unknown"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 7,
+        "fn": 0,
+        "fp": 0,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 0,
+        "fn": 7,
+        "fp": 0,
+        "tn": 0,
+        "misses": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "false_alarms": [],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 9,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "edit": {
+     "edit_id": "E09",
+     "path": "src/uncertis/numerics/linalg/dense.py",
+     "symbol": "uncertis.numerics.linalg.dense.cholesky_semidefinite",
+     "old": "                current.append(remainder / other[column])\n            elif abs(remainder) > threshold:",
+     "new": "                current.append(remainder * (1.0 / other[column]))\n            elif abs(remainder) > threshold:",
+     "note": "optimisation: multiply by the reciprocal pivot in the Cholesky factor"
+    },
+    "function_ast_changed": true,
+    "rerun_error": null,
+    "pytest_exit_code": 0,
+    "case_outcomes": {
+     "science.ykn.test_orbital_reference::test_independent_tensor_reference": "passed",
+     "science.ykn.test_sma_formal::test_sma_cartesian_kernel_and_axioms": "skipped",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_identity_propagation_returns_the_input_moments": "passed",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_mean_error_after_long_propagation": "passed",
+     "tests.test_aerospace_orbit_uncertainty.SemiMajorAxisGradientTests::test_matches_central_differences": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalRuleTests::test_product_polynomials_are_exact": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalTransformTests::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_quadratic_expectation": "passed",
+     "tests.test_measurement_positive_cubature.TestRules::test_all_monomials_small_dimensions": "passed"
+    },
+    "outputs_changed": [
+     "output:RUN-0000000000000a11/error_directional",
+     "output:RUN-0000000000000a11/error_isotropic",
+     "output:RUN-0000000000000a11/error_larger"
+    ],
+    "largest_relative_change": {
+     "output:RUN-0000000000000a11/directional": 0.0,
+     "output:RUN-0000000000000a11/error_directional": 4.838436435999401e-13,
+     "output:RUN-0000000000000a11/error_isotropic": 2.506149078511955e-11,
+     "output:RUN-0000000000000a11/error_larger": 6.8112827960218276e-12,
+     "output:RUN-0000000000000a11/isotropic": 0.0,
+     "output:RUN-0000000000000a11/larger": 0.0,
+     "output:RUN-0000000000000a11/reference": 0.0
+    },
+    "claims_outcome_changed": [],
+    "claims_without_ground_truth": [
+     "claim:uncertis.orbital_cubature_transform#collision_validation",
+     "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+    ],
+    "variants": {
+     "revision": {
+      "events": [
+       {
+        "target": "method:uncertis.directional_cubature_transform",
+        "effective": true
+       },
+       {
+        "target": "method:uncertis.directional_gaussian_rule",
+        "effective": true
+       },
+       {
+        "target": "method:uncertis.orbital_cubature_transform",
+        "effective": true
+       },
+       {
+        "target": "method:uncertis.positive_cubature_expectation",
+        "effective": true
+       },
+       {
+        "target": "method:uncertis.positive_cubature_transform",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       true,
+       true,
+       true,
+       true,
+       true
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/error_larger": "stale_evidence",
+       "output:RUN-0000000000000a11/isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/larger": "stale_evidence",
+       "output:RUN-0000000000000a11/reference": "stale_evidence"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 3,
+        "fn": 0,
+        "fp": 4,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 3,
+        "fn": 0,
+        "fp": 4,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 7,
+        "tn": 2,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     },
+     "symbol": {
+      "events": [
+       {
+        "target": "implementation:uncertis.numerics.linalg.dense.cholesky_semidefinite",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       false
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "unknown",
+       "output:RUN-0000000000000a11/error_directional": "unknown",
+       "output:RUN-0000000000000a11/error_isotropic": "unknown",
+       "output:RUN-0000000000000a11/error_larger": "unknown",
+       "output:RUN-0000000000000a11/isotropic": "unknown",
+       "output:RUN-0000000000000a11/larger": "unknown",
+       "output:RUN-0000000000000a11/reference": "unknown"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 3,
+        "fn": 0,
+        "fp": 4,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/isotropic",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 0,
+        "fn": 3,
+        "fp": 0,
+        "tn": 4,
+        "misses": [
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/error_larger"
+        ],
+        "false_alarms": [],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 9,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "edit": {
+     "edit_id": "E10",
+     "path": "tests/test_aerospace_orbit_uncertainty.py",
+     "symbol": "tests.test_aerospace_orbit_uncertainty.kepler_propagate",
+     "old": "if abs(step) < 1e-15 * max(1.0, abs(e_diff)):",
+     "new": "if abs(step) < 1e-12 * max(1.0, abs(e_diff)):",
+     "note": "tolerance: looser Kepler-equation stop in the propagator the workflow uses"
+    },
+    "function_ast_changed": true,
+    "rerun_error": null,
+    "pytest_exit_code": 0,
+    "case_outcomes": {
+     "science.ykn.test_orbital_reference::test_independent_tensor_reference": "passed",
+     "science.ykn.test_sma_formal::test_sma_cartesian_kernel_and_axioms": "skipped",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_identity_propagation_returns_the_input_moments": "passed",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_mean_error_after_long_propagation": "passed",
+     "tests.test_aerospace_orbit_uncertainty.SemiMajorAxisGradientTests::test_matches_central_differences": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalRuleTests::test_product_polynomials_are_exact": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalTransformTests::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_quadratic_expectation": "passed",
+     "tests.test_measurement_positive_cubature.TestRules::test_all_monomials_small_dimensions": "passed"
+    },
+    "outputs_changed": [
+     "output:RUN-0000000000000a11/error_isotropic",
+     "output:RUN-0000000000000a11/isotropic"
+    ],
+    "largest_relative_change": {
+     "output:RUN-0000000000000a11/directional": 0.0,
+     "output:RUN-0000000000000a11/error_directional": 0.0,
+     "output:RUN-0000000000000a11/error_isotropic": 2.5043532494809765e-10,
+     "output:RUN-0000000000000a11/error_larger": 0.0,
+     "output:RUN-0000000000000a11/isotropic": 7.82286542799224e-14,
+     "output:RUN-0000000000000a11/larger": 0.0,
+     "output:RUN-0000000000000a11/reference": 0.0
+    },
+    "claims_outcome_changed": [],
+    "claims_without_ground_truth": [
+     "claim:uncertis.orbital_cubature_transform#collision_validation",
+     "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+    ],
+    "variants": {
+     "revision": {
+      "events": [
+       {
+        "target": "method:uncertis.orbital_cubature_transform",
+        "effective": true
+       },
+       {
+        "target": "method:uncertis.semi_major_axis_gradient",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       true,
+       true
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_directional": "stale_evidence",
+       "output:RUN-0000000000000a11/error_isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/error_larger": "stale_evidence",
+       "output:RUN-0000000000000a11/isotropic": "stale_evidence",
+       "output:RUN-0000000000000a11/larger": "stale_evidence",
+       "output:RUN-0000000000000a11/reference": "stale_evidence"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 5,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 5,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 4,
+        "tn": 5,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     },
+     "symbol": {
+      "events": [
+       {
+        "target": "implementation:tests.test_aerospace_orbit_uncertainty.kepler_propagate",
+        "effective": true
+       }
+      ],
+      "target_in_graph": [
+       false
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unsupported",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unsupported",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unsupported",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unsupported",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unsupported",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unsupported",
+       "output:RUN-0000000000000a11/directional": "unknown",
+       "output:RUN-0000000000000a11/error_directional": "unknown",
+       "output:RUN-0000000000000a11/error_isotropic": "unknown",
+       "output:RUN-0000000000000a11/error_larger": "unknown",
+       "output:RUN-0000000000000a11/isotropic": "unknown",
+       "output:RUN-0000000000000a11/larger": "unknown",
+       "output:RUN-0000000000000a11/reference": "unknown"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 2,
+        "fn": 0,
+        "fp": 5,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "output:RUN-0000000000000a11/directional",
+         "output:RUN-0000000000000a11/error_directional",
+         "output:RUN-0000000000000a11/error_larger",
+         "output:RUN-0000000000000a11/larger",
+         "output:RUN-0000000000000a11/reference"
+        ],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 9,
+        "tn": 0,
+        "misses": [],
+        "false_alarms": [
+         "claim:uncertis.directional_cubature_transform#linear_fixture",
+         "claim:uncertis.directional_gaussian_rule#product_moments",
+         "claim:uncertis.orbital_cubature_transform#identity_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture",
+         "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference",
+         "claim:uncertis.positive_cubature_expectation#isserlis_fixture",
+         "claim:uncertis.positive_cubature_transform#linear_fixture",
+         "claim:uncertis.positive_gaussian_rule#small_moments",
+         "claim:uncertis.semi_major_axis_gradient#central_difference_fixture"
+        ],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 0,
+        "fn": 2,
+        "fp": 0,
+        "tn": 5,
+        "misses": [
+         "output:RUN-0000000000000a11/error_isotropic",
+         "output:RUN-0000000000000a11/isotropic"
+        ],
+        "false_alarms": [],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 9,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "edit": {
+     "edit_id": "E11",
+     "path": "src/uncertis/engineering/aerospace/orbit_uncertainty.py",
+     "symbol": "uncertis.engineering.aerospace.orbit_uncertainty.semi_major_axis_gradient",
+     "old": "    a = 1.0 / inverse_a\n",
+     "new": "    # vis-viva: a = 1 / (2 / r - v.v / mu)\n    a = 1.0 / inverse_a\n",
+     "note": "comment only (control: nothing should change)"
+    },
+    "function_ast_changed": false,
+    "rerun_error": null,
+    "pytest_exit_code": 0,
+    "case_outcomes": {
+     "science.ykn.test_orbital_reference::test_independent_tensor_reference": "passed",
+     "science.ykn.test_sma_formal::test_sma_cartesian_kernel_and_axioms": "skipped",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_identity_propagation_returns_the_input_moments": "passed",
+     "tests.test_aerospace_orbit_uncertainty.OrbitalCubatureTests::test_mean_error_after_long_propagation": "passed",
+     "tests.test_aerospace_orbit_uncertainty.SemiMajorAxisGradientTests::test_matches_central_differences": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalRuleTests::test_product_polynomials_are_exact": "passed",
+     "tests.test_measurement_directional_cubature.DirectionalTransformTests::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_linear_map": "passed",
+     "tests.test_measurement_positive_cubature.TestPropagation::test_quadratic_expectation": "passed",
+     "tests.test_measurement_positive_cubature.TestRules::test_all_monomials_small_dimensions": "passed"
+    },
+    "outputs_changed": [],
+    "largest_relative_change": {
+     "output:RUN-0000000000000a11/directional": 0.0,
+     "output:RUN-0000000000000a11/error_directional": 0.0,
+     "output:RUN-0000000000000a11/error_isotropic": 0.0,
+     "output:RUN-0000000000000a11/error_larger": 0.0,
+     "output:RUN-0000000000000a11/isotropic": 0.0,
+     "output:RUN-0000000000000a11/larger": 0.0,
+     "output:RUN-0000000000000a11/reference": 0.0
+    },
+    "claims_outcome_changed": [],
+    "claims_without_ground_truth": [
+     "claim:uncertis.orbital_cubature_transform#collision_validation",
+     "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+    ],
+    "variants": {
+     "revision": {
+      "events": [],
+      "target_in_graph": [],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unaffected",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unaffected",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unaffected",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unaffected",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unaffected",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unaffected",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unaffected",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unaffected",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unaffected",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unaffected",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unaffected",
+       "output:RUN-0000000000000a11/directional": "unaffected",
+       "output:RUN-0000000000000a11/error_directional": "unaffected",
+       "output:RUN-0000000000000a11/error_isotropic": "unaffected",
+       "output:RUN-0000000000000a11/error_larger": "unaffected",
+       "output:RUN-0000000000000a11/isotropic": "unaffected",
+       "output:RUN-0000000000000a11/larger": "unaffected",
+       "output:RUN-0000000000000a11/reference": "unaffected"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 7,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 9,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 7,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 9,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     },
+     "symbol": {
+      "events": [
+       {
+        "target": "implementation:uncertis.engineering.aerospace.orbit_uncertainty.semi_major_axis_gradient",
+        "effective": false
+       }
+      ],
+      "target_in_graph": [
+       true
+      ],
+      "status": {
+       "claim:uncertis.directional_cubature_transform#linear_fixture": "unaffected",
+       "claim:uncertis.directional_gaussian_rule#product_moments": "unaffected",
+       "claim:uncertis.orbital_cubature_transform#collision_validation": "unaffected",
+       "claim:uncertis.orbital_cubature_transform#identity_fixture": "unaffected",
+       "claim:uncertis.orbital_cubature_transform#two_body_mean_error_fixture": "unaffected",
+       "claim:uncertis.orbital_cubature_transform#two_body_tensor_reference": "unaffected",
+       "claim:uncertis.positive_cubature_expectation#isserlis_fixture": "unaffected",
+       "claim:uncertis.positive_cubature_transform#linear_fixture": "unaffected",
+       "claim:uncertis.positive_gaussian_rule#small_moments": "unaffected",
+       "claim:uncertis.semi_major_axis_gradient#central_difference_fixture": "unaffected",
+       "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives": "unaffected",
+       "output:RUN-0000000000000a11/directional": "unaffected",
+       "output:RUN-0000000000000a11/error_directional": "unaffected",
+       "output:RUN-0000000000000a11/error_isotropic": "unaffected",
+       "output:RUN-0000000000000a11/error_larger": "unaffected",
+       "output:RUN-0000000000000a11/isotropic": "unaffected",
+       "output:RUN-0000000000000a11/larger": "unaffected",
+       "output:RUN-0000000000000a11/reference": "unaffected"
+      },
+      "flagged": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 7,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 9,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      },
+      "reached": {
+       "outputs": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 7,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": []
+       },
+       "claims": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 9,
+        "misses": [],
+        "false_alarms": [],
+        "no_ground_truth": [
+         "claim:uncertis.orbital_cubature_transform#collision_validation",
+         "claim:uncertis.semi_major_axis_gradient#real_cartesian_derivatives"
+        ]
+       }
+      }
+     }
+    }
+   }
+  ],
+  "totals": {
+   "revision.flagged.outputs": {
+    "tp": 17,
+    "fn": 0,
+    "fp": 53,
+    "tn": 7
+   },
+   "revision.flagged.claims": {
+    "tp": 2,
+    "fn": 0,
+    "fp": 88,
+    "tn": 9
+   },
+   "revision.reached.outputs": {
+    "tp": 17,
+    "fn": 0,
+    "fp": 49,
+    "tn": 11
+   },
+   "revision.reached.claims": {
+    "tp": 2,
+    "fn": 0,
+    "fp": 40,
+    "tn": 57
+   },
+   "symbol.flagged.outputs": {
+    "tp": 17,
+    "fn": 0,
+    "fp": 53,
+    "tn": 7
+   },
+   "symbol.flagged.claims": {
+    "tp": 2,
+    "fn": 0,
+    "fp": 88,
+    "tn": 9
+   },
+   "symbol.reached.outputs": {
+    "tp": 2,
+    "fn": 15,
+    "fp": 16,
+    "tn": 44
+   },
+   "symbol.reached.claims": {
+    "tp": 2,
+    "fn": 0,
+    "fp": 3,
+    "tn": 94
+   }
+  },
+  "wall_s": 469.65
+ },
+ "hidden_calls": {
+  "measure": "sys.setprofile over one plain run; catalogued callee per catalogued caller",
+  "calls": {
+   "uncertis.directional_cubature_transform": [
+    "uncertis.directional_gaussian_rule",
+    "uncertis.positive_gaussian_rule"
+   ],
+   "uncertis.orbital_cubature_transform": [
+    "uncertis.directional_cubature_transform",
+    "uncertis.directional_gaussian_rule",
+    "uncertis.positive_gaussian_rule",
+    "uncertis.semi_major_axis_gradient"
+   ],
+   "uncertis.positive_cubature_transform": [
+    "uncertis.positive_gaussian_rule"
+   ],
+   "uncertis.semi_major_axis_gradient": []
+  },
+  "missing_from_lineage": {
+   "recorded_catalog": {
+    "directional": [
+     "uncertis.directional_gaussian_rule",
+     "uncertis.positive_gaussian_rule"
+    ],
+    "isotropic": [
+     "uncertis.positive_gaussian_rule"
+    ],
+    "reference": [
+     "uncertis.directional_gaussian_rule",
+     "uncertis.positive_gaussian_rule"
+    ],
+    "larger": [
+     "uncertis.directional_gaussian_rule",
+     "uncertis.positive_gaussian_rule"
+    ],
+    "error_directional": [
+     "uncertis.directional_gaussian_rule",
+     "uncertis.positive_gaussian_rule"
+    ],
+    "error_isotropic": [
+     "uncertis.directional_gaussian_rule",
+     "uncertis.positive_gaussian_rule"
+    ],
+    "error_larger": [
+     "uncertis.directional_gaussian_rule",
+     "uncertis.positive_gaussian_rule"
+    ],
+    "executed": [
+     "uncertis.directional_gaussian_rule",
+     "uncertis.positive_gaussian_rule"
+    ]
+   },
+   "annotated_catalog": {
+    "directional": [
+     "uncertis.directional_cubature_transform",
+     "uncertis.directional_gaussian_rule",
+     "uncertis.positive_gaussian_rule",
+     "uncertis.semi_major_axis_gradient"
+    ],
+    "isotropic": [
+     "uncertis.positive_gaussian_rule"
+    ],
+    "reference": [
+     "uncertis.directional_gaussian_rule",
+     "uncertis.positive_gaussian_rule"
+    ],
+    "larger": [
+     "uncertis.directional_gaussian_rule",
+     "uncertis.positive_gaussian_rule"
+    ],
+    "error_directional": [
+     "uncertis.directional_gaussian_rule",
+     "uncertis.positive_gaussian_rule"
+    ],
+    "error_isotropic": [
+     "uncertis.directional_gaussian_rule",
+     "uncertis.positive_gaussian_rule"
+    ],
+    "error_larger": [
+     "uncertis.directional_gaussian_rule",
+     "uncertis.positive_gaussian_rule"
+    ],
+    "executed": [
+     "uncertis.directional_gaussian_rule",
+     "uncertis.positive_gaussian_rule"
+    ]
+   }
+  }
+ }
+}

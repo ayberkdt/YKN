@@ -7,6 +7,7 @@ ve yarı büyük eksen gradyanı ele alındı. Katalogdaki yedi yöntemle not
 olarak tutulan bir yöntem ayrı kimlikler taşır. 47 kayıt ve 23 içerik nesnesi
 bir işlemde kaydedildi. İçlerinde 11 iddia, 10 test kanıtı, iki karar,
 üç deneme ve iki açık soru bulunur. İki başarısız deneme korunur.
+[Yürütme izi ve etki pilotu](uncertis_trace.md) aynı kütüphanede gerçek bir hesapla ölçüldü.
 
 ## Yerel kullanım
 
