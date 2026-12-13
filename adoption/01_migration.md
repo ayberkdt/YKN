@@ -21,6 +21,10 @@ Bir bağımsız SDK ve bir depodan bağımsız standart vardır. Her kütüphane
 
 Geçiş boyunca toplu yeniden adlandırma, API kırılması ve geniş bağımlılık eklemesi yapılmaz. Eksik kaynak `pending` kalır; kaynak tahmin edilmez. Sayımlar paydasıyla raporlanır: kaç public simgeden kaçı sınıflandırıldı, kaçı `unknown`, kaç yinelenen, kaç kaynak çatışması, iddia başına kanıt kapsaması.
 
+`ykn init` boş bir projeye en küçük `[tool.ykn]` tablosunu, `notes/` dizinini ve `.science/`, `.ykn/` yoksayma satırlarını ekler; `--dry-run` yalnızca ne değişeceğini söyler. `ykn doctor` yapılandırılmış bütün çevrimdışı denetimleri (notlar ve atıflar, katalog tazeliği, kopyalanan shim sürümü, kanıt denetimi) bir kez koşar ve her başarısızlık için sonraki komutu yazar.
+
+**Kapsamı daraltarak başlama.** Uncertis kopyasında `ykn doctor` (13 Aralık 2026), `roots = ["src"]` ile 3478 `SE3003` hatası verdi: kütüphanenin sınıflandırılmamış public işlevleri. `SE3003` her politikada hatadır ([provenance/01_citations.md](../provenance/01_citations.md)); bu yüzden geçiş, `roots` listesini önce yalnızca dekoratörü eklenmiş alt paketlerle sınırlar ve paket paket genişletir. Yardımcı işlevler `@infrastructure` ile işaretlenir. Aynı koşu iki şeyi daha gösterdi: kopyalanan `_scimeta.py` yayımlanmamış bir `PROTOCOL_VERSION` ("1.1") taşıyordu ve shim dosyasının kendi işlevleri yöntem sayılıyordu. İkincisi tarayıcıda düzeltildi; birincisini `doctor` artık `unknown_protocol` olarak bildirir ([ADR-0002](../decisions/ADR-0002-integration-modes.md)).
+
 ## Geri dönüş
 
 Geçiş geri alınabilir olmalıdır. Eski kaynak alanları ve eski API silinmez; geçiş takma adları ve kaldırma politikasıyla ([SSS-API-006](../standards/01_python.md)) korunur. Ek yük ölçülür ya da API bozulursa çalışma zamanı üstverisi kapatılır ve yalnızca statik dışa aktarma (M0) kalır. Politika `development`tan `release`e ancak gerçek kanıt kapsaması ölçüldükten sonra yükseltilir; eski kod için taban çizgisi muafiyetleri sahibi ve gerekçesiyle kaydedilir.

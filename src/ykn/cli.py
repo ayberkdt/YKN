@@ -128,11 +128,12 @@ import json
 import os
 import re
 import sys
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from enum import IntEnum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Final, TextIO
 
 from ykn import __version__
@@ -173,6 +174,7 @@ from ykn.catalog.workflows import (
     plan_workflow,
 )
 from ykn.citations.check import CitationReport, check_citations, report_dict
+from ykn.citations.shim import classify_copy
 from ykn.citations.store import json_depth, load_references
 from ykn.citations.verify import DEFAULT_MAX_AGE_DAYS, Transport, verify_references
 from ykn.evidence.audit import AuditIncomplete, run_audit
@@ -1551,6 +1553,212 @@ def _template_limit(text: str) -> int:
     return int(text)
 
 
+# --- onboarding: init and doctor ----------------------------------------------------
+
+_IGNORED: Final = (".science/", ".ykn/")
+_DOCTOR_RANK: Final = {"ok": 0, "skipped": 0, "warn": 1, "fail": 2}
+
+
+def _cmd_init(args: argparse.Namespace) -> _Reply:
+    """Add a minimal ``[tool.ykn]`` table, a note store and ignore lines to a project."""
+    root = Path(args.path)
+    pyproject = root / "pyproject.toml"
+    if not pyproject.is_file():
+        raise _CommandError(
+            f"no pyproject.toml in {root.as_posix()}; ykn reads its settings from there",
+            kind="no_pyproject",
+        )
+    text = pyproject.read_text(encoding="utf-8")
+    if re.search(r"^\[tool\.ykn\]", text, re.M):
+        raise _CommandError(
+            f"{pyproject.as_posix()} already has [tool.ykn]; run 'ykn doctor'",
+            kind="already_configured",
+        )
+    roots = ["src"] if (root / "src").is_dir() else ["."]
+    table = [
+        "",
+        "[tool.ykn]",
+        f"roots = {json.dumps(roots)}",
+        'notes = "notes"',
+        'policy = "development"',
+        "",
+    ]
+    gitignore = root / ".gitignore"
+    present = gitignore.read_text(encoding="utf-8").splitlines() if gitignore.is_file() else []
+    missing = [line for line in _IGNORED if line not in present]
+    steps = [
+        f"append [tool.ykn] (roots {roots}, notes 'notes') to {pyproject.as_posix()}",
+        f"create {(root / 'notes').as_posix()}/",
+    ]
+    if missing:
+        steps.append(f"add {', '.join(missing)} to {gitignore.as_posix()} (ADR-0003)")
+    if not args.dry_run:
+        with pyproject.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(("" if text.endswith("\n") else "\n") + "\n".join(table))
+        (root / "notes").mkdir(exist_ok=True)
+        if missing:
+            old = gitignore.read_text(encoding="utf-8") if gitignore.is_file() else ""
+            sep = "" if not old or old.endswith("\n") else "\n"
+            with gitignore.open("a", encoding="utf-8", newline="\n") as handle:
+                handle.write(sep + "\n".join(missing) + "\n")
+    after = [
+        "decorate methods with ykn.source / ykn.scientific_method (or copy the shim, ADR-0002)",
+        "ykn catalog build",
+        "ykn doctor",
+    ]
+    lines = [("would " if args.dry_run else "") + s for s in steps]
+    lines += ["next:"] + [f"  {s}" for s in after]
+    payload = {"command": "init", "dry_run": args.dry_run, "changes": steps, "next": after}
+    return _Reply(ExitCode.OK, payload, lines)
+
+
+def _doctor_step(
+    name: str, handler: Any, namespace: argparse.Namespace
+) -> tuple[ExitCode, dict[str, Any], list[str]]:
+    try:
+        reply: _Reply = handler(namespace)
+    except _CommandError as exc:
+        return exc.code, {"error": exc.kind, "message": exc.message}, list(exc.warnings)
+    return reply.code, reply.payload, list(reply.warnings)
+
+
+def _doctor_row(check: str, code: ExitCode, summary: str, fix: str | None) -> dict[str, Any]:
+    status = "ok" if code is ExitCode.OK else "fail"
+    return {
+        "check": check,
+        "status": status,
+        "exit_code": int(code),
+        "summary": summary,
+        "next": None if code is ExitCode.OK else fix,
+    }
+
+
+def _shim_rows(config: ProjectConfig) -> list[dict[str, Any]]:
+    names = {f"{m.split('.')[-1]}.py" for m in config.decorator_modules}
+    try:
+        inputs = collect_inputs(config)
+    except ConfigError as exc:
+        return [
+            {
+                "check": "shim copies",
+                "status": "skipped",
+                "exit_code": 0,
+                "summary": str(exc),
+                "next": None,
+            }
+        ]
+    rows = []
+    for source in inputs.sources:
+        rel = PurePosixPath(str(source.path).replace("\\", "/"))
+        if rel.name not in names or source.data is None:
+            continue
+        copy = classify_copy(rel.as_posix(), source.data)
+        status = {"current": "ok", "outdated": "warn", "modified": "warn"}.get(copy.status, "fail")
+        rows.append(
+            {
+                "check": f"shim copy {rel.as_posix()}",
+                "status": status,
+                "exit_code": int(ExitCode.POLICY_VIOLATION if status == "fail" else ExitCode.OK),
+                "summary": f"{copy.status} (PROTOCOL_VERSION {copy.protocol_version!r})",
+                "next": None if status == "ok" else copy.message,
+            }
+        )
+    return rows
+
+
+def _cmd_doctor(args: argparse.Namespace) -> _Reply:
+    """Run every configured offline check once and say what to do next."""
+    config = _config(args)
+    rows: list[dict[str, Any]] = []
+    warnings = list(config.warnings)
+    configured = config.source is not None and re.search(
+        r"^\[tool\.ykn\]", config.source.read_text(encoding="utf-8"), re.M
+    )
+    if not configured:
+        rows.append(
+            {
+                "check": "configuration",
+                "status": "fail",
+                "exit_code": int(ExitCode.USAGE_ERROR),
+                "summary": "no [tool.ykn] table in pyproject.toml",
+                "next": "ykn init",
+            }
+        )
+    else:
+        rows.append(
+            {
+                "check": "configuration",
+                "status": "ok",
+                "exit_code": 0,
+                "summary": config.source.as_posix() if config.source else "",
+                "next": None,
+            }
+        )
+        base = {"config": args.config, "json": True}
+        if config.references or config.sidecars or config.notes:
+            code, body, warns = _doctor_step(
+                "offline checks",
+                _cmd_check,
+                argparse.Namespace(**base, offline=True, policy=None, store=None),
+            )
+            warnings += warns
+            cites, notes = body.get("citations") or {}, body.get("notes") or {}
+            summary = body.get("message") or (
+                f"{notes.get('notes', 0)} note(s), {len(notes.get('defects', []))} defect(s); "
+                f"{cites.get('errors', 0)} citation error(s)"
+            )
+            rows.append(_doctor_row("notes and citations", code, summary, "ykn check --offline"))
+        if config.roots:
+            code, body, warns = _doctor_step(
+                "catalog",
+                _cmd_catalog_check,
+                argparse.Namespace(**base, catalog=None, root=None, digest=None),
+            )
+            warnings += warns
+            summary = body.get("message") or ("fresh" if body.get("fresh") else "stale")
+            fix = (
+                "ykn catalog build"
+                if body.get("error") in (None, "catalog_not_found")
+                else ("ykn catalog check")
+            )
+            rows.append(_doctor_row("catalog", code, summary, fix))
+            rows += _shim_rows(config)
+        code, body, warns = _doctor_step(
+            "evidence", _cmd_evidence_audit, argparse.Namespace(**base, policy=None, output=None)
+        )
+        warnings += warns
+        counts = body.get("summary") or {}
+        codes = Counter(
+            d.get("code") for d in body.get("diagnostics", []) if d.get("severity") == "error"
+        )
+        top = ", ".join(f"{c} x{n}" for c, n in codes.most_common(3))
+        summary = body.get("message") or (
+            f"{counts.get('claims', 0)} claim(s), {counts.get('errors', 0)} error(s) under "
+            f"{body.get('policy')}" + (f" ({top})" if top else "")
+        )
+        fix = "ykn evidence audit"
+        if codes and codes.most_common(1)[0][0] == "SE3003":
+            fix = (
+                "mark each public function @scientific_method or @infrastructure, or narrow "
+                "[tool.ykn] roots to the packages already classified (adoption/01_migration.md)"
+            )
+        rows.append(_doctor_row("evidence", code, summary, fix))
+    worst = max(rows, key=lambda r: _DOCTOR_RANK[r["status"]])
+    code = _worst(ExitCode(r["exit_code"]) for r in rows if r["status"] == "fail")
+    lines = [
+        f"{r['status']:>7}  {r['check']}: {r['summary']}"
+        + (f"\n         next: {r['next']}" if r["next"] else "")
+        for r in rows
+    ]
+    lines.append(
+        "all checks pass"
+        if worst["status"] == "ok"
+        else f"{sum(r['status'] == 'fail' for r in rows)} failing, "
+        f"{sum(r['status'] == 'warn' for r in rows)} warning(s)"
+    )
+    return _Reply(code, {"command": "doctor", "checks": rows}, lines, warnings)
+
+
 def _run(args: argparse.Namespace) -> int:
     """Run a note command, print human or JSON output and return the exit code."""
     try:
@@ -2024,6 +2232,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="output_lineage (default) or executed (the call-level baseline; no OUTPUT)",
     )
     plain(sub, "trace lineage", _cmd_trace_lineage)
+
+    text = "set up [tool.ykn], a note store and .gitignore lines in a project (once)"
+    sub = commands.add_parser("init", help=text, description=text)
+    sub.add_argument("path", nargs="?", default=".", metavar="DIR", help="project directory")
+    sub.add_argument("--dry-run", action="store_true", help="say what would change; write nothing")
+    plain(sub, "init", _cmd_init)
+
+    text = "run every configured offline check once and say what to do next"
+    sub = commands.add_parser("doctor", help=text, description=text)
+    config_option(sub)
+    plain(sub, "doctor", _cmd_doctor)
     return parser
 
 

@@ -1,0 +1,36 @@
+{
+  "schema": "ykn-known-shims/1",
+  "note": "Normalised digests of every committed M1 shim; regenerate with tools/known_shims.py.",
+  "versions": [
+    {
+      "digest": "sha256:7e2e5237efe39e5b9f9a160f09365f21ff6c16cd8c48855891f4e21eca4621d6",
+      "protocol_version": "1",
+      "source": "prototypes/scimeta_shim.py@003a070",
+      "date": "2026-12-10"
+    },
+    {
+      "digest": "sha256:f817b3971e8c31c41e17d6ee052a959b3766fac303e2a49fa7ffc1cfe72d741a",
+      "protocol_version": "1",
+      "source": "prototypes/scimeta_shim.py@3caa798",
+      "date": "2026-12-10"
+    },
+    {
+      "digest": "sha256:7b6c415a711fafb6e7e5e7e2c65ff156b0ddd896b1129e756e4dd66285a7ceb3",
+      "protocol_version": "1",
+      "source": "prototypes/scimeta_shim.py@92de914",
+      "date": "2026-12-10"
+    },
+    {
+      "digest": "sha256:d5be8f330c37eb314924160c0f8ff34165aa04c0d2fcc1f65baee387337e1352",
+      "protocol_version": "1",
+      "source": "src/ykn/citations/scimeta.py@b1a8038",
+      "date": "2026-12-11"
+    },
+    {
+      "digest": "sha256:bd31de7c011ce1fa41a4bc55969493829ebeb7a2733a889e4fd2349ad05312cb",
+      "protocol_version": "1",
+      "source": "src/ykn/citations/scimeta.py@ab5cb47",
+      "date": "2026-12-11"
+    }
+  ]
+}

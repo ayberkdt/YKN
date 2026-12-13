@@ -25,7 +25,7 @@ M1'de proje `src/ykn/citations/scimeta.py` dosyasını `_scimeta.py` adıyla ken
 
 ## Sonuçlar
 
-- M1 kopyaları zamanla ayrışabilir. SDK, kopyanın protokol sürümünü ve içeriğini bilinen sürümlerle karşılaştıran bir `check` denetimi sağlar; farklı kopya uyarı üretir.
+- M1 kopyaları zamanla ayrışabilir. `ykn doctor`, `decorator-modules` adındaki her kopyayı `src/ykn/resources/known_shims.json` içindeki yayımlanmış sürümlerle (satır sonu ve sondaki boşluk dışında aynı içerik) karşılaştırır: güncel kopya `current`, eski bir sürüm `outdated` ve değiştirilmiş kopya `modified` olarak uyarı verir; yayımlanmamış `PROTOCOL_VERSION` ise `unknown_protocol` hatasıdır. Liste `tools/known_shims.py` ile Git geçmişinden üretilir. Tarayıcı, shim dosyasının kendi işlevlerini yöntem olarak sınıflandırmaz.
 - M0'da simge yolu ile kod arasındaki bağ yalnızca adla kurulur. Tarayıcı, bildirimdeki simgenin kaynakta var olduğunu ve kaynak özetinin bildirimdekiyle uyuştuğunu denetler; uyuşmazlık `SE3006` üretir.
 - Aynı simge için hem yan bildirim hem dekoratör varsa dizin kurucu hatayla durur.
 - İzleme ([provenance/05_tracing.md](../provenance/05_tracing.md)) yalnızca M2'de kullanılabilir; M0 ve M1 kütüphanelerini izlemek isteyen uygulama SDK'yı kendi bağımlılığı olarak kurar.

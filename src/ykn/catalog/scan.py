@@ -448,6 +448,11 @@ def scan_module(
 ) -> ModuleScan:
     """Scan one module's source text. Never raises on user code; never runs it."""
     settings = settings or ScanSettings()
+    stem = path.replace("\\", "/").rsplit("/", 1)[-1].removesuffix(".py")
+    if stem.lstrip("_") in settings.decorator_modules:
+        # The decorator module itself (a vendored M1 shim): its public functions are the
+        # decorators, not scientific methods, and are never classified (ADR-0002).
+        return ModuleScan(path, ())
     if len(text.encode("utf-8")) > MAX_SOURCE_BYTES:
         message = f"larger than {MAX_SOURCE_BYTES} bytes"
         return ModuleScan(path, (_error(path, 0, "SE3004", message),))
