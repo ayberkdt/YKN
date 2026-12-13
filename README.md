@@ -240,6 +240,7 @@ The design documents are currently written in Turkish. Identifiers, field names,
 | [decisions/ADR-0009-python-first.md](decisions/ADR-0009-python-first.md) | Original Python note implementation |
 | [decisions/ADR-0010-native-workspace.md](decisions/ADR-0010-native-workspace.md) | Rust workspace, separate wheel and Uncertis |
 | [decisions/ADR-0012-p4-stop-threshold.md](decisions/ADR-0012-p4-stop-threshold.md) | Numeric stop threshold for P4.2 impact analysis |
+| [decisions/ADR-0013-condition-solver.md](decisions/ADR-0013-condition-solver.md) | Optional solver for quantitative condition constraints (proposed) |
 | [standards/00_rule_index.md](standards/00_rule_index.md) | All SSS rules |
 | [standards/01_python.md](standards/01_python.md) | Code and API |
 | [standards/02_numerics.md](standards/02_numerics.md) | Numerical mathematics |
