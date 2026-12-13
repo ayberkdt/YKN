@@ -65,6 +65,15 @@ Rules the session keeps:
   methods and known sources of the operation's outputs. Calls in other
   threads, in C code or through native callbacks are not seen; observation
   does not make a trace complete, it only names the hidden library calls.
+* ``observe_code=("pkg", ...)`` (module-name prefixes; no catalog needed)
+  records, as each operation's ``executed`` field, the ``module.qualname`` of
+  every function of a matching module that started (or, for a generator or
+  coroutine, was resumed) while the operation ran, nested operations
+  included, in any thread. Functions that start while no operation runs go to
+  the run's ``executed_outside``. A record is ``complete: false`` when it may
+  lack a function: it was truncated, the profile-hook fallback ran while
+  another thread was alive, a child process was started, or nothing could
+  observe. See ``provenance/05_tracing.md``.
 * A run that ends with an exception or an interrupt is recorded with that
   status; one that reaches ``max_events`` is marked ``truncated`` and stops
   recording (an output declared after that raises ``SE5001``).
@@ -110,6 +119,26 @@ __all__ = [
     "current_session",
 ]
 
+#: Largest number of function names in one ``executed`` record, and the longest name.
+_MAX_EXECUTED: Final = 4096
+_MAX_EXECUTED_NAME: Final = 300
+_MAX_PREFIXES: Final = 32
+#: CPython audit events that create a process (documented names; see the tests for
+#: the ones confirmed on this platform).
+_PROCESS_EVENTS: Final = frozenset(
+    {
+        "subprocess.Popen",
+        "os.system",
+        "os.posix_spawn",
+        "os.spawn",
+        "os.exec",
+        "os.fork",
+        "os.forkpty",
+        "os.startfile",
+        "_winapi.CreateProcess",
+    }
+)
+
 #: Default largest number of events of one run.
 DEFAULT_MAX_EVENTS: Final = 100_000
 #: The ``producer`` of every run document written by this module.
@@ -132,7 +161,20 @@ class TraceStateError(RuntimeError):
 class _Frame:
     """A running operation: what its body may read and the events nested in it."""
 
-    __slots__ = ("children", "declared", "implicit", "observed", "session_id")
+    __slots__ = (
+        "blind",
+        "child_process",
+        "children",
+        "declared",
+        "displaced",
+        "executed",
+        "fallback",
+        "implicit",
+        "observed",
+        "session_id",
+        "threads_at_start",
+        "truncated",
+    )
 
     def __init__(self, session_id: str, declared: set[str]) -> None:
         self.session_id = session_id
@@ -142,11 +184,59 @@ class _Frame:
         self.children: list[tuple[dict[str, Any], bool]] = []
         # Catalog methods whose implementation ran inside (observe_calls only).
         self.observed: dict[str, None] = {}
+        # Functions of the observe_code modules that started inside (observe_code only).
+        self.executed: dict[str, None] = {}
+        self.truncated = False  # the record lost a name (limit or length)
+        self.child_process = False  # a process was created while running
+        self.fallback = False  # observed by the profile hook (current thread only)
+        self.blind = False  # nothing could observe
+        self.displaced = False  # the profile hook was replaced while running
+        self.threads_at_start = 1
+
+    def note(self, name: str) -> None:
+        """Record a started function (the caller holds ``_CODE_LOCK``)."""
+        if name in self.executed:
+            return
+        if len(name) > _MAX_EXECUTED_NAME:
+            name = name[:_MAX_EXECUTED_NAME]
+            self.truncated = True
+        if len(self.executed) >= _MAX_EXECUTED:
+            self.truncated = True
+            return
+        self.executed[name] = None
 
 
 _SESSION: ContextVar[ScientificSession | None] = ContextVar("ykn_trace_session", default=None)
 _FRAMES: ContextVar[tuple[_Frame, ...]] = ContextVar("ykn_trace_frames", default=())
 _CONTROL: ContextVar[tuple[tuple[str, str], ...]] = ContextVar("ykn_trace_control", default=())
+
+# State shared by every session that observes code. ``_CODE_LOCK`` guards all of it;
+# the tuples are replaced, never mutated, so the audit hook can read them unlocked.
+_CODE_LOCK: Final = threading.RLock()
+_CODE_FRAMES: tuple[_Frame, ...] = ()  # running operations of observing sessions, any thread
+_CODE_SESSIONS: tuple[ScientificSession, ...] = ()  # open observing sessions
+_AUDIT_HOOKED = False
+
+
+def _audit(event: str, args: tuple[Any, ...]) -> None:
+    """Mark running operations incomplete when a process is created; never raises."""
+    try:
+        if event in _PROCESS_EVENTS:
+            for frame in _CODE_FRAMES:
+                frame.child_process = True
+            for session in _CODE_SESSIONS:
+                session._outside_child = True
+    except Exception:  # an audit hook must not break the audited call
+        return
+
+
+def _install_audit_hook() -> None:
+    """Install :func:`_audit` once per interpreter (audit hooks cannot be removed)."""
+    global _AUDIT_HOOKED
+    with _CODE_LOCK:
+        if not _AUDIT_HOOKED:
+            sys.addaudithook(_audit)
+            _AUDIT_HOOKED = True
 
 
 def current_session() -> ScientificSession | None:
@@ -284,6 +374,7 @@ class ScientificSession:
         check_mutation: bool = True,
         store_raw: bool = False,
         observe_calls: bool = False,
+        observe_code: Sequence[str] = (),
     ) -> None:
         if catalog is not None and not isinstance(catalog, Catalog):
             raise TypeError("catalog must be a ykn.catalog.build.Catalog or None")
@@ -306,6 +397,24 @@ class ScientificSession:
         self._observe: dict[str, str] = {}
         self._observe_names: frozenset[str] = frozenset()
         self._monitor: int | None = None
+        if isinstance(observe_code, str) or not isinstance(observe_code, Sequence):
+            raise TypeError("observe_code must be a sequence of module-name prefixes")
+        prefixes = tuple(dict.fromkeys(observe_code))
+        if len(prefixes) > _MAX_PREFIXES:
+            raise ValueError(f"observe_code takes at most {_MAX_PREFIXES} prefixes")
+        for prefix in prefixes:
+            if not isinstance(prefix, str):
+                raise TypeError("observe_code prefixes must be strings")
+            if not prefix:
+                raise ValueError("observe_code prefixes must not be empty")
+        self._prefixes: frozenset[str] = frozenset(prefixes)
+        self._dotted: tuple[str, ...] = tuple(p + "." for p in prefixes)
+        self._outside: dict[str, None] = {}
+        self._outside_truncated = False
+        self._outside_blind = False
+        self._outside_child = False
+        if prefixes:
+            _install_audit_hook()
         if observe_calls:
             if catalog is None:
                 raise ValueError("observe_calls needs a catalog to recognise methods")
@@ -338,6 +447,14 @@ class ScientificSession:
         self._status = "open"
         self._started_at = self._clock()
         self._token = _SESSION.set(self)
+        if self._prefixes:
+            global _CODE_SESSIONS
+            with _CODE_LOCK:
+                _CODE_SESSIONS = (*_CODE_SESSIONS, self)
+            if not self._monitoring():
+                # The profile hook only exists inside operations: code that starts
+                # between them cannot be seen.
+                self._outside_blind = True
         return self
 
     def __exit__(
@@ -355,6 +472,10 @@ class ScientificSession:
                 self._status = "interrupted"
             self._ended_at = self._clock()
         self._release_monitor()
+        if self._prefixes:
+            global _CODE_SESSIONS
+            with _CODE_LOCK:
+                _CODE_SESSIONS = tuple(s for s in _CODE_SESSIONS if s is not self)
         if self._token is not None:
             # Exited from another context: leave that context alone.
             with suppress(ValueError):
@@ -576,21 +697,44 @@ class ScientificSession:
         frame = _Frame(self.run_id, {h.value_id for h in handles} | set(own_control))
         started = self._clock()
         token = _FRAMES.set((*_FRAMES.get(), frame))
-        hooked = bool(self._observe) and not self._monitoring()
-        previous = sys.getprofile() if hooked else None
+        coded = bool(self._prefixes)
+        if coded:
+            frame.threads_at_start = threading.active_count()
+            self._code_enter(frame)
+        hooked = (bool(self._observe) or coded) and not self._monitoring()
+        previous = sys.getprofile() if hooked and hasattr(sys, "getprofile") else None
+        hook: Callable[[Any, str, Any], None] | None = None
         if hooked:
-            sys.setprofile(self._profiler(frame, previous))
+            frame.fallback = True
+            if hasattr(sys, "setprofile"):
+                hook = self._profiler(frame, previous)
+                sys.setprofile(hook)
+            else:
+                frame.blind = True
+        elif coded:
+            # ``restart_events`` re-enables every event of every tool that returned
+            # DISABLE (other tools too, which then only see extra callbacks), so code
+            # disabled after it was recorded in an earlier operation is reported again.
+            self._restart_events()
         try:
             result = fn(*[h._value for h in handles], **kwargs)
         except BaseException as exc:
-            if hooked:
+            if hook is not None:
+                if sys.getprofile() is not hook:
+                    frame.displaced = True
                 sys.setprofile(previous)
+            if coded:
+                self._code_leave(frame)
             _FRAMES.reset(token)
             status = "error" if isinstance(exc, Exception) else "interrupted"
             self._finish(plan, frame, admitted, status, type(exc).__qualname__, started, [], [])
             raise
-        if hooked:
+        if hook is not None:
+            if sys.getprofile() is not hook:
+                frame.displaced = True
             sys.setprofile(previous)
+        if coded:
+            self._code_leave(frame)
         _FRAMES.reset(token)
         names: list[str | None] = list(plan["outputs"]) if plan["outputs"] is not None else [None]
         if plan["outputs"] is not None:
@@ -826,23 +970,38 @@ class ScientificSession:
         else:
             return False  # both free ids taken: fall back to a profile hook
         symbols, names, run_id = self._observe, self._observe_names, self.run_id
+        prefixes, dotted = self._prefixes, self._dotted
         disable = monitoring.DISABLE
+        # With observe_code every operation restarts the events, so a code location may be
+        # disabled after it was recorded; without it only non-catalog code is disabled.
+        restarts = bool(prefixes)
 
         def started(code: Any, offset: int) -> Any:
-            if code.co_name not in names:
+            name = code.co_name
+            if not prefixes and name not in names:
                 return disable
             module = sys._getframe(1).f_globals.get("__name__", "")
-            method = symbols.get(f"{module}.{code.co_qualname}")
+            if not isinstance(module, str):
+                module = ""
+            if prefixes and (module in prefixes or module.startswith(dotted)):
+                self._note_code(f"{module}.{code.co_qualname}")
+            method = symbols.get(f"{module}.{code.co_qualname}") if name in names else None
             if method is None:
                 return disable
             for running in _FRAMES.get():
                 if running.session_id == run_id:
                     running.observed.setdefault(method, None)
-            return None
+            return disable if restarts else None
 
         monitoring.restart_events()  # code disabled by an earlier session is seen again
-        monitoring.register_callback(tool, monitoring.events.PY_START, started)
-        monitoring.set_events(tool, monitoring.events.PY_START)
+        events = monitoring.events
+        # A generator or coroutine resumed inside an operation runs its body there even
+        # though it started elsewhere.
+        watched = events.PY_START | (events.PY_RESUME if prefixes or symbols else 0)
+        monitoring.register_callback(tool, events.PY_START, started)
+        if watched != events.PY_START:
+            monitoring.register_callback(tool, events.PY_RESUME, started)
+        monitoring.set_events(tool, watched)
         self._monitor = tool
         return True
 
@@ -852,6 +1011,7 @@ class ScientificSession:
             return
         monitoring.set_events(self._monitor, 0)
         monitoring.register_callback(self._monitor, monitoring.events.PY_START, None)
+        monitoring.register_callback(self._monitor, monitoring.events.PY_RESUME, None)
         monitoring.free_tool_id(self._monitor)
         self._monitor = None
 
@@ -863,18 +1023,76 @@ class ScientificSession:
         """
         symbols = self._observe
         seen = frame.observed
+        prefixes, dotted = self._prefixes, self._dotted
 
         def hook(py_frame: Any, event: str, arg: Any) -> None:
             if event == "call":
                 code = py_frame.f_code
                 name = getattr(code, "co_qualname", code.co_name)
-                method = symbols.get(f"{py_frame.f_globals.get('__name__', '')}.{name}")
+                module = py_frame.f_globals.get("__name__", "")
+                if not isinstance(module, str):
+                    module = ""
+                full = f"{module}.{name}"
+                method = symbols.get(full)
                 if method is not None:
                     seen.setdefault(method, None)
+                if (
+                    prefixes
+                    and full not in frame.executed
+                    and (module in prefixes or module.startswith(dotted))
+                ):
+                    with _CODE_LOCK:
+                        frame.note(full)
             if previous is not None:
                 previous(py_frame, event, arg)
 
         return hook
+
+    @staticmethod
+    def _restart_events() -> None:
+        api: Any = getattr(sys, "monitoring", None)
+        if api is not None:
+            api.restart_events()
+
+    def _code_enter(self, frame: _Frame) -> None:
+        global _CODE_FRAMES
+        with _CODE_LOCK:
+            _CODE_FRAMES = (*_CODE_FRAMES, frame)
+
+    def _code_leave(self, frame: _Frame) -> None:
+        global _CODE_FRAMES
+        with _CODE_LOCK:
+            _CODE_FRAMES = tuple(f for f in _CODE_FRAMES if f is not frame)
+
+    def _note_code(self, name: str) -> None:
+        """Record a started function in every running operation of this session.
+
+        Frames of other threads count too: a worker thread's context holds no
+        frame, yet the operation that waits for it depends on what it ran.
+        Over-attribution between unrelated threads only adds names.
+        """
+        with _CODE_LOCK:
+            frames = [f for f in _CODE_FRAMES if f.session_id == self.run_id]
+            if frames:
+                for frame in frames:
+                    frame.note(name)
+            elif name not in self._outside:
+                if len(self._outside) >= _MAX_EXECUTED:
+                    self._outside_truncated = True
+                elif len(name) > _MAX_EXECUTED_NAME:
+                    self._outside[name[:_MAX_EXECUTED_NAME]] = None
+                    self._outside_truncated = True
+                else:
+                    self._outside[name] = None
+
+    def _executed(self, frame: _Frame) -> dict[str, Any]:
+        with _CODE_LOCK:
+            functions = sorted(frame.executed)
+        threads = frame.fallback and (frame.threads_at_start > 1 or threading.active_count() > 1)
+        complete = not (
+            frame.truncated or frame.child_process or frame.blind or frame.displaced or threads
+        )
+        return {"functions": functions, "complete": complete}
 
     def _observed(self, method_id: str, frame: _Frame) -> list[dict[str, Any]]:
         recorded = {
@@ -968,6 +1186,7 @@ class ScientificSession:
             "unknown_dependencies": list(plan["unknown"]),
             "outputs": records,
             **({"observed": self._observed(plan["method_id"], frame)} if self._observe else {}),
+            **({"executed": self._executed(frame)} if self._prefixes else {}),
             "error": None if error is None else {"type": error[:200]},
             "started_at": started,
             "ended_at": self._clock(),
@@ -1082,7 +1301,7 @@ class ScientificSession:
         with self._lock:
             events = json.loads(json.dumps(self._events, allow_nan=False))
             status = "open" if self._status in ("new", "open") else self._status
-            return {
+            document: dict[str, Any] = {
                 "schema_version": SCHEMA_VERSION,
                 "run_id": self.run_id,
                 "label": self.label,
@@ -1098,6 +1317,15 @@ class ScientificSession:
                     "ordinary Python between them is not traced"
                 ],
             }
+            if self._prefixes:
+                with _CODE_LOCK:
+                    document["executed_outside"] = {
+                        "functions": sorted(self._outside),
+                        "complete": not (
+                            self._outside_truncated or self._outside_blind or self._outside_child
+                        ),
+                    }
+            return document
 
     def report(
         self, output: str | None = None, *, scope: str = "output_lineage", strict: bool = False

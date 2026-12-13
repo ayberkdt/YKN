@@ -67,7 +67,14 @@ from typing import Any, Final
 
 from ykn.tracing.events import SCHEMA_VERSION
 
-__all__ = ["LINEAGE_SCOPES", "LineageError", "lineage_report", "structure"]
+__all__ = [
+    "LINEAGE_SCOPES",
+    "LineageError",
+    "change_effect",
+    "executed_functions",
+    "lineage_report",
+    "structure",
+]
 
 #: The two scopes this module computes (the data model names four).
 LINEAGE_SCOPES: Final = ("executed", "output_lineage")
@@ -374,3 +381,60 @@ def lineage_report(
         ],
         "diagnostics": diagnostics,
     }
+
+
+def executed_functions(document: Mapping[str, Any], output: str) -> tuple[frozenset[str], bool]:
+    """The functions that ran while ``output`` was computed, and whether the list is complete.
+
+    The set is the union of ``executed.functions`` over the operations of the
+    output's lineage (nested operations included) and of the run's
+    ``executed_outside.functions``. The flag is true only when the output's
+    lineage is complete (``trace_complete``), every operation of it has an
+    ``executed`` record with ``complete: true`` and ``executed_outside`` is
+    present and complete. An unknown ``output`` raises :class:`LineageError`.
+    """
+    report = lineage_report(document, output)
+    wanted = set(report["operations"])
+    functions: set[str] = set()
+    complete = bool(report["trace_complete"])
+    for event in document["events"]:
+        if event["kind"] != "operation" or event["event_id"] not in wanted:
+            continue
+        record = event.get("executed")
+        if record is None:
+            complete = False
+            continue
+        functions.update(record["functions"])
+        complete = complete and record["complete"] is True
+    outside = document.get("executed_outside")
+    if outside is None:
+        complete = False
+    else:
+        functions.update(outside["functions"])
+        complete = complete and outside["complete"] is True
+    return frozenset(functions), complete
+
+
+def change_effect(document: Mapping[str, Any], output: str, symbol: str, *, body_only: bool) -> str:
+    """What an edit of ``symbol`` can do to ``output``: a conservative impact verdict.
+
+    * ``"possibly_affected"``: ``symbol`` (``module.qualname``), or a function
+      nested in it (``symbol + "."`` prefix: a closure, lambda or method
+      created by its body or class), is in :func:`executed_functions`.
+    * ``"shown_unaffected"``: it is not, the executed set is complete and
+      ``body_only`` is true.
+    * ``"undetermined"``: anything else.
+
+    ``body_only`` says the edit is confined to the function body. A change to
+    a decorator, a default value or the signature takes effect when the
+    function is defined, at import time, so the body never having run does not
+    show the output unaffected: the caller must pass ``False`` for such an edit
+    and then gets at most ``"possibly_affected"`` or ``"undetermined"``.
+    """
+    functions, complete = executed_functions(document, output)
+    prefix = symbol + "."
+    if any(name == symbol or name.startswith(prefix) for name in functions):
+        return "possibly_affected"
+    if body_only and complete:
+        return "shown_unaffected"
+    return "undetermined"

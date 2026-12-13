@@ -187,6 +187,152 @@ MUTATIONS: list[tuple[str, str, Callable[[Any], None]]] = [
     ("trace_run", "trace_run.example.json", _set(("events", 0, "kind"), "nothing")),
     ("trace_run", "trace_run.example.json", _set(("events",), [])),
     ("trace_run", "trace_run.example.json", _drop(("label",))),
+    (
+        "trace_event",
+        "trace_event.operation.example.json",
+        _set(("executed",), {"functions": ["a.b", "a.c"], "complete": True}),
+    ),
+    (
+        "trace_event",
+        "trace_event.operation.example.json",
+        _set(("executed",), {"functions": [], "complete": False}),
+    ),
+    (
+        "trace_event",
+        "trace_event.operation.example.json",
+        _set(("executed",), {"functions": ["a.b"]}),
+    ),
+    ("trace_event", "trace_event.operation.example.json", _set(("executed",), {"complete": True})),
+    (
+        "trace_event",
+        "trace_event.operation.example.json",
+        _set(("executed",), {"functions": ["a.b"], "complete": "yes"}),
+    ),
+    (
+        "trace_event",
+        "trace_event.operation.example.json",
+        _set(("executed",), {"functions": ["a.b"], "complete": 1}),
+    ),
+    (
+        "trace_event",
+        "trace_event.operation.example.json",
+        _set(("executed",), {"functions": "a.b", "complete": True}),
+    ),
+    (
+        "trace_event",
+        "trace_event.operation.example.json",
+        _set(("executed",), {"functions": [1], "complete": True}),
+    ),
+    (
+        "trace_event",
+        "trace_event.operation.example.json",
+        _set(("executed",), {"functions": [""], "complete": True}),
+    ),
+    (
+        "trace_event",
+        "trace_event.operation.example.json",
+        _set(("executed",), {"functions": ["a.b", "a.b"], "complete": True}),
+    ),
+    (
+        "trace_event",
+        "trace_event.operation.example.json",
+        _set(("executed",), {"functions": ["x" * 301], "complete": True}),
+    ),
+    (
+        "trace_event",
+        "trace_event.operation.example.json",
+        _set(("executed",), {"functions": ["x" * 300], "complete": True}),
+    ),
+    (
+        "trace_event",
+        "trace_event.operation.example.json",
+        _set(("executed",), {"functions": [f"m.f{i}" for i in range(4097)], "complete": True}),
+    ),
+    (
+        "trace_event",
+        "trace_event.operation.example.json",
+        _set(("executed",), {"functions": [f"m.f{i}" for i in range(4096)], "complete": True}),
+    ),
+    (
+        "trace_event",
+        "trace_event.operation.example.json",
+        _set(("executed",), {"functions": [], "complete": True, "extra": 1}),
+    ),
+    ("trace_event", "trace_event.operation.example.json", _set(("executed",), None)),
+    ("trace_event", "trace_event.operation.example.json", _set(("executed",), [])),
+    (
+        "trace_run",
+        "trace_run.example.json",
+        _set(("executed_outside",), {"functions": ["a.b", "a.c"], "complete": True}),
+    ),
+    (
+        "trace_run",
+        "trace_run.example.json",
+        _set(("executed_outside",), {"functions": [], "complete": False}),
+    ),
+    ("trace_run", "trace_run.example.json", _set(("executed_outside",), {"functions": ["a.b"]})),
+    ("trace_run", "trace_run.example.json", _set(("executed_outside",), {"complete": True})),
+    (
+        "trace_run",
+        "trace_run.example.json",
+        _set(("executed_outside",), {"functions": ["a.b"], "complete": "yes"}),
+    ),
+    (
+        "trace_run",
+        "trace_run.example.json",
+        _set(("executed_outside",), {"functions": ["a.b"], "complete": 1}),
+    ),
+    (
+        "trace_run",
+        "trace_run.example.json",
+        _set(("executed_outside",), {"functions": "a.b", "complete": True}),
+    ),
+    (
+        "trace_run",
+        "trace_run.example.json",
+        _set(("executed_outside",), {"functions": [1], "complete": True}),
+    ),
+    (
+        "trace_run",
+        "trace_run.example.json",
+        _set(("executed_outside",), {"functions": [""], "complete": True}),
+    ),
+    (
+        "trace_run",
+        "trace_run.example.json",
+        _set(("executed_outside",), {"functions": ["a.b", "a.b"], "complete": True}),
+    ),
+    (
+        "trace_run",
+        "trace_run.example.json",
+        _set(("executed_outside",), {"functions": ["x" * 301], "complete": True}),
+    ),
+    (
+        "trace_run",
+        "trace_run.example.json",
+        _set(("executed_outside",), {"functions": ["x" * 300], "complete": True}),
+    ),
+    (
+        "trace_run",
+        "trace_run.example.json",
+        _set(
+            ("executed_outside",), {"functions": [f"m.f{i}" for i in range(4097)], "complete": True}
+        ),
+    ),
+    (
+        "trace_run",
+        "trace_run.example.json",
+        _set(
+            ("executed_outside",), {"functions": [f"m.f{i}" for i in range(4096)], "complete": True}
+        ),
+    ),
+    (
+        "trace_run",
+        "trace_run.example.json",
+        _set(("executed_outside",), {"functions": [], "complete": True, "extra": 1}),
+    ),
+    ("trace_run", "trace_run.example.json", _set(("executed_outside",), None)),
+    ("trace_run", "trace_run.example.json", _set(("executed_outside",), [])),
     ("lineage_report", "lineage_report.example.json", _set(("lineage_scope",), "all")),
     ("lineage_report", "lineage_report.example.json", _set(("lineage_scope",), "executed")),
     ("lineage_report", "lineage_report.example.json", _set(("reasons",), [])),
