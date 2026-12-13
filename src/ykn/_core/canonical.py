@@ -117,13 +117,16 @@ def _reject_constant(name: str) -> Any:
     raise SchemaError(f"nonfinite JSON number: {name}", code="SE1002")
 
 
+_SURROGATE: Final = re.compile("[\ud800-\udfff]")
+
+
 def _lone_surrogate(value: Any) -> bool:
     """True if any string or key of a parsed document holds a lone surrogate."""
     stack = [value]
     while stack:
         item = stack.pop()
         if isinstance(item, str):
-            if any("\ud800" <= char <= "\udfff" for char in item):
+            if _SURROGATE.search(item):
                 return True
         elif isinstance(item, dict):
             stack.extend(item.keys())

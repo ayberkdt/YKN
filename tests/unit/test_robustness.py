@@ -198,3 +198,12 @@ def test_json_output_is_utf8_even_on_a_legacy_console_code_page(tmp_path: Path) 
     assert out.returncode == 0, out.stderr
     document: Any = json.loads(out.stdout.decode("utf-8"))
     assert "\u03c3" in json.dumps(document, ensure_ascii=False)
+
+
+def test_escapes_with_a_resolved_root_answers_as_without(tmp_path: Path) -> None:
+    inner, other = tmp_path / "inner", tmp_path / "other"
+    inner.mkdir()
+    other.mkdir()
+    resolved = inner.resolve()
+    for path in (inner / "x.py", inner, other / "y.py", tmp_path):
+        assert escapes(inner, path, resolved_root=resolved) == escapes(inner, path)

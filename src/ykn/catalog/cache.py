@@ -32,6 +32,7 @@ from ykn.catalog.scan import ModuleScan
 #: Environment variable naming the cache directory; ``off`` disables the cache.
 CACHE_ENV: Final = "YKN_SCAN_CACHE"
 _FORMAT: Final = "ykn-scan-cache/1"
+_DOC_FORMAT: Final = "ykn-search-doc/1"
 
 
 class ScanCache(Protocol):
@@ -115,12 +116,14 @@ class FileScanCache:
     def _file(self, key: str) -> Path:
         return self.directory / key[:2] / f"{key}.json"
 
-    def get(self, key: str) -> ModuleScan | None:
+    def _read(self, key: str) -> Any:
         try:
-            document = json.loads(self._file(key).read_text(encoding="utf-8"))
+            return json.loads(self._file(key).read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            document = None
-        found = _from_json(document)
+            return None
+
+    def get(self, key: str) -> ModuleScan | None:
+        found = _from_json(self._read(key))
         if found is None:
             self.misses += 1
         else:
@@ -128,13 +131,32 @@ class FileScanCache:
         return found
 
     def put(self, key: str, scan: ModuleScan) -> None:
-        target = self._file(key)
         try:
             text = json.dumps(_to_json(scan), separators=(",", ":"), allow_nan=False)
         except (TypeError, ValueError):
             return  # a record that is not plain JSON is scanned again next time
         if _from_json(json.loads(text)) != scan:
             return  # does not read back equal: never cache what would change the catalog
+        self._write(key, text)
+
+    def get_doc(self, key: str) -> Any:
+        """A cached search document (``ykn.catalog.search``), or ``None``; not counted."""
+        found = self._read(key)
+        if isinstance(found, dict) and found.get("format") == _DOC_FORMAT:
+            return found.get("body")
+        return None
+
+    def put_doc(self, key: str, body: Any) -> None:
+        try:
+            text = json.dumps(
+                {"format": _DOC_FORMAT, "body": body}, separators=(",", ":"), allow_nan=False
+            )
+        except (TypeError, ValueError):
+            return
+        self._write(key, text)
+
+    def _write(self, key: str, text: str) -> None:
+        target = self._file(key)
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             handle, name = tempfile.mkstemp(dir=target.parent, suffix=".tmp")

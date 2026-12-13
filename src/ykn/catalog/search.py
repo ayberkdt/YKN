@@ -17,14 +17,18 @@ match: it says nothing about correctness, scope or evidence. Nothing is imported
 from __future__ import annotations
 
 import ast
+import functools
+import hashlib
+import json
 import math
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from pathlib import PurePosixPath
-from typing import Any
+from pathlib import Path, PurePosixPath
+from typing import Any, Protocol
 
+_DOC_FORMAT = "ykn-search-doc/1"
 MAX_RESULTS = 50
 DEFAULT_RESULTS = 10
 _K1 = 1.2
@@ -64,6 +68,7 @@ def tokens(text: str) -> list[str]:
     return found
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def stem(word: str) -> str:
     """Drop one common English suffix (see ``_SUFFIXES``); "ss" endings are kept."""
     if word.endswith("ss"):
@@ -140,34 +145,94 @@ def _module(path: str, root: str) -> str:
     return ".".join(parts)
 
 
-def _code_docs(sources: Iterable[tuple[str, str, bytes]], catalogued: set[str]) -> list[_Doc]:
+class DocCache(Protocol):
+    """Where :func:`search` may keep the functions of a file between calls."""
+
+    def get_doc(self, key: str) -> Any: ...
+
+    def put_doc(self, key: str, body: Any) -> None: ...
+
+
+@functools.cache
+def _self_digest() -> str:
+    """Digest of this module's source: a changed tokenizer or scorer invalidates the cache."""
+    return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+
+
+_Function = tuple[str, str, dict[str, int], bool]  # symbol, location, terms, private
+
+
+def _file_functions(path: str, root: str, data: bytes) -> list[_Function]:
+    """Every function and method of one file, with its weighted terms."""
+    try:
+        tree = ast.parse(data)
+    except (SyntaxError, ValueError, RecursionError):
+        return []
+    module = _module(path, root)
+    found: list[_Function] = []
+
+    def visit(body: Sequence[ast.stmt], prefix: str) -> None:
+        for node in body:
+            if isinstance(node, ast.ClassDef):
+                visit(node.body, f"{prefix}{node.name}.")
+            elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                symbol = f"{module}.{prefix}{node.name}" if module else prefix + node.name
+                doc = _Doc("code", symbol, f"{path}:{node.lineno}")
+                doc.add(node.name, 3)
+                doc.add(prefix.rstrip("."), 1)
+                doc.add(ast.get_docstring(node), 1)
+                private = node.name.startswith("_") or "._" in symbol
+                found.append((symbol, doc.location, dict(doc.terms), private))
+
+    visit(tree.body, "")
+    return found
+
+
+def _cached_functions(body: Any) -> list[_Function] | None:
+    """``body`` read back as :func:`_file_functions` returns it, or ``None``."""
+    if not isinstance(body, list):
+        return None
+    out: list[_Function] = []
+    for row in body:
+        if not (isinstance(row, list) and len(row) == 4):
+            return None
+        symbol, location, terms, private = row
+        if not (
+            isinstance(symbol, str)
+            and isinstance(location, str)
+            and isinstance(private, bool)
+            and isinstance(terms, dict)
+            and all(isinstance(k, str) and type(v) is int for k, v in terms.items())
+        ):
+            return None
+        out.append((symbol, location, terms, private))
+    return out
+
+
+def _code_docs(
+    sources: Iterable[tuple[str, str, bytes]],
+    catalogued: set[str],
+    cache: DocCache | None = None,
+) -> list[_Doc]:
     """Functions and methods of every readable source file, catalogued ones excluded."""
     docs = []
     for path, root, data in sources:
-        try:
-            tree = ast.parse(data)
-        except (SyntaxError, ValueError, RecursionError):
-            continue
-        module = _module(path, root)
-
-        def visit(
-            body: Sequence[ast.stmt], prefix: str, module: str = module, path: str = path
-        ) -> None:
-            for node in body:
-                if isinstance(node, ast.ClassDef):
-                    visit(node.body, f"{prefix}{node.name}.")
-                elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-                    symbol = f"{module}.{prefix}{node.name}" if module else prefix + node.name
-                    if symbol in catalogued:
-                        continue
-                    doc = _Doc("code", symbol, f"{path}:{node.lineno}")
-                    doc.add(node.name, 3)
-                    doc.add(prefix.rstrip("."), 1)
-                    doc.add(ast.get_docstring(node), 1)
-                    doc.extra = {"private": node.name.startswith("_") or "._" in symbol}
-                    docs.append(doc)
-
-        visit(tree.body, "")
+        functions = None
+        key = ""
+        if cache is not None:
+            material = [_DOC_FORMAT, _self_digest(), path, root, hashlib.sha256(data).hexdigest()]
+            key = hashlib.sha256(json.dumps(material).encode()).hexdigest()
+            functions = _cached_functions(cache.get_doc(key))
+        if functions is None:
+            functions = _file_functions(path, root, data)
+            if cache is not None:
+                cache.put_doc(key, [list(f) for f in functions])
+        for symbol, location, terms, private in functions:
+            if symbol in catalogued:
+                continue
+            doc = _Doc("code", symbol, location, Counter(terms))
+            doc.extra = {"private": private}
+            docs.append(doc)
     return docs
 
 
@@ -177,8 +242,12 @@ def search(
     query: str,
     *,
     limit: int = DEFAULT_RESULTS,
+    cache: DocCache | None = None,
 ) -> dict[str, Any]:
     """Rank catalog records and uncatalogued functions for ``query``.
+
+    ``cache`` keeps each file's functions under the digest of its bytes, path, root and this
+    module's source; the result is the same with or without it.
 
     ``sources`` yields ``(path, root, bytes)`` for each Python file of the project. The result
     holds ``hits`` (best first), ``searched`` (how many of each kind) and ``terms``.
@@ -189,7 +258,7 @@ def search(
             spelled.setdefault(stem(raw.lower()), raw)
     wanted = list(spelled)
     methods, catalogued = _method_docs(catalog)
-    code = _code_docs(sources, catalogued)
+    code = _code_docs(sources, catalogued, cache)
     docs = [*methods, *code]
     searched = {"catalog": len(methods), "code": len(code)}
     if not wanted or not docs:

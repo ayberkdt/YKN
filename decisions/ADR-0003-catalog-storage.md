@@ -44,4 +44,6 @@ Gerekçe: depo veridir (SSS-AGT-005). Depoyla gelen bir önbellek, kaynakların 
 
 Kalan sürenin çoğu kanonik JSON yazımında (yaklaşık 5 s) ve dosya okumada (yaklaşık 3 s); bu ölçüm profilleyiciyle alındı.
 
+`ykn method search` aynı dizini kullanır: her dosyanın işlev listesi ve ağırlıklı terimleri dosya baytlarının, yolunun, kökünün ve arama modülü kaynağının özetiyle tutulur. Biçime uymayan kayıt yok sayılır. Paketlenen katalog (`setup.py`) ve `tools/check_install.py` içindeki yeniden derleme önbelleği kapatır (`YKN_SCAN_CACHE=off`): yayımlanan yapı, makinedeki değişebilir duruma bağlı olmaz.
+
 Reddedilen seçenek: önbelleği `.science/` altında tutmak (yukarıdaki gerekçe).

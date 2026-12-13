@@ -32,10 +32,13 @@ def is_link(path: Path) -> bool:
     return False
 
 
-def escapes(root: Path, path: Path) -> bool:
-    """True if ``path`` resolves to somewhere outside ``root`` (or cannot be resolved)."""
+def escapes(root: Path, path: Path, *, resolved_root: Path | None = None) -> bool:
+    """True if ``path`` resolves to somewhere outside ``root`` (or cannot be resolved).
+
+    ``resolved_root`` is ``root.resolve()`` computed once by a caller that checks many paths.
+    """
     try:
-        base = root.resolve()
+        base = root.resolve() if resolved_root is None else resolved_root
         resolved = path.resolve()
     except (OSError, RuntimeError):
         return True

@@ -1479,6 +1479,12 @@ def _cmd_evidence_audit(args: argparse.Namespace) -> _Reply:
 
 
 def _open_catalog(args: argparse.Namespace) -> tuple[Catalog, list[str]]:
+    catalog, warnings, _ = _open_catalog_and_inputs(args)
+    return catalog, warnings
+
+
+def _open_catalog_and_inputs(args: argparse.Namespace) -> tuple[Catalog, list[str], Any]:
+    """:func:`_open_catalog` plus the inputs read for the freshness check (``None`` if unread)."""
     config = _config(args)
     path = _catalog_path(config, args.catalog)
     if not path.is_file():
@@ -1496,6 +1502,7 @@ def _open_catalog(args: argparse.Namespace) -> tuple[Catalog, list[str]]:
             code=ExitCode.INCOMPLETE,
         ) from None
     warnings = list(config.warnings)
+    inputs: Any = None
     try:
         inputs = collect_inputs(config, roots=list(catalog.document["settings"]["roots"]))
     except (ConfigError, OSError) as exc:
@@ -1511,7 +1518,7 @@ def _open_catalog(args: argparse.Namespace) -> tuple[Catalog, list[str]]:
             # Equal input digests do not show that the methods in the file came from
             # those inputs: a hand-edited catalog can carry a recomputed digest.
             warnings.extend(_rebuild_warnings(catalog, inputs))
-    return catalog, [_clip(w) for w in warnings]
+    return catalog, [_clip(w) for w in warnings], inputs
 
 
 def _rebuild_warnings(catalog: Catalog, inputs: Any) -> list[str]:
@@ -1594,11 +1601,12 @@ def _cmd_method_find(args: argparse.Namespace) -> _Reply:
 
 
 def _cmd_method_search(args: argparse.Namespace) -> _Reply:
-    catalog, warnings = _open_catalog(args)
+    catalog, warnings, inputs = _open_catalog_and_inputs(args)
     query = " ".join(args.query)
-    config = _config(args)
     try:
-        inputs = collect_inputs(config, roots=list(catalog.document["settings"]["roots"]))
+        if inputs is None:  # the freshness check could not read them; say why once more
+            config = _config(args)
+            inputs = collect_inputs(config, roots=list(catalog.document["settings"]["roots"]))
     except (ConfigError, OSError) as exc:
         warnings.append(f"code_unsearched: only the catalog was searched ({exc})")
         sources: list[tuple[str, str, bytes]] = []
@@ -1608,7 +1616,9 @@ def _cmd_method_search(args: argparse.Namespace) -> _Reply:
             for s in inputs.sources
             if s.data is not None
         ]
-    found = search_code_and_catalog(catalog.document, sources, query, limit=args.limit)
+    found = search_code_and_catalog(
+        catalog.document, sources, query, limit=args.limit, cache=_scan_cache()
+    )
     payload = {"command": "method search", "query": query, **found}
     hits = found["hits"]
     searched = found["searched"]

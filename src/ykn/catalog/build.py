@@ -202,6 +202,14 @@ def _walk_root(base: Path, root: str, found: list[Diagnostic]) -> tuple[list[Sou
         return files, False
     if not top.is_dir():
         raise ConfigError(f"source root is not a directory: {root!r}")
+    try:
+        resolved: Path | None = base.resolve()
+    except (OSError, RuntimeError):
+        resolved = None  # then escapes() resolves again and reports every path as escaping
+
+    def outside(path: Path) -> bool:
+        return escapes(base, path, resolved_root=resolved)
+
     for current, dirs, names in os.walk(top, followlinks=False):
         here = Path(current)
         keep = []
@@ -209,7 +217,7 @@ def _walk_root(base: Path, root: str, found: list[Diagnostic]) -> tuple[list[Sou
             child = here / name
             if name.startswith(".") or name == "__pycache__":
                 continue
-            if is_link(child) or escapes(base, child):
+            if is_link(child) or outside(child):
                 rel = posix_path(child.relative_to(base))
                 found.append(
                     Diagnostic("SE1003", "error", rel, None, "symbolic link is not followed")
@@ -222,7 +230,7 @@ def _walk_root(base: Path, root: str, found: list[Diagnostic]) -> tuple[list[Sou
                 continue
             path = here / name
             rel = posix_path(path.relative_to(base))
-            if is_link(path) or escapes(base, path):
+            if is_link(path) or outside(path):
                 found.append(
                     Diagnostic("SE1003", "error", rel, None, "symbolic link is not followed")
                 )

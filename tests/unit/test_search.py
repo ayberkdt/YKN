@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
+from ykn.catalog.cache import FileScanCache
 from ykn.catalog.search import search, stem, tokens
 
 CATALOG: dict[str, Any] = {
@@ -87,3 +89,18 @@ def test_ranking_is_deterministic_and_limited() -> None:
     assert first == again
     assert len(first["hits"]) == 1
     assert first["total"] >= 2
+
+
+def test_a_cached_search_gives_the_same_answer(tmp_path: Path) -> None:
+    cache = FileScanCache(tmp_path)
+    plain = search(CATALOG, SOURCES, "integration rule")
+    assert search(CATALOG, SOURCES, "integration rule", cache=cache) == plain
+    entries = list(tmp_path.rglob("*.json"))
+    assert len(entries) == len(SOURCES)
+    assert search(CATALOG, SOURCES, "integration rule", cache=cache) == plain
+    # a damaged or foreign entry is not trusted: the file is read again
+    for entry in entries:
+        entry.write_text(
+            '{"format": "ykn-search-doc/1", "body": [["x", "y", {"z": 1.5}, 0]]}', "utf-8"
+        )
+    assert search(CATALOG, SOURCES, "integration rule", cache=cache) == plain
