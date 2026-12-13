@@ -57,7 +57,7 @@ Bir dış değerlendirme F0 acil sorunlarını, P0–P6 geliştirmelerini ve ür
 | Kare matris `[2, 3]` → `[n, n]` `compatible` | verified in scope | Aynı simgenin eksenleri tek boyut alır (`test_a_square_input_does_not_take_a_rectangular_output`) |
 | `compose` kararı çıktı sırasına bağlı | verified in scope | Atamaların hepsi (≤ 4096) birlikte denenir (`test_the_decision_does_not_depend_on_the_order_of_the_outputs`) |
 | Tekrar koşusunda eksik çıktı `nondeterministic` | verified in scope | `undetermined` (`test_an_output_the_repeat_did_not_record_is_undetermined_not_nondeterministic`); fe0639d'de yeniden üretildi |
-| Eski `focused_replay.py` bütçe argümanı vermiyor | pending | Doğrulandı (`IndexError`, çıkış 1); düzeltme E1 bütçe kuralına ya da kayıtlı çalışmanın sabitlediği özete dokunur, karar sahipte |
+| Eski `focused_replay.py` bütçe argümanı vermiyor | verified in scope | Sahibin kararıyla odaklı kola çalışmanın bütçesi (3200) verilir, E1 kuralı korunur (`test_focused_replay_budget.py`); kayıtlı çalışmanın betik özeti artık eşleşmez |
 
 ## Fazlar
 

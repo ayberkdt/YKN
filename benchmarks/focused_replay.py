@@ -39,8 +39,17 @@ WORKERS = 4
 ARMS = ("previous", "focused")
 CONTEXTS = [Path(__file__).with_name(x) for x in ("uncertis_context.py", "focused_context.py")]
 LIBS = [ROOT / ".venv/binding/Lib/site-packages", LOCAL / "focus-lib"]
+# focused_context.py takes the budget as an argument since 98a3b7f; this study ran
+# with the value it had fixed before (3200 tokens), so the focused arm gets that
+FOCUSED_BUDGET = 3200
 Doc = dict[str, Any]
 Task = tuple[str, str, str, str]
+
+
+def context_command(index: int, snapshot: Path, row: Task) -> list[str]:
+    """Script and arguments of one arm (the previous arm's script has no budget)."""
+    command = [str(CONTEXTS[index]), str(snapshot), str(DB), row[1], row[2]]
+    return [*command, str(FOCUSED_BUDGET)] if ARMS[index] == "focused" else command
 
 
 def retrieve(index: int, snapshot: Path, row: Task) -> str:
@@ -51,7 +60,7 @@ def retrieve(index: int, snapshot: Path, row: Task) -> str:
         "PYTHONPATH": os.pathsep.join([str(lib), str(ROOT / "src")]),
     }
     p = subprocess.run(
-        [sys.executable, "-B", str(CONTEXTS[index]), str(snapshot), str(DB), row[1], row[2]],
+        [sys.executable, "-B", *context_command(index, snapshot, row)],
         capture_output=True,
         env=env,
         timeout=60,

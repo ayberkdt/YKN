@@ -13,7 +13,7 @@ Her biri karşı örnekle yeniden üretildi, sonra düzeltildi:
 - **`adequacy` ilerleme satırı:** Uncertis'te yöntem başına 115–271 s süren koşu sessizdi. Artık her test koşusu standart hataya geçen süreyle bir satır yazar (`[ 12.3s] mutant 3/10 M002: killed (4.1s)`); JSON ve metin raporu değişmez. `compose` çıktısı seçilmeyen eşleşmeleri `not chosen` diye işaretler.
 - **Eksik tekrar kaydı:** `trace diff --repeat` tekrar koşusunda hiç bulunmayan bir çıktıyı `nondeterministic` sayıyordu; artık `undetermined` ("output missing from the repeat run").
 
-Dördüncü bulgu (eski `benchmarks/focused_replay.py`, bağlam betiğine bütçe argümanını vermiyor; 98a3b7f'den beri `IndexError`, çıkış 1) doğrulandı ama düzeltilmedi: düzeltme ya E1'in sabit bütçe yasağını (`test_focused_context_requires_the_budget_argument`) ya da kayıtlı bir çalışmanın sabitlediği betik özetini değiştirir; karar sahipte.
+- **Eski odaklı karşılaştırma:** `benchmarks/focused_replay.py`, bağlam betiğine bütçe argümanını vermiyordu; 98a3b7f'den beri `IndexError` ile çıkış 1 veriyordu. Sahibin kararıyla (14 Aralık 2026) betik, odaklı kola çalışmanın koşulduğu bütçeyi (3200) verir; önceki kolun betiği bütçe almaz. E1 kuralı korundu. Kopya veritabanında iki kol çıkış 0 verdi; aynı koşulda eski çağrı çıkış 1. Bu, `focused_replay_20261213.json`'un sabitlediği betik özetini değiştirir: o kayıt düzeltme öncesi betiğe bağlıdır.
 
 ### Test yeterliliği, plan ve çizge (ADR-0015 eki, ADR-0016, 13 Aralık 2026)
 
