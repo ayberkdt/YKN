@@ -43,7 +43,7 @@ flowchart LR
 | T3 | Aşırı büyük ya da iç içe girdi, dizin dışı yol | Boyut, derinlik, sayı ve yol sınırı; sembolik bağ denetimi | [SSS-SEC-004](../standards/04_release_security.md) |
 | T4 | Yinelenen anahtarla ayrıştırıcı farkı | Yinelenen anahtar ve sonlu olmayan sayı reddedilir | [SSS-SEC-004](../standards/04_release_security.md) |
 | T5 | Katalog metniyle istem enjeksiyonu | Serbest metin uzunluk sınırlı; ajan kuralı içeriği veri sayar | [SSS-AGT-005](../AGENTS.md) |
-| T6 | Elle yazılmış sahte `pass` | Güven düzeyi; `release` yalnızca CI ve bağımsız inceleme kanıtını sayar | [SSS-PRV-005](../provenance/04_evidence.md) |
+| T6 | Elle yazılmış sahte `pass` | Güven düzeyi; `release` yalnızca CI ve bağımsız inceleme kanıtını sayar. `ci_attested` kayıt, denetçinin `YKN_ATTESTATION_KEY` anahtarıyla doğrulanan HMAC ve kayıtla uyuşan bir koşu dosyası ister (`SE4012`, `SE4001`); `independently_reviewed` kayıt, yapılandırmadaki ve üreticiden farklı bir inceleyicinin inceleme belgesini ister (`SE4013`). Kalan risk: paylaşılan anahtar çalınırsa ya da CI işi kötü niyetliyse tasdik taklit edilebilir; inceleme belgesi imzasızdır (`tests/integration/test_evidence_forgery.py`) | [SSS-PRV-005](../provenance/04_evidence.md) |
 | T7 | Kanıt dosyasının sonradan değiştirilmesi | Özet karşılaştırması; uyuşmazlıkta `SE4001` | [SSS-TST-008](../standards/03_testing_vv.md) |
 | T8 | Eski kanıtın yeni koda sayılması | Konu sürümü karşılaştırması; uyuşmazlıkta `stale` | [SSS-PRV-006](../provenance/04_evidence.md) |
 | T9 | Çözümleyici üzerinden iç ağa istek | İzinli alan adı; yönlendirme izlenmez; üstverideki URL indirilmez | [SSS-SEC-003](../standards/04_release_security.md) |
