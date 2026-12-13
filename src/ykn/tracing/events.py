@@ -119,8 +119,12 @@ _FIELDS: Final[Mapping[str, tuple[str, ...]]] = {
     "output": (*_COMMON, "name", "value_id"),
 }
 #: Fields an event may omit: ``observed`` is written only by a session opened with
-#: ``observe_calls=True``, so runs recorded without it stay valid.
-_OPTIONAL: Final[Mapping[str, tuple[str, ...]]] = {"operation": ("observed",)}
+#: ``observe_calls=True`` and ``executed`` only with ``observe_code``, so runs
+#: recorded without them stay valid.
+_OPTIONAL: Final[Mapping[str, tuple[str, ...]]] = {"operation": ("observed", "executed")}
+#: Largest number of function names in one ``executed`` record, and the longest name.
+MAX_EXECUTED: Final = 4096
+MAX_EXECUTED_NAME: Final = 300
 _RUN_FIELDS: Final = (
     "schema_version",
     "run_id",
@@ -134,6 +138,7 @@ _RUN_FIELDS: Final = (
     "events",
     "limitations",
 )
+_RUN_OPTIONAL: Final = ("executed_outside",)
 _REPORT_FIELDS: Final = (
     "schema_version",
     "run_id",
@@ -265,6 +270,21 @@ def _array(
     if unique and not _unique(value):
         out.append(TraceProblem(path, "items are not unique"))
     return value
+
+
+def _executed(out: list[TraceProblem], path: str, value: object) -> None:
+    """An ``executed`` record: sorted unique function names and a ``complete`` flag."""
+    rec = _object(out, path, value, ("functions", "complete"))
+    if rec is None:
+        return
+    if "complete" in rec:
+        _bool(out, f"{path}.complete", rec["complete"])
+    if "functions" in rec:
+        items = _array(
+            out, f"{path}.functions", rec["functions"], max_items=MAX_EXECUTED, unique=True
+        )
+        for i, item in enumerate(items or ()):
+            _string(out, f"{path}.functions[{i}]", item, min_len=1, max_len=MAX_EXECUTED_NAME)
 
 
 def _key(item: object) -> tuple[str, object] | None:
@@ -461,6 +481,8 @@ def _operation(out: list[TraceProblem], path: str, doc: dict[str, Any]) -> None:
                         max_len=200,
                         nullable=True,
                     )
+    if "executed" in doc:
+        _executed(out, f"{path}.executed", doc["executed"])
     if "status" in doc:
         _enum(out, f"{path}.status", doc["status"], OPERATION_STATUSES)
     if "inputs" in doc:
@@ -525,7 +547,7 @@ def _operation(out: list[TraceProblem], path: str, doc: dict[str, Any]) -> None:
 def run_schema_problems(document: object, path: str = "$") -> list[TraceProblem]:
     """Every way ``document`` fails ``schemas/trace_run.schema.json``."""
     out: list[TraceProblem] = []
-    doc = _object(out, path, document, _RUN_FIELDS)
+    doc = _object(out, path, document, _RUN_FIELDS, _RUN_OPTIONAL)
     if doc is None:
         return out
     if "schema_version" in doc and doc["schema_version"] != SCHEMA_VERSION:
@@ -549,6 +571,8 @@ def run_schema_problems(document: object, path: str = "$") -> list[TraceProblem]
         events = _array(out, f"{path}.events", doc["events"], max_items=MAX_SEQ)
         for i, event in enumerate(events or ()):
             out.extend(event_schema_problems(event, f"{path}.events[{i}]"))
+    if "executed_outside" in doc:
+        _executed(out, f"{path}.executed_outside", doc["executed_outside"])
     if "limitations" in doc:
         items = _array(out, f"{path}.limitations", doc["limitations"], max_items=32)
         for i, item in enumerate(items or ()):

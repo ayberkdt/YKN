@@ -4,6 +4,7 @@
 
 ### İlk bakış ve kurulum (13 Aralık 2026)
 
+- **`observe_code`:** işlem başına çalışan proje işlevlerini (`executed`, eksiksizlik bayraklı), işlem dışında çalışanları (`executed_outside`), `executed_functions` ve `change_effect` ile etki kararını kaydeder (`provenance/05_tracing.md`).
 - **`ykn scan`:** yapılandırma ve dekoratör istemeyen depo taraması
   (`ykn.catalog.survey`). Docstring ve `@source` içindeki atıfları, denklem
   izlerini, kaynakça dosyalarını (`*.bib`, `CITATION.cff`, `references.md`) ve
