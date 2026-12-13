@@ -49,6 +49,7 @@ from ykn._core.diagnostics import Diagnostic, sort_diagnostics
 from ykn._core.enums import BibliographicCheck
 from ykn._core.errors import SchemaError
 from ykn._core.identifiers import IdKind, is_valid
+from ykn._core.links import is_link
 
 __all__ = [
     "MAX_JSON_DEPTH",
@@ -171,8 +172,28 @@ class Reference:
             arxiv = self.identifiers["arxiv"].strip().casefold()
             keys.append(("arxiv", arxiv.removeprefix("arxiv:")))
         if "isbn" in self.identifiers:
-            keys.append(("isbn", self.identifiers["isbn"].replace("-", "").upper()))
+            keys.append(("isbn", normalize_isbn(self.identifiers["isbn"])))
         return keys
+
+
+def normalize_isbn(value: str) -> str:
+    """Comparison form of an ISBN: hyphens dropped, ISBN-10 written as ISBN-13.
+
+    A valid ISBN-10 becomes the ISBN-13 of the same book (prefix ``978``, new
+    check digit). A value whose check digit does not verify is compared as
+    written (upper case, no hyphens): it is never converted, so a typo cannot
+    be merged with another book.
+    """
+    plain = value.replace("-", "").upper()
+    if len(plain) == 10 and re.fullmatch(r"[0-9]{9}[0-9X]", plain):
+        total = sum((10 - i) * (10 if c == "X" else int(c)) for i, c in enumerate(plain))
+        if total % 11 == 0:
+            body = "978" + plain[:9]
+            check = (
+                10 - sum(int(c) * (1 if i % 2 == 0 else 3) for i, c in enumerate(body)) % 10
+            ) % 10
+            return body + str(check)
+    return plain
 
 
 def _string(value: object, *, min_len: int = 0, max_len: int) -> bool:
@@ -342,7 +363,7 @@ def read_json_file(
         return None, False
 
     path = project_path(root, rel)
-    if path.is_symlink():
+    if is_link(path):
         return bad("SE1003", "symbolic link is not followed")
     if not path.exists():
         return bad("SE1001", "file not found")
