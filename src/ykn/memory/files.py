@@ -30,6 +30,7 @@ the network: it reads bytes and calls ``json.loads``.
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -39,6 +40,7 @@ from typing import Any, Final
 
 from ykn._core.canonical import loads_strict
 from ykn._core.errors import SchemaError
+from ykn._core.links import escapes, is_link
 from ykn.memory.notes import Defect, NoteStore, check_note, find_defects, parse_pin
 
 __all__ = [
@@ -160,7 +162,7 @@ def _top_level_keys(text: str, first_line: int) -> list[tuple[str, int]]:
             while j < size and text[j] in " \t\r\n":
                 j += 1
             if depth == 1 and j < size and text[j] == ":":
-                decoded = loads_strict(raw)
+                decoded = json.loads(raw)  # a lone string; loads_strict refuses surrogates
                 keys.append((decoded, start_line))
         i += 1
     return keys
@@ -240,8 +242,11 @@ def walk_store(root: Path) -> tuple[list[tuple[str, Path]], list[FileDefect], in
                     if f.endswith(NOTE_SUFFIX)
                 )
                 continue
-            if (here / name).is_symlink():
+            if is_link(here / name):
                 defects.append(FileDefect(rel, None, "SE1003", "symbolic link is not followed"))
+                continue
+            if escapes(root, here / name):
+                defects.append(FileDefect(rel, None, "SE1003", "path leaves the note store"))
                 continue
             keep.append(name)
         dirnames[:] = keep
@@ -249,8 +254,11 @@ def walk_store(root: Path) -> tuple[list[tuple[str, Path]], list[FileDefect], in
             if name.startswith(".") or not name.endswith(NOTE_SUFFIX):
                 continue
             rel = (rel_dir / name).as_posix()
-            if (here / name).is_symlink():
+            if is_link(here / name):
                 defects.append(FileDefect(rel, None, "SE1003", "symbolic link is not followed"))
+                continue
+            if escapes(root, here / name):
+                defects.append(FileDefect(rel, None, "SE1003", "path leaves the note store"))
                 continue
             found.append((rel, here / name))
     found.sort(key=lambda item: item[0])
