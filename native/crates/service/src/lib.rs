@@ -305,6 +305,23 @@ fn encode(result: Result<Value>) -> String {
         }
     }
 }
+/// Reply code for a Rust panic caught at the Python boundary. The codes 2-5 are
+/// taken by `encode`; this one tells Python that a bug, not bad input, stopped the call.
+const PANIC_CODE: i32 = 6;
+/// Run `f`; if it panics, return the usual `{"ok":false,"code":..,"error":..}`
+/// reply with code 6 and an `internal_panic:` message instead of unwinding into
+/// pyo3, where it would surface as `PanicException` (a `BaseException`).
+pub fn guarded<F: FnOnce() -> String>(f: F) -> String {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|payload| {
+        let detail = payload
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_string())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "non-string panic payload".to_string());
+        let error = format!("internal_panic: {detail}");
+        json!({"ok":false,"code":PANIC_CODE,"error":error}).to_string()
+    })
+}
 pub fn request(root: &str, body: &str) -> String {
     encode(if body.len() > 64 * 1024 * 1024 {
         invalid("request exceeds 64 MiB")
@@ -378,6 +395,19 @@ mod tests {
             }
         }
         Ok(())
+    }
+
+    #[test]
+    fn a_panic_becomes_a_coded_error_reply() {
+        let reply = guarded(|| panic!("boom"));
+        let value: Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(value["ok"], false);
+        assert_eq!(value["code"], 6);
+        assert_eq!(value["error"], "internal_panic: boom");
+        assert_eq!(exit_code(&reply), Some(6));
+        let formatted = guarded(|| panic!("{}", String::from("formatted")));
+        assert!(formatted.contains("internal_panic: formatted"));
+        assert_eq!(guarded(|| "unchanged".to_string()), "unchanged");
     }
 
     #[test]

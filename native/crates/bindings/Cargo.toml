@@ -12,6 +12,10 @@ crate-type = ["cdylib"]
 test = false
 doctest = false
 
+[features]
+# Exposes _native._panic_for_test so the boundary can be tested from Python.
+panic-test = []
+
 [dependencies]
 pyo3.workspace = true
 ykn-service.workspace = true
