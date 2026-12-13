@@ -324,3 +324,90 @@ def test_cross_project_dependencies_cannot_grant_implicit_support(tmp_path: Path
         other.explain("c", include_projects=["lib"], as_of_seq=2)["decision"]["status"]
         == "supported"
     )
+
+
+def contract(
+    key: str,
+    *,
+    inputs: tuple[Doc, ...] = (),
+    outputs: tuple[Doc, ...] = (),
+    operation: str = "test",
+    rev: int = 1,
+) -> Doc:
+    spec = dict(
+        method_id=key,
+        inputs=inputs,
+        outputs=outputs,
+        operation=operation,
+        citations=[dict(reference_id="REF", locator="eq. 1")],
+    )
+    return row(key, "method", rev, meta={"contract": spec})
+
+
+def test_discovery_is_scoped_and_never_creates_support(tmp_path: Path) -> None:
+    db = Workspace.open(tmp_path, "lib", create=True)
+    peer = Workspace.open(tmp_path, "other")
+    port = dict(name="x", semantic="position", shape=[3], unit="m", frame="ECI")
+    commit(db, contract("lib.producer", outputs=(port,)))
+    commit(peer, contract("other.consumer", inputs=(dict(port, frame=None),)))
+    assert not db.discover()["items"]
+    opts = dict(include_projects=["other"])
+    result = db.discover("lib.producer", **opts)
+    assert result["items"] == [
+        dict(
+            from_project="lib",
+            to_project="other",
+            to="other.consumer@1",
+            relation="output_to_input",
+            status="review_required",
+            basis_truncated=False,
+            basis=[dict(semantic="position", output="x", input="x", unknown=["frame"])],
+            **{"from": "lib.producer@1"},
+        )
+    ]
+    assert not db.proposals()
+    ids = list(db.discover(stage=True, **opts)["proposals"])
+    assert ids == list(db.discover(stage=True, **opts)["proposals"])
+    assert len(ids) == 1
+    commit(peer, contract("other.consumer", inputs=(port,), rev=2))
+    with pytest.raises(WorkspaceError, match="stale"):
+        db.commit_proposals(ids, actor="test", idempotency_key="old")
+    assert db.discover(as_of_seq=result["snapshot"], **opts) == result
+    with pytest.raises(WorkspaceError, match="read-only"):
+        db.discover(stage=True, as_of_seq=result["snapshot"])
+    current = list(db.discover(stage=True, **opts)["proposals"])
+    db.commit_proposals(current, actor="test", idempotency_key="new")
+    assert not db.impact("lib.producer")["affected"]
+    assert not peer.impact("other.consumer", include_projects=["lib"])["affected"]
+
+
+def test_discovery_uses_dimensions_and_canonical_pairs(tmp_path: Path) -> None:
+    db = Workspace.open(tmp_path, create=True)
+    port = dict(name="v", semantic="velocity", unit="m/s", frame="ECI", shape=[3])
+    commit(
+        db,
+        contract("a", outputs=(port,)),
+        contract("b", outputs=(port,)),
+        contract("c", outputs=(port,), operation="different"),
+        contract(
+            "d",
+            inputs=(
+                dict(port, unit="km/s"),
+                dict(port, frame="ECEF"),
+                dict(port, shape=[2]),
+                dict(port, semantic="other"),
+            ),
+        ),
+    )
+    assert not db.discover("d")["items"]
+    items = db.discover("a")["items"]
+    assert [i["relation"] for i in items] == [
+        "alternative_method",
+        "shared_basis",
+        "shared_quantity",
+        "shared_basis",
+    ]
+    assert db.discover("b")["items"][:2] == items[:2]
+    short = db.discover(limit=1)
+    assert short["truncated"]
+    assert short["items"] == items[:1]

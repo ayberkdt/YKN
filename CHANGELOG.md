@@ -4,6 +4,14 @@
 
 ### Added
 
+- `ykn memory discover` ve `Workspace.discover()` yöntem sözleşmelerinden
+  gerekçeli ilişki adayları çıkarıyor. `--stage` inceleme kuyruğuna sanı ekliyor.
+- Lean hedefi, kaynak özetleri ve iddia sürümü birlikte denetleniyor.
+  SDK, eşlemesi bağımsız incelenmemiş olumlu `formal_proof` kayıtlarını
+  geliştirme politikasında da dışlıyor.
+- [Uncertis karşılaştırması](research/02_experiments.md#uncertis-ajan-deneyleri)
+  iki deneydeki belirteç kullanımını, yanıt doğruluğunu ve tur süresini veriyor.
+
 - [Bağlı projeler](decisions/ADR-0011-linked-workspaces.md) açık proje seçimiyle
   sürüm sabitli bilimsel bağımlılıkları ve ters etki sorgularını destekliyor.
   Bağlamda ilişki türleri, hedefler ve proje adları var. Yerel tokenizer dosyasıyla

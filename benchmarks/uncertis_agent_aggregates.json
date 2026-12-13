@@ -1,0 +1,163 @@
+{
+  "experiments": {
+    "expanded-blind": {
+      "arms": {
+        "repository": {
+          "cached_input_tokens": 218880,
+          "fully_correct": 19,
+          "fully_correct_pct": 79.1667,
+          "input_tokens": 326485,
+          "median_turn_seconds": 9.68050645000767,
+          "output_tokens": 6019,
+          "quality_points": 42,
+          "tokens_total": 332504
+        },
+        "ykn": {
+          "cached_input_tokens": 208128,
+          "fully_correct": 15,
+          "fully_correct_pct": 62.5,
+          "input_tokens": 303093,
+          "median_turn_seconds": 9.080427849999978,
+          "output_tokens": 5423,
+          "quality_points": 36,
+          "tokens_total": 308516
+        }
+      },
+      "paired": {
+        "ykn_vs_repository": {
+          "baseline_only_correct": 5,
+          "both_correct": 14,
+          "fully_correct_delta": -4,
+          "median_turn_delta_seconds": -0.600079,
+          "reported_fully_correct_rate_ci95": [
+            -0.375,
+            0
+          ],
+          "reported_mcnemar_exact_p": 0.21875,
+          "reported_mean_quality_ci95": [
+            -0.5416666666666666,
+            0.08333333333333333
+          ],
+          "reported_mean_token_ci95": [
+            -1376.2916666666667,
+            -596.375
+          ],
+          "savings_pct": 7.2143,
+          "token_delta_per_question": -999.5,
+          "tokens_saved": 23988,
+          "treatment_only_correct": 1
+        }
+      },
+      "questions": 24,
+      "report_sha256": "a0ec02d80b8ef1185bca620d5400ec9db67df32b8e1ae5c851b647fdc4e51b63"
+    },
+    "three-way-blind": {
+      "arms": {
+        "current": {
+          "cached_input_tokens": 224256,
+          "fully_correct": 20,
+          "fully_correct_pct": 83.3333,
+          "input_tokens": 315775,
+          "median_turn_seconds": 11.247231199999078,
+          "output_tokens": 5858,
+          "quality_points": 44,
+          "tokens_total": 321633
+        },
+        "previous": {
+          "cached_input_tokens": 224256,
+          "fully_correct": 14,
+          "fully_correct_pct": 58.3333,
+          "input_tokens": 303141,
+          "median_turn_seconds": 10.954197099999874,
+          "output_tokens": 5270,
+          "quality_points": 33,
+          "tokens_total": 308411
+        },
+        "repository": {
+          "cached_input_tokens": 224256,
+          "fully_correct": 20,
+          "fully_correct_pct": 83.3333,
+          "input_tokens": 326533,
+          "median_turn_seconds": 11.223152400001709,
+          "output_tokens": 6169,
+          "quality_points": 44,
+          "tokens_total": 332702
+        }
+      },
+      "paired": {
+        "current_vs_previous": {
+          "baseline_only_correct": 1,
+          "both_correct": 13,
+          "fully_correct_delta": 6,
+          "median_turn_delta_seconds": 0.293034,
+          "reported_fully_correct_rate_ci95": [
+            0.041666666666666664,
+            0.4583333333333333
+          ],
+          "reported_mcnemar_exact_p": 0.0703125,
+          "reported_mean_quality_ci95": [
+            0.16666666666666666,
+            0.7916666666666666
+          ],
+          "reported_mean_token_ci95": [
+            197.625,
+            856.375
+          ],
+          "savings_pct": -4.2871,
+          "token_delta_per_question": 550.9167,
+          "tokens_saved": -13222,
+          "treatment_only_correct": 7
+        },
+        "current_vs_repository": {
+          "baseline_only_correct": 1,
+          "both_correct": 19,
+          "fully_correct_delta": 0,
+          "median_turn_delta_seconds": 0.024079,
+          "reported_fully_correct_rate_ci95": [
+            -0.125,
+            0.125
+          ],
+          "reported_mcnemar_exact_p": 1.0,
+          "reported_mean_quality_ci95": [
+            -0.125,
+            0.125
+          ],
+          "reported_mean_token_ci95": [
+            -612.6666666666666,
+            -318.375
+          ],
+          "savings_pct": 3.327,
+          "token_delta_per_question": -461.2083,
+          "tokens_saved": 11069,
+          "treatment_only_correct": 1
+        },
+        "previous_vs_repository": {
+          "baseline_only_correct": 7,
+          "both_correct": 13,
+          "fully_correct_delta": -6,
+          "median_turn_delta_seconds": -0.268955,
+          "reported_fully_correct_rate_ci95": [
+            -0.4583333333333333,
+            -0.041666666666666664
+          ],
+          "reported_mcnemar_exact_p": 0.0703125,
+          "reported_mean_quality_ci95": [
+            -0.7916666666666666,
+            -0.125
+          ],
+          "reported_mean_token_ci95": [
+            -1388.0416666666667,
+            -609.8333333333334
+          ],
+          "savings_pct": 7.3011,
+          "token_delta_per_question": -1012.125,
+          "tokens_saved": 24291,
+          "treatment_only_correct": 1
+        }
+      },
+      "questions": 24,
+      "report_sha256": "da715c9b27adf55c59e73421fc8e3b9352e100499a1ae5a0f59b99ab55610bfd"
+    }
+  },
+  "schema": "ykn-agent-aggregates/1"
+}

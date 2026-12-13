@@ -1,0 +1,16 @@
+{
+  "schema": "ykn-formal-binding/1",
+  "claim_pin": "ykn.recurrence#formal@1",
+  "claim_text": "For every vertex v of a finite topologically ordered computation, d v (y v) (x v) is at most B v under Laws, the triangle inequality and ValidAt at every vertex.",
+  "theorem": "YKN.recurrence",
+  "target": "YKN.RecurrenceClaim",
+  "bridge": "YKN.recurrence_alignment",
+  "toolchain": "leanprover/lean4:v4.33.1",
+  "source_sha256": "sha256:07bff35b908b7bb80e9d1c007e67bc77db529e4fb505f3cdddd55adc164605de",
+  "bridge_sha256": "sha256:59fdfff269aa645891bbabb16521ea51d7a5c56a6e387bffa8533861bc9557d8",
+  "domain": "abstract_finite_dag",
+  "variables": {"x":"ideal assignment","y":"computed assignment","d":"vertex error","B":"vertex bound"},
+  "assumptions": ["Laws R","triangle","ValidAt d y x B at every vertex"],
+  "conclusion": "forall v, d v (y v) (x v) <= B v",
+  "physical_interpretation": null
+}

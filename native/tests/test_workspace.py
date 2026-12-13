@@ -395,6 +395,7 @@ def test_python_api_surface() -> None:
         "stage",
         "ingest",
         "note_store",
+        "discover",
         "proposals",
         "commit_proposals",
         "lookup",

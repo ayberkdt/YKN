@@ -8,6 +8,28 @@ Bir yöntemin "doğrulanmış" olduğu tek bir alanla söylenemez, çünkü fark
 
 Kanıt türleri: kaynağın varlığı, kaynak metni incelemesi, denklem-kod incelemesi, analitik türetim, biçimsel ispat, kod testi, bağımsız sayısal test, yakınsama çalışması, sertifikalı sayısal sınır, deneysel geçerleme, kıyaslama, veri lisansı incelemesi.
 
+## İspatın iddiayla eşleşmesi
+
+SDK'da olumlu `formal_proof` kaydının dosyası, iki politikada da
+`schema="ykn-formal-review/1"` ve `decision="aligned"` içeren bir JSON
+incelemesi olmalıdır. `claim_digest`, tam `Claim.to_dict()` değerinin
+kanonik özetidir. `subject_revision` kanıtla eşleşmelidir.
+`reviewer` projede yetkili, üretenden farklı ve kanıttaki inceleyenle
+aynı olmalıdır. Güven düzeyi `independently_reviewed` olmalıdır.
+
+İnceleyen `theorem`, `assumptions`, `variables`, `units`, `frame`,
+`domain` ve `conclusion` alanlarına teorem ile bilimsel iddia arasındaki
+karşılıkları metin olarak yazar. Uygulanmayan boyutun gerekçesini belirtir.
+`proof_uri` proje içindeki ispat dosyasını, `proof_digest` baytlarının
+SHA-256 özetini gösterir. Eksik eşleme, değiştirilmiş önerme veya değişmiş
+ispat `alignment_required` ile dışlanır. Olumsuz sonuçlar korunur.
+
+Bu kayıt, inceleme beyanı ve dosya bütünlüğü sağlar. SDK insan kimliğini
+imzayla doğrulamaz ve fiziksel karşılıkları kendisi ispatlamaz.
+[Rust denetimi](../native/README.md) kayıtlı soyut hedef için ayrıca
+Lean'in tür denetiminden geçen bir eşleme ister. Bir yöntem incelemesi
+kendiliğinden Rust hedefine dönüşmez.
+
 ## Bir örnek üzerinden üç iddia
 
 Doğrusal kovaryans dönüşümü yöntemi üç ayrı iddia taşıyabilir.

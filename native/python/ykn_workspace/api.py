@@ -335,6 +335,50 @@ class Workspace:
     def search(self, query: str, *, limit: int = 20, as_of_seq: int | None = None) -> Document:
         return self._call("search", query=query, limit=limit, as_of_seq=as_of_seq)
 
+    def discover(
+        self,
+        key: str | None = None,
+        *,
+        include_projects: Sequence[str] = (),
+        as_of_seq: int | None = None,
+        limit: int = 20,
+        stage: bool = False,
+    ) -> Document:
+        """Compare active contracts. Only explicit staging creates conjectures."""
+        if stage and as_of_seq is not None:
+            raise WorkspaceError(2, "historical discovery is read-only")
+        result = self._call(
+            "discover",
+            limit=limit,
+            include_projects=include_projects,
+            as_of_seq=as_of_seq,
+            **({} if key is None else {"key": key}),
+        )
+        if stage:
+            records = []
+            for item in result["items"]:
+                meta = {"engine": result["engine"], "candidate": item}
+                links = []
+                for side in ("from", "to"):
+                    edge = {"target": item[side], "relation": "candidate_for"}
+                    if item[side + "_project"] != self.project:
+                        edge["project"] = item[side + "_project"]
+                    links.append(edge)
+                tag = _digest(_json([self.project, meta]).encode())[7:]
+                records.append(
+                    dict(
+                        id="discovery." + tag,
+                        kind="conjecture",
+                        rev=1,
+                        locator="discovery:" + tag,
+                        text=f"{item['from']} {item['relation']} {item['to']}",
+                        links=links,
+                        meta=meta,
+                    )
+                )
+            result["proposals"] = self.stage(records, dry_run=False)["proposals"] if records else {}
+        return result
+
     def explain(
         self,
         key: str,

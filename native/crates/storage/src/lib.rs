@@ -317,6 +317,19 @@ impl Store {
                 let Some((project, kind)) = info else {
                     return invalid("missing pinned dependency");
                 };
+                if edge.relation == "candidate_for" && r.meta["engine"] == "contract-relations/1" {
+                    let current: bool = tx
+                        .query_row(
+                            "SELECT NOT EXISTS(SELECT 1 FROM revisions old JOIN revisions n
+                           ON n.entity=old.entity AND n.rev>old.rev WHERE old.pin=?)",
+                            [&edge.target],
+                            |row| row.get(0),
+                        )
+                        .map_err(sql)?;
+                    if !current {
+                        return Err(Error::Conflict("stale discovery candidate".into()));
+                    }
+                }
                 if project != edge.project.as_ref().unwrap_or(&r.project).as_str()
                     || (matches!(edge.relation.as_str(), "supports" | "challenges")
                         && kind != "claim")
@@ -440,6 +453,52 @@ impl Store {
             "coverage":if methods.is_empty() {"partial"} else {"declared_only"},
             "action":"review","executed":false}),
         )
+    }
+    pub fn methods(&self, projects: &BTreeSet<String>, seq: i64) -> Result<Vec<Record>> {
+        let mut q=self.conn.prepare(
+            "SELECT r.pin,r.project,p.body,p.pid FROM revisions r JOIN proposals p USING(pid)
+             WHERE r.kind='method' AND r.seq<=?1 AND r.project IN (SELECT value FROM json_each(?2))
+             AND NOT EXISTS (SELECT 1 FROM revisions n WHERE n.entity=r.entity AND n.rev>r.rev AND n.seq<=?1)
+             ORDER BY r.pin").map_err(sql)?;
+        let mut result = q
+            .query(params![seq, serde_json::to_string(projects)?])
+            .map_err(sql)?;
+        let mut records = Vec::new();
+        let mut bytes = 0;
+        while let Some(row) = result.next().map_err(sql)? {
+            let pin: String = row.get(0).map_err(sql)?;
+            let body: String = row.get(2).map_err(sql)?;
+            bytes += body.len();
+            if bytes > 64 * 1024 * 1024 || records.len() >= 10000 {
+                return invalid("discovery capacity exceeded");
+            }
+            let rec: Record = serde_json::from_str(&body)?;
+            if rec.key() != pin
+                || rec.project.as_str() != row.get::<_, String>(1).map_err(sql)?
+                || rec.kind != "method"
+                || digest(body.as_bytes()) != row.get::<_, String>(3).map_err(sql)?
+            {
+                return Err(Error::Integrity(pin));
+            }
+            let contract = &rec.meta["contract"];
+            if !contract.is_object() {
+                continue;
+            }
+            if contract
+                .get("method_id")
+                .is_some_and(|id| id != rec.id.as_str())
+            {
+                return invalid("contract method ID mismatch");
+            }
+            if ["inputs", "outputs", "citations"]
+                .iter()
+                .any(|k| contract[*k].as_array().is_some_and(|v| v.len() > 128))
+            {
+                return invalid("contract too large for discovery");
+            }
+            records.push(rec);
+        }
+        Ok(records)
     }
     pub fn notes(&self, project: &str, seq: i64) -> Result<Value> {
         let mut q = self.conn.prepare(
@@ -751,6 +810,9 @@ fn evidence_matches(rec: &Record, path: &Path) -> Result<bool> {
     }
     let target = targets[0];
     if doc["schema"] == "ykn-pytest-artifact/1" {
+        if rec.meta.get("binding").is_some() && doc["kind"] == "formal_proof" {
+            return Ok(false);
+        }
         return Ok(match doc["outcome"].as_str() {
             Some("pass") => {
                 targets[0].relation == "supports"
@@ -773,7 +835,7 @@ fn evidence_matches(rec: &Record, path: &Path) -> Result<bool> {
     let pass = doc["outcome"] == "pass" && target.relation == "supports";
     let fail = doc["outcome"] == "fail" && target.relation == "challenges";
     match doc["schema"].as_str() {
-        Some("ykn-lean-artifact/1") => {
+        Some("ykn-lean-artifact/1" | "ykn-lean-artifact/2") => {
             // Verify a local proof receipt. Reading an artifact never runs Lean.
             let (Some(theorem), Some(source), Some(version)) = (
                 doc["theorem"].as_str(),
@@ -782,7 +844,25 @@ fn evidence_matches(rec: &Record, path: &Path) -> Result<bool> {
             ) else {
                 return Ok(false);
             };
-            Ok(pass
+            let bound = if doc["schema"] == "ykn-lean-artifact/2" {
+                let mapping = &doc["binding"];
+                mapping.is_object()
+                    && *mapping == rec.meta["binding"]
+                    && mapping["claim_pin"] == doc["claim_pin"]
+                    && mapping["theorem"] == theorem
+                    && mapping["toolchain"] == version
+                    && mapping["source_sha256"] == doc["subject_revision"]
+                    && doc["bridge_source"]
+                        .as_str()
+                        .is_some_and(|s| mapping["bridge_sha256"] == digest(s.as_bytes()))
+                    && mapping["bridge"].as_str().is_some_and(|b| {
+                        doc["bridge_stdout"] == format!("'{b}' does not depend on any axioms")
+                    })
+            } else {
+                rec.meta.get("binding").is_none()
+            };
+            Ok(bound
+                && pass
                 && doc["kind"] == "formal_proof"
                 && doc["exit_code"] == 0
                 && !source.is_empty()

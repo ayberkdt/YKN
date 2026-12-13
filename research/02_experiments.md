@@ -81,3 +81,55 @@ Dondurulmuş test takımı ve mutasyon olayları. Taban çizgileri: zorunlu tam 
 ## Tekrar üretim çıktısı
 
 Bildirim şunları içerir: protokol özeti, açık ve gizli bölme kimlikleri, depo ve katalog özetleri, kıyaslama kodu, sürümler ve model kimlikleri, ortam, tohumlar, araç izinleri, izin verilen ham kayıtlar, anonimleştirilmiş görev kimlikleri, ölçütler, çözümleme betiği ve tablolar. Veri lisansları ve gizlilik belirtilir. Sürümlü sonuçlar başarısız koşular ve bağımsız inceleme notlarıyla arşivlenir. Ajan istemleri ve araç açıklamaları sabittir. Gizli altın yanıtlar kıyaslamanın yayımlanma kararına kadar açıklanmaz; olanak varsa yeniden üretilebilir açık bir değerlendirme bölmesi yayımlanır.
+
+## Uncertis ajan deneyleri
+
+**Durum** `verified in scope` yalnızca aşağıdaki [toplu ölçümlerin](../benchmarks/uncertis_agent_aggregates.json)
+tutarlılığı ve fark hesabı için geçerlidir. İki yerel `results.json` raporu
+ayrı tutuldu. `current` etiketi üç kollu deney tarihindeki sürüme aittir.
+Yeni keşif ve ispat eşleme kodu bu oturumlarda sınanmadı.
+
+| Deney | Bağlam | Tam doğru | Kalite puanı | Toplam belirteç | Medyan tur (s) |
+|---|---|---:|---:|---:|---:|
+| expanded-blind | Depo | 19/24 | 42 | 332.504 | 9,681 |
+| expanded-blind | YKN | 15/24 | 36 | 308.516 | 9,080 |
+| three-way-blind | Depo | 20/24 | 44 | 332.702 | 11,223 |
+| three-way-blind | Önceki YKN | 14/24 | 33 | 308.411 | 10,954 |
+| three-way-blind | Güncel YKN | 20/24 | 44 | 321.633 | 11,247 |
+
+**Üç kollu deney.** Depoya göre güncel YKN 11.069 belirteç (%3,33)
+tasarruf etti. Soru başına fark −461,2 ve raporlanan %95 aralık
+[−612,7, −318,4]. İki kol 19 soruyu birlikte doğru yanıtladı. Her biri
+bir başka soruda tek başına doğruydu. Tam doğru oranı farkının raporlanan
+%95 aralığı −12,5 ile +12,5 yüzde puanıdır. Eşit toplamlar eşdeğerlik
+göstermiyor. Medyan tur 0,024 s uzadı. Önceki YKN'ye göre altı ek tam doğru
+yanıt için 13.222 ek belirteç kullanıldı. Raporlanan kesin McNemar p değeri
+0,0703.
+
+**İki kollu deney.** YKN 23.988 belirteç (%7,21) tasarruf etti ve medyan
+tur 0,600 s kısaldı. Sadece depoyla beş, sadece YKN ile bir yanıt tam doğruydu.
+Net kayıp dört tam doğru yanıttı. Daha düşük belirteç kullanımıyla birlikte
+doğruluk kaybı da değerlendirilmelidir.
+
+**Sınırlar.** Bunlar bilinen sorularla, araçsız ve ayrı oturumlarda
+yürütülen pilotların önceki puanlama sonuçlarıdır. Tam doğru sayısı
+yalnızca ilgili soru kümesindeki bilimsel yanıtları temsil eder.
+Ham yanıtlar ve puanlama anahtarı yeniden değerlendirilmedi. Belirteç sayısı
+girdi ve çıktının toplamıdır. Önbellekten karşılanan girdi ikinci kez
+eklenmez. Süre farkı kol medyanlarının farkıdır. Tur süresine Codex
+başlangıcı dahildir. Depo keşfi, dizin hazırlığı ve sonucun bağımsız
+doğrulamasını içeren uçtan uca araştırma süresi `pending`.
+Yeni bir değerlendirmede her kol için görev başlangıcından bağımsız kabul
+anına kadar geçen süre, yeniden denemeler ve başarısızlıklar ayrıca tutulmalıdır.
+
+**Yeniden üretim.** [Betik](../benchmarks/agent_comparison.py) her raporun
+SHA-256 özetini ve yalnızca izin verilen toplu sayıları yazar. Eşleştirilmiş
+doğru yanıt sayıları ile kol toplamlarını ve belirteç farklarını denetler.
+Aralık ve p değerleri raporlardan alınır. Çıktı için yeni dosya adı kullanın.
+
+```shell
+python benchmarks/agent_comparison.py PILOT --output comparison.json
+```
+
+`PILOT` altında `expanded-blind/results.json` ve
+`three-way-blind/results.json` olmalıdır. Ham raporlar depoya eklenmez.

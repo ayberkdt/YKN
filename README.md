@@ -33,6 +33,18 @@ Unlike a proof assistant, YKN checks the **structure** of what you wrote, not it
 
 ## Rust workspace and Uncertis
 
+`ykn memory discover STORE --project uncertis` proposes links from method
+contracts. Add `--stage` to queue conjectures for review. The
+[Lean target](formal/Alignment.lean) pins the hypotheses and conclusion
+of the recurrence. Applying a theorem to a scientific method requires a
+[separate review](provenance/04_evidence.md).
+
+In two earlier [Uncertis agent experiments](research/02_experiments.md#uncertis-ajan-deneyleri),
+the three-way run's current arm saved 3.33% of tokens with 20/24 fully
+correct answers in both arms. The expanded run saved 7.21% and lost four
+fully correct answers. Both measured turn duration. End-to-end research
+time remains open.
+
 [Linked project queries](decisions/ADR-0011-linked-workspaces.md) follow explicitly
 pinned dependencies. The workspace reads SDK note headers, shows typed links in
 context, and accepts local tokenizer files for exact prompt counts. The Linux

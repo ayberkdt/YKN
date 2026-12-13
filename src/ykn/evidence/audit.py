@@ -34,7 +34,8 @@ Trust under ``release`` (provenance/04_evidence.md, "Güven düzeyleri"):
 only ``independently_reviewed`` records, by a reviewer listed in
 ``[tool.ykn] reviewers`` who is not the producer, satisfy the kinds that
 need a person (:data:`REVIEW_KINDS`). ``self_declared`` records satisfy
-nothing. Under ``development`` every record counts.
+nothing. Under ``development`` a positive formal proof still needs a reviewed
+mapping between the theorem and the claim.
 
 The release claim set is every claim the audit evaluates: the
 ``required_claims`` of the methods in the catalog and the claims of the claim
@@ -55,6 +56,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final
 
+from ykn._core.canonical import digest, loads_strict
 from ykn._core.config import POLICIES, ConfigError, ProjectConfig, project_path
 from ykn._core.diagnostics import Diagnostic, sort_diagnostics
 from ykn._core.errors import EvidenceMismatch, SchemaError
@@ -369,6 +371,38 @@ class _Judged:
     code: str | None = None  # the leaf code that exclusion maps to
     applicability: str = "unknown"
     trust: str = "self_declared"  # effective trust after the reviewer check
+    formal_review: bool = False
+
+
+def _formal_review(config: ProjectConfig, claim: Claim, evidence: Evidence, data: bytes) -> bool:
+    """A method-level interpretation must be reviewed separately from proof execution."""
+    try:
+        doc = loads_strict(data)
+    except (ValueError, RecursionError):
+        return False
+    if not isinstance(doc, dict) or doc.get("schema") != "ykn-formal-review/1":
+        return False
+    if (
+        doc.get("claim_digest") != digest(claim.to_dict())
+        or doc.get("subject_revision") != evidence.subject_revision
+        or doc.get("reviewer") != evidence.reviewer
+        or doc.get("decision") != "aligned"
+    ):
+        return False
+    for key in (
+        "theorem",
+        "assumptions",
+        "variables",
+        "units",
+        "frame",
+        "domain",
+        "conclusion",
+        "proof_uri",
+        "proof_digest",
+    ):
+        if not isinstance(doc.get(key), str) or not doc[key].strip():
+            return False
+    return artifact_problem(config.root, doc["proof_uri"], doc["proof_digest"]) is None
 
 
 def _effective_trust(evidence: Evidence, reviewers: frozenset[str]) -> tuple[str, str | None]:
@@ -557,6 +591,15 @@ def run_audit(
             if problem is None:
                 data = project_path(config.root, evidence.artifact_uri).read_bytes()
                 problem = mismatch(evidence, data)
+                if (
+                    problem is None
+                    and evidence.kind == "formal_proof"
+                    and evidence.outcome == "pass"
+                    and trust == "independently_reviewed"
+                ):
+                    judged.formal_review = _formal_review(
+                        config, claims[evidence.claim_id].claim, evidence, data
+                    )
             if problem is not None:
                 judged.excluded, judged.code = f"artifact: {problem}", "SE4001"
                 _report(
@@ -608,6 +651,13 @@ def run_audit(
                 subject_revision=current,
             )
             counts_by_trust = _trust_counts(evidence.kind, judged.trust, chosen)
+            if (
+                judged.excluded is None
+                and evidence.kind == "formal_proof"
+                and evidence.outcome == "pass"
+                and not judged.formal_review
+            ):
+                judged.excluded = "alignment_required: missing reviewed claim-to-theorem mapping"
             if judged.excluded is None and not counts_by_trust:
                 judged.excluded = (
                     f"trust {judged.trust} does not satisfy {evidence.kind} under release"

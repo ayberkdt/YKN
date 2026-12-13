@@ -176,6 +176,7 @@ impl Record {
                             | "derives_from"
                             | "implements"
                             | "related_to"
+                            | "candidate_for"
                     )
                 {
                     return invalid(

@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod discovery;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use ykn_domain::{digest, invalid, Error, Record, Result};
@@ -18,6 +19,24 @@ pub struct Closure {
 
 fn hard(r: &str) -> bool {
     !matches!(r, "related_to" | "candidate_for")
+}
+
+// A record cannot authorize its own mapping. Registered mathematical
+// targets are checked against the Lean source and bridge at build time.
+fn aligned(claim: &Record, evidence: &Record) -> Result<bool> {
+    let mapping: Value = serde_json::from_str(include_str!("recurrence.json"))?;
+    let scope =
+        json!({"theorem":{"set":[mapping["theorem"]]},"toolchain":{"set":[mapping["toolchain"]]}});
+    Ok(
+        claim.key() == mapping["claim_pin"].as_str().unwrap_or_default()
+            && claim.text == mapping["claim_text"].as_str().unwrap_or_default()
+            && claim.links.is_empty()
+            && claim.meta
+                == json!({"scope":scope,"binding":mapping,
+        "subject_revision":mapping["source_sha256"],"requirement":{"kind":"formal_proof"}})
+            && evidence.meta["binding"] == mapping
+            && evidence.meta["scope"] == scope,
+    )
 }
 impl<'a> Graph<'a> {
     pub fn new(
@@ -162,6 +181,11 @@ impl<'a> Graph<'a> {
                     "unresolved_prerequisite"
                 } else if ev.meta["revoked"] == true {
                     "revoked"
+                } else if ev.meta["kind"] == "formal_proof"
+                    && ev.meta["outcome"] == "pass"
+                    && !aligned(row, ev)?
+                {
+                    "alignment_required"
                 } else if !row.meta["subject_revision"].is_string()
                     || ev.meta["subject_revision"] != row.meta["subject_revision"]
                 {
@@ -180,7 +204,13 @@ impl<'a> Graph<'a> {
             details["evidence"] = json!(candidates);
             details["decision"] = decide(&row.meta["requirement"], &candidates)?;
             details["policy"] = json!(policy);
-            details["policy_digest"] = json!(digest(format!("ykn-local/1:{policy}").as_bytes()));
+            details["policy_digest"] = json!(digest(
+                format!(
+                    "ykn-local/2:{policy}:{}",
+                    include_str!("recurrence.json").replace("\r\n", "\n")
+                )
+                .as_bytes()
+            ));
         }
         Ok(details)
     }

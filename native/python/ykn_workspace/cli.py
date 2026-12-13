@@ -59,6 +59,10 @@ def _execute(a: argparse.Namespace) -> Any:
         )
     if op == "search":
         return db.search(a.value, limit=a.limit, as_of_seq=a.at)
+    if op == "discover":
+        return db.discover(
+            a.key, include_projects=a.include_project, as_of_seq=a.at, limit=a.limit, stage=a.stage
+        )
     if op in {"ask", "resume"}:
         options: dict[str, Any] = dict(
             max_tokens=a.budget,
@@ -85,6 +89,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "review",
         "lookup",
         "search",
+        "discover",
         "ask",
         "explain",
         "resume",
@@ -139,6 +144,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             p.add_argument("--exact", action="store_true")
         if name == "impact":
             p.add_argument("--file", action="store_true", help="match declared project path")
+        if name == "discover":
+            p.add_argument("key", nargs="?")
+            p.add_argument("--at", type=int)
+            p.add_argument("--limit", type=int, default=20)
+            p.add_argument("--include-project", action="append", default=[])
+            p.add_argument("--stage", action="store_true", help="queue conjectures only")
         if name == "search":
             p.add_argument("--limit", type=int, default=20)
     try:

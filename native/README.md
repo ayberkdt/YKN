@@ -135,14 +135,46 @@ Sayaç verilmediğinde `token_estimate` yaklaşımı sürer. Yerel tokenizer
 eklenti belirteçleri, kırpma ve dolguyu devre dışı bırakır. Modelin kendi
 sohbet şablonu ve hizmetin eklediği belirteçler ayrıca hesaplanmalıdır.
 
+## Otomatik bağlantı keşfi
+
+```powershell
+ykn memory discover .ykn/uncertis --project uncertis
+ykn memory discover .ykn/uncertis uncertis.orbital_cubature_transform --project uncertis --stage
+```
+
+`Workspace.discover(key=None, include_projects=(), as_of_seq=None, limit=20, stage=False)`
+güncel yöntem sözleşmelerini karşılaştırır. Diğer projeleri
+`--include-project` ile seçin. `--at` geçmişi salt okunur açar.
+Yöntem kimliği verilirse adayın bir ucu o yöntem olmalıdır.
+
+* Aynı `semantic` değerli çıktı ile girdi, `output_to_input` adayıdır.
+  Bildirilmiş birim, referans çerçevesi ya da boyut uyuşmazlığı çifti eler.
+  Eksik alanlar ve simgesel boyutlar `unknown` listesinde kalır.
+* Uyumlu ortak çıktılar aynı işlem için `alternative_method`, farklı
+  veya belirsiz işlemler için `shared_quantity` üretir. Aynı kaynak ve
+  konum da varsa ayrıca `shared_basis` önerilir.
+* Bu kurallar serbest metni, birim dönüşümlerini ve tüm uygulama koşullarını
+  çözmez. Her aday `review_required` durumundadır. Varsayılan sorgu yazmaz.
+  `--stage` sanıları `candidate_for` bağlarıyla kuyruğa koyar.
+  Arada yöntem revizyonu değişmişse kabul işlemi reddedilir.
+  Sanılar kabul edilse bile destek ve etki hesabına girmez.
+
+Sınırlar 10.000 sözleşme, 64 MiB yöntem verisi ve liste başına 128 öğedir.
+Sorgu en çok 50.000 çifti inceler ve 1–200 sonuç döndürür. Kesilme
+`truncated` alanında gösterilir. Tek akışın 64 eşleşmeden fazla gerekçesi
+varsa `basis_truncated` işaretlenir.
+
 ## Bilimsel kanıt
 
 Önceki pytest biçimine ek iki makbuz türü vardır. Her ikisi de iddia
 revizyonunu `claim_pin` ile sabitler. İçerik özeti, konu sürümü, kapsam,
 tür, sonuç, zaman ve oracle alanları kontrol edilir.
 
-* `ykn-lean-artifact/1` teorem adını, araç zincirini, kaynak özetini,
-  sıfır çıkışı ve boş aksiyom listesini denetler. Depo kökünden
+* `ykn-lean-artifact/2` teorem adını, araç zincirini, kaynak özetini,
+  sıfır çıkışı ve boş aksiyom listesini denetler. [Kayıtlı hedef](crates/kernel/src/recurrence.json)
+  ile iddia metni, varsayımlar, kapsam ve [Lean eşlemesi](../formal/Alignment.lean)
+  uyuşmalıdır. Eski v1 makbuzu tek başına destek sağlamaz.
+  Soyut yinelemenin fiziksel yorumu açık kalır. Depo kökünden
   `python tools/lean_evidence.py --output proof.json --check-workspace proof-lab`
   güvenilen Lean hedefini derler ve yeni bir dizinde kararları sınar.
   Önceden saklanmış makbuzu okumak Lean'i çalıştırmaz.

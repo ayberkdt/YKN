@@ -657,3 +657,63 @@ def test_the_report_is_deterministic(tmp_path: Path) -> None:
     _record(root, kind="benchmark", outcome="fail")
     first = json.dumps(_audit(root, "release").to_dict(), sort_keys=True)
     assert json.dumps(_audit(root, "release").to_dict(), sort_keys=True) == first
+
+
+def test_formal_success_requires_claim_mapping(tmp_path: Path) -> None:
+    root = _project(tmp_path, _module(requirement='{"kind":"formal_proof"}'))
+    _record(root, kind="formal_proof")
+    report = _audit(root, "development")
+    assert _support(report) == "unsupported"
+    assert "alignment_required" in report.claims[0]["evidence"][0]["excluded"]
+
+
+def test_formal_mapping_pins_proposition_and_proof(tmp_path: Path) -> None:
+    from ykn._core.canonical import digest
+
+    module = _module(requirement='{"kind":"formal_proof"}')
+    root = _project(tmp_path, module, toml='reviewers = ["alice"]\n')
+    log = EvidenceLog(root)
+    uri, sha = log.write_artifact(b"synthetic fixture for mapping integrity", "txt")
+    claim = dict(
+        schema_version="1.0",
+        claim_id=CLAIM,
+        subject=dict(kind="method", id=METHOD),
+        proposition="doubles exactly",
+        scope={},
+        requirement={"kind": "formal_proof"},
+    )
+    review = dict(
+        reviewer="alice",
+        schema="ykn-formal-review/1",
+        claim_digest=digest(claim),
+        subject_revision=_revision(root),
+        decision="aligned",
+        theorem="Synthetic.double",
+        assumptions="integers",
+        variables="x",
+        units="dimensionless",
+        frame="not applicable",
+        domain="integers",
+        conclusion="doubles exactly",
+        proof_uri=uri,
+        proof_digest=sha,
+    )
+    review_uri, review_sha = log.write_artifact(json.dumps(review).encode())
+    _record(
+        root,
+        kind="formal_proof",
+        trust="independently_reviewed",
+        reviewer="alice",
+        artifact_uri=review_uri,
+        artifact_digest=review_sha,
+    )
+    assert _support(_audit(root, "development")) == "supported"
+    _project(
+        tmp_path,
+        module.replace("doubles exactly", "another assertion"),
+        toml='reviewers = ["alice"]\n',
+    )
+    assert _support(_audit(root, "development")) == "unsupported"
+    _project(tmp_path, module, toml='reviewers = ["alice"]\n')
+    (root / uri).write_bytes(b"changed")
+    assert _support(_audit(root, "development")) == "unsupported"

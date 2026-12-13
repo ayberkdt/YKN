@@ -17,6 +17,7 @@ $ykn = ".\.venv\binding\Scripts\ykn.exe"
 $db = ".ykn/uncertis"
 $method = "uncertis.orbital_cubature_transform"
 & $ykn memory doctor $db
+& $ykn memory discover $db --project uncertis --limit 100
 & $ykn memory search $db cubature --project uncertis --limit 5
 & $ykn memory resume $db --project uncertis --budget 2000
 & $ykn memory ask $db $method --project uncertis --exact --budget 2000
@@ -60,6 +61,22 @@ Python tarafında `GraphBuilder.add_catalog(entries, root=project_root)`
 aynı özet kuralını uygular. Dosya düğümlerinin kimliği yola bağlıdır.
 İçerik değişince yöntemin konu özeti yenilenir. Bu pilotta 14 ayrı
 bağımlılık dosyası ve 11 iddia için eşleşen konu özetleri gözlendi.
+
+## Güncel eşleme denetimi
+
+Aynı kopyanın ayrı bir çalışma alanına aktarımında SDK ve Rust 11 iddia
+için aynı geliştirme kararını verdi. 9 iddia desteklendi. `collision_validation`
+açık kaldı. `uncertis.semi_major_axis_gradient#real_cartesian_derivatives`
+için başarılı pytest kaydında teoremin fiziksel iddiayla eşlemesi yoktu
+(`alignment_required`). Rust yayın denetiminde desteklenen iddia sayısı 0/11.
+SDK geliştirme raporunda 3.483 hata ve 5 uyarı var. Tam yöntem desteği 0/7.
+
+Keşif yedi sözleşmede 16 aday çifti karşılaştırdı. İki alternatif yöntem
+ve beş ortak nicelik bağlantısı önerdi. Bilimsel uygunlukları incelenmedi.
+[Ajan ölçümleri](../research/02_experiments.md#uncertis-ajan-deneyleri)
+önceki oturumlardan geliyor.
+
+## İlk pilotun sonuçları (V-111, eşleme denetiminden önce)
 
 | Ölçüm | Sonuç |
 |---|---|

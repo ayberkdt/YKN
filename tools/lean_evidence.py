@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import subprocess
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -13,30 +14,57 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1] / "formal"
 THEOREM = "YKN.recurrence"
 CLAIM = "ykn.recurrence#formal"
+REGISTRY = ROOT.parent / "native/crates/kernel/src/recurrence.json"
+
+
+def digest(data: str) -> str:
+    return "sha256:" + hashlib.sha256(data.encode()).hexdigest()
 
 
 def build() -> dict[str, Any]:
     source = ROOT / "Recurrence.lean"
-    data = source.read_bytes()
+    bridge = ROOT / "Alignment.lean"
+    data = source.read_text(encoding="utf8")
+    target = bridge.read_text(encoding="utf8")
+    binding = json.loads(REGISTRY.read_text(encoding="utf8"))
     toolchain = (ROOT / "lean-toolchain").read_text(encoding="utf8").strip()
+    if (
+        binding["source_sha256"] != digest(data)
+        or binding["bridge_sha256"] != digest(target)
+        or binding["toolchain"] != toolchain
+        or binding["claim_pin"] != CLAIM + "@1"
+        or binding["theorem"] != THEOREM
+        or binding["target"] != "YKN.RecurrenceClaim"
+        or binding["bridge"] != "YKN.recurrence_alignment"
+    ):
+        raise ValueError("review the formal binding before rebuilding changed sources")
     subprocess.run(["lake", "build"], check=True, cwd=ROOT, timeout=300)
     result = subprocess.run(
         ["lake", "env", "lean", "--stdin"],
         cwd=ROOT,
-        input=f"import Recurrence\n#print axioms {THEOREM}\n",
+        input=f"import Alignment\n#print axioms {THEOREM}\n#print axioms YKN.recurrence_alignment\n",
         text=True,
         capture_output=True,
         check=True,
         timeout=180,
     )
     expected = f"'{THEOREM}' does not depend on any axioms"
-    if result.stderr.strip() or result.stdout.strip() != expected or source.read_bytes() != data:
+    aligned = "'YKN.recurrence_alignment' does not depend on any axioms"
+    if (
+        result.stderr.strip()
+        or result.stdout.strip().splitlines() != [expected, aligned]
+        or source.read_text(encoding="utf8") != data
+        or bridge.read_text(encoding="utf8") != target
+    ):
         raise ValueError("unexpected axiom list, diagnostic or changed source")
     return {
-        "schema": "ykn-lean-artifact/1",
+        "schema": "ykn-lean-artifact/2",
+        "binding": binding,
+        "bridge_source": target,
+        "bridge_stdout": aligned,
         "claim_id": CLAIM,
         "claim_pin": CLAIM + "@1",
-        "subject_revision": "sha256:" + hashlib.sha256(data).hexdigest(),
+        "subject_revision": digest(data),
         "kind": "formal_proof",
         "theorem": THEOREM,
         "toolchain": toolchain,
@@ -44,7 +72,7 @@ def build() -> dict[str, Any]:
         "oracle": {"kind": "none"},
         "outcome": "pass",
         "executed_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
-        "source": data.decode("utf8"),
+        "source": data,
         "axioms": [],
         "exit_code": result.returncode,
         "stdout": expected,
@@ -67,8 +95,9 @@ def check_workspace(doc: dict[str, Any], path: Path) -> None:
             kind="claim",
             rev=1,
             locator="formal/Recurrence.lean",
-            text="YKN.recurrence under the hypotheses stated in Lean",
+            text=doc["binding"]["claim_text"],
             meta={
+                "binding": doc["binding"],
                 "scope": doc["scope"],
                 "subject_revision": doc["subject_revision"],
                 "requirement": {"kind": "formal_proof"},
@@ -81,7 +110,7 @@ def check_workspace(doc: dict[str, Any], path: Path) -> None:
             locator="formal/Recurrence.lean#" + THEOREM,
             text=doc["stdout"],
             artifact=artifact,
-            meta=dict(meta, applicability="applicable"),
+            meta=dict(meta, applicability="applicable", binding=doc["binding"]),
             links=[{"relation": "supports", "target": doc["claim_pin"]}],
         ),
     ]
@@ -92,6 +121,20 @@ def check_workspace(doc: dict[str, Any], path: Path) -> None:
         if decision != expected:
             raise ValueError(f"unexpected {policy} decision {decision}")
         print(policy, decision)
+    # The same valid receipt must not support a broader physical assertion.
+    with tempfile.TemporaryDirectory() as other:
+        check = Workspace.open(Path(other), "formal", create=True)
+        check.put(json.dumps(doc, sort_keys=True).encode())
+        rows[0]["text"] = "The bound holds for every physical system without assumptions."
+        ids = check.stage(rows, dry_run=False)["proposals"]
+        check.commit_proposals(list(ids), actor="negative-control", idempotency_key=artifact)
+        report = check.explain(CLAIM)
+        if (
+            report["decision"]["status"] != "unsupported"
+            or report["evidence"][0]["applicability"] != "alignment_required"
+        ):
+            raise ValueError("unrelated physical assertion accepted")
+        print("negative control", report["evidence"][0]["applicability"])
 
 
 if __name__ == "__main__":

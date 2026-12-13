@@ -428,6 +428,47 @@ Değişen dosyalar `native/crates/{domain,kernel,service,storage}/src/lib.rs`,
 `README.md`, `native/README.md`, `decisions/README.md`, ADR-0011, pilot
 notları, `CHANGELOG.md` ve bu defterdir.
 
+#### V-115 · İlişki keşfi, ispat eşlemesi ve ajan ölçümleri · `verified in scope`
+
+Windows x64, Python 3.12.1, Rust 1.91.1, Lean 4.33.1. Başlangıçta
+`python -m pytest -q native/tests --tb=short` 33, `python -m pytest -q
+tests/unit/test_evidence_audit.py tests/architecture --tb=short` 85 test
+geçirdi. İki çıkış da 0. `formal` altında `lake build` çıkış 0.
+
+| Son denetim | Çıkış | Sonuç |
+|---|---:|---|
+| `python -m pytest -q native/tests tests/unit/test_agent_comparison.py tests/unit/test_evidence_audit.py tests/architecture --tb=short` | 0 | 124 geçti, 0 başarısız, 0 atlandı |
+| `python -m pytest -q --tb=short` | 0 | SDK 1.711 geçti, 0 başarısız, 8 atlandı. Altısı Windows sembolik bağlantı izni, ikisi çalıştırma biti |
+| `cargo fmt --all`, `cargo clippy --workspace --release --locked --all-targets -- -D warnings`, `cargo test --workspace --locked --release --quiet`, `cargo build --release --locked -p ykn-cli` | 0 | Rust 7 geçti, 0 başarısız, 0 atlandı |
+| `maturin build --release --locked -i python`, `python -m build`, `python tools/check_install.py` | 0 | Yerel Rust wheel, SDK wheel ve kaynak paketi. Temiz SDK kurulumları sınandı |
+| `python -I tools/lean_evidence.py --output RECEIPT --check-workspace NEW` | 0 | Beş derleme işi. Teorem ve eşleme aksiyomsuz. Geliştirmede destekli, yayında desteksiz, ilgisiz fiziksel önerme için `alignment_required` |
+| `python -B adoption/uncertis_workspace.py SNAPSHOT NEW` | 0 | SDK ve Rust 11 kararda aynı sonucu verdi. Geliştirmede 9/11 destekli, 3.483 hata ve 5 uyarı. Çıkış aktarımın sonucudur |
+| `ykn memory discover NEW --project uncertis --limit 100` | 0 | 7 sözleşme, 16 çift, 2 alternatif ve 5 ortak nicelik adayı. Kesilme yok |
+| `Workspace.explain` ile 11 yayın kararı ve gradyan kaydı, `Workspace.doctor()` | 0 | Yayında 0/11. Gradyan eşlemesi eksik. Depo bütünlüğü geçti |
+| `python benchmarks/agent_comparison.py PILOT --output benchmarks/uncertis_agent_aggregates.json` | 0 | [İki ayrı pilotun sayısal özeti](research/02_experiments.md#uncertis-ajan-deneyleri) |
+
+İlk `python -m ruff check` çıkışı 1 oldu. PT018 için iki doğrulama
+ayrıldı. Son `python -m ruff check` ve `python -m ruff format --check`
+SDK, araçlar, Rust bağlantısı, testler, iki pilot ve iki kıyaslama betiğinde
+çıkış 0 verdi. `python -m mypy --strict --no-incremental src native/python`
+75 dosyada, `python tools/check_blueprint.py` 55 belgede çıkış 0 verdi.
+`git diff --check` çıkış 0. Son `python -m pytest -q native/tests --tb=short`
+çıkış 0, 35 geçti, 0 başarısız, 0 atlandı.
+
+Hedefli testler geniş takımla örtüşür. [Pilot](adoption/uncertis.md)
+yayın için `not validated`. Bağımsız fiziksel yorum, önerilen bağların
+bilimsel incelemesi, bu sürümle yeni ajan deneyleri ve uçtan uca araştırma
+süresi `pending`. Ham deney kayıtları ve çalışma alanları depoya eklenmedi.
+
+Değişen dosyalar `native/crates/{domain,kernel,service,storage}/src/lib.rs`,
+`native/crates/kernel/src/{discovery.rs,recurrence.json}`,
+`native/python/ykn_workspace/{api,cli}.py`, `native/tests/{test_linked,test_workspace}.py`,
+`formal/{Alignment.lean,lakefile.toml}`, `tools/lean_evidence.py`,
+`src/ykn/evidence/audit.py`, `tests/unit/{test_agent_comparison,test_evidence_audit}.py`,
+`benchmarks/{agent_comparison.py,uncertis_agent_aggregates.json}`,
+`README.md`, `native/README.md`, `CHANGELOG.md`, `adoption/uncertis.md`,
+`provenance/04_evidence.md`, `research/02_experiments.md` ve bu defter.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

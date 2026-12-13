@@ -140,6 +140,24 @@ fn dispatch(path: &Path, v: &Value) -> Result<Value> {
         }
     }
     let seq = db.sequence(at)?;
+    if op == "discover" {
+        let rows = db.methods(&projects, seq)?;
+        let key = v
+            .get("key")
+            .map(|_| db.resolve(project, text(v, "key")?, seq))
+            .transpose()?;
+        if key
+            .as_ref()
+            .is_some_and(|k| !rows.iter().any(|r| &r.key() == k))
+        {
+            return invalid("discovery requires a current method contract at this snapshot");
+        }
+        let mut report =
+            ykn_kernel::discovery::discover(&rows, project, key.as_deref(), limit as usize);
+        report["snapshot"] = json!(seq);
+        report["projects"] = json!(projects);
+        return Ok(report);
+    }
     if op == "notes" {
         return db.notes(project, seq);
     }
