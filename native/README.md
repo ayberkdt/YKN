@@ -22,8 +22,17 @@ python -m pytest -q tests
 ```
 
 Windows x64 ölçümü GNU hedefi, Zig 0.14.1 ve yerel dlltool uyarlayıcısı kullandı.
-CI standart araç zincirlerini hedefliyor. Üç platformun CI sonucu bekliyor.
-Ana Python paketinin tek başına kurulumu mevcut not komutları için yeterli.
+CI aynı adımları Linux, Windows ve macOS üzerinde standart araç zincirleriyle
+koşar: Rust denetimleri, `maturin` wheel'i, kurulu wheel ile `tests` (24e7a2d,
+çalıştırma 49124483154, üç platformda yeşil). Ana Python paketinin tek başına
+kurulumu mevcut not komutları için yeterli.
+
+PyPI'da `ykn` ve `ykn-workspace` adları henüz yayımlanmadı (ADR-0001). Rust
+kurmadan kullanmak için `.github/workflows/wheels.yml` elle tetiklenir; üç
+platformun abi3 wheel'ini (Python 3.11+) ve `ykn` dağıtımını çalıştırma
+çıktısı olarak bırakır, yayımlamaz. İndirilen dosyalar bir dizine konup
+`python -m pip install --no-index --find-links DIZIN ykn ykn-workspace` ile
+kurulur.
 
 ## İlk kayıt
 
@@ -36,6 +45,7 @@ ykn memory review lab
 ykn memory review lab PROPOSAL_ID --action accept --actor owner --key review-1
 ykn memory search lab cubature
 ykn memory doctor lab
+ykn memory sync lab notes --stage
 ykn memory backup lab lab.zip
 ykn memory restore restored lab.zip
 ```
@@ -259,8 +269,12 @@ tür, sonuç, zaman ve oracle alanları kontrol edilir.
   tam kapsam sayılmaz. Bir başka iddiaya dayanan kanıt ihtiyatla dışlanır.
 * `explain` kapsam için sonlu değer kümelerini, noktaları, kapalı tamsayı
   aralıklarını ve açıkça belirtilmiş `any` biçimini işler. Geçer kanıt için
-  konu özeti ve ilgili kanıt dosyası denetlenir. Yerel kayıtların doğrulanmış
-  güven zinciri olmadığı için `release` bunlara dayanarak destek vermez.
+  konu özeti ve ilgili kanıt dosyası denetlenir. `release` altında geçen bir
+  kanıt yalnızca `Workspace.explain` HMAC tasdikini (`ykn_workspace.attest`,
+  `YKN_ATTESTATION_KEY`) doğrularsa sayılır; tasdik `meta`, kanıt dosyası özeti
+  ve kaydın bağlantılarını kapsar. Doğrulanmayan kanıt `unverified_trust` ve
+  `trust_reason` ile kalır. `ask`, `resume` ve Rust CLI tasdik doğrulamaz,
+  ihtiyatlı yanıtı korur.
 * `ykn memory tools` tek yerleşik aracı listeler. `run STORE ykn.kernel.evaluate@1 CLAIM`
   önce istek özetini gösterir. İncelenen özeti `--approve` ile tekrar vermek
   kararı ayrı bir Python sürecinde yeniden hesaplar. İstek ve çıktı 64 KiB,
@@ -278,7 +292,7 @@ tür, sonuç, zaman ve oracle alanları kontrol edilir.
 | WP03–04 | implemented | CLI, Python API, Markdown, manifest, sabit Git sürümünden seçili dosyalar ve Uncertis çalışma ağacı |
 | WP05–06 | implemented | Sürdürme, bağlı kanıt, açık sorular, bütçe ve kesinti bildirimi. Beş gerçek görevde insan değerlendirmesi bekliyor |
 | WP07–08 | verified in scope | 512 karar karşılaştırması, 11 pilot iddiası, döngü ve sürüm değişiklikleri. Genel iddia zincirleri ve silme senaryoları açık |
-| WP09 | verified in scope | Windows x64 wheel, PyO3, bağımsız CLI, toplu API. Diğer CI hedefleri bekliyor |
+| WP09 | verified in scope | Windows x64 wheel, PyO3, bağımsız CLI, toplu API; CI wheel'i Linux, Windows ve macOS'ta derleyip testleri kurulu wheel ile koşar. Yayımlanmış wheel yok |
 | WP10–11 | pending | [SQL ölçümü](../benchmarks/workspace.py) yapıldı. CSR, delta ve önbellek için gerçek yükte ek yarar gösterilmedi |
 | WP12 | implemented | Yerleşik karar tekrarı, onay ve zaman aşımı. Güvenilmeyen süreçler için kaynak yalıtımı açık |
 | WP13–14 | pending | FTS5 tabanı var. Anlamsal arama ve ek hesaplama arka uçları bağımsız yarar ölçümüne bağlı |

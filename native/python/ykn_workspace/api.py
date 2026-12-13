@@ -232,6 +232,18 @@ class Workspace:
         )
 
     def ingest(self, paths: Sequence[str | Path], *, dry_run: bool = True) -> Document:
+        """Stage note files, source documents and record manifests as proposals."""
+        return self._ingest(paths, dry_run=dry_run, only=None)
+
+    def _ingest(
+        self,
+        paths: Sequence[str | Path],
+        *,
+        dry_run: bool,
+        only: frozenset[tuple[str, int]] | None,
+    ) -> Document:
+        """``ingest``; with ``only``, just the note revisions it names (manifests and
+        source documents are skipped)."""
         records: list[Document] = []
         objects = {}
         total = 0
@@ -244,6 +256,8 @@ class Workspace:
                 if len(data) > MAX_FILE or total > MAX_MANIFEST:
                     raise WorkspaceError(2, "ingest size limit")
                 if path.suffix.lower() == ".json":
+                    if only is not None:
+                        continue
                     doc = _parse(data)
                     if (
                         not isinstance(doc, dict)
@@ -257,13 +271,17 @@ class Workspace:
                 locator = path.relative_to(root.parent).as_posix()
                 body = unicodedata.normalize("NFC", data.decode("utf8").replace("\r\n", "\n"))
                 h = _digest(data)
-                objects[h] = data
+                if only is not None and not body.startswith("---\n"):
+                    continue
                 if body.startswith("---\n"):
                     sdk = _memory()
                     parsed, defects = sdk.parse_note(body, locator)
                     if defects:
                         raise WorkspaceError(2, str(defects[0]))
                     note = parsed.header
+                    if only is not None and (note.get("id"), note.get("rev")) not in only:
+                        continue
+                    objects[h] = data
                     errors = sdk.check_note(note)
                     if errors:
                         raise WorkspaceError(2, errors[0].message)
@@ -283,6 +301,7 @@ class Workspace:
                         }
                     )
                 else:
+                    objects[h] = data
                     key = (
                         "source."
                         + hashlib.sha256((self.project + "\n" + locator).encode()).hexdigest()
@@ -350,6 +369,38 @@ class Workspace:
             "missing": missing,
             "conflicting": conflicting,
             "workspace_only": workspace_only,
+        }
+
+    def sync(self, paths: Sequence[str | Path], *, dry_run: bool = True) -> Document:
+        """Stage the note revisions ``drift`` finds missing; never accepts them.
+
+        Note files are authoritative (ADR-0010), so the only safe direction is
+        file to workspace, and only for revisions the workspace does not hold.
+        Staged revisions wait in the proposal queue for a person's ``review``.
+        ``conflicting`` revisions (same id and rev, different header) are not
+        staged: a revision is immutable, so the file needs a new ``rev``.
+        ``workspace_only`` revisions are reported, never deleted.
+        """
+        report = self.drift(paths)
+        missing = frozenset(
+            (pin.rsplit("@", 1)[0], int(pin.rsplit("@", 1)[1])) for pin in report["missing"]
+        )
+        staged = self._ingest(paths, dry_run=dry_run, only=missing) if missing else None
+        return {
+            **report,
+            "dry_run": dry_run,
+            "staged": staged,
+            "not_staged": {
+                "conflicting": report["conflicting"],
+                "workspace_only": report["workspace_only"],
+            },
+            "next": (
+                "review the staged proposals"
+                if missing and not dry_run
+                else "run sync with --stage"
+                if missing
+                else "nothing to stage"
+            ),
         }
 
     def note_store(self, *, as_of_seq: int | None = None) -> NoteStore:

@@ -50,3 +50,8 @@ kaydı kullanır; yeniden içe aktarımda `conflicting note revision` hatası ve
 bu ayrışmayı içe aktarım beklemeden ve hiçbir şey yazmadan raporlar: içe
 aktarılmamış (`missing`), başlığı farklı (`conflicting`) ve dosyası olmayan
 (`workspace_only`) sürümler (`native/tests/test_drift.py`).
+`ykn memory sync STORE NOTLAR... [--stage]` (13 Aralık 2026) aynı raporu alır
+ve yalnızca `missing` sürümleri öneri kuyruğuna koyar; kabul `review` ile bir
+kişiye kalır. `conflicting` sürümler kuyruğa alınmaz (sürüm değişmez, dosyaya
+yeni `rev` gerekir), `workspace_only` sürümler silinmez, raporlanır. Yön yine
+dosyadan çalışma alanınadır.

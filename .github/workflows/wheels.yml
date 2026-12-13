@@ -1,0 +1,61 @@
+name: Wheels
+
+# Builds installable wheels for both packages on the three CI platforms and
+# keeps them as workflow artifacts. It never publishes: uploading to PyPI is
+# the owner's step (ADR-0001), done by hand from these artifacts after review.
+# The native wheel is abi3 (PyO3 feature abi3-py311), so one wheel per platform
+# serves Python 3.11 and later.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: ykn (sdist and pure wheel)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install build
+      - run: python -m build
+      - run: python tools/check_install.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ykn-dist
+          path: dist/*
+          if-no-files-found: error
+
+  native:
+    name: ykn-workspace / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: rustup toolchain install 1.91.1 --profile minimal
+      - run: python -m pip install .. maturin==1.16.0 pytest
+      - run: maturin build --release --locked -i python
+      - run: python -m pip install --no-index --find-links target/wheels ykn-workspace
+      - run: python -I -m ykn memory --help
+      - run: python -m pytest -q tests -k "not exact_tokenizer"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ykn-workspace-${{ matrix.os }}
+          path: native/target/wheels/*.whl
+          if-no-files-found: error

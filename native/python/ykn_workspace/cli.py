@@ -38,6 +38,8 @@ def _execute(a: argparse.Namespace) -> Any:
         return db.reindex()
     if op == "drift":
         return db.drift(a.files)
+    if op == "sync":
+        return db.sync(a.files, dry_run=not a.stage)
     if op == "ingest":
         return db.ingest(a.files, dry_run=not a.stage)
     if op == "ingest-git":
@@ -118,6 +120,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "import",
         "reindex",
         "drift",
+        "sync",
     ]:
         p = commands.add_parser(name)
         p.add_argument("store")
@@ -134,7 +137,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             p.add_argument("commit")
         if name == "drift":
             p.add_argument("files", nargs="+")
-        if name in {"ingest", "ingest-git"}:
+        if name in {"ingest", "ingest-git", "sync"}:
             p.add_argument("files", nargs="+")
             group = p.add_mutually_exclusive_group()
             group.add_argument("--dry-run", action="store_true", help="default")

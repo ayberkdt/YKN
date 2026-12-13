@@ -2,6 +2,29 @@
 
 ## Yayımlanmamış
 
+### İlk bakış ve kurulum (13 Aralık 2026)
+
+- **`ykn scan`:** yapılandırma ve dekoratör istemeyen depo taraması
+  (`ykn.catalog.survey`). Docstring ve `@source` içindeki atıfları, denklem
+  izlerini, kaynakça dosyalarını (`*.bib`, `CITATION.cff`, `references.md`) ve
+  kaynakçada olmayan anahtarları, testlerin durağan çağrıyla ulaştığı işlevleri,
+  ad değiştirmeye kadar özdeş gövdeleri ve çok sayıda genel işlevin dayandığı
+  yardımcıları listeler. Kodu içe aktarmaz, çalıştırmaz, projeye yazmaz; her
+  öğe `unreviewed`. Uzun koşuda ilerleme satırları stderr'e gider (`--quiet`).
+  Uncertis ağacında (1091 dosya, 9351 genel işlev) yaklaşık 50 sn.
+- **`ykn memory sync`:** `drift` raporundaki `missing` not sürümlerini öneri
+  kuyruğuna koyar (`--stage`); kabul `review` ile kişide kalır, `conflicting`
+  sürümler kuyruğa alınmaz, `workspace_only` sürümler silinmez (ADR-0010).
+- **Yerel kanıt tasdiki bağları kapsar:** HMAC iletisi kaydın `[relation,
+  target]` çiftlerini de içerir; başka bir iddia için imzalanmış kanıt
+  `unverified_trust` kalır.
+- **Wheel iş akışı:** `.github/workflows/wheels.yml` elle tetiklenir, `ykn`
+  dağıtımını ve üç platformun abi3 `ykn-workspace` wheel'ini çıktı olarak
+  bırakır; yayımlamaz (ADR-0001).
+- **Belge durumu:** README'deki imzasız kanıt, kurulmamış profil denetleyicisi,
+  tek işletim sistemi ve katalogsuz wheel cümleleri güncel CI kanıtıyla
+  değiştirildi.
+
 ### Durağan çağrı kapanışı (13 Aralık 2026, deneysel)
 
 - **Kanıt:** `[tool.ykn] static-dependencies = true` (varsayılan `false`) konu
