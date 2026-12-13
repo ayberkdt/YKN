@@ -6,6 +6,12 @@
   "trace_complete": true,
   "reason": null,
   "reasons": [],
+  "assumptions": [
+    {
+      "kind": "declared_pure",
+      "method_id": "example.orbit.propagate"
+    }
+  ],
   "known_sources": [
     "REF-JCGM-100-2008"
   ],

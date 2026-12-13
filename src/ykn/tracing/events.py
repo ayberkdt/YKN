@@ -31,6 +31,7 @@ from datetime import datetime
 from typing import Any, Final
 
 __all__ = [
+    "ASSUMPTION_KINDS",
     "BOUNDARY_KINDS",
     "CATALOG_STATUSES",
     "EVENT_KINDS",
@@ -51,8 +52,10 @@ EVENT_KINDS: Final = ("input", "operation", "boundary", "output")
 CATALOG_STATUSES: Final = ("declared_pure", "purity_undeclared", "not_in_catalog", "no_catalog")
 OPERATION_STATUSES: Final = ("ok", "error", "interrupted")
 RUN_STATUSES: Final = ("open", "completed", "error", "interrupted")
-#: Explicit boundary events of provenance/05_tracing.md, plus ``unrecorded_read``:
-#: a handle's value read by Python outside any recorded operation.
+#: Explicit boundary events of provenance/05_tracing.md, plus two the session records
+#: by itself: ``unrecorded_read`` (a handle's value read by Python outside any recorded
+#: operation) and ``unfingerprinted_input`` (an operation input whose in-place update
+#: cannot be seen, because the value has no fingerprint).
 BOUNDARY_KINDS: Final = (
     "in_place_update",
     "view",
@@ -63,7 +66,10 @@ BOUNDARY_KINDS: Final = (
     "randomness",
     "opaque_call",
     "unrecorded_read",
+    "unfingerprinted_input",
 )
+#: Assumptions a lineage report rests on (``assumptions[].kind``).
+ASSUMPTION_KINDS: Final = ("declared_pure",)
 LINEAGE_SCOPES: Final = ("declared", "static_reachable", "executed", "output_lineage")
 CHECKS: Final = ("pass", "fail", "unknown", "not_applicable")
 MAX_SEQ: Final = 999_999
@@ -133,6 +139,7 @@ _REPORT_FIELDS: Final = (
     "trace_complete",
     "reason",
     "reasons",
+    "assumptions",
     "known_sources",
     "possible_sources",
     "unknown_dependencies",
@@ -669,6 +676,17 @@ def report_schema_problems(document: object, path: str = "$") -> list[TraceProbl
     ):
         if key in doc:
             _ids(out, f"{path}.{key}", doc[key], pattern, max_items=MAX_SEQ)
+    if "assumptions" in doc:
+        items = _array(out, f"{path}.assumptions", doc["assumptions"], unique=True)
+        for i, item in enumerate(items or ()):
+            where = f"{path}.assumptions[{i}]"
+            assumption = _object(out, where, item, ("kind", "method_id"))
+            if assumption is None:
+                continue
+            if "kind" in assumption:
+                _enum(out, f"{where}.kind", assumption["kind"], ASSUMPTION_KINDS)
+            if "method_id" in assumption:
+                _string(out, f"{where}.method_id", assumption["method_id"], pattern=_METHOD_ID)
     if "unknown_dependencies" in doc:
         items = _array(
             out, f"{path}.unknown_dependencies", doc["unknown_dependencies"], unique=True

@@ -150,7 +150,11 @@ def test_modes_decide_what_runs() -> None:
         ({"value": [[1, 0], [0]]}, F),
         ({"value": [["a", 0], [0, 1]]}, F),
         ({"value": [[float("nan"), 0], [0, 1]]}, F),
-        ({"value": [[1, 0], [0, 1]], "tolerance": -1}, F),
+        # A tolerance the check cannot use is refused: no verdict on the matrix.
+        ({"value": [[1, 0], [0, 1]], "tolerance": -1}, U),
+        ({"value": [[1, 0], [0, 1]], "tolerance": "abc"}, U),
+        ({"value": [[1, 0], [0, 1]], "tolerance": "nan"}, U),
+        ({"value": [[1, 0], [0, 1]], "tolerance": True}, U),
         ({}, U),
     ],
 )
@@ -159,6 +163,53 @@ def test_covariance_psd(covariance: dict[str, Any], expected: Check) -> None:
     inputs = {"jacobian": {"shape": [2, 2]}, "covariance": {"shape": [2, 2], **covariance}}
     results = _by_id(assess(spec, inputs=inputs, mode="audit"))
     assert results["C.covariance_psd"] is expected
+
+
+def _psd_result(covariance: object) -> Any:
+    inputs = {"jacobian": {"shape": [2, 2]}, "covariance": covariance}
+    results = assess(_spec(), inputs=inputs, mode="audit")  # type: ignore[arg-type]
+    return next(r for r in results if r.condition_id == "C.covariance_psd")
+
+
+def test_covariance_psd_tolerance_is_bounded_relative_to_the_matrix_scale() -> None:
+    negative_definite = [[-1, 0], [0, -1]]
+    refused = _psd_result({"value": negative_definite, "tolerance": "1e3"})
+    assert refused.check is U  # audit: a tolerance of 1e3 let this matrix pass
+    assert "tolerance" in refused.reason
+    assert "1e-06" in refused.reason
+    at_limit = _psd_result({"value": [[1, 0], [0, 1]], "tolerance": "1e-6"})
+    assert at_limit.check is P
+    assert _psd_result({"value": [[1, 0], [0, 1]], "tolerance": "1.1e-6"}).check is U
+    # Relative to the largest entry: a tiny matrix is not judged with an absolute tolerance.
+    tiny = [[1e-9, 0], [0, -1e-9]]
+    assert _psd_result({"value": tiny, "tolerance": "1e-6"}).check is F
+
+
+def test_malformed_input_summaries_are_unknown_and_never_raise() -> None:
+    for summary in ([[1, 0], [0, 1]], "matrix", 3, None):
+        result = _psd_result(summary)
+        assert result.check is U, summary
+        if summary is not None:
+            assert "summary" in result.reason
+    results = _by_id(
+        assess(_spec(), inputs={"jacobian": [2, 3], "covariance": {"shape": [3, 3]}}, mode="audit")  # type: ignore[dict-item]
+    )
+    assert results["C.shape_compatible"] is U
+    with_bad_inputs = assess(_spec(), inputs=["not", "a", "mapping"], mode="audit")  # type: ignore[arg-type]
+    assert {r.check for r in with_bad_inputs if r.condition_id.startswith("C.")} == {U}
+
+
+def test_a_checker_raising_anything_yields_unknown() -> None:
+    def broken(*args: object) -> Any:
+        raise AttributeError("no such field")
+
+    registry = CheckerRegistry([Checker("test.broken", "cheap", "raises", broken)])
+    conditions = [
+        {"id": "C.broken", "kind": "executable", "description": "b", "checker": "test.broken"}
+    ]
+    (result,) = assess(_spec(conditions=conditions), mode="boundary", registry=registry)
+    assert result.check is U
+    assert "failed" in result.reason
 
 
 @pytest.mark.parametrize(

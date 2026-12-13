@@ -432,6 +432,111 @@ def test_in_place_update_and_alias() -> None:
     assert report(s, "later")["reasons"] == ["in_place_update"]
 
 
+def _bump(box: Box) -> int:
+    box.items.append(100)  # an in-place update no fingerprint can see
+    return 0
+
+
+def test_unfingerprinted_input_updated_by_another_operation_is_incomplete() -> None:
+    """Audit L1: a declared-pure method updates an input that has no fingerprint."""
+    with session() as s:
+        box = s.input(Box())
+        s.apply("t.m.a", _bump, inputs=(box,))
+        y = s.apply("t.m.b", lambda b: len(b.items), inputs=(box,))
+        s.output("y", y)
+    assert [e for e in shape(s.document()) if e[0] == "bd"] == [
+        ("bd", "unfingerprinted_input", ("TV-000001",), "TE-000001", None),
+        ("bd", "unfingerprinted_input", ("TV-000001",), "TE-000003", None),
+    ]
+    found = report(s, "y")
+    assert found["trace_complete"] is False
+    assert found["reasons"] == ["unfingerprinted_input"]
+    assert found["methods"] == ["t.m.b"]
+    assert found["possible_methods"] == ["t.m.a"]  # the update is not dropped silently
+    assert found["possible_sources"] == ["REF-A"]
+
+
+def test_containment_alias_is_a_boundary() -> None:
+    """Audit L2: the object is shared through a container, not as the output itself."""
+    with session() as s:
+        box = s.input(Box())
+        wrapped = s.apply("t.m.a", lambda b: [b], inputs=(box,))
+        s.apply("t.m.f", _bump, inputs=(box,))  # also updates wrapped[0]
+        y = s.apply("t.m.b", lambda items: len(items[0].items), inputs=(wrapped,))
+        s.output("y", y)
+    assert [e for e in shape(s.document()) if e[0] == "bd"] == [
+        ("bd", "alias", ("TV-000001", "TV-000002"), "TE-000001", None),
+        ("bd", "unfingerprinted_input", ("TV-000001",), "TE-000003", None),
+        ("bd", "unfingerprinted_input", ("TV-000002",), "TE-000005", None),
+    ]
+    found = report(s, "y")
+    assert found["trace_complete"] is False
+    assert found["reasons"] == ["alias", "unfingerprinted_input"]
+    assert found["possible_methods"] == ["t.m.f"]
+
+
+def test_watched_value_inside_an_unwatched_output_is_an_alias() -> None:
+    def hold(items: list[int]) -> Box:
+        holder = Box()
+        holder.items = items  # the output holds the input list itself
+        return holder
+
+    with session() as s:
+        buf = s.input([1, 2])
+        held = s.apply("t.m.a", hold, inputs=(buf,))
+        s.output("held", held)
+    assert [e for e in shape(s.document()) if e[0] == "bd"] == [
+        ("bd", "alias", ("TV-000001", "TV-000002"), "TE-000001", None),
+    ]
+    assert report(s, "held")["reasons"] == ["alias"]
+
+
+def test_fingerprinted_values_and_containers_keep_a_complete_trace() -> None:
+    with session() as s:
+        nums = s.input([1.0, 2.0, 3.0])
+        table = s.input({"a": [1, 2], "b": ("x", 2.5)})
+        pair = s.apply("t.m.f", lambda v, t: {"v": v, "t": t}, inputs=(nums, table))
+        total = s.apply("t.m.g", lambda p: sum(p["v"]) + len(p["t"]), inputs=(pair,))
+        s.output("total", total)
+    assert [e for e in shape(s.document()) if e[0] == "bd"] == []
+    found = report(s, "total")
+    assert found["trace_complete"] is True
+    assert found["assumptions"] == [
+        {"kind": "declared_pure", "method_id": "t.m.f"},
+        {"kind": "declared_pure", "method_id": "t.m.g"},
+    ]
+
+
+_HIDDEN: dict[str, int] = {"k": 0}
+
+
+def test_purity_declarations_are_listed_as_assumptions() -> None:
+    """Audit L4: global state behind a purity declaration cannot be seen; it is assumed."""
+
+    def set_hidden(x: int) -> int:
+        _HIDDEN["k"] = x
+        return x
+
+    with session() as s:
+        a = s.input(5)
+        b = s.input(1)
+        s.apply("t.m.a", set_hidden, inputs=(a,))
+        y = s.apply("t.m.b", lambda v: _HIDDEN["k"] + v, inputs=(b,))
+        s.output("y", y)
+    found = report(s, "y")
+    # Complete only under the stated assumption: t.m.b is pure as its declaration says.
+    assert found["trace_complete"] is True
+    assert found["assumptions"] == [{"kind": "declared_pure", "method_id": "t.m.b"}]
+    assert report(s, scope="executed")["assumptions"] == []
+    with session(catalog(method("t.m.a"), method("t.m.b", pure=False)), run_id=RUN_B) as s2:
+        a = s2.input(5)
+        s2.apply("t.m.a", set_hidden, inputs=(a,))
+        s2.output("y", s2.apply("t.m.b", lambda v: _HIDDEN["k"] + v, inputs=(a,)))
+    found = report(s2, "y")
+    assert found["reasons"] == ["purity_undeclared"]
+    assert found["assumptions"] == []  # nothing is assumed of an undeclared method
+
+
 def test_update_between_operations_is_seen_at_the_next_use() -> None:
     with session() as s:
         buf = s.input([1])

@@ -155,6 +155,7 @@ stateDiagram-v2
 | `SE6013` | Çizge özeti sertifika çizgesiyle uyuşmuyor |
 | `SE6014` | Deterministik sertifikada izin verilmeyen tahmin türü ya da birleştirme kuralı |
 | `SE6015` | Yinelemenin ya da denetleyicinin biçimsel ispatı kurulmamış |
+| `SE6016` | Hata normu, yinelemenin gerektirdiği üçgen eşitsizliğini sağladığı bilinen normlardan biri değil |
 
 CLI çıkış kodları: `0` başarı, `1` politika ihlali, `2` kullanım ya da şema hatası, `3` işlem tamamlanamadı (ağ yok, iz eksik, kaynak erişilemedi). Sorgu başarılıysa içinde `unknown` satırlar olsa bile çıkış kodu `0`dır; `unknown` bulgusunun ihlal sayılıp sayılmayacağını politika belirler.
 

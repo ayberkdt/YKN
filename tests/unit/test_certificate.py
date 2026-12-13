@@ -11,14 +11,18 @@ reported ``unknown`` or ``heuristic``, each with a specific SE6xxx code.
 
 The negative cases start from a base certificate that cites synthetic
 ``formal_proof`` evidence for both proofs, so the base is ``certified`` and
-each verdict comes from the injected defect alone. The shipped example
-remains ``heuristic`` because it cites neither proof.
+each verdict comes from the injected defect alone. A proof record counts only
+when its revision is the digest of the checked-in Lean proof; these tests
+substitute synthetic digests for both (``proof_revisions`` fixture), since no
+Lean proof of the checker exists. The shipped example remains ``heuristic``
+because it cites neither proof.
 """
 
 from __future__ import annotations
 
 import ast
 import copy
+import hashlib
 import json
 import math
 import random
@@ -71,6 +75,13 @@ REV = {name: "sha256:" + digit * 64 for name, digit in (("x", "1"), ("y", "2"), 
 EV_X, EV_Y, EV_Z = "EV-0000000000000001", "EV-0000000000000002", "EV-0000000000000003"
 EV_PROOF_R, EV_PROOF_C = "EV-00000000000000f1", "EV-00000000000000f2"
 EV_BRANCH = "EV-00000000000000b1"
+#: Synthetic digests standing in for checked-in Lean proofs of the two parts.
+PROOF_REV = {"recurrence": "sha256:" + "e" * 64, "checker": "sha256:" + "f" * 64}
+
+
+@pytest.fixture(autouse=True)
+def proof_revisions(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(checker, "PROOF_REVISIONS", dict(PROOF_REV))
 
 
 def _evidence(evidence_id: str, revision: str | None, **changes: Any) -> dict[str, Any]:
@@ -133,8 +144,11 @@ def worked_spec() -> dict[str, Any]:
 def proved(spec: dict[str, Any]) -> dict[str, Any]:
     """The same spec citing synthetic formal_proof evidence for both proofs."""
     spec = copy.deepcopy(spec)
-    for ev in (EV_PROOF_R, EV_PROOF_C):
-        spec["evidence"].append(_evidence(ev, None, kind="formal_proof", scope={}))
+    universal = {"a": {"any": True}, "b": {"any": True}}
+    for ev, part in ((EV_PROOF_R, "recurrence"), (EV_PROOF_C, "checker")):
+        spec["evidence"].append(
+            _evidence(ev, PROOF_REV[part], kind="formal_proof", scope=universal)
+        )
     spec["proof"] = {
         "recurrence": {"status": "proved", "evidence": [EV_PROOF_R]},
         "checker": {"status": "proved", "evidence": [EV_PROOF_C]},
@@ -260,12 +274,16 @@ def test_every_precondition_of_the_bound_is_explicit() -> None:
         ("input_error", "b"),
         ("recurrence_proof", "certificate"),
         ("checker_proof", "certificate"),
+        ("triangle_inequality", "abs"),
+        ("domain_product_or_convex", "z"),  # the only operation with two parents
     }
     for node in BASE["nodes"]:
         if node["role"] == "operation":
             expected |= {("H2", node["id"]), ("H4.branches", node["id"])}
             expected |= {("H3", f"{node['id']}<-{parent}") for parent in node["lipschitz"]}
     assert set(listed) == expected
+    assert listed[("triangle_inequality", "abs")].status == "checked"
+    assert listed[("domain_product_or_convex", "z")].status == "assumed"
     assert listed[("H2", "x")].evidence == (EV_X,)
     assert listed[("input_error", "a")].status == "assumed"
     assert listed[("H4.branches", "z")].status == "assumed"
@@ -434,6 +452,31 @@ def _branch(status: str, *, outcome: str = "pass", kind: str = "analytic_derivat
         cert["evidence"].append(_evidence(EV_BRANCH, REV["z"], outcome=outcome, kind=kind))
 
     return _mut(fn, refresh=True)
+
+
+def _proof_evidence(evidence_id: str, **changes: Any) -> Callable[[], dict[str, Any]]:
+    def fn(cert: dict[str, Any]) -> None:
+        next(e for e in cert["evidence"] if e["evidence_id"] == evidence_id).update(changes)
+
+    return _mut(fn)
+
+
+def _input_evidence(**changes: Any) -> Callable[[], dict[str, Any]]:
+    """Input ``a`` cites a passing analytic entry, changed by ``changes``."""
+
+    def fn(cert: dict[str, Any]) -> None:
+        _node(cert, "a")["error"]["evidence"] = ["EV-00000000000000e1"]
+        cert["evidence"].append(_evidence("EV-00000000000000e1", None, **changes))
+
+    return _mut(fn, refresh=True)
+
+
+def _relative_norm(spec: dict[str, Any]) -> None:
+    # A relative error |x^ - x| / |x| is not a norm of the difference: the
+    # triangle inequality the recurrence rests on does not hold for it.
+    spec["norm"] = "relative"
+    for node in spec["nodes"]:
+        node["norm"] = "relative"
 
 
 def _text(text: str) -> Callable[[], str]:
@@ -683,6 +726,49 @@ NEGATIVE: dict[str, tuple[Callable[[], Any], str, str]] = {
         "heuristic",
         "SE6011",
     ),
+    "proof record of another revision than the Lean proof": (
+        _proof_evidence(EV_PROOF_R, subject_revision="sha256:" + "0" * 64),
+        "heuristic",
+        "SE6015",
+    ),
+    "proof record without a revision": (
+        _proof_evidence(EV_PROOF_C, subject_revision=None),
+        "heuristic",
+        "SE6015",
+    ),
+    "proof record whose scope excludes the domain": (
+        _proof_evidence(
+            EV_PROOF_R,
+            scope={"a": {"quantity": {"interval": ["0", "1"], "unit": "m"}}, "b": {"any": True}},
+        ),
+        "heuristic",
+        "SE6015",
+    ),
+    "proof record with an arbitrary scope (coverage undecided)": (
+        _proof_evidence(EV_PROOF_R, scope={"nonsense": {"set": ["x"]}}),
+        "unknown",
+        "SE6012",
+    ),
+    "input error backed by out-of-scope evidence": (
+        _input_evidence(
+            scope={
+                "a": {"quantity": {"interval": ["500", "501"], "unit": "m"}},
+                "b": {"any": True},
+            }
+        ),
+        "heuristic",
+        "SE6011",
+    ),
+    "input error backed by evidence of an unrelated dimension": (
+        _input_evidence(scope={"a": {"interval": ["500", "501"]}}),
+        "unknown",
+        "SE6012",
+    ),
+    "norm without the triangle inequality (relative error)": (
+        _spec_case(_relative_norm),
+        "unknown",
+        "SE6016",
+    ),
     "proof claimed without formal_proof evidence": (
         _set("proof/recurrence", {"status": "proved", "evidence": []}),
         "heuristic",
@@ -802,6 +888,65 @@ def test_unknown_dominates_heuristic_and_rejected_dominates_unknown() -> None:
     assert check_certificate(cert).status == "unknown"
     cert["bounds"]["z"] = "0.001"
     assert check_certificate(cert).status == "rejected"
+
+
+def test_input_error_backed_by_applicable_evidence_is_established() -> None:
+    cert = _input_evidence(
+        scope={"a": {"quantity": {"interval": ["-1", "11"], "unit": "m"}}, "b": {"any": True}}
+    )()
+    report = check_certificate(cert)
+    assert report.status == "certified", report.findings
+    listed = {(p.name, p.subject): p for p in report.preconditions}
+    assert listed[("input_error", "a")].status == "established"
+    assert listed[("input_error", "a")].evidence == ("EV-00000000000000e1",)
+
+
+def test_a_branch_free_operation_is_an_explicit_assumption() -> None:
+    """Audit A2: ``branches: none`` is the certificate's own statement, listed as assumed."""
+    report = check_certificate(BASE)
+    assert report.status == "certified"
+    branch_free = [p for p in report.preconditions if p.name == "H4.branches"]
+    assert [(p.subject, p.status, p.evidence) for p in branch_free] == [
+        ("x", "assumed", ()),
+        ("y", "assumed", ()),
+        ("z", "assumed", ()),
+    ]
+    assert any("assumed" in item and "branch" in item for item in checker.LIMITATIONS)
+
+
+def test_allowed_norms_satisfy_the_triangle_inequality() -> None:
+    assert frozenset({"abs", "l1", "l2", "linf"}) == checker.TRIANGLE_NORMS
+    for norm in sorted(checker.TRIANGLE_NORMS):
+
+        def change(spec: dict[str, Any], norm: str = norm) -> None:
+            spec["norm"] = norm
+            for node in spec["nodes"]:
+                node["norm"] = norm
+
+        assert check_certificate(_spec_case(change)()).status == "certified", norm
+
+
+def test_without_a_checked_in_checker_proof_nothing_is_certified(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lean = (ROOT / "formal" / "Recurrence.lean").read_bytes().replace(b"\r\n", b"\n")
+    recurrence = "sha256:" + hashlib.sha256(lean).hexdigest()
+    monkeypatch.undo()  # the shipped digests, not the synthetic ones
+    assert {"recurrence": recurrence, "checker": None} == checker.PROOF_REVISIONS
+    report = check_certificate(BASE)
+    assert report.status == "heuristic"
+    assert [(f.code, f.path) for f in report.findings] == [
+        ("SE6015", "$.proof.recurrence"),
+        ("SE6015", "$.proof.checker"),
+    ]
+    cert = copy.deepcopy(BASE)
+    next(e for e in cert["evidence"] if e["evidence_id"] == EV_PROOF_R)["subject_revision"] = (
+        recurrence
+    )
+    report = check_certificate(cert)
+    assert [(f.code, f.path) for f in report.findings] == [("SE6015", "$.proof.checker")]
+    explicit = check_certificate(BASE, proof_revisions=PROOF_REV)
+    assert explicit.status == "certified"
 
 
 def test_a_covered_branch_with_applicable_evidence_stays_certified() -> None:

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.invalid/scievidence/certificate_report-1.0.schema.json",
   "title": "CertificateReport",
-  "description": "Verdict of the independent bound certificate checker ykn.experimental.certificate (experimental). A rejected certificate has no bounds; certified requires passing formal_proof evidence for the recurrence and the checker.",
+  "description": "Verdict of the independent bound certificate checker ykn.experimental.certificate (experimental). A rejected certificate has no bounds; certified requires, for the recurrence and the checker, passing formal_proof evidence whose revision is the digest of the checked-in Lean proof; assumed preconditions are the certificate's own statements.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "checker_version", "status", "estimate_kind", "target", "target_bound", "bounds", "preconditions", "findings", "limitations"],
@@ -24,7 +24,7 @@
         "type": "object", "additionalProperties": false,
         "required": ["name", "subject", "status", "evidence"],
         "properties": {
-          "name": {"enum": ["H1", "units_and_norm", "arithmetic", "input_error", "H2", "H3", "H4.branches", "recurrence_proof", "checker_proof"]},
+          "name": {"enum": ["H1", "units_and_norm", "triangle_inequality", "arithmetic", "input_error", "H2", "H3", "domain_product_or_convex", "H4.branches", "recurrence_proof", "checker_proof"]},
           "subject": {"type": "string", "maxLength": 200},
           "status": {"enum": ["checked", "established", "assumed", "not_established", "unknown", "pending"]},
           "evidence": {"type": "array", "items": {"type": "string", "pattern": "^EV-[0-9a-f]{16}$"}}
