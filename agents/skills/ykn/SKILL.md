@@ -1,0 +1,95 @@
+---
+name: ykn
+description: Work on scientific Python code with YKN's catalog, evidence and research memory. Use before changing a numerical method, when asked whether a method, claim or result is supported, when choosing between methods, or when recording what was learned. Read-only commands run freely; anything that writes a record is staged for a person to review.
+---
+
+# YKN for coding agents
+
+YKN records what scientific code claims, what it rests on and what evidence
+supports it. This skill turns that into one loop:
+**Recall → Reason → Plan → Execute → Verify → Capture**. Every command below
+exists in the `ykn` CLI (`ykn --help`, `ykn memory --help`); none of them
+imports or runs the project's code unless the row says so.
+
+Copy this folder to `.claude/skills/ykn/` (Claude Code) or point your agent's
+instructions file at it (for example an `AGENTS.md` line for Codex).
+
+## The rules that do not bend
+
+1. **You never accept your own work.** Commands that change the record
+   (`ykn memory ingest --stage`, `ykn memory sync --stage`,
+   `ykn memory discover --stage`) only queue proposals. Accepting them with
+   `ykn memory review ... --action accept` is a person's step. Do not run it.
+2. **Your result is never independent evidence.** Do not write `trust:
+   independently_reviewed` or `ci_attested` yourself; the audit rejects an
+   unsigned `ci_attested` record (`SE4012`) and a review without a reviewer
+   document (`SE4013`).
+3. **A name, a docstring or a match class is not support.** `ykn scan`,
+   `ykn method find` and `ykn memory discover` return candidates. Say
+   "candidate" or "unreviewed" when you report them.
+4. **Report the command and its exit code** with every result you state.
+
+## Recall: what already exists
+
+| Question | Command | Writes |
+|---|---|---|
+| First look at an unfamiliar repository | `ykn scan [DIR] [--output FILE]` | nothing |
+| Is there a method for this operation? | `ykn method find OPERATION` | nothing |
+| What does a method assume and guarantee? | `ykn method show METHOD_ID` | nothing |
+| What was I doing, what is open? | `ykn memory resume STORE` | nothing |
+| Context for a question, within a token budget | `ykn memory research STORE METHOD... --facet conditions --budget N` | nothing |
+| Notes on a topic | `ykn search TEXT`, `ykn show NOTE_ID` | nothing |
+
+Search before writing a method (SSS-AGT-002). If `ykn method find` lists a
+method for the same operation, extend or reuse it; a new `method_id` needs a
+stated difference (assumption, precision, backend).
+
+## Reason: what follows, what conflicts
+
+| Question | Command |
+|---|---|
+| How do two methods differ? | `ykn method compare A B` (differences, no ranking) |
+| Which conditions are still unknown for my case? | `ykn method questions METHOD_ID` |
+| Is this claim supported, and under which policy? | `ykn memory explain STORE CLAIM_ID --policy release` |
+| Which results rest on this record? | `ykn memory impact STORE KEY`, `ykn impact NOTE_ID` |
+
+`explain` under `release` counts only evidence with a verified attestation;
+anything else is `unverified_trust` with a `trust_reason`. A condition that
+`matches` a summary does not prove the analytic assumption behind it.
+
+## Plan
+
+`ykn workflow list`, then `ykn workflow plan TEMPLATE` gives candidate methods
+per step and the assessment nodes. Nothing is run. Write acceptance
+thresholds before you tune anything; changing them after seeing results is a
+protocol revision.
+
+## Execute
+
+Edit code as usual. Keep the mathematical core pure. If a run must be
+recorded, use `ykn.tracing.ScientificSession` in the code you run; it records
+only the operations you declare (`observe_calls=True` also notes catalogued
+methods that ran inside them).
+
+## Verify
+
+| Check | Command | Runs project code |
+|---|---|---|
+| Tests with an evidence record | `pytest --ykn-evidence` | yes |
+| Claim support under a policy | `ykn evidence audit --policy development` | no |
+| Catalog matches the code | `ykn catalog check` | no |
+| Every configured offline check | `ykn doctor` | no |
+
+A skipped test supports nothing. Do not loosen a tolerance or edit golden
+data to make a check pass.
+
+## Capture: leave it for review
+
+| What | Command | Result |
+|---|---|---|
+| A note file you wrote | `ykn memory ingest STORE FILE --dry-run`, then `--stage` | proposal in the queue |
+| Note files the workspace has not seen | `ykn memory sync STORE NOTES_DIR --stage` | only the missing revisions are queued |
+| Link candidates between methods | `ykn memory discover STORE --stage` | conjectures, never support |
+
+Then tell the person which proposal ids are waiting (`ykn memory review
+STORE` lists them). The loop ends there.

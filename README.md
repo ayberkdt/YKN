@@ -256,6 +256,7 @@ The design documents are currently written in Turkish. Identifiers, field names,
 | [provenance/08_interop.md](provenance/08_interop.md) | PROV, RO-Crate, CFF, reports |
 | [agents/01_discovery.md](agents/01_discovery.md) | Method discovery for agents |
 | [agents/02_workflow.md](agents/02_workflow.md) | Roles, task loop, permissions |
+| [agents/skills/ykn/SKILL.md](agents/skills/ykn/SKILL.md) | Agent skill: the Recall, Reason, Plan, Execute, Verify, Capture loop over existing commands; writes only proposals |
 | [research/01_related_work.md](research/01_related_work.md) | Related work, hypotheses, search protocol |
 | [research/02_experiments.md](research/02_experiments.md) | Experiments E1–E5 |
 | [research/03_paper.md](research/03_paper.md) | Publication targets and claim register |
