@@ -21,6 +21,7 @@
 
 Bağımsız denetimin yeniden üretilen bulguları kapatıldı; her biri testle korunuyor.
 
+- **Sahip kararları (13 Aralık 2026):** `SE3003` `development` politikasında uyarı, `release` politikasında hata. ADR-0001, 0005, 0006 ve 0009 kabul edildi. P4.2 eşiği ADR-0012'de: kullanıcı listesi olmadan kaçırma en çok yüzde 10, yanlış alarm en çok yüzde 50, yalnız bağımsız ve önceden kaydedilmiş ölçümde; P4.2 o ölçüme kadar `pending`. E1 ön kaydı `proposed` kalır.
 - **Taşınabilirlik:** `loads_strict` JSON iç içeliğini `json` çalışmadan önce `MAX_JSON_DEPTH` (512) ile sınırlar ve aşımda her yorumlayıcıda `RecursionError` verir. Python 3.14 yığın sınırını C yığınından aldığı için aynı aşırı derin not başlığı GitHub'ın Linux 3.14/3.15 ve macOS 3.15 makinelerinde SE1003 yerine SE1001 alıyordu (CI koşusu 49119703125). CI'da başarısız testler artık oturum açmadan okunabilen `::error` notu olarak yazılır. Interop işi doğru paketlerle (`roc-validator`, `prov` 3.3.1) kurulur ve dışa aktarma Process Run Crate profilini grafta tanımlar.
 - **Güvenlik, kanıt:** `ci_attested` kayıt yalnızca `CI` ve en az 32 baytlık
   `YKN_ATTESTATION_KEY` birlikte varken yazılır ve denetçi HMAC'i doğrular

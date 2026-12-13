@@ -143,8 +143,10 @@ ROADMAP'teki satır "P4.2'de açık çizge kurmak gerçek bir hesapta
 kullanılamayacak kadar zahmetli" der. ROADMAP, eşiklerin iş paketi
 başlamadan önce sayıyla yazılmasını ister. Bu satır için yazılmış bir eşik
 yok. Sonuç görüldükten sonra eşik koymak aynı kurala aykırıdır. Bu nedenle
-karar **verilemez** (undecided). Karar için önce bir ADR'de sayısal eşik
-yazılmalıdır.
+karar **verilemez** (undecided). Eşik sonradan, depo sahibince
+[ADR-0012](../decisions/ADR-0012-p4-stop-threshold.md) ile yazıldı ve yalnızca
+bağımsız, önceden kaydedilmiş bir ölçüme uygulanır; bu pilot o koşulu
+sağlamaz.
 
 Ölçütün iki yönündeki kanıtlar:
 

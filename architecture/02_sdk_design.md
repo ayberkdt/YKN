@@ -87,7 +87,7 @@ Ajan bütünleştirmesi bu CLI ile başlar. MCP sunucusu, CLI kararlı olduktan 
 
 | Denetim | `development` | `release` |
 |---|---|---|
-| Sınıflandırılmamış public simge | Hata | Hata |
+| Sınıflandırılmamış public simge | Uyarı | Hata |
 | Tanımsız `reference_id`, yinelenen kimlik | Hata | Hata |
 | Konumu olmayan bağlantı | Uyarı | Hata (`SE2003`) |
 | `review: pending` | Kabul | Sürüm iddia kümesindeki yöntemde hata |

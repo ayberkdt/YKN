@@ -15,7 +15,7 @@ Bir kaynağın birden çok denklemi, bir yöntemin birden çok bağlantısı ola
 ### SSS-PRV-001: Her public simge sınıflandırılır
 
 - MUST: Her public işlev, sınıf, metot ve özellik üç durumdan birindedir: bilimsel yöntem (`method_id` taşır), altyapı muafiyeti (gerekçesiyle) ya da başka bir yöntemin uygulaması (o yöntemin `implementations` listesinde).
-- MUST: Sınıflandırılmamış public simge `SE3003` tanısıyla CI'ı durdurur.
+- MUST: Sınıflandırılmamış public simge `SE3003` tanısı alır; `release` politikasında hatadır ve CI'ı durdurur, `development` politikasında uyarıdır, böylece bir kütüphane benimsemeye yeşil başlayıp simgelerini kademeli sınıflandırabilir (sahibin 13 Aralık 2026 kararı).
 - MUST: Matematik yapan iç yardımcı, `_` öneki taşısa da bir yöntemle ilişkilendirilir. Sabitler, başvuru tabloları ve dış çekirdekler açıkça kapsanır.
 - MUST: Muafiyet gerekçesi boş olamaz; muafiyet listesi sahibiyle birlikte incelenir.
 

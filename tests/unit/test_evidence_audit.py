@@ -246,11 +246,13 @@ def test_severity_table() -> None:
 # --- row 1: unclassified public symbol ---------------------------------------------------
 
 
-def test_row_unclassified_public_symbol_is_an_error_in_both(tmp_path: Path) -> None:
+def test_row_unclassified_public_symbol_warns_in_development_and_fails_release(
+    tmp_path: Path,
+) -> None:
     root = _project(tmp_path, _module(extra="\n\ndef helper(y):\n    return y\n"))
     _record(root)
-    for policy in ("development", "release"):
-        assert _codes(_audit(root, policy)) == {"SE3003": "error"}
+    assert _codes(_audit(root, "development")) == {"SE3003": "warning"}
+    assert _codes(_audit(root, "release")) == {"SE3003": "error"}
 
 
 # --- row 2: undefined reference, duplicate id ---------------------------------------------

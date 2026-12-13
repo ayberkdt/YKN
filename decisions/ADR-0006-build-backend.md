@@ -1,6 +1,6 @@
 # ADR-0006: Derleme arka ucu ve bağımlılık grupları
 
-Durum: Önerildi · Tarih: 2026-12-10
+Durum: Kabul edildi (2026-12-13) · Tarih: 2026-12-10 · Karar sahibi: depo sahibi
 
 ## Bağlam
 
@@ -29,3 +29,7 @@ Ekstra, yayımlanan üstverinin parçasıdır ve geliştirme araçlarını paket
 ## Kabul testi
 
 `python -m build` temiz bir ortamda sdist ve wheel üretir; wheel depo dışındaki bir sanal ortama kurulur, `python -m pip check` hatasız döner ve paket içe aktarılır.
+
+## Kabul (13 Aralık 2026)
+
+Depo sahibi bu kararı 13 Aralık 2026'da kabul etti. `pyproject.toml` bu kararı uygular (`setuptools>=77.0.3`, `[dependency-groups] dev`); CI'daki temiz kurulum işi aynı koşuda yeşildi.

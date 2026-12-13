@@ -1,6 +1,6 @@
 # ADR-0001: Paket adı ve lisans
 
-Durum: Lisans kabul edildi, ad önerildi · Tarih: 2026-12-10 · Karar sahibi: depo sahibi
+Durum: Kabul edildi (lisans 2026-12-10, ad 2026-12-13) · Tarih: 2026-12-10 · Karar sahibi: depo sahibi
 
 ## Karar
 
@@ -33,3 +33,7 @@ Ad kararı verilene kadar PyPI'a yükleme yapılmaz. Lisans kararıyla `LICENSE`
 ## Kabul testi
 
 `python -m build` çıktısındaki `METADATA` dosyası seçilen `License-Expression` değerini içerir; `LICENSE` dosyası wheel'in `dist-info/licenses/` dizinindedir.
+
+## Kabul (13 Aralık 2026)
+
+Depo sahibi bu kararı 13 Aralık 2026'da kabul etti. Lisans BSD-3-Clause olarak kalır. Ad için yukarıdaki `scievidence` önerisi uygulanmadı: ürünün ve deponun adı YKN, içe aktarma ve dağıtım adı `ykn`dir ([ADR-0007](ADR-0007-product-scope.md), `pyproject.toml`). PyPI'de `ykn` adının uygunluğu bu kabulde denetlenmedi; ilk yüklemeden önce denetlenir.

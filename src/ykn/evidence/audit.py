@@ -5,7 +5,7 @@ The two policies of architecture/02_sdk_design.md, row by row:
 =================================================  ===========  ======================
 check                                              development  release
 =================================================  ===========  ======================
-unclassified public symbol (``SE3003``)            error        error
+unclassified public symbol (``SE3003``)            warning      error
 undefined ``reference_id`` (``SE2001``),           error        error
 duplicate id (``SE3005``, ``SE2005``, ``SE2006``)
 link without a locator (``SE2003``)                warning      error
@@ -131,7 +131,7 @@ REVIEW_KINDS: Final = frozenset(
 
 #: Severity of each audit code per policy; ``None`` means accepted (not reported).
 _SEVERITY: Final[Mapping[str, tuple[str | None, str | None]]] = {
-    "SE3003": ("error", "error"),
+    "SE3003": ("warning", "error"),
     "SE3002": ("warning", "warning"),
     "SE2001": ("error", "error"),
     "SE2003": ("warning", "error"),
@@ -154,7 +154,7 @@ _SEVERITY: Final[Mapping[str, tuple[str | None, str | None]]] = {
 
 #: The policy table of architecture/02_sdk_design.md as data: row, codes, development, release.
 POLICY_TABLE: Final = (
-    ("unclassified public symbol", ("SE3003",), "error", "error"),
+    ("unclassified public symbol", ("SE3003",), "warning", "error"),
     (
         "undefined reference_id, duplicate id",
         ("SE2001", "SE3005", "SE2005", "SE2006"),

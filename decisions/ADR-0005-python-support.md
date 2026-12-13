@@ -1,6 +1,6 @@
 # ADR-0005: Python destek matrisi
 
-Durum: Önerildi · Tarih: 2026-12-10
+Durum: Kabul edildi (2026-12-13) · Tarih: 2026-12-10 · Karar sahibi: depo sahibi
 
 ## Bağlam
 
@@ -30,3 +30,7 @@ v0.1 taban sürüm olarak 3.11'i ve CI matrisi olarak 3.11–3.13'ü önermişti
 ## Kabul testi
 
 CI matrisindeki her hücre yeşildir ya da gerekçesiyle dışlanmıştır; `requires-python` değeri matrisin en düşük sürümüne eşittir.
+
+## Kabul (13 Aralık 2026)
+
+Depo sahibi bu kararı 13 Aralık 2026'da kabul etti. Kabul testi aynı gün sağlandı: `requires-python = ">=3.11"` ve CI koşusu 49120694171'de (commit `98c56cf`) Linux 3.11–3.15, Windows 3.11 ve 3.15, macOS 3.11 ve 3.15 hücrelerinin hepsi yeşildi. "Prototipler yalnızca 3.12.1'de koşturulmuştur" cümlesi yazıldığı günün durumunu anlatır.

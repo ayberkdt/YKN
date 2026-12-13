@@ -1,6 +1,6 @@
 # ADR-0009: Önce Python; yerel dil yalnızca ölçülen darboğaz için
 
-Durum: Önerildi · Tarih: 2026-12-11 · Karar sahibi: depo sahibi
+Durum: Kabul edildi (2026-12-13) · Tarih: 2026-12-11 · Karar sahibi: depo sahibi
 
 ## Bağlam
 
@@ -31,3 +31,7 @@ Derleme zinciri, çok platformlu tekerlek ve bağlayıcı bakımı yükü gelmez
 ## Kabul testi
 
 Yerel dil eklenmesini öneren her değişiklik yukarıdaki dört kaydı taşır; taşımıyorsa reddedilir.
+
+## Kabul (13 Aralık 2026)
+
+Depo sahibi bu kararı 13 Aralık 2026'da kabul etti. Rust çalışma alanının bu karar karşısındaki yeri [ADR-0010](ADR-0010-native-workspace.md) içindedir; bu kabul ADR-0010'u değiştirmez.
