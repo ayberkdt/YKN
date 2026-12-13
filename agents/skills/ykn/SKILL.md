@@ -52,6 +52,7 @@ stated difference (assumption, precision, backend).
 | Which conditions are still unknown for my case? | `ykn method questions METHOD_ID` |
 | Which assumptions does a result rest on? | `ykn trace assumptions RUN OUTPUT`, `ykn method assumptions ID...` |
 | Does a stated rule make two assumptions clash? | `ykn method assumptions ID... --rules RULES.json` (implies, excludes) |
+| Do declared limits clash (`n >= 30` vs `n <= 10`)? | `ykn method assumptions ID...`; constraints over several variables need `pip install 'ykn[solver]'` |
 | Can I drop an assumption? | `ykn method alternatives METHOD_ID --without COND` (other routes, not equivalent ones) |
 | Can one method feed another? | `ykn method compose A B` (semantic, unit, frame, dtype, shape as declared) |
 | What evidence would settle a claim? | `obligations` of each claim in `ykn evidence audit --json` |

@@ -35,11 +35,14 @@ from typing import Any, Final
 from ykn._core.enums import Check
 from ykn._core.errors import SchemaError
 from ykn.catalog.build import Catalog
+from ykn.catalog.constraints import Solver
+from ykn.catalog.constraints import check as check_constraints
+from ykn.catalog.constraints import collect as collect_constraints
 from ykn.catalog.query import QueryError, classify
 from ykn.catalog.questions import ASSESSMENT_OF_KIND
 from ykn.contracts.checkers import parse_assertion
 from ykn.contracts.logic import all_of
-from ykn.contracts.spec import MethodSpec, Port
+from ykn.contracts.spec import Condition, MethodSpec, Port
 
 __all__ = [
     "MAX_METHODS",
@@ -204,8 +207,15 @@ def assumptions(
     method_ids: Iterable[str],
     known: Mapping[str, Any] | None = None,
     rules: Rules | None = None,
+    solver: Solver | None = None,
 ) -> dict[str, Any]:
     """The conditions the given methods rest on, joined by condition id.
+
+    Quantitative ``constraints`` declared on those conditions (ADR-0013) are
+    checked together (:func:`ykn.catalog.constraints.check`, with ``solver``
+    for constraints over several variables). When they cannot hold together,
+    ``review_required`` is true and the status cannot be ``pass``; it is not
+    ``fail``, because a constraint is a declaration, not a fact.
 
     With ``rules``, conditions implied by those rested on are added under
     ``implied`` (they must hold too), two rested-on or implied conditions that
@@ -221,6 +231,7 @@ def assumptions(
         raise QueryError(f"at most {MAX_METHODS} methods", kind="bad_arguments")
     joined: dict[str, dict[str, Any]] = {}
     undeclared: list[dict[str, str]] = []
+    declared: list[Condition] = []
     for method_id in wanted:
         entry = catalog.method(method_id)
         spec = None if entry is None else _spec(entry)
@@ -228,6 +239,7 @@ def assumptions(
             why = "not in the catalog" if entry is None else "incomplete or invalid contract"
             undeclared.append({"method_id": method_id, "reason": why})
             continue
+        declared.extend(spec.conditions)
         for condition in spec.conditions:
             row = joined.setdefault(
                 condition.id,
@@ -277,9 +289,11 @@ def assumptions(
     ]
     checks = [Check(r["check"]) for r in [*rows, *implied_rows]]
     overall = all_of(checks) if checks else Check.NOT_APPLICABLE
+    quantitative = check_constraints(collect_constraints(declared), solver)
+    review = quantitative["status"] == "unsat"
     if contradictions:
         overall = Check.FAIL
-    elif (undeclared or inconsistent) and overall is not Check.FAIL:
+    elif (undeclared or inconsistent or review) and overall is not Check.FAIL:
         overall = Check.UNKNOWN
     return {
         "methods": wanted,
@@ -288,6 +302,8 @@ def assumptions(
         "contradictions": contradictions,
         "inconsistent": inconsistent,
         "undeclared": undeclared,
+        "constraints": quantitative,
+        "review_required": review,
         "status": overall.value,
         "note": "declared assumptions and stated rules only; a pass here is an assertion, "
         "not evidence",

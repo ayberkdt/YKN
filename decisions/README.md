@@ -1,6 +1,6 @@
 # Mimari karar kayıtları
 
-[ADR-0013](ADR-0013-condition-solver.md) koşul akıl yürütmesine isteğe bağlı bir çözücü katmanı önerir (önerildi; karar sahibinde).
+[ADR-0013](ADR-0013-condition-solver.md) koşullara nicel kısıt alanı ve isteğe bağlı z3 çözücüsü ekler (kabul edildi ve uygulandı, 13 Aralık 2026).
 
 [ADR-0011](ADR-0011-linked-workspaces.md) proje sınırlarını, SDK notlarının
 ortak kullanımını, kanıt makbuzlarını ve belirteç sayımını tanımlar.

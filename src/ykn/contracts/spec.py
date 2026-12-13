@@ -37,6 +37,7 @@ from its own output compares equal.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -55,6 +56,7 @@ __all__ = [
     "Citation",
     "Claim",
     "Condition",
+    "Constraint",
     "Implementation",
     "MethodSpec",
     "Port",
@@ -65,8 +67,19 @@ __all__ = [
     "validate_method",
 ]
 
-#: The ``schema_version`` const of ``schemas/method.schema.json``.
+#: The ``schema_version`` of a contract without quantitative constraints.
 SCHEMA_VERSION: Final = "1.0"
+#: The ``schema_version`` a contract needs once a condition declares
+#: ``constraints`` (ADR-0013); a 1.0 reader rejects such a contract instead of
+#: silently dropping them.
+CONSTRAINT_SCHEMA_VERSION: Final = "1.1"
+#: Every accepted ``schema_version`` of ``schemas/method.schema.json``.
+SCHEMA_VERSIONS: Final = (SCHEMA_VERSION, CONSTRAINT_SCHEMA_VERSION)
+#: Most constraints one condition declares, and most variables in one constraint.
+MAX_CONSTRAINTS: Final = 16
+MAX_TERMS: Final = 8
+#: The comparison operators of a constraint.
+CONSTRAINT_OPS: Final = ("<", "<=", "==", ">=", ">")
 #: Deepest nesting of ``all_of``/``any_of`` accepted (stricter than the schema).
 MAX_REQUIREMENT_DEPTH: Final = 32
 
@@ -112,6 +125,7 @@ _CONDITION: Final = re.compile(r"^[AC]\.[a-z][a-z0-9_]*$")
 _CHECKER: Final = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
 _CLAIM: Final = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+#[a-z][a-z0-9_]*$")
 _EXTENSION: Final = re.compile(r"^x_[a-z0-9_]+$")
+_VARIABLE: Final = re.compile(r"^[a-z][a-z0-9_]*$")
 
 _REVIEWS: Final = frozenset(m.value for m in Review)
 _INDEPENDENCE: Final = frozenset(m.value for m in Independence)
@@ -279,12 +293,57 @@ def _port(out: list[Problem], path: str, item: object) -> None:
 
 
 _CONDITION_FIELDS: Final = ("id", "kind", "description", "checker")
+_CONDITION_ALLOWED: Final = (*_CONDITION_FIELDS, "constraints")
+_CONSTRAINT_FIELDS: Final = ("terms", "op", "value")
+
+
+def _number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _constraint(out: list[Problem], path: str, item: object) -> None:
+    obj = _object(out, path, item, _CONSTRAINT_FIELDS, _CONSTRAINT_FIELDS)
+    if obj is None:
+        return
+    if "terms" in obj:
+        terms = obj["terms"]
+        if not isinstance(terms, dict) or not 1 <= len(terms) <= MAX_TERMS:
+            out.append(
+                Problem(f"{path}.terms", f"expected an object of 1 to {MAX_TERMS} variables")
+            )
+        else:
+            for name in sorted(terms, key=str):
+                if not isinstance(name, str) or _VARIABLE.fullmatch(name) is None:
+                    out.append(Problem(f"{path}.terms", f"{name!r} is not a variable name"))
+                elif not _number(terms[name]) or terms[name] == 0:
+                    out.append(
+                        Problem(f"{path}.terms.{name}", "a coefficient is a finite non-zero number")
+                    )
+    if "op" in obj:
+        _enum(out, f"{path}.op", obj["op"], frozenset(CONSTRAINT_OPS))
+    if "value" in obj and not _number(obj["value"]):
+        out.append(Problem(f"{path}.value", "expected a finite number"))
+
+
+def schema_version_for(conditions: object) -> str:
+    """The ``schema_version`` a contract with these ``conditions`` needs."""
+    if isinstance(conditions, list) and any(
+        isinstance(c, dict) and "constraints" in c for c in conditions
+    ):
+        return CONSTRAINT_SCHEMA_VERSION
+    return SCHEMA_VERSION
 
 
 def _condition(out: list[Problem], path: str, item: object) -> None:
-    obj = _object(out, path, item, _CONDITION_FIELDS, _CONDITION_FIELDS)
+    obj = _object(out, path, item, _CONDITION_FIELDS, _CONDITION_ALLOWED)
     if obj is None:
         return
+    if "constraints" in obj:
+        items = _array(
+            out, f"{path}.constraints", obj["constraints"], min_items=1, max_items=MAX_CONSTRAINTS
+        )
+        for i, constraint in enumerate(items or ()):
+            _constraint(out, f"{path}.constraints[{i}]", constraint)
     if "id" in obj:
         _string(out, f"{path}.id", obj["id"], max_len=80, pattern=_CONDITION)
     if "kind" in obj:
@@ -361,8 +420,23 @@ def schema_problems(document: object) -> list[Problem]:
         ):
             out.append(Problem("$", f"unexpected field {key!r}"))
     doc = document
-    if "schema_version" in doc and doc["schema_version"] != SCHEMA_VERSION:
-        out.append(Problem("$.schema_version", f"expected {SCHEMA_VERSION!r}"))
+    if "schema_version" in doc and doc["schema_version"] not in SCHEMA_VERSIONS:
+        out.append(
+            Problem(
+                "$.schema_version",
+                f"expected {SCHEMA_VERSION!r} or {CONSTRAINT_SCHEMA_VERSION!r}",
+            )
+        )
+    elif (
+        doc.get("schema_version") == SCHEMA_VERSION
+        and schema_version_for(doc.get("conditions")) != SCHEMA_VERSION
+    ):
+        out.append(
+            Problem(
+                "$.schema_version",
+                f"conditions with constraints need {CONSTRAINT_SCHEMA_VERSION!r} (ADR-0013)",
+            )
+        )
     for key in ("method_id", "operation"):
         if key in doc:
             _string(out, f"$.{key}", doc[key], max_len=160, pattern=_DOTTED)
@@ -557,13 +631,47 @@ class Port:
 
 
 @dataclass(frozen=True, slots=True)
+class Constraint:
+    """A linear constraint ``sum(coefficient * variable) op value`` (ADR-0013).
+
+    Variables are real numbers named per composition: two methods that both
+    name ``n`` mean the same quantity. ``terms`` is sorted by variable name.
+    """
+
+    terms: tuple[tuple[str, int | float], ...]
+    op: str
+    value: int | float
+
+    @classmethod
+    def from_dict(cls, item: Mapping[str, Any]) -> Constraint:
+        return cls(tuple(sorted(item["terms"].items())), item["op"], item["value"])
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"terms": dict(self.terms), "op": self.op, "value": self.value}
+
+    def __str__(self) -> str:
+        parts = []
+        for name, coefficient in self.terms:
+            sign = "-" if coefficient < 0 else "+"
+            size = abs(coefficient)
+            factor = "" if size == 1 else f"{size:g}*"
+            parts.append(f"{sign} {factor}{name}")
+        text = " ".join(parts).removeprefix("+ ")
+        if text.startswith("- "):
+            text = "-" + text[2:]
+        return f"{text} {self.op} {self.value:g}"
+
+
+@dataclass(frozen=True, slots=True)
 class Condition:
-    """A condition: id, kind, description and (executable only) checker id."""
+    """A condition: id, kind, description, (executable only) checker id and
+    (ADR-0013) optional quantitative constraints."""
 
     id: str
     kind: ConditionKind
     description: str
     checker: str | None
+    constraints: tuple[Constraint, ...] = ()
 
     @property
     def executable(self) -> bool:
@@ -575,6 +683,9 @@ class Condition:
             "kind": self.kind.value,
             "description": self.description,
             "checker": self.checker,
+            **(
+                {"constraints": [c.to_dict() for c in self.constraints]} if self.constraints else {}
+            ),
         }
 
 
@@ -661,6 +772,7 @@ class MethodSpec:
     has_capabilities: bool = False
     has_limitations: bool = False
     extensions: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    schema_version: str = SCHEMA_VERSION
 
     @classmethod
     def from_dict(cls, document: object) -> MethodSpec:
@@ -709,7 +821,13 @@ class MethodSpec:
             inputs=ports("inputs"),
             outputs=ports("outputs"),
             conditions=tuple(
-                Condition(c["id"], ConditionKind(c["kind"]), c["description"], c["checker"])
+                Condition(
+                    c["id"],
+                    ConditionKind(c["kind"]),
+                    c["description"],
+                    c["checker"],
+                    tuple(Constraint.from_dict(k) for k in c.get("constraints", ())),
+                )
                 for c in doc["conditions"]
             ),
             required_claims=tuple(
@@ -725,6 +843,7 @@ class MethodSpec:
             extensions=MappingProxyType(
                 {k: _freeze(v) for k, v in sorted(doc.items()) if k.startswith("x_")}
             ),
+            schema_version=doc["schema_version"],
         )
 
     def capability(self, name: str) -> bool | int | str | None:
@@ -736,7 +855,7 @@ class MethodSpec:
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
-            "schema_version": SCHEMA_VERSION,
+            "schema_version": self.schema_version,
             "method_id": self.method_id,
             "revision": self.revision,
             "operation": self.operation,

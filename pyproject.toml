@@ -33,6 +33,11 @@ ykn = "ykn.cli:main"
 # The evidence plugin (ROADMAP P3.4). Installed, pytest loads it automatically;
 # it does nothing until a test is marked ykn_claim and --ykn-evidence is given.
 # Without installation: pytest -p ykn.evidence.pytest_plugin.
+[project.optional-dependencies]
+# ADR-0013: the solver for constraints over several variables. The base
+# install stays dependency-free; 5.5.0.0 is the version tested.
+solver = ["z3-solver>=5.5"]
+
 [project.entry-points.pytest11]
 "ykn.evidence.pytest_plugin" = "ykn.evidence.pytest_plugin"
 

@@ -60,7 +60,13 @@ from ykn.catalog.scan import (
 )
 from ykn.citations.check import MAX_SIDECAR_BYTES, expand_sidecars
 from ykn.citations.store import MAX_REFERENCE_FILE_BYTES, load_references, read_json_file
-from ykn.contracts.spec import METHOD_FIELDS, REQUIRED_FIELDS, SCHEMA_VERSION, validate_method
+from ykn.contracts.spec import (
+    METHOD_FIELDS,
+    REQUIRED_FIELDS,
+    SCHEMA_VERSION,
+    schema_version_for,
+    validate_method,
+)
 
 __all__ = [
     "CATALOG_SCHEMA_VERSION",
@@ -796,6 +802,7 @@ def _finish(
 ) -> dict[str, Any]:
     spec: dict[str, Any] = {"schema_version": SCHEMA_VERSION, "method_id": method.method_id}
     spec.update(method.fields)
+    spec["schema_version"] = schema_version_for(spec.get("conditions"))
     spec["citations"] = sorted(
         (link for link, _ in method.citations),
         key=lambda c: (

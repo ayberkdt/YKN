@@ -145,6 +145,7 @@ from ykn._core.enums import Check
 from ykn._core.errors import SchemaError, StaleCatalog
 from ykn._core.identifiers import IdKind, is_valid
 from ykn.adapters.http import UrllibTransport
+from ykn.adapters.solver import z3_solver
 from ykn.catalog.build import (
     DEFAULT_CATALOG,
     Catalog,
@@ -1331,6 +1332,19 @@ def _assumption_lines(found: Mapping[str, Any], head: str) -> list[str]:
         f"  inconsistent: {c['condition_id']} would be pass and fail" for c in found["inconsistent"]
     )
     lines.extend(f"  undeclared: {u['method_id']} ({u['reason']})" for u in found["undeclared"])
+    quantitative = found["constraints"]
+    count = quantitative["constraints"]
+    if quantitative["status"] == "unsat":
+        lines.append(f"  CONSTRAINT CONFLICT, review required ({quantitative['decided_by']}):")
+        lines.extend(
+            f"    {c['condition_id']}: {c['constraint']}" for c in quantitative["conflict"]
+        )
+    elif quantitative["status"] == "sat":
+        lines.append(
+            f"  constraints: {count} can hold together ({quantitative['decided_by']}); not evidence"
+        )
+    elif quantitative["status"] == "unknown":
+        lines.append(f"  constraints: {count} undecided; {quantitative.get('note', '')}")
     return lines
 
 
@@ -1338,7 +1352,7 @@ def _cmd_method_assumptions(args: argparse.Namespace) -> _Reply:
     known = _read_known(args.known)
     catalog, warnings = _open_catalog(args)
     try:
-        found = assumptions(catalog, args.ids, known, _read_rules(args.rules))
+        found = assumptions(catalog, args.ids, known, _read_rules(args.rules), z3_solver())
     except QueryError as exc:
         raise _CommandError(exc.message, kind=exc.kind, warnings=warnings) from None
     payload = {"command": "method assumptions", **found}
@@ -1403,7 +1417,7 @@ def _cmd_trace_assumptions(args: argparse.Namespace) -> _Reply:
     catalog, more = _open_catalog(args)
     methods = list(report["methods"]) + list(report["possible_methods"])
     try:
-        found = assumptions(catalog, methods, known, _read_rules(args.rules))
+        found = assumptions(catalog, methods, known, _read_rules(args.rules), z3_solver())
     except QueryError as exc:
         raise _CommandError(exc.message, kind=exc.kind, warnings=warnings + more) from None
     complete = bool(report["trace_complete"])

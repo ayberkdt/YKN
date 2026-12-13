@@ -50,6 +50,22 @@ jobs:
       - run: python -m pytest -q
       - run: python tools/check_blueprint.py
 
+  solver:
+    # standards/04_release_security.md: the optional extra is tested present;
+    # every job above tests it absent.
+    name: Solver extra (z3) / ubuntu-latest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[solver]" -r requirements-dev.txt
+      - run: python -c "import z3; print(z3.get_version_string())"
+      - run: python -m pytest -q -rs tests/unit/test_constraints.py tests/integration/test_constraint_reasoning.py tests/integration/test_reasoning.py
+
   native:
     name: Rust workspace / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

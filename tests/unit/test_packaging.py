@@ -34,7 +34,8 @@ def test_project_metadata() -> None:
     assert project["entry-points"] == {
         "pytest11": {"ykn.evidence.pytest_plugin": "ykn.evidence.pytest_plugin"}
     }
-    assert "optional-dependencies" not in project
+    # ADR-0013: one optional extra; the base install has no dependency.
+    assert project["optional-dependencies"] == {"solver": ["z3-solver>=5.5"]}
 
 
 def test_build_backend_is_setuptools_with_spdx_support() -> None:
