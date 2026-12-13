@@ -128,6 +128,7 @@ import json
 import os
 import re
 import sys
+import time
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -167,6 +168,7 @@ from ykn.catalog.query import (
     show_method,
 )
 from ykn.catalog.questions import DEFAULT_QUESTION_LIMIT, generate_questions, parse_known
+from ykn.catalog.survey import render_text, survey
 from ykn.catalog.workflows import (
     DEFAULT_CANDIDATES_PER_STEP,
     WorkflowTemplate,
@@ -1560,6 +1562,35 @@ _IGNORED: Final = (".science/", ".ykn/")
 _DOCTOR_RANK: Final = {"ok": 0, "skipped": 0, "warn": 1, "fail": 2}
 
 
+def _cmd_scan(args: argparse.Namespace) -> _Reply:
+    """Survey a repository without configuration or decorators (``ykn.catalog.survey``)."""
+    root = Path(args.path)
+    if not root.is_dir():
+        raise _CommandError(f"not a directory: {root.as_posix()}", kind="bad_usage")
+    start = time.monotonic()
+
+    def progress(line: str) -> None:
+        print(f"[{time.monotonic() - start:5.1f}s] {line}", file=sys.stderr, flush=True)
+
+    report = survey(root, progress=None if args.quiet else progress)
+    if args.output is not None:
+        target = Path(args.output)
+        try:
+            target.write_text(
+                json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+            )
+        except OSError as exc:
+            raise _CommandError(
+                f"the report could not be written: {exc}",
+                kind="report_unwritable",
+                code=ExitCode.INCOMPLETE,
+            ) from None
+    lines = render_text(report, limit=args.limit)
+    if args.output is not None:
+        lines.insert(-1, f"Full report: {Path(args.output).as_posix()}")
+    return _Reply(ExitCode.OK, {"command": "scan", **report}, lines)
+
+
 def _cmd_init(args: argparse.Namespace) -> _Reply:
     """Add a minimal ``[tool.ykn]`` table, a note store and ignore lines to a project."""
     root = Path(args.path)
@@ -2233,6 +2264,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="output_lineage (default) or executed (the call-level baseline; no OUTPUT)",
     )
     plain(sub, "trace lineage", _cmd_trace_lineage)
+
+    text = (
+        "survey a repository with no configuration: public functions, references and "
+        "equations in docstrings, test reach, duplicates, wide-effect helpers (unreviewed)"
+    )
+    sub = commands.add_parser("scan", help=text, description=text)
+    sub.add_argument("path", nargs="?", default=".", metavar="DIR", help="repository directory")
+    sub.add_argument("--output", metavar="FILE", default=None, help="also write the JSON report")
+    sub.add_argument(
+        "--limit", type=int, default=5, metavar="N", help="items shown per finding kind"
+    )
+    sub.add_argument("--quiet", action="store_true", help="no progress lines on stderr")
+    plain(sub, "scan", _cmd_scan)
 
     text = "set up [tool.ykn], a note store and .gitignore lines in a project (once)"
     sub = commands.add_parser("init", help=text, description=text)

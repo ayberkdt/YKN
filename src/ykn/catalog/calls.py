@@ -905,6 +905,14 @@ class CallIndex:
             return None
         return None
 
+    def callees(self, symbol: str) -> tuple[tuple[str, bool], ...]:
+        """Direct project callees of ``symbol`` as ``(symbol, certain)``; empty when not found."""
+        key = self.locate(symbol)
+        if key is None:
+            return ()
+        unit = self._unit(key)
+        return tuple(sorted((self._unit(c).symbol, certain) for c, certain in unit.calls.items()))
+
     def closure(self, symbol: str) -> Closure:
         """The static call closure of ``symbol`` (cached)."""
         if symbol in self._closures:
