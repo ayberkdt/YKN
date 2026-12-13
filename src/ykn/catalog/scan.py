@@ -129,6 +129,10 @@ def normalized_text_digest(data: bytes) -> str:
     return "sha256:" + hashlib.sha256(text).hexdigest()
 
 
+#: Per node type, the sorted fields :func:`_ast_tokens` writes (computed once per type).
+_TOKEN_FIELDS: dict[type, tuple[str, ...]] = {}
+
+
 def _ast_tokens(node: object, out: list[str]) -> None:
     """A serialization of ``node`` meant to stay the same across Python 3.11-3.13.
 
@@ -138,10 +142,13 @@ def _ast_tokens(node: object, out: list[str]) -> None:
     expression contexts are ignored, and constants carry their type name.
     """
     if isinstance(node, ast.AST):
-        out.append(type(node).__name__ + "(")
-        for name in sorted(node._fields):
-            if name in {"ctx", "type_comment"}:
-                continue
+        kind = type(node)
+        fields = _TOKEN_FIELDS.get(kind)
+        if fields is None:
+            fields = tuple(n for n in sorted(kind._fields) if n not in {"ctx", "type_comment"})
+            _TOKEN_FIELDS[kind] = fields
+        out.append(kind.__name__ + "(")
+        for name in fields:
             value = getattr(node, name, None)
             if value is None or value == []:
                 continue
@@ -263,7 +270,7 @@ def _bindings(body: list[ast.stmt]) -> list[str]:
     return found
 
 
-def _rebound(tree: ast.Module, known: set[str]) -> set[str]:
+def _rebound(tree: ast.Module, known: set[str], bound: list[str] | None = None) -> set[str]:
     """Known decorator or module names that no longer provably refer to the shim.
 
     The shim import is the one expected module-level binding of each name; any
@@ -273,7 +280,8 @@ def _rebound(tree: ast.Module, known: set[str]) -> set[str]:
     """
     if not known:
         return set()  # every result below is a subset of ``known``
-    bound = _bindings(tree.body)
+    if bound is None:
+        bound = _bindings(tree.body)
     suspect = {name for name in known if bound.count(name) != 1}
     if "*" in bound:
         suspect |= known  # a star import may rebind anything
@@ -421,8 +429,9 @@ def _error(path: str, line: int, code: str, message: str) -> dict[str, Any]:
     }
 
 
-def _all_names(tree: ast.Module) -> tuple[str, tuple[str, ...]]:
-    bound = _bindings(tree.body)
+def _all_names(tree: ast.Module, bound: list[str] | None = None) -> tuple[str, tuple[str, ...]]:
+    if bound is None:
+        bound = _bindings(tree.body)
     count = bound.count("__all__")
     if count == 0:
         return "absent", ()
@@ -471,8 +480,20 @@ def scan_module(
     lines = text.splitlines(keepends=True)
     names = _aliases(tree, settings)
     known = set(names.decorators) | names.modules
-    untrusted = _rebound(tree, known) | _escaped(tree, names.modules) | names.conditional
-    all_status, all_names = _all_names(tree)
+    # one pass per scope body: the module's is read three times, a class's twice
+    scopes: dict[int, list[str]] = {}
+
+    def bindings(body: list[ast.stmt]) -> list[str]:
+        found = scopes.get(id(body))
+        if found is None:
+            found = scopes[id(body)] = _bindings(body)
+        return found
+
+    module_bound = bindings(tree.body)
+    untrusted = (
+        _rebound(tree, known, module_bound) | _escaped(tree, names.modules) | names.conditional
+    )
+    all_status, all_names = _all_names(tree, module_bound)
     records: list[dict[str, Any]] = []
 
     def visit(
@@ -483,7 +504,7 @@ def scan_module(
         top: bool,
         outer_conditional: bool,
     ) -> None:
-        bound = _bindings(body)
+        bound = bindings(body)
         stubs = [
             n.name
             for n, _ in _module_statements(body)
@@ -493,7 +514,7 @@ def scan_module(
         for node, nested in _module_statements(body):
             conditional = nested or outer_conditional
             if isinstance(node, ast.ClassDef):
-                inner = bad | (known & set(_bindings(node.body)))
+                inner = bad | (known & set(bindings(node.body)))
                 public = public_scope and _public(node.name, top)
                 visit(node.body, f"{prefix}{node.name}.", public, inner, False, conditional)
                 continue
