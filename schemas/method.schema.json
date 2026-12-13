@@ -6,10 +6,18 @@
   "additionalProperties": false,
   "patternProperties": {"^x_[a-z0-9_]+$": {}},
   "required": ["schema_version", "method_id", "revision", "operation", "implementations", "citations", "inputs", "outputs", "conditions", "required_claims", "lifecycle"],
-  "if": {"properties": {"schema_version": {"const": "1.0"}}},
-  "then": {"properties": {"conditions": {"items": {"not": {"required": ["constraints"]}}}}},
+  "allOf": [
+    {
+      "if": {"properties": {"schema_version": {"const": "1.0"}}},
+      "then": {"properties": {"conditions": {"items": {"not": {"required": ["constraints"]}}}}}
+    },
+    {
+      "if": {"properties": {"schema_version": {"enum": ["1.0", "1.1"]}}},
+      "then": {"properties": {"conditions": {"items": {"not": {"required": ["variables"]}}}}}
+    }
+  ],
   "properties": {
-    "schema_version": {"enum": ["1.0", "1.1"]},
+    "schema_version": {"enum": ["1.0", "1.1", "1.2"]},
     "method_id": {"$ref": "#/$defs/dotted_id"},
     "revision": {"type": "integer", "minimum": 1},
     "operation": {"$ref": "#/$defs/dotted_id"},
@@ -56,7 +64,12 @@
           "kind": {"enum": ["executable", "analytic", "empirical", "intended_use"]},
           "description": {"type": "string", "minLength": 1, "maxLength": 500},
           "checker": {"type": ["string", "null"], "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$", "maxLength": 120},
-          "constraints": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/constraint"}}
+          "constraints": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/constraint"}},
+          "variables": {
+            "type": "object", "minProperties": 1, "maxProperties": 128,
+            "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+            "additionalProperties": {"$ref": "#/$defs/variable"}
+          }
         },
         "if": {"properties": {"kind": {"const": "executable"}}},
         "then": {"properties": {"checker": {"type": "string"}, "id": {"pattern": "^C\\."}}},
@@ -94,6 +107,15 @@
         },
         "op": {"enum": ["<", "<=", "==", ">=", ">"]},
         "value": {"type": "number"}
+      }
+    },
+    "variable": {
+      "type": "object", "additionalProperties": false,
+      "required": ["quantity"],
+      "properties": {
+        "quantity": {"$ref": "#/$defs/dotted_id"},
+        "unit": {"type": ["string", "null"], "maxLength": 40},
+        "domain": {"enum": ["real", "integer"]}
       }
     },
     "dotted_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,5}$", "maxLength": 160},

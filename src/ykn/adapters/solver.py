@@ -4,7 +4,8 @@ Installed with ``pip install 'ykn[solver]'``. :func:`z3_solver` returns
 ``None`` when z3 is not installed; z3 is imported on the first check, never
 by importing this module.
 The unsat core z3 reports is a conflicting subset, not necessarily a minimal
-one. Each check stops after :data:`TIMEOUT_MS` and then answers ``unknown``.
+one. A variable declared ``integer`` (ADR-0014) is an integer for z3.
+Each check stops after :data:`TIMEOUT_MS` and then answers ``unknown``.
 """
 
 from __future__ import annotations
@@ -44,7 +45,10 @@ def z3_solver() -> Solver | None:
         for index, atom in enumerate(atoms):
             left = z3.Sum(
                 [
-                    _real(z3, coefficient) * variables.setdefault(name, z3.Real(name))
+                    _real(z3, coefficient)
+                    * variables.setdefault(
+                        name, z3.Int(name) if name in atom.integers else z3.Real(name)
+                    )
                     for name, coefficient in atom.constraint.terms
                 ]
             )

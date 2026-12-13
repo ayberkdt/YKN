@@ -62,6 +62,7 @@ __all__ = [
     "Port",
     "Problem",
     "Requirement",
+    "Variable",
     "cross_field_problems",
     "schema_problems",
     "validate_method",
@@ -73,8 +74,13 @@ SCHEMA_VERSION: Final = "1.0"
 #: ``constraints`` (ADR-0013); a 1.0 reader rejects such a contract instead of
 #: silently dropping them.
 CONSTRAINT_SCHEMA_VERSION: Final = "1.1"
+#: The ``schema_version`` a contract needs once a condition declares the
+#: ``variables`` of its constraints as named quantities (ADR-0014).
+VARIABLE_SCHEMA_VERSION: Final = "1.2"
 #: Every accepted ``schema_version`` of ``schemas/method.schema.json``.
-SCHEMA_VERSIONS: Final = (SCHEMA_VERSION, CONSTRAINT_SCHEMA_VERSION)
+SCHEMA_VERSIONS: Final = (SCHEMA_VERSION, CONSTRAINT_SCHEMA_VERSION, VARIABLE_SCHEMA_VERSION)
+#: The domains a declared variable may range over (ADR-0014).
+VARIABLE_DOMAINS: Final = ("real", "integer")
 #: Most constraints one condition declares, and most variables in one constraint.
 MAX_CONSTRAINTS: Final = 16
 MAX_TERMS: Final = 8
@@ -293,8 +299,9 @@ def _port(out: list[Problem], path: str, item: object) -> None:
 
 
 _CONDITION_FIELDS: Final = ("id", "kind", "description", "checker")
-_CONDITION_ALLOWED: Final = (*_CONDITION_FIELDS, "constraints")
+_CONDITION_ALLOWED: Final = (*_CONDITION_FIELDS, "constraints", "variables")
 _CONSTRAINT_FIELDS: Final = ("terms", "op", "value")
+_VARIABLE_FIELDS: Final = ("quantity", "unit", "domain")
 
 
 def _number(value: object) -> bool:
@@ -325,11 +332,35 @@ def _constraint(out: list[Problem], path: str, item: object) -> None:
         out.append(Problem(f"{path}.value", "expected a finite number"))
 
 
+def _variables(out: list[Problem], path: str, item: object, used: set[str]) -> None:
+    if not isinstance(item, dict) or not 1 <= len(item) <= MAX_TERMS * MAX_CONSTRAINTS:
+        out.append(Problem(path, "expected an object of declared variables"))
+        return
+    for name in sorted(item, key=str):
+        where = f"{path}.{name}"
+        if not isinstance(name, str) or _VARIABLE.fullmatch(name) is None:
+            out.append(Problem(path, f"{name!r} is not a variable name"))
+            continue
+        if name not in used:
+            out.append(Problem(where, "declared but used by no constraint of this condition"))
+        obj = _object(out, where, item[name], ("quantity",), _VARIABLE_FIELDS)
+        if obj is None:
+            continue
+        if "quantity" in obj:
+            _string(out, f"{where}.quantity", obj["quantity"], max_len=160, pattern=_DOTTED)
+        if "unit" in obj:
+            _string(out, f"{where}.unit", obj["unit"], max_len=40, nullable=True)
+        if "domain" in obj:
+            _enum(out, f"{where}.domain", obj["domain"], frozenset(VARIABLE_DOMAINS))
+
+
 def schema_version_for(conditions: object) -> str:
     """The ``schema_version`` a contract with these ``conditions`` needs."""
-    if isinstance(conditions, list) and any(
-        isinstance(c, dict) and "constraints" in c for c in conditions
-    ):
+    if not isinstance(conditions, list):
+        return SCHEMA_VERSION
+    if any(isinstance(c, dict) and "variables" in c for c in conditions):
+        return VARIABLE_SCHEMA_VERSION
+    if any(isinstance(c, dict) and "constraints" in c for c in conditions):
         return CONSTRAINT_SCHEMA_VERSION
     return SCHEMA_VERSION
 
@@ -344,6 +375,14 @@ def _condition(out: list[Problem], path: str, item: object) -> None:
         )
         for i, constraint in enumerate(items or ()):
             _constraint(out, f"{path}.constraints[{i}]", constraint)
+    if "variables" in obj:
+        used = {
+            name
+            for c in obj.get("constraints") or ()
+            if isinstance(c, dict) and isinstance(c.get("terms"), dict)
+            for name in c["terms"]
+        }
+        _variables(out, f"{path}.variables", obj["variables"], used)
     if "id" in obj:
         _string(out, f"{path}.id", obj["id"], max_len=80, pattern=_CONDITION)
     if "kind" in obj:
@@ -424,19 +463,20 @@ def schema_problems(document: object) -> list[Problem]:
         out.append(
             Problem(
                 "$.schema_version",
-                f"expected {SCHEMA_VERSION!r} or {CONSTRAINT_SCHEMA_VERSION!r}",
+                f"expected one of {list(SCHEMA_VERSIONS)}",
             )
         )
-    elif (
-        doc.get("schema_version") == SCHEMA_VERSION
-        and schema_version_for(doc.get("conditions")) != SCHEMA_VERSION
-    ):
-        out.append(
-            Problem(
-                "$.schema_version",
-                f"conditions with constraints need {CONSTRAINT_SCHEMA_VERSION!r} (ADR-0013)",
+    elif "schema_version" in doc:
+        needed = schema_version_for(doc.get("conditions"))
+        if SCHEMA_VERSIONS.index(doc["schema_version"]) < SCHEMA_VERSIONS.index(needed):
+            what, adr = (
+                ("constraints", "ADR-0013")
+                if needed == CONSTRAINT_SCHEMA_VERSION
+                else ("declared variables", "ADR-0014")
             )
-        )
+            out.append(
+                Problem("$.schema_version", f"conditions with {what} need {needed!r} ({adr})")
+            )
     for key in ("method_id", "operation"):
         if key in doc:
             _string(out, f"$.{key}", doc[key], max_len=160, pattern=_DOTTED)
@@ -634,8 +674,9 @@ class Port:
 class Constraint:
     """A linear constraint ``sum(coefficient * variable) op value`` (ADR-0013).
 
-    Variables are real numbers named per composition: two methods that both
-    name ``n`` mean the same quantity. ``terms`` is sorted by variable name.
+    Variables are named per condition; what a name stands for is declared in
+    the condition's ``variables`` (ADR-0014). ``terms`` is sorted by variable
+    name.
     """
 
     terms: tuple[tuple[str, int | float], ...]
@@ -663,15 +704,43 @@ class Constraint:
 
 
 @dataclass(frozen=True, slots=True)
+class Variable:
+    """What a constraint variable stands for (ADR-0014).
+
+    Two variables are the same quantity only when they name the same
+    ``quantity``; the variable name itself carries no meaning across
+    conditions. ``unit`` is compared as written; ``domain`` is ``real`` or
+    ``integer``.
+    """
+
+    quantity: str
+    unit: str | None = None
+    domain: str = "real"
+
+    @classmethod
+    def from_dict(cls, item: Mapping[str, Any]) -> Variable:
+        return cls(item["quantity"], item.get("unit"), item.get("domain", "real"))
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"quantity": self.quantity}
+        _optional(out, "unit", self.unit)
+        if self.domain != "real":
+            out["domain"] = self.domain
+        return out
+
+
+@dataclass(frozen=True, slots=True)
 class Condition:
-    """A condition: id, kind, description, (executable only) checker id and
-    (ADR-0013) optional quantitative constraints."""
+    """A condition: id, kind, description, (executable only) checker id,
+    (ADR-0013) optional quantitative constraints and (ADR-0014) the quantities
+    their variables stand for."""
 
     id: str
     kind: ConditionKind
     description: str
     checker: str | None
     constraints: tuple[Constraint, ...] = ()
+    variables: tuple[tuple[str, Variable], ...] = ()
 
     @property
     def executable(self) -> bool:
@@ -685,6 +754,11 @@ class Condition:
             "checker": self.checker,
             **(
                 {"constraints": [c.to_dict() for c in self.constraints]} if self.constraints else {}
+            ),
+            **(
+                {"variables": {name: v.to_dict() for name, v in self.variables}}
+                if self.variables
+                else {}
             ),
         }
 
@@ -827,6 +901,10 @@ class MethodSpec:
                     c["description"],
                     c["checker"],
                     tuple(Constraint.from_dict(k) for k in c.get("constraints", ())),
+                    tuple(
+                        (name, Variable.from_dict(v))
+                        for name, v in sorted((c.get("variables") or {}).items())
+                    ),
                 )
                 for c in doc["conditions"]
             ),

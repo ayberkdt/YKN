@@ -256,3 +256,20 @@ def test_attestation_does_not_move_to_another_link(
     moved = [{"relation": "supports", "target": "other@1"}]
     assert verify_evidence({**meta, "attestation": block}, SHA, KEY, LINKS) is None
     assert verify_evidence({**meta, "attestation": block}, SHA, KEY, moved) is not None
+
+
+def test_ask_and_explain_agree_under_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = _workspace(tmp_path)
+    # without the key neither trusts the evidence
+    ask = db.ask("c", exact=True, policy="release")
+    claim = next(i for i in ask["items"] if i["kind"] == "claim")
+    assert claim["decision"]["status"] == db.explain("c", policy="release")["decision"]["status"]
+    assert claim["decision"]["status"] != "supported"
+    _arm(monkeypatch)
+    ask = db.ask("c", exact=True, policy="release")
+    claim = next(i for i in ask["items"] if i["kind"] == "claim")
+    assert claim["decision"] == db.explain("c", policy="release")["decision"]
+    assert claim["decision"]["status"] == "supported"
+    assert not any(g.endswith(":c") for g in ask["gaps"])

@@ -54,11 +54,12 @@ stated difference (assumption, precision, backend).
 | Does a stated rule make two assumptions clash? | `ykn method assumptions ID... --rules RULES.json` (implies, excludes) |
 | Do declared limits clash (`n >= 30` vs `n <= 10`)? | `ykn method assumptions ID...`; constraints over several variables need `pip install 'ykn[solver]'` |
 | Can I drop an assumption? | `ykn method alternatives METHOD_ID --without COND` (other routes, not equivalent ones) |
-| Can one method feed another? | `ykn method compose A B` (semantic, unit, frame, dtype, shape as declared) |
+| Which scenarios of a claim's target scope has some evidence covered, and how? | `ykn verification coverage [--claim ID] [--all]`; `ykn verification gaps` lists uncovered, unknown and contradicted scenarios; `ykn verification matrix` one row per claim (records are never combined; covered is not validated) |
+| Can one method feed another? | `ykn method compose A B` (semantic, unit, frame, dtype, shape as declared; one failing input makes it `incompatible`; `partial` when some inputs come from elsewhere; a condition id the two define differently needs review) |
 | What evidence would settle a claim? | `obligations` of each claim in `ykn evidence audit --json` |
 | Is this claim supported, and under which policy? | `ykn memory explain STORE CLAIM_ID --policy release` |
 | Which results rest on this record? | `ykn memory impact STORE KEY`, `ykn impact NOTE_ID` |
-| Did my edit really change an output? | run the traced workflow again, then `ykn trace diff BEFORE AFTER [--repeat RUN]`; `python -m ykn.experimental revalidate confirm ...` clears flagged outputs the re-run reproduced (recorded inputs only); with `--cases FILE --tests-before JUNIT --tests-after JUNIT` it also clears claims whose registered tests all repeated their outcome |
+| Did my edit really change an output? | run the traced workflow again, then `ykn trace diff BEFORE AFTER [--repeat RUN]`; `python -m ykn.experimental revalidate confirm ...` clears flagged outputs the re-run reproduced (recorded inputs only, and only when both runs share inputs, top-level parameters, environment and declared `context`; record seeds and dataset versions with `ScientificSession(context=...)`); with `--cases FILE --tests-before JUNIT --tests-after JUNIT` it also clears claims whose registered tests all repeated their outcome |
 
 `explain` under `release` counts only evidence with a verified attestation;
 anything else is `unverified_trust` with a `trust_reason`. A condition that

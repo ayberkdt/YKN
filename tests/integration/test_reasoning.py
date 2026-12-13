@@ -57,6 +57,18 @@ def {name}(x):
 
 
 GAUSS = _cond("A.gaussian", "analytic")
+
+
+def _full(name: str, semantic: str, unit: str, shape: str) -> str:
+    """A port with every field declared, so that only the tested one can differ."""
+    return (
+        f'{{"name": "{name}", "semantic": "{semantic}", "shape": {shape}, '
+        f'"unit": "{unit}", "frame": "ECI", "dtype": "float64"}}'
+    )
+
+
+TWO_OUT = [_full("u", "s.one", "m", '["n"]'), _full("v", "s.two", "m", '["n"]')]
+TWO_IN = [_full("a", "s.one", "m", '["k"]'), _full("b", "s.two", "m", '["k"]')]
 MEAN_M = [_port("x", "state.mean", "m")]
 MEAN_OUT_M = [_port("y", "state.mean", "m")]
 MODULE = (
@@ -81,6 +93,24 @@ MODULE = (
     + _method("sym", "units.scale", [], [_port("x", "state.mean", "m", '["k"]')], MEAN_OUT_M)
     + _method("cov", "uq.cov.propagate", [], [_port("c", "state.covariance", None)], MEAN_OUT_M)
     + _method("clash", "uq.mean.propagate", [_cond("A.linear", "intended_use")], MEAN_M, MEAN_OUT_M)
+    + _method("src2", "cp.source", [_cond("A.linear", "analytic")], MEAN_M, TWO_OUT)
+    + _method("sinkok", "cp.sink", [GAUSS], TWO_IN, MEAN_OUT_M)
+    + _method(
+        "sinkbad",
+        "cp.sink",
+        [GAUSS],
+        [_full("a", "s.one", "m", '["k"]'), _full("b", "s.two", "km", '["k"]')],
+        MEAN_OUT_M,
+    )
+    + _method("sinkclash", "cp.sink", [_cond("A.linear", "intended_use")], TWO_IN, MEAN_OUT_M)
+    + _method("sinkfixed", "cp.sink", [], [_full("a", "s.one", "m", "[3]")], MEAN_OUT_M)
+    + _method(
+        "srcfixed",
+        "cp.source",
+        [],
+        MEAN_M,
+        [_full("u", "s.one", "m", "[3]"), _full("v", "s.two", "m", "[4]")],
+    )
     + '\n@scientific_method("rs.m.bare", operation="uq.mean.propagate")\ndef bare(x):\n'
     "    return x\n"
 )
@@ -273,10 +303,47 @@ def test_compose_matches_semantics_then_unit_frame_and_shape(catalog: Any) -> No
     assert unit["status"] == "incompatible"
     assert unit["pairs"][0]["checks"]["unit"] == "fail"
     symbolic = compose(catalog, "rs.m.lin", "rs.m.sym")
-    assert symbolic["pairs"][0]["checks"]["shape"] == "unknown"
+    # the input's own symbol k takes the output's size n: names mean nothing across methods
+    assert symbolic["pairs"][0]["checks"]["shape"] == "pass"
     none = compose(catalog, "rs.m.lin", "rs.m.cov")
     assert none["status"] == "no_connection"
     assert none["inputs_external"] == ["c"]
+
+
+def test_one_failing_input_makes_the_composition_incompatible(catalog: Any) -> None:
+    whole = compose(catalog, "rs.m.src2", "rs.m.sinkok")
+    assert (whole["status"], whole["inputs_fed"], whole["partial"]) == (
+        "compatible",
+        ["a", "b"],
+        False,
+    )
+    # a feeds, b does not (m against km): a partial connection is not a valid one
+    found = compose(catalog, "rs.m.src2", "rs.m.sinkbad")
+    assert {p["input"]: p["status"] for p in found["pairs"]} == {"a": "pass", "b": "fail"}
+    assert (found["status"], found["inputs_failed"]) == ("incompatible", ["b"])
+
+
+def test_a_condition_defined_two_ways_keeps_the_composition_from_compatible(
+    catalog: Any,
+) -> None:
+    found = compose(catalog, "rs.m.src2", "rs.m.sinkclash")
+    assert {p["status"] for p in found["pairs"]} == {"pass"}
+    assert found["condition_conflicts"] == ["A.linear"]
+    assert (found["status"], found["review_required"]) == ("conditional", True)
+
+
+def test_input_symbols_take_one_size_across_inputs(catalog: Any) -> None:
+    # k is fed 3 by one output and 4 by the other: the input cannot take both
+    found = compose(catalog, "rs.m.srcfixed", "rs.m.sinkok")
+    assert {p["input"]: p["checks"]["shape"] for p in found["pairs"]} == {
+        "a": "fail",
+        "b": "fail",
+    }
+    assert found["status"] == "incompatible"
+    # a fixed input size against a symbolic output axis is unknown, never pass
+    fixed = compose(catalog, "rs.m.src2", "rs.m.sinkfixed")
+    assert fixed["pairs"][0]["checks"]["shape"] == "unknown"
+    assert fixed["status"] == "conditional"
 
 
 def test_compose_reports_condition_conflicts_and_refuses_incomplete(catalog: Any) -> None:

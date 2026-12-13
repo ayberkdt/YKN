@@ -1,6 +1,8 @@
 # Mimari karar kayıtları
 
 [ADR-0013](ADR-0013-condition-solver.md) koşullara nicel kısıt alanı ve isteğe bağlı z3 çözücüsü ekler (kabul edildi ve uygulandı, 13 Aralık 2026).
+[ADR-0014](ADR-0014-quantity-identity.md) kısıt değişkenlerinin kimliğini addan değil bildirilen nicelikten alır (şema 1.2), ADR-0013'ün "adla eşleşir" hükmünün yerine geçer (önerildi ve uygulandı, sahibin kabulü bekleniyor).
+[ADR-0015](ADR-0015-verification-coverage.md) bir iddianın hedef kapsamını senaryolara bölüp her senaryoyu kapsayan kaydı ve kanıt biçimini raporlar, `ykn verification` (önerildi ve uygulandı, sahibin kabulü bekleniyor).
 
 [ADR-0011](ADR-0011-linked-workspaces.md) proje sınırlarını, SDK notlarının
 ortak kullanımını, kanıt makbuzlarını ve belirteç sayımını tanımlar.

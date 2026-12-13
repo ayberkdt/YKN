@@ -24,12 +24,31 @@ Bir dış değerlendirme F0 acil sorunlarını, P0–P6 geliştirmelerini ve ür
 | F0-8 Eski README durumları | verified in scope | CI çalıştırması 49124483154'e göre güncellendi |
 | P0 `ykn scan` | verified in scope | Uncertis ağacında yaklaşık 50 sn; her öğe `unreviewed` |
 | P1 Statik + dinamik etki | not validated | `change_effect` üç sonuç verir; kazanç ölçülmedi (yukarıda F0-5) |
-| P2 Koşul akıl yürütme motoru | implemented | Sınırlı sürüm: `ykn trace assumptions`, `ykn method assumptions`, `method alternatives`, `method compose`, audit'te `obligations`, `--rules` ile gerektirme ve dışlama kuralları, çelişki ve yayılım ([sözleşme](provenance/02_contracts.md)); koşullarda nicel doğrusal kısıtlar: tek değişkenliler temel kurulumda kesin, çok değişkenliler isteğe bağlı z3 ile ([ADR-0013](decisions/ADR-0013-condition-solver.md)); Datalog ve Lean yükümlülüğü yok, tamsayı kısıtı yok |
+| P2 Koşul akıl yürütme motoru | implemented | Sınırlı sürüm: `ykn trace assumptions`, `ykn method assumptions`, `method alternatives`, `method compose`, audit'te `obligations`, `--rules` ile gerektirme ve dışlama kuralları, çelişki ve yayılım ([sözleşme](provenance/02_contracts.md)); koşullarda nicel doğrusal kısıtlar: tek değişkenliler temel kurulumda kesin, çok değişkenliler isteğe bağlı z3 ile ([ADR-0013](decisions/ADR-0013-condition-solver.md)); değişken kimliği bildirilen nicelikten, `integer` tanım kümesi ([ADR-0014](decisions/ADR-0014-quantity-identity.md)); Datalog ve Lean yükümlülüğü yok |
 | P3 Boşluk ayrımı | implemented | `ykn scan` depo ve kaynakça boşluklarını ayırır; kanıt boşluğu `ykn evidence audit` ile, birleşik rapor yok |
 | P4 Deney planlama (bilgi kazancı / maliyet) | implemented | Deneysel: `python -m ykn.experimental design plan`, ikili hipotezlerde tam karşılıklı bilgi, açgözlü plan, gereksiz tekrar ([yeniden doğrulama](provenance/07_revalidation.md)); tek ve iki değişkenli duyarlılık analizi var (üç ve üstü yok); önseller kullanıcının, ilişkili hipotez yok; gerçek bir araştırmada kullanılmadı |
 | P5 Ajan entegrasyonu | implemented | [Ajan becerisi](agents/skills/ykn/SKILL.md) var olan komutlarla döngüyü kurar ve yalnızca öneri yazar; MCP sunucusu MVP dışı (aşağıda) |
 | P6 Yayın yardımcısı | implemented | `ykn export --format paper` → `paper.md`: sonuç başına dayanak, varsayım tablosu, V&V matrisi, gönderim öncesi eksikler ([birlikte çalışabilirlik](provenance/08_interop.md)); LaTeX çıktısı yok |
 | İngilizce hızlı başlangıç, demo depo, Jupyter | pending | README hızlı başlangıcı İngilizce; demo depo ve Jupyter örneği yok |
+
+## Doğrulama kapsamı değerlendirmesi (13 Aralık 2026, gece)
+
+İkinci bir dış değerlendirme "Scientific Verification Coverage" katmanını (F1–F7) ve öncesinde beş doğruluk ve güven bulgusunu (F0.1–F0.5) önerdi. Beş bulgunun beşi karşı örnekle yeniden üretildi (geçici proje, katalog derlemesi, `assumptions` ve `compose` çağrıları; Rust için kaynak okuması) ve düzeltildi.
+
+| Madde | Durum | Kanıt ya da açık koşul |
+|---|---|---|
+| F0.1 Değişken kimliği ve kapsamı | verified in scope | [ADR-0014](decisions/ADR-0014-quantity-identity.md) (sahibin kabulü bekleniyor): kimlik bildirilen nicelikten, birim ve `integer` tanım kümesi; bildirilmemiş ortak ad yalnızca `possible_conflict`. Koordinat çerçevesi değişken düzeyinde yok; nicelik sözlüğü yok (`tests/unit/test_constraints.py`, `tests/integration/test_constraint_reasoning.py`) |
+| F0.2 Aynı koşul kimliğinin farklı tanımları | verified in scope | Her tanımın kısıtları sayılır; tür, denetleyici, kısıt ya da değişken farkı `conflict` ve `differs_in`, durum `pass` olamaz |
+| F0.3 Kontrollü yeniden hesaplama | verified in scope | Veri girdisi, üst düzey parametre, ortam ve bildirilen bağlam eşleşmedikçe `undetermined` (`tests/integration/test_rerun_confirm.py`); fonksiyon girdisi kod sayılır ve karşılaştırılmaz. Uncertis pilotu yeni kuralla yeniden koşuldu (13 Aralık): 11 düzenlemenin hepsinde çıktı ve iddia sayıları `benchmarks/uncertis_trace_rerun_20261213.json` ile aynı, yalnızca süreler farklı (makine yüklüydü, süreler yeni ölçüm sayılmaz). Fonksiyon girdisini de karşılaştıran ilk sürümde hiçbir çıktı temizlenmemişti. Bit eşitliği dışındaki eşdeğerlik türleri (tolerans, istatistiksel) uygulanmadı; bağımlılık sürümleri ortamda yok |
+| F0.4 Bileşim kararları | verified in scope | Girdi başına karar; tek `fail` girdi `incompatible`; `partial`; koşul ve kısıt çatışması `compatible`'ı engeller; simgesel eksen bağlama (`tests/integration/test_reasoning.py`). `alternatives` yanıtı artık bir koşulu bildirmeyen yolun o koşuldan bağımsız gösterilmediğini yazar |
+| F0.5 Kanıt güveni ve politika tutarlılığı | verified in scope | `ykn-cli` dışarıdan `trusted` kabul etmez (`ykn-service` testi); `ask` release'te `explain` ile aynı kararı verir (`native/tests/test_attestation.py`); karara bağlanamayan nicel kısıt `pass` vermez. Rust tasdiki kendisi doğrulamaz; süreç içi Python çağıranına güvenir |
+| F1 Doğrulama kapsamı katmanı | implemented | İlk katman ([ADR-0015](decisions/ADR-0015-verification-coverage.md), sahibin kabulü bekleniyor): `ykn verification coverage\|gaps\|matrix` hedef kapsamı senaryolara böler, her senaryoyu kapsayan tek kaydı ve kanıt biçimini (`proof`, `certified_region`, `physical_validation`, `convergence`, `tested_points`) verir; kayıtlar birleştirilmez, noktalar aralığı kapsamaz (`tests/integration/test_verification_coverage.py`). Yok: beyan edilen ile gözlenen test kapsamının ayrımı; gerçek projede kullanılmadı |
+| F2 Test yeterliliği (bilimsel mutasyon) | pending | `experimental/faults.py` yalnızca sentetik değişiklik olayları üretir |
+| F3 Doğrulama çizgesi | pending | Var olan ilişki şeması bu turda incelenmedi |
+| F4 Boşluk keşfi | implemented | Kısmen: `ykn verification gaps` kanıt boşlukları (eksik senaryo, belirsiz uygulanabilirlik, çelişen kanıt, hedef kapsamı yok); `ykn scan` depo ve kaynakça boşluğu; literatür boşluğu iddia edilmez |
+| F5 Akıllı test planlama | implemented | Kısmen: `design plan` (bilgi kazancı / maliyet, açgözlü); kapsam boşluklarıyla bağlantısı ve sonsal güncelleme yok |
+| F6 `ykn verification ...` arayüzü | implemented | Kısmen: `coverage`, `gaps`, `matrix` (`--json`); `explain`, `plan`, `adequacy` yok |
+| F7 Gerçek deney (Uncertis, Toporlogy) | pending | Protokol ve kabul eşikleri sonuçlardan önce yazılmalı |
 
 ## Fazlar
 

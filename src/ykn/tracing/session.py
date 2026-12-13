@@ -81,8 +81,10 @@ Rules the session keeps:
 
 from __future__ import annotations
 
+import functools
 import json
 import math
+import platform
 import re
 import secrets
 import sys
@@ -101,6 +103,7 @@ from ykn.catalog.build import Catalog
 from ykn.tracing.events import (
     BOUNDARY_KINDS,
     CHECKS,
+    MAX_CONTEXT_NAMES,
     MAX_SEQ,
     SCHEMA_VERSION,
     event_id,
@@ -368,6 +371,30 @@ def _check_semantic(semantic: object) -> str | None:
     return semantic
 
 
+#: Where this process runs, as a run document records it.
+@functools.cache
+def _environment() -> dict[str, str]:
+    """Python and platform of this interpreter, read at first use (``platform.platform``
+    asks for the host name, which importing ykn must not do)."""
+    return {
+        "python": platform.python_version(),
+        "implementation": platform.python_implementation(),
+        "platform": platform.platform()[:200],
+        "machine": platform.machine()[:200],
+    }
+
+
+def _context_record(context: Mapping[str, Any]) -> dict[str, Any]:
+    if not isinstance(context, Mapping):
+        raise TypeError("context must be a mapping of names to values")
+    names = sorted(context)
+    if len(names) > MAX_CONTEXT_NAMES or not all(
+        isinstance(n, str) and 0 < len(n) <= 100 for n in names
+    ):
+        raise ValueError(f"context: at most {MAX_CONTEXT_NAMES} names of 1 to 100 characters")
+    return {"names": names, "digest": fingerprint(dict(context))}
+
+
 class ScientificSession:
     """A recorded run of explicit operations (module notes).
 
@@ -378,6 +405,13 @@ class ScientificSession:
     (``None`` for none); ``run_id`` (``RUN-`` and 16 hexadecimal digits) is
     random unless given. ``persist_to`` names a runs directory the run is
     written to, atomically, when the block ends.
+
+    ``context`` declares what the run depends on besides its recorded inputs
+    (random seeds, dataset versions, protocol settings, tolerances): the run
+    document keeps the entry names and one fingerprint of them, never the
+    values. The run also records its ``environment`` (Python version and
+    implementation, platform, machine). Re-run confirmation
+    (:func:`ykn.tracing.compare.compare_runs`) compares both.
     """
 
     def __init__(
@@ -393,6 +427,7 @@ class ScientificSession:
         store_raw: bool = False,
         observe_calls: bool = False,
         observe_code: Sequence[str] = (),
+        context: Mapping[str, Any] | None = None,
     ) -> None:
         if catalog is not None and not isinstance(catalog, Catalog):
             raise TypeError("catalog must be a ykn.catalog.build.Catalog or None")
@@ -404,6 +439,7 @@ class ScientificSession:
             raise ValueError("label must be a string of at most 200 characters")
         if not isinstance(max_events, int) or not 1 <= max_events <= MAX_SEQ:
             raise ValueError(f"max_events must be an integer from 1 to {MAX_SEQ}")
+        self._context = None if context is None else _context_record(context)
         self.run_id: str = run_id
         self.label = label
         self._catalog = catalog
@@ -1348,6 +1384,9 @@ class ScientificSession:
                     "ordinary Python between them is not traced"
                 ],
             }
+            document["environment"] = dict(_environment())
+            if self._context is not None:
+                document["context"] = dict(self._context)
             if self._prefixes:
                 with _CODE_LOCK:
                     document["executed_outside"] = {

@@ -18,13 +18,15 @@ import pytest
 from ykn._core.canonical import loads_strict
 from ykn.adapters import solver as solver_module
 from ykn.adapters.solver import z3_solver
-from ykn.catalog.constraints import Atom, check, collect
+from ykn.catalog.constraints import Atom, check, check_conditions, collect
 from ykn.contracts.spec import (
     CONSTRAINT_SCHEMA_VERSION,
     SCHEMA_VERSION,
+    VARIABLE_SCHEMA_VERSION,
     Condition,
     Constraint,
     MethodSpec,
+    Variable,
     validate_method,
 )
 
@@ -47,6 +49,15 @@ def with_constraints(*constraints: dict[str, Any], version: str = "1.1") -> dict
     document["schema_version"] = version
     document["conditions"][2]["constraints"] = list(constraints)
     return document
+
+
+def with_variables(variables: Any, version: str = "1.2") -> dict[str, Any]:
+    document = with_constraints(k({"n": 1}, ">=", 30), version=version)
+    document["conditions"][2]["variables"] = variables
+    return document
+
+
+SAMPLES = {"n": {"quantity": "stats.sample_size", "unit": "1", "domain": "integer"}}
 
 
 def atoms(*items: tuple[str, dict[str, float], str, float]) -> list[Atom]:
@@ -84,6 +95,41 @@ def test_constraints_need_schema_version_1_1() -> None:
     assert [p.path for p in problems] == ["$.schema_version"]
     assert "ADR-0013" in problems[0].message
     assert validate_method({**example(), "schema_version": "2.0"})[0].path == "$.schema_version"
+
+
+def test_declared_variables_round_trip_as_1_2() -> None:
+    document = with_variables(SAMPLES)
+    spec = MethodSpec.from_dict(document)
+    assert spec.schema_version == VARIABLE_SCHEMA_VERSION
+    condition = spec.condition("A.finite_second_moments")
+    assert condition is not None
+    assert condition.variables == (("n", Variable("stats.sample_size", "1", "integer")),)
+    record = spec.to_dict()
+    assert record["conditions"] == document["conditions"]
+    assert MethodSpec.from_dict(record).to_dict() == record
+
+
+def test_declared_variables_need_schema_version_1_2() -> None:
+    problems = validate_method(with_variables(SAMPLES, version="1.1"))
+    assert [p.path for p in problems] == ["$.schema_version"]
+    assert "ADR-0014" in problems[0].message
+
+
+@pytest.mark.parametrize(
+    ("variables", "path"),
+    [
+        ({"m": {"quantity": "stats.sample_size"}}, "variables.m"),  # used by no constraint
+        ({"n": {"quantity": "Samples"}}, "variables.n.quantity"),
+        ({"n": {"quantity": "stats.sample_size", "domain": "complex"}}, "variables.n.domain"),
+        ({"n": {"unit": "1"}}, "variables.n"),  # the quantity is required
+        ({}, "variables"),
+        ({"n": {"quantity": "stats.n", "base": 2}}, "variables.n"),
+    ],
+)
+def test_bad_variables(variables: Any, path: str) -> None:
+    problems = validate_method(with_variables(variables))
+    assert problems, variables
+    assert any(p.path.endswith(path) for p in problems), problems
 
 
 @pytest.mark.parametrize(
@@ -124,6 +170,11 @@ def test_the_json_schema_agrees() -> None:
         with_constraints(k({"n": 1}, "!=", 30)),
         {**example(), "schema_version": "1.1"},
         example(),
+        with_variables(SAMPLES),
+        with_variables(SAMPLES, version="1.1"),
+        with_variables({"n": {"quantity": "Samples"}}),
+        with_variables({"n": {"quantity": "stats.n", "domain": "complex"}}),
+        {**example(), "schema_version": "1.2"},
     ]
     for document in cases:
         assert validator.is_valid(document) == (validate_method(document) == []), document
@@ -208,6 +259,78 @@ def test_collect_takes_each_condition_once() -> None:
         "A.big", ConditionKind.ANALYTIC, "n large", None, (Constraint((("n", 1),), ">=", 30),)
     )
     assert len(collect([big, big])) == 1
+    # one id, two definitions: both count, the conflict is found (F0.2)
+    small = Condition(
+        "A.big", ConditionKind.ANALYTIC, "n small", None, (Constraint((("n", 1),), "<=", 10),)
+    )
+    assert len(collect([big, small])) == 2
+    assert check_conditions([big, small])["status"] == "unsat"
+
+
+def test_identity_comes_from_the_declared_quantity() -> None:
+    from ykn._core.enums import ConditionKind
+
+    def one(cid: str, name: str, op: str, value: int, variable: Variable | None) -> Condition:
+        declared = ((name, variable),) if variable else ()
+        return Condition(
+            cid,
+            ConditionKind.ANALYTIC,
+            cid,
+            None,
+            (Constraint(((name, 1),), op, value),),
+            declared,
+        )
+
+    size = Variable("stats.sample_size")
+    dim = Variable("uq.dimension")
+    # two names, one quantity: one variable
+    assert (
+        check_conditions([one("A.a", "n", ">=", 30, size), one("A.b", "k", "<=", 10, size)])[
+            "status"
+        ]
+        == "unsat"
+    )
+    # one name, two quantities: two variables
+    assert (
+        check_conditions([one("A.a", "n", ">=", 30, size), one("A.b", "n", "<=", 10, dim)])[
+            "status"
+        ]
+        == "sat"
+    )
+    # one name, undeclared, two conditions: possible only
+    found = check_conditions([one("A.a", "n", ">=", 30, None), one("A.b", "n", "<=", 10, None)])
+    assert (found["status"], len(found["possible_conflict"])) == ("unknown", 2)
+    # half declared: the bare n may be the declared quantity, so the conflict is possible
+    found = check_conditions([one("A.a", "n", ">=", 30, size), one("A.b", "n", "<=", 10, None)])
+    assert (found["status"], len(found["possible_conflict"])) == ("unknown", 2)
+    assert found["shared_names"] == {"n": ["A.a", "A.b"]}
+    # undeclared names that cannot conflict stay sat
+    found = check_conditions([one("A.a", "n", ">=", 3, None), one("A.b", "n", "<=", 10, None)])
+    assert (found["status"], found["possible_conflict"]) == ("sat", [])
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "status"),
+    [
+        ((">", 3), ("<", 4), "unsat"),  # sat over the reals
+        ((">=", 3.5), ("<=", 3.9), "unsat"),
+        ((">=", 3.5), ("<=", 4), "sat"),  # 4
+        (("==", 2.5), (">=", 0), "unsat"),
+        ((">", -1), ("<", 1), "sat"),  # 0
+    ],
+)
+def test_integer_variables_are_decided_over_the_integers(
+    low: tuple[str, float], high: tuple[str, float], status: str
+) -> None:
+    whole = frozenset({"c"})
+    items = [
+        Atom("A.low", Constraint((("c", 1),), *low), whole),
+        Atom("A.high", Constraint((("c", 1),), *high), whole),
+    ]
+    assert check(items)["status"] == status
+    real = [Atom(a.condition_id, a.constraint) for a in items]
+    if status == "unsat" and low == (">", 3):
+        assert check(real)["status"] == "sat"
 
 
 def test_without_z3_there_is_no_solver(monkeypatch: pytest.MonkeyPatch) -> None:

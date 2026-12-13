@@ -16,9 +16,11 @@ or proved, and no answer is evidence (provenance/02_contracts.md):
 * :func:`compose` -- whether the outputs of one method can feed the inputs of
   another. A pair is formed by equal ``semantic``; ``unit``, ``frame``,
   ``dtype`` and ``shape`` then give ``pass`` (equal), ``unknown`` (absent on a
-  side, or two different symbolic axes) or ``fail`` (different). The composite
-  rests on the conditions of both methods; one condition id declared with two
-  kinds is a conflict.
+  side, or a symbolic output axis against a fixed size) or ``fail``
+  (different). Each matched input is judged on its best pair and one failing
+  input makes the whole answer ``incompatible``. The composite rests on the
+  conditions of both methods; one condition id defined two ways, or
+  constraints that cannot hold together, need review.
 
 The fourth question, what evidence is still missing for a claim, is answered by
 :func:`ykn.evidence.support.obligations` and appears in ``evidence audit``.
@@ -35,9 +37,7 @@ from typing import Any, Final
 from ykn._core.enums import Check
 from ykn._core.errors import SchemaError
 from ykn.catalog.build import Catalog
-from ykn.catalog.constraints import Solver
-from ykn.catalog.constraints import check as check_constraints
-from ykn.catalog.constraints import collect as collect_constraints
+from ykn.catalog.constraints import Solver, check_conditions
 from ykn.catalog.query import QueryError, classify
 from ykn.catalog.questions import ASSESSMENT_OF_KIND
 from ykn.contracts.checkers import parse_assertion
@@ -195,6 +195,16 @@ def _spec(entry: Mapping[str, Any]) -> MethodSpec | None:
         return None
 
 
+def _definition(condition: Condition) -> dict[str, object]:
+    """What two declarations of one condition id must agree on (the wording may differ)."""
+    return {
+        "kind": condition.kind.value,
+        "checker": condition.checker,
+        "constraints": frozenset(str(c) for c in condition.constraints),
+        "variables": frozenset((n, v.quantity, v.unit, v.domain) for n, v in condition.variables),
+    }
+
+
 def _check(condition_id: str, known: Mapping[str, Any]) -> tuple[str, str]:
     if condition_id not in known:
         return Check.UNKNOWN.value, "not asserted"
@@ -212,10 +222,14 @@ def assumptions(
     """The conditions the given methods rest on, joined by condition id.
 
     Quantitative ``constraints`` declared on those conditions (ADR-0013) are
-    checked together (:func:`ykn.catalog.constraints.check`, with ``solver``
-    for constraints over several variables). When they cannot hold together,
-    ``review_required`` is true and the status cannot be ``pass``; it is not
-    ``fail``, because a constraint is a declaration, not a fact.
+    checked together (:func:`ykn.catalog.constraints.check_conditions`, with
+    ``solver`` for constraints over several variables). When they cannot hold
+    together, may not (``possible_conflict``) or are declared inconsistently
+    (``problems``), ``review_required`` is true; when they are not decided the
+    status cannot be ``pass`` either. It is not ``fail``, because a constraint
+    is a declaration, not a fact. One condition id declared by two methods
+    with a different kind, checker, constraints or variables is a ``conflict``
+    on its row (``differs_in``) and also needs review.
 
     With ``rules``, conditions implied by those rested on are added under
     ``implied`` (they must hold too), two rested-on or implied conditions that
@@ -243,9 +257,17 @@ def assumptions(
         for condition in spec.conditions:
             row = joined.setdefault(
                 condition.id,
-                {"condition_id": condition.id, "kinds": set(), "methods": [], "descriptions": {}},
+                {
+                    "condition_id": condition.id,
+                    "kinds": set(),
+                    "methods": [],
+                    "descriptions": {},
+                    "definitions": {},
+                },
             )
             row["kinds"].add(condition.kind.value)
+            for name, value in _definition(condition).items():
+                row["definitions"].setdefault(name, set()).add(value)
             row["methods"].append(method_id)
             row["descriptions"][method_id] = condition.description
     implied = _implied(rules, joined)
@@ -263,6 +285,7 @@ def assumptions(
     for cid, row in sorted(joined.items()):
         check, reason = state(cid)
         kinds = sorted(row["kinds"])
+        differ = sorted(n for n, values in row["definitions"].items() if len(values) > 1)
         rows.append(
             {
                 "condition_id": cid,
@@ -272,7 +295,8 @@ def assumptions(
                 "descriptions": dict(sorted(row["descriptions"].items())),
                 "check": check,
                 "reason": reason,
-                "conflict": len(kinds) > 1,
+                "conflict": bool(differ),
+                "differs_in": differ,
             }
         )
     implied_rows = []
@@ -289,11 +313,16 @@ def assumptions(
     ]
     checks = [Check(r["check"]) for r in [*rows, *implied_rows]]
     overall = all_of(checks) if checks else Check.NOT_APPLICABLE
-    quantitative = check_constraints(collect_constraints(declared), solver)
-    review = quantitative["status"] == "unsat"
+    quantitative = check_conditions(declared, solver)
+    review = (
+        quantitative["status"] == "unsat"
+        or bool(quantitative["possible_conflict"] or quantitative["problems"])
+        or any(r["conflict"] for r in rows)
+    )
+    undecided = quantitative["status"] == "unknown"
     if contradictions:
         overall = Check.FAIL
-    elif (undeclared or inconsistent or review) and overall is not Check.FAIL:
+    elif (undeclared or inconsistent or review or undecided) and overall is not Check.FAIL:
         overall = Check.UNKNOWN
     return {
         "methods": wanted,
@@ -362,7 +391,8 @@ def alternatives(
         "without": without,
         "alternatives": routes,
         "also_assume_it": sorted(still),
-        "note": "another route is not an equivalent route; compare the contracts",
+        "note": "another route is not an equivalent route; a method that does not declare "
+        "the condition is not shown to be free of it; compare the contracts",
     }
 
 
@@ -372,23 +402,32 @@ def _same(a: object, b: object) -> str:
     return Check.PASS.value if a == b else Check.FAIL.value
 
 
-def _shape(a: Sequence[str | int], b: Sequence[str | int]) -> str:
+def _shape(a: Sequence[str | int], b: Sequence[str | int]) -> tuple[str, dict[str, str | int]]:
+    """The shape check of an output ``a`` feeding an input ``b``, and the
+    sizes the input's symbolic axes take.
+
+    A symbolic axis of the input takes whatever size the output has there
+    (``pass``); the names of two methods' symbols mean nothing to each other.
+    A fixed input size against a symbolic output axis is ``unknown``.
+    """
     if len(a) != len(b):
-        return Check.FAIL.value
+        return Check.FAIL.value, {}
     out = []
+    bound: dict[str, str | int] = {}
     for x, y in zip(a, b, strict=True):
-        if x == y:
+        if isinstance(y, str):
             out.append(Check.PASS)
-        elif isinstance(x, int) and isinstance(y, int):
-            out.append(Check.FAIL)
+            bound.setdefault(y, x if isinstance(x, int) else f"out:{x}")
+        elif isinstance(x, int):
+            out.append(Check.PASS if x == y else Check.FAIL)
         else:
-            out.append(Check.UNKNOWN)  # a symbolic axis may take the other's size
-    return all_of(out).value if out else Check.PASS.value
+            out.append(Check.UNKNOWN)  # the output's symbolic axis may take this size
+    return (all_of(out).value if out else Check.PASS.value), bound
 
 
 def _pair(source: Port, target: Port) -> dict[str, Any]:
     checks = {name: _same(getattr(source, name), getattr(target, name)) for name in _PORT_FIELDS}
-    checks["shape"] = _shape(source.shape, target.shape)
+    checks["shape"], bound = _shape(source.shape, target.shape)
     status = all_of([Check(v) for v in checks.values()])
     return {
         "output": source.name,
@@ -396,11 +435,47 @@ def _pair(source: Port, target: Port) -> dict[str, Any]:
         "semantic": target.semantic,
         "checks": checks,
         "status": status.value,
+        "_bound": bound,
     }
 
 
-def compose(catalog: Catalog, first: str, second: str) -> dict[str, Any]:
-    """Can the outputs of ``first`` feed the inputs of ``second``?"""
+_RANK: Final = {Check.PASS.value: 0, Check.UNKNOWN.value: 1, Check.FAIL.value: 2}
+
+
+def _bind(chosen: Sequence[dict[str, Any]]) -> None:
+    """Make the input symbols one size across inputs: a symbol bound to two
+    different fixed sizes fails, to two output axes that may differ is unknown."""
+    sizes: dict[str, set[str | int]] = {}
+    for pair in chosen:
+        for symbol, size in pair["_bound"].items():
+            sizes.setdefault(symbol, set()).add(size)
+    for pair in chosen:
+        for symbol in pair["_bound"]:
+            seen = sizes[symbol]
+            if len(seen) < 2:
+                continue
+            fixed = {s for s in seen if isinstance(s, int)}
+            verdict = Check.FAIL if len(fixed) > 1 else Check.UNKNOWN
+            pair["checks"]["shape"] = all_of([Check(pair["checks"]["shape"]), verdict]).value
+            pair.setdefault("unbound", []).append(symbol)
+        pair["status"] = all_of([Check(v) for v in pair["checks"].values()]).value
+
+
+def compose(
+    catalog: Catalog, first: str, second: str, solver: Solver | None = None
+) -> dict[str, Any]:
+    """Can the outputs of ``first`` feed the inputs of ``second``?
+
+    Each input of ``second`` that an output of ``first`` matches by
+    ``semantic`` is judged on its best match: ``compatible`` needs every such
+    input to pass; one input that fails makes the composition
+    ``incompatible`` (a partial connection is never reported as a valid
+    one). Inputs no output matches are ``inputs_external`` and make the
+    answer ``partial``. The composite rests on the conditions of both
+    methods: a condition id the two define differently, or constraints that
+    cannot (or may not) hold together, need review and keep the status from
+    ``compatible``.
+    """
     specs = []
     for method_id in (first, second):
         spec = _spec(_entry(catalog, method_id))
@@ -414,31 +489,55 @@ def compose(catalog: Catalog, first: str, second: str) -> dict[str, Any]:
     pairs = [
         _pair(out, inp) for inp in b.inputs for out in a.outputs if out.semantic == inp.semantic
     ]
-    fed = {p["input"] for p in pairs if p["status"] == Check.PASS.value}
-    maybe = {p["input"] for p in pairs if p["status"] == Check.UNKNOWN.value} - fed
-    external = [i.name for i in b.inputs if i.name not in {p["input"] for p in pairs}]
-    if not pairs:
-        status = "no_connection"
-    elif fed:
-        status = "compatible" if not maybe else "conditional"
-    elif maybe:
-        status = "conditional"
-    else:
-        status = "incompatible"
-    kinds: dict[str, set[str]] = {}
+    best: dict[str, dict[str, Any]] = {}
+    for pair in pairs:
+        held = best.get(pair["input"])
+        if held is None or _RANK[pair["status"]] < _RANK[held["status"]]:
+            best[pair["input"]] = pair
+    _bind(list(best.values()))
+    verdict = {name: pair["status"] for name, pair in best.items()}
+    for pair in pairs:
+        del pair["_bound"]
+    fed = {i for i, v in verdict.items() if v == Check.PASS.value}
+    maybe = {i for i, v in verdict.items() if v == Check.UNKNOWN.value}
+    failed = {i for i, v in verdict.items() if v == Check.FAIL.value}
+    external = [i.name for i in b.inputs if i.name not in verdict]
+    definitions: dict[str, dict[str, set[object]]] = {}
     for spec in specs:
         for condition in spec.conditions:
-            kinds.setdefault(condition.id, set()).add(condition.kind.value)
+            row = definitions.setdefault(condition.id, {})
+            for name, value in _definition(condition).items():
+                row.setdefault(name, set()).add(value)
+    conflicts = sorted(c for c, row in definitions.items() if any(len(v) > 1 for v in row.values()))
+    quantitative = check_conditions([*a.conditions, *b.conditions], solver)
+    review = bool(
+        conflicts
+        or quantitative["status"] == "unsat"
+        or quantitative["possible_conflict"]
+        or quantitative["problems"]
+    )
+    if not pairs:
+        status = "no_connection"
+    elif failed:
+        status = "incompatible"
+    elif maybe or review or quantitative["status"] == "unknown":
+        status = "conditional"
+    else:
+        status = "compatible"
     return {
         "first": first,
         "second": second,
         "status": status,
+        "partial": bool(pairs) and bool(external),
         "pairs": pairs,
         "inputs_fed": sorted(fed),
         "inputs_unsettled": sorted(maybe),
+        "inputs_failed": sorted(failed),
         "inputs_external": external,
-        "conditions": sorted(kinds),
-        "condition_conflicts": sorted(c for c, k in kinds.items() if len(k) > 1),
-        "note": "ports and conditions as declared; the composite rests on both methods' "
-        "conditions; nothing was run",
+        "conditions": sorted(definitions),
+        "condition_conflicts": conflicts,
+        "constraints": quantitative,
+        "review_required": review,
+        "note": "ports and conditions as declared; the status is about the matched inputs "
+        "and the declared conditions, not the whole workflow; nothing was run",
     }

@@ -241,6 +241,8 @@ The design documents are currently written in Turkish. Identifiers, field names,
 | [decisions/ADR-0010-native-workspace.md](decisions/ADR-0010-native-workspace.md) | Rust workspace, separate wheel and Uncertis |
 | [decisions/ADR-0012-p4-stop-threshold.md](decisions/ADR-0012-p4-stop-threshold.md) | Numeric stop threshold for P4.2 impact analysis |
 | [decisions/ADR-0013-condition-solver.md](decisions/ADR-0013-condition-solver.md) | Quantitative condition constraints and the optional z3 solver (accepted) |
+| [decisions/ADR-0014-quantity-identity.md](decisions/ADR-0014-quantity-identity.md) | Constraint variables are identified by their declared quantity, not their name (proposed, implemented on the branch) |
+| [decisions/ADR-0015-verification-coverage.md](decisions/ADR-0015-verification-coverage.md) | Scientific verification coverage: scenarios of a claim's target scope by evidence form, `ykn verification` (proposed, implemented on the branch) |
 | [standards/00_rule_index.md](standards/00_rule_index.md) | All SSS rules |
 | [standards/01_python.md](standards/01_python.md) | Code and API |
 | [standards/02_numerics.md](standards/02_numerics.md) | Numerical mathematics |

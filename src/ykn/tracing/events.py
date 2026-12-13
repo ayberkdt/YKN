@@ -138,7 +138,11 @@ _RUN_FIELDS: Final = (
     "events",
     "limitations",
 )
-_RUN_OPTIONAL: Final = ("executed_outside",)
+_RUN_OPTIONAL: Final = ("executed_outside", "environment", "context")
+#: Fields of a run's ``environment`` (where it ran; compared by re-run confirmation).
+ENVIRONMENT_FIELDS: Final = ("python", "implementation", "platform", "machine")
+#: Most names a run's declared ``context`` lists.
+MAX_CONTEXT_NAMES: Final = 64
 _REPORT_FIELDS: Final = (
     "schema_version",
     "run_id",
@@ -285,6 +289,26 @@ def _executed(out: list[TraceProblem], path: str, value: object) -> None:
         )
         for i, item in enumerate(items or ()):
             _string(out, f"{path}.functions[{i}]", item, min_len=1, max_len=MAX_EXECUTED_NAME)
+
+
+def _environment(out: list[TraceProblem], path: str, value: object) -> None:
+    rec = _object(out, path, value, ENVIRONMENT_FIELDS)
+    for name in ENVIRONMENT_FIELDS:
+        if rec is not None and name in rec:
+            _string(out, f"{path}.{name}", rec[name], max_len=200)
+
+
+def _context(out: list[TraceProblem], path: str, value: object) -> None:
+    """A declared context: the sorted names of its entries and the fingerprint of all."""
+    rec = _object(out, path, value, ("names", "digest"))
+    if rec is None:
+        return
+    if "names" in rec:
+        items = _array(out, f"{path}.names", rec["names"], max_items=MAX_CONTEXT_NAMES, unique=True)
+        for i, item in enumerate(items or ()):
+            _string(out, f"{path}.names[{i}]", item, min_len=1, max_len=100)
+    if "digest" in rec:
+        _string(out, f"{path}.digest", rec["digest"], pattern=_DIGEST, nullable=True)
 
 
 def _key(item: object) -> tuple[str, object] | None:
@@ -573,6 +597,10 @@ def run_schema_problems(document: object, path: str = "$") -> list[TraceProblem]
             out.extend(event_schema_problems(event, f"{path}.events[{i}]"))
     if "executed_outside" in doc:
         _executed(out, f"{path}.executed_outside", doc["executed_outside"])
+    if "environment" in doc:
+        _environment(out, f"{path}.environment", doc["environment"])
+    if "context" in doc:
+        _context(out, f"{path}.context", doc["context"])
     if "limitations" in doc:
         items = _array(out, f"{path}.limitations", doc["limitations"], max_items=32)
         for i, item in enumerate(items or ()):

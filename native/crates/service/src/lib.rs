@@ -124,7 +124,8 @@ fn dispatch(path: &Path, v: &Value) -> Result<Value> {
     }
     // Evidence keys the caller has verified (the Python API checks the
     // attestation). The service never verifies trust itself; an absent field
-    // trusts nothing.
+    // trusts nothing, and a request from outside the process
+    // (`request_untrusted`, the `ykn-cli` binary) may not name any.
     let trusted: BTreeSet<String> = match v.get("trusted") {
         None | Some(Value::Null) => BTreeSet::new(),
         Some(t) => serde_json::from_value::<Vec<String>>(t.clone())
@@ -345,6 +346,23 @@ pub fn request(root: &str, body: &str) -> String {
             .and_then(|v| dispatch(Path::new(root), &v))
     })
 }
+/// A request from outside the trust boundary, such as the `ykn-cli` binary:
+/// the same as [`request`], except that it may not name `trusted` evidence.
+/// Only the Python API, which verifies attestations with the key it holds,
+/// passes that list; a caller that could set it would turn any passing
+/// evidence into attested evidence under the release policy.
+pub fn request_untrusted(root: &str, body: &str) -> String {
+    if body.len() <= 64 * 1024 * 1024 {
+        if let Ok(value) = serde_json::from_str::<Value>(body) {
+            if value.get("trusted").is_some_and(|t| !t.is_null()) {
+                return encode(invalid::<Value>(
+                    "trusted: only the Python API, which verifies attestations, may name trusted evidence",
+                ));
+            }
+        }
+    }
+    request(root, body)
+}
 pub fn put(root: &str, bytes: &[u8]) -> String {
     encode(
         Store::open(Path::new(root), false)
@@ -429,6 +447,21 @@ mod tests {
         let formatted = guarded(|| panic!("{}", String::from("formatted")));
         assert!(formatted.contains("internal_panic: formatted"));
         assert_eq!(guarded(|| "unchanged".to_string()), "unchanged");
+    }
+
+    #[test]
+    fn an_outside_request_cannot_name_trusted_evidence() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().to_str().unwrap();
+        let forged = r#"{"project":"p","op":"explain","key":"claim:x","policy":"release","trusted":["evidence:e"]}"#;
+        let reply = request_untrusted(path, forged);
+        assert_eq!(exit_code(&reply), Some(2));
+        assert!(reply.contains("only the Python API"));
+        assert_eq!(root.path().read_dir().unwrap().count(), 0);
+        // without the field, or with null, the request goes through as before
+        let plain =
+            r#"{"project":"p","op":"explain","key":"claim:x","policy":"release","trusted":null}"#;
+        assert!(!request_untrusted(path, plain).contains("only the Python API"));
     }
 
     #[test]

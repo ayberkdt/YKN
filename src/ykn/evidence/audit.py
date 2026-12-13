@@ -813,6 +813,7 @@ def run_audit(
                     "trust": evidence.trust,
                     "effective_trust": judged.trust,
                     "applicability": judged.applicability,
+                    "scope": evidence.to_dict()["scope"],
                     "status": judged.state.status,
                     "disputed": sorted(judged.state.disputed),
                     "counted": judged.excluded is None,

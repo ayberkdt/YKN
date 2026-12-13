@@ -25,6 +25,24 @@
         "complete": {"type": "boolean"}
       }
     },
+    "environment": {
+      "description": "Where the run ran; re-run confirmation compares it.",
+      "type": "object", "additionalProperties": false, "required": ["python", "implementation", "platform", "machine"],
+      "properties": {
+        "python": {"type": "string", "maxLength": 200},
+        "implementation": {"type": "string", "maxLength": 200},
+        "platform": {"type": "string", "maxLength": 200},
+        "machine": {"type": "string", "maxLength": 200}
+      }
+    },
+    "context": {
+      "description": "What the caller declared the run depends on besides its inputs (seeds, dataset versions, protocol): the entry names and the fingerprint of all of them.",
+      "type": "object", "additionalProperties": false, "required": ["names", "digest"],
+      "properties": {
+        "names": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 100}},
+        "digest": {"type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}$"}
+      }
+    },
     "limitations": {"type": "array", "maxItems": 32, "items": {"type": "string", "minLength": 1, "maxLength": 500}}
   }
 }

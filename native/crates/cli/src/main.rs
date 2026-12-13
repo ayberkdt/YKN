@@ -9,7 +9,7 @@ fn main() -> io::Result<()> {
     io::stdin()
         .take(64 * 1024 * 1024 + 1)
         .read_to_string(&mut body)?;
-    let reply = ykn_service::request(&root, &body);
+    let reply = ykn_service::request_untrusted(&root, &body);
     println!("{reply}");
     if let Some(code) = ykn_service::exit_code(&reply) {
         std::process::exit(code)

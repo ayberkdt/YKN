@@ -517,8 +517,10 @@ class Workspace:
         Under ``release`` a passing evidence counts only when it is attested
         (``attest.verify_evidence``) with the key in ``YKN_ATTESTATION_KEY``;
         every other one stays ``unverified_trust`` and carries a
-        ``trust_reason``. Without a key nothing is trusted. ``ask`` and
-        ``resume`` do not verify attestations and keep the conservative answer.
+        ``trust_reason``. Without a key nothing is trusted. ``ask`` under
+        ``release`` takes each claim's decision from this method, so the two
+        agree on one snapshot; ``resume`` has no policy and answers under
+        ``development``.
         """
         options: Document = {
             "key": key,
@@ -614,9 +616,35 @@ class Workspace:
         pack = self._call(
             op, max_tokens=max_tokens if token_counter is None else 1_000_000, **options
         )
+        if options.get("policy") == "release":
+            self._attested_decisions(pack, options.get("include_projects", ()))
         if token_counter is None:
             return pack
         return _fit_prompt(pack, max_tokens, token_counter)
+
+    def _attested_decisions(self, pack: Document, include_projects: Sequence[str]) -> None:
+        """Replace each claim decision of a ``release`` pack with :meth:`explain`'s
+        (attestations verified) on the same snapshot, and the gaps with them."""
+        gaps = set(pack.get("gaps", ()))
+        for entry in pack.get("items", ()):
+            if entry.get("kind") != "claim":
+                continue
+            old = entry.get("decision") or {}
+            new = self.explain(
+                entry["key"],
+                policy="release",
+                as_of_seq=pack["snapshot"],
+                include_projects=include_projects,
+            )["decision"]
+            entry["decision"] = new
+            gaps.discard(f"{old.get('status', 'unknown')}:{entry['key']}")
+            if new.get("status") != "supported":
+                gaps.add(f"{new.get('status', 'unknown')}:{entry['key']}")
+        pack["gaps"] = sorted(gaps)
+        if not pack.get("omitted") and not gaps:
+            pack["coverage"] = "complete"
+        elif pack.get("coverage") == "complete":
+            pack["coverage"] = "partial"
 
     def ask(
         self,

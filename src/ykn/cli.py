@@ -182,6 +182,7 @@ from ykn.citations.shim import classify_copy
 from ykn.citations.store import json_depth, load_references
 from ykn.citations.verify import DEFAULT_MAX_AGE_DAYS, Transport, verify_references
 from ykn.evidence.audit import AuditIncomplete, run_audit
+from ykn.evidence.coverage import STATUSES, coverage, gaps, matrix_rows
 from ykn.evidence.store import write_replace
 from ykn.memory import (
     DEFAULT_CANDIDATES,
@@ -1016,10 +1017,10 @@ def _cmd_catalog_check(args: argparse.Namespace) -> _Reply:
     return _Reply(code, payload, lines, list(config.warnings))
 
 
-def _cmd_evidence_audit(args: argparse.Namespace) -> _Reply:
+def _audit(args: argparse.Namespace) -> tuple[Any, Any]:
     config = _config(args)
     try:
-        report = run_audit(config, policy=args.policy)
+        return run_audit(config, policy=args.policy), config
     except ConfigError as exc:
         raise _CommandError(str(exc), kind="bad_config", warnings=config.warnings) from None
     except AuditIncomplete as exc:
@@ -1030,6 +1031,102 @@ def _cmd_evidence_audit(args: argparse.Namespace) -> _Reply:
             diagnostics=exc.diagnostics,
             warnings=config.warnings,
         ) from None
+
+
+def _scenario_text(scenario: Mapping[str, Any]) -> str:
+    if not scenario:
+        return "(whole scope)"
+    parts = []
+    for name, constraint in scenario.items():
+        kind, value = next(iter(constraint.items()))
+        if kind in ("set", "points") and isinstance(value, list) and len(value) == 1:
+            parts.append(f"{name}={value[0]}")
+        else:
+            parts.append(f"{name} {kind} {json.dumps(value)}")
+    return ", ".join(parts)
+
+
+def _verification(args: argparse.Namespace) -> tuple[dict[str, Any], list[str], list[str]]:
+    report, config = _audit(args)
+    claims = [c for c in report.claims if args.claim is None or c["claim_id"] == args.claim]
+    if args.claim is not None and not claims:
+        raise _CommandError(f"no claim {args.claim!r} in the audit", kind="unknown_claim")
+    errors = [str(d) for d in report.diagnostics if d.severity == "error"]
+    return coverage(claims), errors, list(config.warnings)
+
+
+def _cmd_verification_coverage(args: argparse.Namespace) -> _Reply:
+    found, errors, warnings = _verification(args)
+    lines: list[str] = []
+    for claim in found["claims"]:
+        if "error" in claim:
+            lines.append(f"{claim['claim_id']}: NOT SPLIT ({claim['error']})")
+            continue
+        counts = claim["counts"]
+        forms = sorted({f for r in claim["scenarios"] for f in r["forms"]})
+        shown_counts = ", ".join(
+            f"{counts[s]} {s}" for s in ("covered", "uncovered", "unknown", "failed") if counts[s]
+        )
+        lines.append(
+            f"{claim['claim_id']} (audit: {claim['support']}): "
+            f"{len(claim['scenarios'])} scenario(s): {shown_counts}"
+        )
+        if forms:
+            lines.append(f"  covered by: {', '.join(forms)}")
+        if not claim["target_declared"]:
+            lines.append("  no target scope declared: every record covers it trivially")
+        shown = sorted(
+            (r for r in claim["scenarios"] if r["status"] != "covered" or args.all),
+            key=lambda r: STATUSES.index(r["status"]),  # failed first, covered last
+        )
+        for row in shown[:_DIFF_LINES]:
+            who = row["by"] or row["maybe"]
+            lines.append(
+                f"  {row['status'].upper()}: {_scenario_text(row['scenario'])}"
+                + (f"  ({', '.join(row['forms'] or who)})" if who else "")
+            )
+        if len(shown) > _DIFF_LINES:
+            lines.append(f"  ... {len(shown) - _DIFF_LINES} more (--json lists all)")
+    lines.append(
+        "one record covers a scenario; records are never combined; covered is not validated"
+    )
+    payload = {"command": "verification coverage", "audit_errors": errors, **found}
+    return _Reply(ExitCode.OK, payload, lines, warnings)
+
+
+def _cmd_verification_gaps(args: argparse.Namespace) -> _Reply:
+    found, errors, warnings = _verification(args)
+    rows = gaps(found)
+    lines = [f"{len(rows)} evidence gap(s) in {len(found['claims'])} claim(s)"]
+    for row in rows[: _DIFF_LINES * 5]:
+        where = f" {_scenario_text(row['scenario'])}" if "scenario" in row else ""
+        lines.append(f"  {row['claim_id']}: {row['gap']}{where}")
+    if len(rows) > _DIFF_LINES * 5:
+        lines.append(f"  ... {len(rows) - _DIFF_LINES * 5} more (--json lists all)")
+    lines.append("evidence gaps only: not literature gaps; ykn scan lists repository gaps")
+    payload = {"command": "verification gaps", "audit_errors": errors, "gaps": rows}
+    return _Reply(ExitCode.OK, payload, lines, warnings)
+
+
+def _cmd_verification_matrix(args: argparse.Namespace) -> _Reply:
+    found, errors, warnings = _verification(args)
+    rows = matrix_rows(found)
+    width = max([len(str(r["claim_id"])) for r in rows] + [5])
+    lines = [
+        f"{'claim':<{width}}  scenarios  covered  uncovered  unknown  failed  covered by",
+        *(
+            f"{r['claim_id']:<{width}}  {r['scenarios']:>9}  {r['covered']:>7}  "
+            f"{r['uncovered']:>9}  {r['unknown']:>7}  {r['failed']:>6}  "
+            + (", ".join(r["forms"]) or "-")
+            for r in rows
+        ),
+    ]
+    payload = {"command": "verification matrix", "audit_errors": errors, "rows": rows}
+    return _Reply(ExitCode.OK, payload, lines, warnings)
+
+
+def _cmd_evidence_audit(args: argparse.Namespace) -> _Reply:
+    report, config = _audit(args)
     body = report.to_dict()
     if args.output is not None:
         try:
@@ -1264,15 +1361,32 @@ def _cmd_trace_diff(args: argparse.Namespace) -> _Reply:
             f"{counts[k]} {k}" for k in ("changed", "nondeterministic", "undetermined", "unchanged")
         )
     ]
+    for run, agreed in found["conditions"].items():
+        off = [f"{name} {verdict}" for name, verdict in agreed.items() if verdict != "same"]
+        if off:
+            lines.append(
+                f"  CONDITIONS DIFFER ({run} run): {', '.join(off)}; no output difference "
+                "or match is attributed to the change"
+            )
+    reasons = {r["reason"] for r in found["outputs"]}
+    common = len(reasons) == 1 and counts["undetermined"] == len(found["outputs"])
     shown = [r for r in found["outputs"] if r["outcome"] != "unchanged" or args.all]
     lines.extend(
         f"  {row['outcome'].upper()}: {row['output']}"
-        + ("" if row["outcome"] in ("changed", "unchanged") else f" ({row['reason']})")
+        + ("" if row["outcome"] in ("changed", "unchanged") or common else f" ({row['reason']})")
         for row in shown[:_DIFF_LINES]
     )
     if len(shown) > _DIFF_LINES:
         lines.append(f"  ... {len(shown) - _DIFF_LINES} more (--json lists all)")
-    lines.append("recorded inputs only: unchanged here is not unchanged for every input")
+    if common and found["outputs"]:
+        lines.append(f"  reason: {found['outputs'][0]['reason']}")
+    if found.get("code_inputs"):
+        lines.append(
+            "function inputs, compared as code not data: " + ", ".join(found["code_inputs"])
+        )
+    lines.append(
+        "recorded inputs only, bit-identical: unchanged here is not unchanged for every input"
+    )
     return _Reply(ExitCode.OK, {"command": "trace diff", **found}, lines, warnings)
 
 
@@ -1346,7 +1460,9 @@ def _assumption_lines(found: Mapping[str, Any], head: str) -> list[str]:
     ]
     for row in found["conditions"]:
         flag = (
-            "  CONFLICT: declared with kinds " + "/".join(row["kinds"]) if row["conflict"] else ""
+            "  CONFLICT: declared with different " + "/".join(row["differs_in"])
+            if row["conflict"]
+            else ""
         )
         lines.append(
             f"  [{row['check']}] {row['condition_id']} ({'/'.join(row['assessment'])})"
@@ -1363,13 +1479,27 @@ def _assumption_lines(found: Mapping[str, Any], head: str) -> list[str]:
         f"  inconsistent: {c['condition_id']} would be pass and fail" for c in found["inconsistent"]
     )
     lines.extend(f"  undeclared: {u['method_id']} ({u['reason']})" for u in found["undeclared"])
-    quantitative = found["constraints"]
+    return lines + _constraint_lines(found["constraints"])
+
+
+def _constraint_lines(quantitative: Mapping[str, Any]) -> list[str]:
+    """The quantitative constraint answer (ADR-0013, ADR-0014) in a few lines."""
     count = quantitative["constraints"]
+    lines: list[str] = []
     if quantitative["status"] == "unsat":
         lines.append(f"  CONSTRAINT CONFLICT, review required ({quantitative['decided_by']}):")
         lines.extend(
             f"    {c['condition_id']}: {c['constraint']}" for c in quantitative["conflict"]
         )
+    elif quantitative.get("possible_conflict"):
+        lines.append("  POSSIBLE CONSTRAINT CONFLICT, review required:")
+        lines.extend(
+            f"    {c['condition_id']}: {c['constraint']}" for c in quantitative["possible_conflict"]
+        )
+        lines.append(f"    {quantitative['note']}")
+    elif quantitative.get("problems"):
+        lines.append("  CONSTRAINTS NOT COMPARABLE, review required:")
+        lines.extend(f"    {p}" for p in quantitative["problems"])
     elif quantitative["status"] == "sat":
         lines.append(
             f"  constraints: {count} can hold together ({quantitative['decided_by']}); not evidence"
@@ -1419,18 +1549,25 @@ def _cmd_method_alternatives(args: argparse.Namespace) -> _Reply:
 def _cmd_method_compose(args: argparse.Namespace) -> _Reply:
     catalog, warnings = _open_catalog(args)
     try:
-        found = compose(catalog, args.a, args.b)
+        found = compose(catalog, args.a, args.b, z3_solver())
     except QueryError as exc:
         raise _CommandError(exc.message, kind=exc.kind, warnings=warnings) from None
     payload = {"command": "method compose", **found}
-    lines = [f"{args.a} -> {args.b}: {found['status']} (as declared; nothing was run)"]
+    scope = ", partial: some inputs come from elsewhere" if found["partial"] else ""
+    lines = [f"{args.a} -> {args.b}: {found['status']} (as declared; nothing was run{scope})"]
     for pair in found["pairs"]:
         checks = ", ".join(f"{k} {v}" for k, v in sorted(pair["checks"].items()))
         lines.append(f"  [{pair['status']}] {pair['output']} -> {pair['input']}  ({checks})")
+    if found["inputs_failed"]:
+        lines.append(f"inputs that cannot be fed: {', '.join(found['inputs_failed'])}")
     if found["inputs_external"]:
         lines.append(f"inputs from elsewhere: {', '.join(found['inputs_external'])}")
     if found["condition_conflicts"]:
-        lines.append(f"condition conflicts: {', '.join(found['condition_conflicts'])}")
+        lines.append(
+            f"CONDITION CONFLICT, review required: {', '.join(found['condition_conflicts'])} "
+            "defined differently by the two methods"
+        )
+    lines.extend(_constraint_lines(found["constraints"]))
     lines.append(
         f"rests on {len(found['conditions'])} condition(s): "
         + (", ".join(found["conditions"]) or "(none)")
@@ -2260,6 +2397,39 @@ def build_parser() -> argparse.ArgumentParser:
         "--output", default=None, metavar="FILE", help="also write the report to FILE as JSON"
     )
     plain(sub, "evidence audit", _cmd_evidence_audit)
+
+    text = "which scenarios of each claim's target scope some evidence record covers"
+    group = commands.add_parser("verification", help=text, description=text)
+    actions = group.add_subparsers(dest="action", metavar="<action>")
+    for name, help_text, handler in (
+        (
+            "coverage",
+            "scenarios of each claim's target scope and the evidence form covering each",
+            _cmd_verification_coverage,
+        ),
+        (
+            "gaps",
+            "evidence gaps: uncovered, unknown and contradicted scenarios",
+            _cmd_verification_gaps,
+        ),
+        (
+            "matrix",
+            "one row per claim: scenarios by status and covering forms",
+            _cmd_verification_matrix,
+        ),
+    ):
+        sub = actions.add_parser(name, help=help_text, description=help_text)
+        config_option(sub)
+        sub.add_argument(
+            "--policy",
+            choices=POLICIES,
+            default=None,
+            help="development or release (default: [tool.ykn] policy, else development)",
+        )
+        sub.add_argument("--claim", default=None, metavar="ID", help="only this claim")
+        if name == "coverage":
+            sub.add_argument("--all", action="store_true", help="also list covered scenarios")
+        plain(sub, f"verification {name}", handler)
 
     text = "method discovery over the catalog (a match class is not evidence)"
     group = commands.add_parser("method", help=text, description=text)

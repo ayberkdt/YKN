@@ -2,6 +2,21 @@
 
 ## Yayımlanmamış
 
+### Bilimsel doğrulama kapsamı (ADR-0015, 13 Aralık 2026)
+
+- **`ykn verification coverage|gaps|matrix`:** bir iddianın hedef kapsamı senaryolara bölünür (`set`/`points` değerleri tek tek, aralıklar bütün) ve her senaryo için onu tek başına kapsayan sayılan kayıt ile kanıt biçimi (`proof`, `certified_region`, `physical_validation`, `convergence`, `tested_points`) raporlanır. Kayıtlar birleştirilmez: 3 boyut/1σ ve 6 boyut/3σ testleri 3 boyut/3σ'yı kapsamaz. `gaps` yalnızca kanıt boşluklarını verir (eksik senaryo, belirsiz uygulanabilirlik, çelişen kanıt, hedef kapsamı ya da bölgesel kanıtı olmayan iddia). Tek yüzde üretilmez. `evidence audit` raporundaki kanıt satırları artık kaydın `scope` alanını taşır.
+
+### Doğruluk ve güven açıkları (F0, 13 Aralık 2026)
+
+Dış değerlendirmenin F0 bulgularının beşi de karşı örnekle yeniden üretildi; her biri için regresyon testi var.
+
+- **Aynı koşul kimliğinin ikinci tanımı atılmıyor:** iki yöntem bir koşul kimliğini farklı kısıtlarla (`n >= 10`, `n <= 5`) tanımladığında ikinci tanım sessizce düşüyor ve durum `pass` çıkıyordu. Artık her tanımın kısıtları sayılır, satır `conflict` ve `differs_in` verir, durum `pass` olamaz.
+- **Değişken kimliği (ADR-0014, şema 1.2):** koşullar `variables` alanında kısıt değişkenlerinin niceliğini, birimini ve tanım kümesini bildirebilir. Aynı adlı farklı nicelikler birleştirilmez; bildirilmemiş ortak addan doğan çelişki `possible_conflict` olarak incelemeye gider; iki birimle bildirilen nicelik karşılaştırılmaz; `integer` değişkenler tamsayılarda karara bağlanır.
+- **`method compose` girdi başına karar verir:** bir girdi `pass`, öteki `fail` iken yanıt `compatible` oluyordu; artık `incompatible`. Hiçbir çıktının beslemediği girdi yanıtı `partial` işaretler. Koşul tanımı çatışması ya da kısıt çelişkisi inceleme ister ve `compatible`'ı engeller. B'nin simgesel eksenleri A'nın eksenlerine bağlanır; aynı simgenin iki girdide farklı boyuta bağlanması yakalanır.
+- **Karara bağlanamayan kısıt `pass` vermez:** çok değişkenli kısıt çözücüsüz `unknown` kaldığında `assumptions` durumu `pass` oluyordu; artık `unknown`.
+- **Yeniden koşu koşulları:** `trace diff` ve `revalidate confirm` iki koşunun girdilerini, üst düzey parametrelerini, ortamını ve bildirilen bağlamını karşılaştırır; biri farklıysa ya da gösterilemiyorsa çıktılar `undetermined` olur ve temizlenmez. Fonksiyon girdisi kod sayılır, veri gibi karşılaştırılmaz (`code_inputs`); ilk sürüm onu da karşılaştırdığı için Uncertis pilotunda hiçbir çıktı temizlenmiyordu. Koşular artık `environment` yazar; `ScientificSession(context=...)` tohum, veri sürümü ve protokolü adlarıyla ve parmak iziyle kaydeder.
+- **Güven sınırı:** `ykn-cli` (Rust ikili dosyası) dışarıdan gelen istekte `trusted` alanını reddeder; bu listeyi yalnızca tasdikleri anahtarla doğrulayan Python API'si geçebilir. Önceden `ykn-cli`'ye `trusted` yazan herkes release politikasında tasdiksiz kanıtı geçerli saydırabiliyordu. `Workspace.ask(policy="release")` artık her iddianın kararını tasdik doğrulamalı `explain`'den alır; iki yanıt aynı anlık görüntüde aynıdır.
+
 ### Akıl yürütme, deney planlama ve makale çıktısı (13 Aralık 2026)
 
 - **İddialar için yeniden koşu:** `revalidate confirm --cases FILE --tests-before JUNIT --tests-after JUNIT` işaretli iddiaları kayıtlı testlerinin değişiklikten önceki ve sonraki sonuçlarıyla ayırır: hepsi aynıysa `cleared`, biri değiştiyse `confirmed`, test yok, atlanmış ya da koşmamışsa `still_flagged`. Uncertis pilotunda iddia yanlış alarmı 88/97'den 0/97'ye indi; gerçek etki de test sonucuyla tanımlandığı için bu öngörü başarımı değildir.

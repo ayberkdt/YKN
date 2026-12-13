@@ -66,8 +66,11 @@ def record(
     f: Callable[[list[float]], Any],
     g: Callable[[list[float]], Any],
     data: list[float] | None = None,
+    context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    with ScientificSession(_catalog(), run_id=run_id, clock=lambda: None, persist_to=runs) as s:
+    with ScientificSession(
+        _catalog(), run_id=run_id, clock=lambda: None, persist_to=runs, context=context
+    ) as s:
         x = s.input(data or [1.0, 2.5, 4.0], semantic="data.x")
         s.output("y", s.apply("rc.m.f", f, inputs=(x,)))
         s.output("z", s.apply("rc.m.g", g, inputs=(x,)))
@@ -104,9 +107,49 @@ def test_compare_runs(runs: dict[str, dict[str, Any]]) -> None:
 def test_a_repeat_that_differs_marks_the_output_nondeterministic(
     runs: dict[str, dict[str, Any]], tmp_path: Path
 ) -> None:
-    noisy = record(tmp_path / "other", "RUN-00000000000000b3", scale, spread, [1.0, 2.5, 4.5])
+    # the same input and code giving other bits: what a seedless random draw does
+    noisy = record(
+        tmp_path / "other",
+        "RUN-00000000000000b3",
+        lambda v: [2.0 * x + 1e-9 for x in v],
+        lambda v: spread(v) + 1e-9,
+    )
     found = compare_runs(runs["before"], runs["after"], noisy)
     assert outcomes(found) == {"y": "nondeterministic", "z": "nondeterministic"}
+
+
+def test_runs_that_read_other_inputs_are_not_compared(
+    runs: dict[str, dict[str, Any]], tmp_path: Path
+) -> None:
+    # same code, other data: y would look changed, and an unchanged output would look
+    # like a harmless change; neither is the change's (F0.3)
+    other = record(tmp_path / "other", "RUN-00000000000000c1", scale, spread, [1.0, 2.5, 4.5])
+    found = compare_runs(runs["before"], other)
+    assert found["conditions"]["after"]["inputs"] == "different"
+    assert set(outcomes(found).values()) == {"undetermined"}
+    assert "inputs are different" in found["outputs"][0]["reason"]
+    assert found["basis"] == "bit_identical"
+
+
+def test_declared_context_and_environment_must_match(
+    runs: dict[str, dict[str, Any]], tmp_path: Path
+) -> None:
+    seeded = record(tmp_path / "a", "RUN-00000000000000c2", scale, spread, context={"seed": 1})
+    reseeded = record(tmp_path / "b", "RUN-00000000000000c3", scale, spread, context={"seed": 2})
+    same = record(tmp_path / "c", "RUN-00000000000000c4", scale, spread, context={"seed": 1})
+    assert seeded["context"]["names"] == ["seed"]
+    assert "1" not in json.dumps(seeded["context"]["names"])  # names only, never values
+    assert set(outcomes(compare_runs(seeded, same)).values()) == {"unchanged"}
+    found = compare_runs(seeded, reseeded)
+    assert found["conditions"]["after"]["context"] == "different"
+    assert set(outcomes(found).values()) == {"undetermined"}
+    # a context on one side only cannot be shown to match
+    assert compare_runs(runs["before"], seeded)["conditions"]["after"]["context"] == "unknown"
+    # a run without its environment (written by an older version) cannot be shown to match
+    bare = {k: v for k, v in runs["after"].items() if k != "environment"}
+    found = compare_runs(runs["before"], bare)
+    assert found["conditions"]["after"]["environment"] == "unknown"
+    assert set(outcomes(found).values()) == {"undetermined"}
 
 
 def test_missing_digest_missing_output_and_incomplete_run_are_undetermined(
@@ -324,3 +367,30 @@ def test_the_command_lines(
     assert (
         experimental_main([*argv[:6], *tests[:4], "--tests-after", str(tmp_path / "bad.xml")]) == 2
     )
+
+
+def test_a_function_input_is_code_and_an_unreadable_data_input_is_unknown(
+    tmp_path: Path,
+) -> None:
+    def traced(run_id: str, data: Any, folder: str, fn: Any = spread) -> dict[str, Any]:
+        with ScientificSession(
+            _catalog(), run_id=run_id, clock=lambda: None, persist_to=tmp_path / folder
+        ) as s:
+            f = s.input(fn, semantic="model.function")
+            x = s.input(data, semantic="data.x")
+            s.output("y", s.apply("rc.m.f", lambda g, v: [g(v)], inputs=(f, x)))
+        return s.document()
+
+    a = traced("RUN-00000000000000d1", [1.0, 2.0], "a")
+    b = traced("RUN-00000000000000d2", [1.0, 2.0], "b")
+    found = compare_runs(a, b)
+    # the function is code, the thing a change edits: listed, not compared as data
+    assert found["code_inputs"] == ["model.function"]
+    assert found["conditions"]["after"]["inputs"] == "same"
+    assert outcomes(found) == {"y": "unchanged"}
+    # data whose digest cannot be taken cannot be shown equal
+    opaque_a = traced("RUN-00000000000000d3", object(), "c", fn=id)
+    opaque_b = traced("RUN-00000000000000d4", object(), "d", fn=id)
+    found = compare_runs(opaque_a, opaque_b)
+    assert found["conditions"]["after"]["inputs"] == "unknown"
+    assert set(outcomes(found).values()) == {"undetermined"}
