@@ -275,6 +275,7 @@ def test_thirty_two_prefixes_are_accepted() -> None:
 # --- functions outside any operation --------------------------------------------------
 
 
+@NEEDS_MONITORING
 def test_functions_started_outside_operations_are_listed(mod: ModuleType) -> None:
     with new_session(prefix(mod)) as s:
         mod.unused(0)
@@ -462,6 +463,7 @@ def test_a_name_over_300_characters_is_cut_and_incomplete(
     assert all(len(f) <= 300 for f in ex["functions"])
 
 
+@NEEDS_MONITORING
 def test_outside_list_truncates_at_4096(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(session_module, "_MAX_EXECUTED", 4096)  # the real cap is 65536
     name = f"ykn_xbig_{next(_COUNTER)}"
@@ -557,9 +559,10 @@ def test_without_monitoring_the_run_record_is_never_complete(
 ) -> None:
     """The profile hook only exists inside operations (Python 3.11 and a taken tool id)."""
     monkeypatch.setattr(ScientificSession, "_monitoring", lambda self: False)
-    doc = traced_run(mod)
+    doc = traced_run(mod, outside=True)  # unused() runs between operations
     assert executed_functions(doc, "y")[1] is False
     assert change_effect(doc, "y", f"{prefix(mod)}.unused", body_only=True) == "undetermined"
+    assert doc["executed_outside"] == {"functions": [], "complete": False}
 
 
 def test_a_process_started_outside_operations_makes_executed_outside_incomplete() -> None:
