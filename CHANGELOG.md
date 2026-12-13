@@ -2,6 +2,43 @@
 
 ## Yayımlanmamış
 
+### Denetim düzeltmeleri (13 Aralık 2026)
+
+Bağımsız denetimin yeniden üretilen bulguları kapatıldı; her biri testle korunuyor.
+
+- **Güvenlik, kanıt:** `ci_attested` kayıt yalnızca `CI` ve en az 32 baytlık
+  `YKN_ATTESTATION_KEY` birlikte varken yazılır ve denetçi HMAC'i doğrular
+  (`SE4012`); koşu dosyasına bağlanmayan kayıt `SE4001`. `independently_reviewed`
+  kayıt, inceleyeni yapılandırmada adı geçen ve üreticiden farklı bir inceleme
+  belgesi ister (`SE4013`). Kod testi ve kıyaslama kaydı aralık kapsamı beyan
+  edemez. Test dosyasının özeti koşu dosyasına yazılır ve değişince kanıt bayatlar.
+  Çalışma ağacı okuyucusu `core.autocrlf` ve `.gitattributes` satır sonu
+  dönüşümünü uygular.
+- **Soy ve sertifika:** parmak izi alınamayan girdi ve kapsama yoluyla takma ad
+  soyu eksik sayar (`unfingerprinted_input`, `alias`); rapor `assumptions`
+  alanında saflık varsayımlarını listeler. Sertifika denetleyicisi yalnızca
+  üçgen eşitsizliğini sağlayan normları kabul eder (`SE6016`), girdi hatası
+  kanıtını kapsama ve `formal_proof` kaydını Lean dosyasının özetine bağlar.
+  `covariance.psd` toleransı matris ölçeğine göreli ve en çok `1e-6`.
+  `formal/Comparison.lean` karşılaştırma kuralını yineleme teoremine bağlar.
+- **Sağlamlık:** aşırı büyük tamsayı ve eşsiz vekil kod noktası `SE1002`;
+  Windows junction'ları izlenmez; CLI çıktısı her konsolda UTF-8; içe aktarma
+  yan etki denetimi `sqlite3` ve `ctypes`'ı kapsar; `method find` kataloğu
+  kaynaklardan yeniden üretip özetini karşılaştırır (`--no-rebuild-check`);
+  ISBN-10 ve ISBN-13 aynı kitap sayılır.
+- **Kullanılabilirlik:** `ykn init` ve `ykn doctor`; kopya `_scimeta.py`
+  sürümü yayımlanmış shim'lerle karşılaştırılır (`known_shims.json`), tarayıcı
+  shim'in kendi işlevlerini yöntem saymaz. `ykn memory drift` not dosyalarıyla
+  çalışma alanını salt okuyarak karşılaştırır.
+- **Rust:** çekirdek kapsam ve karar anlamı 210 ortak durumda Python
+  başvurusuyla aynı (`native/tests/parity`); panic Python sınırında kod 6;
+  bağlam bütçesi `ceil(bayt/4)`.
+- **CI:** ruff ve mypy `benchmarks` ve `native/python` dizinlerini de kapsar;
+  Python matrisi ADR-0005'e uyar (3.11–3.15, macOS); katalog özeti üç işletim
+  sisteminde sabit bir ağaç için aranır; isteğe bağlı `interop` işi.
+- **Deney:** E1 için ön kayıt dosyası (`proposed`, sahibi onaylamadan koşulmaz),
+  düz depo kolu (`benchmarks/repository_context.py`) ve ön kayıtlı koşucu.
+
 ### Added
 
 - `ykn memory research` ve `Workspace.research()` yöntemlerin ortak
