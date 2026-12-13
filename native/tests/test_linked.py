@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from ykn_workspace import Workspace, WorkspaceError
 from ykn_workspace.api import local_counter
+from ykn_workspace.research import DEGRADE_ORDER
 
 from ykn.memory import NoteStore
 
@@ -531,12 +532,86 @@ def test_research_degrades_in_fixed_order_and_keeps_conditions(tmp_path: Path) -
         if pack["omitted"]:
             break
         minimal = pack
-    assert minimal is not None and "capabilities_limitations" in minimal["degraded"]
-    order = ["docstring", "unreviewed", "notes", "capabilities_limitations", "sources"]
+    assert minimal is not None
+    assert "summary_capabilities" in minimal["degraded"]
+    order = [name for name, _, _ in DEGRADE_ORDER]
     ranks = [order.index(d) for d in minimal["degraded"]]
     assert ranks == sorted(ranks)
     assert minimal["items"][0]["conditions"]["all"][0]["id"] == "C.dimension"
     assert "s" * 300 not in minimal["prompt"]
+    # limitations go after every non-scientific field, and their loss is named item by item
+    assert order.index("limitations") > order.index("ports")
+    if "limitations" in minimal["degraded"]:
+        assert minimal["loss"]["limitations"] == ["a@1: " + "l" * 300, "b@1: " + "l" * 300]
+        assert any("limitations" in e["facets"] for e in minimal["expand"])
+
+
+def test_research_names_lost_science_and_how_to_get_it_back(tmp_path: Path) -> None:
+    db = Workspace.open(tmp_path, create=True)
+    _heavy_methods(db)
+    full = db.research(["a", "b"], facets=FACETS_HEAVY, token_counter=len, max_tokens=1_000_000)
+    assert "loss" not in full
+    assert "expand" not in full
+    # the largest budget at which the limitations no longer fit but the comparison does
+    cut = None
+    for budget in range(full["token_count"], 0, -25):
+        pack = db.research(["a", "b"], facets=FACETS_HEAVY, token_counter=len, max_tokens=budget)
+        if "limitations" in pack.get("degraded", []):
+            cut = pack
+            break
+    assert cut is not None
+    assert cut["omitted"] == []
+    assert cut["loss"] == {"limitations": ["a@1: " + "l" * 300, "b@1: " + "l" * 300]}
+    assert "scientific content lost: 1 limitations" not in cut["gaps"]
+    assert "scientific content lost: 2 limitations" in cut["gaps"]
+    assert cut["items"][0]["conditions"]["all"][0]["id"] == "C.dimension"
+    requests = {tuple(e["keys"]): e for e in cut["expand"]}
+    assert set(requests) == {("a",), ("b",)}
+    assert all(e["as_of_seq"] == cut["snapshot"] for e in cut["expand"])
+    assert "limitations" in requests[("a",)]["facets"]
+    # following a request brings the limitation back, one method at a time, at the same snapshot
+    again = db.research(
+        **{**{"max_tokens": budget, "token_counter": len}, **_call(requests[("a",)])}
+    )
+    assert "l" * 300 in again["prompt"]
+    assert "loss" not in again
+
+
+def _call(request: Doc) -> Doc:
+    return {"keys": request["keys"], "facets": request["facets"], "as_of_seq": request["as_of_seq"]}
+
+
+def test_research_keeps_equation_ids_after_their_text_is_cut(tmp_path: Path) -> None:
+    db = Workspace.open(tmp_path, create=True)
+    src = db.put(b'def model(x):\n    """Uses EQ-HEAT-01."""\n    raise AssertionError\n')
+    item = contract("a")
+    item["artifact"] = src
+    item["meta"]["contract"].update(
+        implementations=[dict(symbol="lib.model", backend="python")],
+        conditions=[dict(id="C.dimension", description="in bounds", kind="executable")],
+    )
+    commit(db, item)
+    registry = {"EQ-HEAT-01": {"text": "u_t = k u_xx " + "z" * 2000}}
+    full = db.research(
+        ["a"],
+        facets=["equations", "conditions"],
+        registry=registry,
+        token_counter=len,
+        max_tokens=1_000_000,
+    )
+    assert "z" * 2000 in full["prompt"]
+    cut = db.research(
+        ["a"],
+        facets=["equations", "conditions"],
+        registry=registry,
+        token_counter=len,
+        max_tokens=len(full["prompt"]) - 1500,
+    )
+    assert "equation_text" in cut["degraded"]
+    assert "z" * 2000 not in cut["prompt"]
+    assert "EQ-HEAT-01" in cut["prompt"]
+    assert "loss" not in cut
+    assert cut["expand"][0]["facets"] == ["equations"]
 
 
 def test_research_omits_comparison_when_minimal_bundle_exceeds_budget(tmp_path: Path) -> None:

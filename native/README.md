@@ -190,6 +190,23 @@ sonuç `partial` olur ve eksik yöntemler üzerinden seçim yapılmaz.
 serileştirilmiş metin sayılır. Varsayılan tahmin UTF-8 bayt sayısının
 üçe bölümünü yukarı yuvarlar. Uzak modelin tüketimi ayrıca ölçülür.
 
+Bütçe aşılınca alanlar sabit sırayla düşer (`degraded`). Bilimsel içerik
+en sona kalır: önce denklem metni ve kaynakça, kimlikler en son;
+sınırlamalar, iddialar ve kimlikler ise bütün öteki alanlardan sonra.
+Koşullar hiç düşmez; sığmazlarsa karşılaştırma bütünüyle atlanır.
+Düşen bilimsel içerik `loss` alanında tek tek adlandırılır (`conditions`,
+`limitations`, `equations`, `claims`): bir öğe ancak metni modele giden
+`prompt` içinde geçiyorsa korunmuş sayılır. Kayıp varsa `gaps` içinde
+`scientific content lost: ...` satırı çıkar. `expand` alanı düşenleri geri
+getiren istekleri verir: yöntem başına bir istek, gereken seçimler ve aynı
+`as_of_seq`. Bu istekler aynı revizyonu okur, yani ilk paketle çelişmez.
+
+```python
+pack = db.research(methods, facets=["conditions", "documentation"], max_tokens=800)
+for request in pack.get("expand", []):
+    more = db.research(request["keys"], facets=request["facets"], as_of_seq=request["as_of_seq"])
+```
+
 ## Otomatik bağlantı keşfi
 
 ```powershell

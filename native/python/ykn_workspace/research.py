@@ -152,16 +152,114 @@ def _claims(db: Workspace, spec: Document, seq: int, policy: str, gaps: list[str
 # Fixed order in which heavy optional fields are dropped when the comparison is over budget:
 # (stage name, per-method fields, bundle fields). Method identity (key, source, operation, api)
 # and the bundle's conditions and rule are never listed here, so prerequisites survive.
+# Scientific content goes last: the text behind equation identifiers before the identifiers,
+# and limitations after everything except the identifiers. What is dropped of it is listed by
+# name in the pack's "loss", never only as a stage name.
 DEGRADE_ORDER: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ("docstring", ("docstring",), ()),
     ("unreviewed", (), ("unreviewed",)),
     ("notes", ("notes",), ("notes",)),
-    ("capabilities_limitations", ("summary", "limitations", "capabilities"), ()),
+    ("summary_capabilities", ("summary", "capabilities"), ()),
     ("sources", ("sources",), ()),
-    ("claims", ("claims",), ()),
-    ("equations", ("decorator_ids", "docstring_ids", "local_registry", "bibliography"), ()),
+    ("equation_text", ("local_registry", "bibliography"), ()),
     ("ports", ("inputs", "outputs"), ()),
+    ("claims", ("claims",), ()),
+    ("limitations", ("limitations",), ()),
+    ("equation_ids", ("decorator_ids", "docstring_ids"), ()),
 )
+
+# The facet that brings each kind of lost content back.
+RECOVER = {
+    "docstring": "documentation",
+    "unreviewed": "relations",
+    "notes": "notes",
+    "summary_capabilities": "capabilities",
+    "sources": "evidence",
+    "equation_text": "equations",
+    "ports": "ports",
+    "claims": "evidence",
+    "limitations": "limitations",
+    "equation_ids": "equations",
+    "conditions": "conditions",
+    "equations": "equations",
+}
+
+
+def _inventory(bundle: Document | None) -> dict[str, list[str]]:
+    """The scientific content of a bundle, item by item: what a compression must not lose."""
+    found: dict[str, set[str]] = {
+        k: set() for k in ("conditions", "limitations", "equations", "claims")
+    }
+    if not bundle:
+        return {k: [] for k in found}
+    for label, conditions in (bundle.get("conditions") or {}).items():
+        for condition in conditions:
+            found["conditions"].add(f"{label}: {condition['id']}")
+    for method in bundle.get("methods", []):
+        key = method["key"]
+        for text in method.get("limitations") or []:
+            found["limitations"].add(f"{key}: {text}")
+        for ref in [*(method.get("decorator_ids") or []), *(method.get("docstring_ids") or [])]:
+            found["equations"].add(f"{key}: {ref}")
+        for claim in method.get("claims") or {}:
+            found["claims"].add(f"{key}: {claim}")
+    return {k: sorted(v) for k, v in found.items()}
+
+
+def _audit_loss(full: Document | None, pack: Document) -> Document:
+    """Compare the scientific content before and after fitting, and against the sent prompt.
+
+    An item counts as kept only if its text is in the prompt the model receives, so a
+    serialisation that drops or escapes it is caught as well as a dropped field.
+    """
+    before = _inventory(full)
+    after = _inventory(pack["items"][0] if pack["items"] else None)
+    prompt = pack.get("prompt", "")
+    loss: dict[str, list[str]] = {}
+    for kind, items in before.items():
+        kept = set(after[kind])
+        lost = []
+        for item in items:
+            text = item.split(": ", 1)[1]
+            if item not in kept or _json(text) not in prompt:
+                lost.append(item)
+        if lost:
+            loss[kind] = lost
+    return loss
+
+
+def _expansions(
+    full: Document | None, pack: Document, loss: Document, selected: set[str]
+) -> list[Document]:
+    """Exact follow-up requests, pinned to the same snapshot, that bring the cut content back.
+
+    One request per method and facet group keeps each answer small: what did not fit together
+    is asked for one method at a time.
+    """
+    if not full:
+        return []
+    stages = list(pack.get("degraded", []))
+    omitted = bool(pack.get("omitted"))
+    wanted: dict[str, set[str]] = {}
+    methods = [m["key"] for m in full.get("methods", [])]
+    for key in methods:
+        facets = {RECOVER[s] for s in stages} & (selected | {"limitations", "equations"})
+        for kind, items in loss.items():
+            if any(i.startswith(key + ": ") or i.split(": ", 1)[0] in ("all", key) for i in items):
+                facets.add(RECOVER[kind])
+        if omitted:
+            facets |= selected
+        if facets:
+            wanted[key] = facets
+    return [
+        {
+            "keys": [key.rpartition("@")[0]],
+            "facets": sorted(facets),
+            "as_of_seq": pack["snapshot"],
+            "reason": "cut to fit the budget",
+        }
+        for key, facets in wanted.items()
+    ]
 
 
 def _fit_degrading(pack: Document, budget: int, counter: Counter) -> Document:
@@ -343,7 +441,17 @@ def research(
         coverage="partial" if gaps else "declared_only",
     )
     count = counter or (lambda s: (len(s.encode()) + 2) // 3)
+    full = json.loads(_json(bundle))
     pack = _fit_degrading(pack, budget, count)
+    loss = _audit_loss(full, pack)
+    if loss:
+        pack["loss"] = loss
+        summary = ", ".join(f"{len(v)} {k}" for k, v in sorted(loss.items()))
+        pack["gaps"] = sorted({*pack["gaps"], "scientific content lost: " + summary})
+        pack["coverage"] = "partial"
+    expand = _expansions(full, pack, loss, selected)
+    if expand:
+        pack["expand"] = expand
     if counter is None:
         pack["token_estimate"] = pack.pop("token_count")
         pack["estimator"] = "utf8_bytes_div_3"
