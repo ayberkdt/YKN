@@ -31,6 +31,8 @@ Hipotezler uygulamada şunları gerektirir. `L_vu` çıktı birimi bölü girdi 
 | H4 | `D`, ebeveyn girdilerine ait bölgenin tam atamalar üzerindeki karşılığıdır. Hem `coveredX` hem `coveredY` gerekir. |
 | Sonuç | Düğüm uzaklığının üçgen eşitsizliği, `Laws` sıralama kuralları ve her işlemde `ε + Σ L B ≤ B_v` altında her düğümde `E_v ≤ B_v` elde edilir. |
 
+[Comparison.lean](../formal/Comparison.lean) denetleyicinin karşılaştırma kuralını teoreme bağlar: tam hesaplanan ya da yukarı yuvarlanan sınır `ValidAt.step` bütçesini sağlar (`budget_of_computed`, `budget_of_rounded_up`) ve her düğümde hesaplanan sınır beyan edilenden büyük değilse hata beyan edilen sınırın altındadır (`within_claim`, `Rat` için `within_claim_rat`). Bu lemmalar Python kodunun bu kuralı doğru uyguladığını göstermez; denetleyicinin sağlamlık ispatı değildir. `Alignment.lean` değiştirilmedi, çünkü özeti `native/crates/kernel/src/recurrence.json` içinde sabitlidir.
+
 Her düğümün değer tipi ve uzaklığı ayrı seçilebilir. Hatalar ve katsayılar ortak bir sayı tipindedir. `YKN.ratLaws` sıralama kurallarını `Rat` için sağlar. Bir uygulama normu, birimleri, isimlerin sıra numaralarına eşlenmesini ve atamaların yürütmeyle uyuştuğunu ayrıca gerekçelendirmelidir. Teorem kayan nokta işlemlerini, Python kodunu, JSON okuyucusunu veya dışa yuvarlamanın doğru yapıldığını doğrulamaz.
 
 ### SSS-PRV-008: Sertifikalı sınır bağımsız denetleyiciden geçer
