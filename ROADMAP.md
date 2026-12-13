@@ -148,6 +148,8 @@ Aşağıdaki gözlemlerden biri yapılırsa ilgili iş durdurulur ya da kapsamı
 
 "Yüksek", "çoğu" ve "makul" eşikleri ilgili iş paketi başlamadan önce sayıyla yazılır; sonuç görüldükten sonra belirlenmez.
 
+**P4.2 için ilk gerçek ölçüm (13 Aralık 2026).** [Uncertis iz pilotu](adoption/uncertis_trace.md) açık çizgeyi bir Uncertis hesabında kurdu: çıktılar bit düzeyinde aynı kaldı, ek yük gürültüden ayrılmadı, akış 27 satırdan 63 satıra çıktı. Yedi çıktının hiçbirinin izi eksiksiz değildi (kütüphane içi çağrılar görünmüyor) ve etki çözümlemesinde kaçırmayı önleyen iz değil, elle yazılmış `x_dependency_files` listeleriydi. "Kullanılamayacak kadar zahmetli" için önceden yazılmış sayısal eşik olmadığından durdurma ölçütü **karar verilemez** durumdadır; eşik bu ölçüme bakmadan, depo sahibince bir ADR'de yazılmalıdır.
+
 ## İlk sürüm ve ertelenenler
 
 0.1 sürümü P1–P3'ü içerir: atıf, statik katalog, sözleşme, kanıt denetimi. 0.2 sürümü izleme ve dışa aktarmayı ekler. Nicel sınır ve plan kurucu `scievidence.experimental` ad alanında kalır ve kararlılık sözü taşımaz.
