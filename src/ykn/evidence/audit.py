@@ -95,7 +95,7 @@ from ykn.evidence.store import (
     derive_states,
 )
 from ykn.evidence.subject import closure_notes, file_digests, static_index, subject_revision
-from ykn.evidence.support import claim_status, satisfied
+from ykn.evidence.support import claim_status, obligations, satisfied
 from ykn.evidence.worktree import WorkTreeState, work_tree_state
 
 __all__ = [
@@ -821,6 +821,7 @@ def run_audit(
             )
         support, reasons = claim_status(claim.requirement, items)
         _, unmet = satisfied(claim.requirement, items)
+        routes, routes_cut = obligations(claim.requirement, items)
         unmet_kinds = sorted({line.split(":", 1)[0] for line in unmet})
         where = source.path
         if support == "contradicted":
@@ -884,6 +885,7 @@ def run_audit(
                 "support": support,
                 "reasons": reasons,
                 "required_evidence": unmet,
+                "obligations": {"alternatives": routes, "truncated": routes_cut},
                 "subject_revision": current,
                 "scope": claim.to_dict()["scope"],
                 "requirement": claim.to_dict()["requirement"],

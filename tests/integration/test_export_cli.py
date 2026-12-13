@@ -322,6 +322,28 @@ def test_bibtex_round_trip_with_a_brace_aware_reader(
     assert sorted(p.name for p in out.iterdir()) == ["manifest.json", "references.bib"]
 
 
+def test_paper_material_from_a_real_project(
+    project: tuple[Path, str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, _, _ = project
+    out = root / "paper"
+    assert _export(out, "--format", "paper") == ExitCode.OK
+    capsys.readouterr()
+    assert sorted(p.name for p in out.iterdir()) == ["manifest.json", "paper.md"]
+    text = (out / "paper.md").read_text(encoding="utf-8")
+    for heading in (
+        "## 1. What each result rests on",
+        "## 2. Model assumptions",
+        "## 3. Verification and validation",
+        "## 4. Before submission",
+    ):
+        assert heading in text
+    assert "Table 3." in text
+    assert "<script>" not in text
+    manifest = json.loads((out / "manifest.json").read_text())
+    assert manifest["formats"] == ["paper"]
+
+
 def test_same_input_same_bytes(
     project: tuple[Path, str, str], capsys: pytest.CaptureFixture[str]
 ) -> None:

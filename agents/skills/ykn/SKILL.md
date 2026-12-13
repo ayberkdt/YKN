@@ -50,6 +50,10 @@ stated difference (assumption, precision, backend).
 |---|---|
 | How do two methods differ? | `ykn method compare A B` (differences, no ranking) |
 | Which conditions are still unknown for my case? | `ykn method questions METHOD_ID` |
+| Which assumptions does a result rest on? | `ykn trace assumptions RUN OUTPUT`, `ykn method assumptions ID...` |
+| Can I drop an assumption? | `ykn method alternatives METHOD_ID --without COND` (other routes, not equivalent ones) |
+| Can one method feed another? | `ykn method compose A B` (semantic, unit, frame, dtype, shape as declared) |
+| What evidence would settle a claim? | `obligations` of each claim in `ykn evidence audit --json` |
 | Is this claim supported, and under which policy? | `ykn memory explain STORE CLAIM_ID --policy release` |
 | Which results rest on this record? | `ykn memory impact STORE KEY`, `ykn impact NOTE_ID` |
 
@@ -63,6 +67,12 @@ anything else is `unverified_trust` with a `trust_reason`. A condition that
 per step and the assessment nodes. Nothing is run. Write acceptance
 thresholds before you tune anything; changing them after seeing results is a
 protocol revision.
+
+To choose which experiment to run first, write the hypotheses with priors and
+each experiment's cost and error rates in a design file, then
+`python -m ykn.experimental design plan DESIGN.json --budget N`. It ranks by
+expected information gain per cost and marks redundant runs. The priors are
+yours; a gain is not evidence.
 
 ## Execute
 

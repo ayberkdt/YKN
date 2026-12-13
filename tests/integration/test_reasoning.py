@@ -1,0 +1,301 @@
+"""Bounded reasoning over declared contracts (ROADMAP, external review P2).
+
+``assumptions``, ``alternatives`` and ``compose`` over a catalog built from a
+project that is never imported, ``obligations`` over evidence requirements,
+and the CLI commands that print them.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ykn.catalog.build import load_catalog
+from ykn.catalog.query import QueryError
+from ykn.catalog.reasoning import alternatives, assumptions, compose
+from ykn.cli import ENVELOPE_FIELDS, ExitCode, main
+from ykn.evidence.support import MAX_OBLIGATIONS, obligations
+from ykn.tracing import ScientificSession
+
+
+def _cond(cid: str, kind: str, checker: str | None = None) -> str:
+    return (
+        f'{{"id": "{cid}", "kind": "{kind}", "description": "{cid} holds", '
+        f'"checker": {json.dumps(checker) if checker else None}}}'
+    )
+
+
+def _port(name: str, semantic: str, unit: str | None, shape: str = '["n"]') -> str:
+    return (
+        f'{{"name": "{name}", "semantic": "{semantic}", "shape": {shape}, '
+        f'"unit": {json.dumps(unit) if unit else None}}}'
+    )
+
+
+def _method(
+    name: str, operation: str, conditions: list[str], inputs: list[str], outputs: list[str]
+) -> str:
+    return f"""
+@scientific_method(
+    "rs.m.{name}",
+    operation="{operation}",
+    summary="method {name}",
+    inputs=[{", ".join(inputs)}],
+    outputs=[{", ".join(outputs)}],
+    conditions=[{", ".join(conditions)}],
+    capabilities={{"pure": True}},
+    limitations=[],
+    required_claims=[],
+)
+@source("REF-A", where="eq. 1")
+def {name}(x):
+    return x
+"""
+
+
+GAUSS = _cond("A.gaussian", "analytic")
+MEAN_M = [_port("x", "state.mean", "m")]
+MEAN_OUT_M = [_port("y", "state.mean", "m")]
+MODULE = (
+    'raise RuntimeError("never import this module")\n'
+    "from ykn import scientific_method, source\n"
+    + _method(
+        "lin",
+        "uq.mean.propagate",
+        [_cond("A.linear", "analytic"), GAUSS],
+        MEAN_M,
+        MEAN_OUT_M,
+    )
+    + _method(
+        "mc",
+        "uq.mean.propagate",
+        [_cond("C.samples", "executable", "sampling.size")],
+        MEAN_M,
+        MEAN_OUT_M,
+    )
+    + _method("ut", "uq.mean.propagate", [GAUSS, _cond("A.smooth", "analytic")], MEAN_M, MEAN_OUT_M)
+    + _method("km", "units.scale", [], [_port("x", "state.mean", "km")], MEAN_OUT_M)
+    + _method("sym", "units.scale", [], [_port("x", "state.mean", "m", '["k"]')], MEAN_OUT_M)
+    + _method("cov", "uq.cov.propagate", [], [_port("c", "state.covariance", None)], MEAN_OUT_M)
+    + _method("clash", "uq.mean.propagate", [_cond("A.linear", "intended_use")], MEAN_M, MEAN_OUT_M)
+    + '\n@scientific_method("rs.m.bare", operation="uq.mean.propagate")\ndef bare(x):\n'
+    "    return x\n"
+)
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    (tmp_path / "pyproject.toml").write_text('[tool.ykn]\nroots = ["src"]\n', encoding="utf-8")
+    package = tmp_path / "src" / "pkg"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "rs.py").write_text(MODULE, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["catalog", "build"]) == ExitCode.OK
+    return tmp_path
+
+
+@pytest.fixture
+def catalog(project: Path) -> Any:
+    return load_catalog(project / ".science" / "catalog.json")
+
+
+def _json(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, dict[str, Any]]:
+    capsys.readouterr()
+    code = main([*argv, "--json"])
+    document: dict[str, Any] = json.loads(capsys.readouterr().out)
+    assert set(ENVELOPE_FIELDS) <= document.keys()
+    return code, document
+
+
+# --- assumptions -----------------------------------------------------------------------
+
+
+def test_assumptions_join_conditions_by_id(catalog: Any) -> None:
+    found = assumptions(catalog, ["rs.m.lin", "rs.m.ut"])
+    rows = {r["condition_id"]: r for r in found["conditions"]}
+    assert list(rows) == ["A.gaussian", "A.linear", "A.smooth"]
+    assert rows["A.gaussian"]["methods"] == ["rs.m.lin", "rs.m.ut"]
+    assert rows["A.gaussian"]["assessment"] == ["expert_review"]
+    assert found["status"] == "unknown"  # nothing asserted is never pass
+    assert found["undeclared"] == []
+
+
+def test_assumptions_follow_the_known_assertions(catalog: Any) -> None:
+    known = {"A.gaussian": "pass", "A.linear": "pass", "A.smooth": "pass"}
+    assert assumptions(catalog, ["rs.m.lin", "rs.m.ut"], known)["status"] == "pass"
+    known["A.linear"] = "fail"
+    assert assumptions(catalog, ["rs.m.lin", "rs.m.ut"], known)["status"] == "fail"
+
+
+def test_an_undeclared_method_keeps_the_answer_unknown(catalog: Any) -> None:
+    known = {"A.gaussian": "pass", "A.linear": "pass"}
+    found = assumptions(catalog, ["rs.m.lin", "rs.m.bare", "rs.m.nowhere"], known)
+    assert [u["method_id"] for u in found["undeclared"]] == ["rs.m.bare", "rs.m.nowhere"]
+    assert found["status"] == "unknown"
+
+
+def test_one_condition_id_with_two_kinds_is_a_conflict(catalog: Any) -> None:
+    found = assumptions(catalog, ["rs.m.lin", "rs.m.clash"])
+    row = next(r for r in found["conditions"] if r["condition_id"] == "A.linear")
+    assert row["conflict"] is True
+    assert row["kinds"] == ["analytic", "intended_use"]
+
+
+# --- alternatives ---------------------------------------------------------------------
+
+
+def test_alternatives_drop_one_assumption(catalog: Any) -> None:
+    found = alternatives(catalog, "rs.m.lin", "A.gaussian")
+    routes = {r["method_id"]: r for r in found["alternatives"]}
+    assert "rs.m.mc" in routes
+    assert routes["rs.m.mc"]["status"] == "conditional"
+    assert routes["rs.m.mc"]["unknown"] == ["C.samples"]
+    assert routes["rs.m.bare"]["unknown"] == ["contract:incomplete"]
+    assert found["also_assume_it"] == ["rs.m.ut"]
+    assert "rs.m.km" not in routes  # another operation
+    known = {"C.samples": "pass"}
+    routes = {
+        r["method_id"]: r
+        for r in alternatives(catalog, "rs.m.lin", "A.gaussian", known)["alternatives"]
+    }
+    assert routes["rs.m.mc"]["status"] == "compatible"
+
+
+def test_alternatives_need_a_declared_condition(catalog: Any) -> None:
+    with pytest.raises(QueryError, match="does not declare"):
+        alternatives(catalog, "rs.m.lin", "A.smooth")
+    with pytest.raises(QueryError, match="no method"):
+        alternatives(catalog, "rs.m.none", "A.smooth")
+
+
+# --- compose -----------------------------------------------------------------------------
+
+
+def test_compose_matches_semantics_then_unit_frame_and_shape(catalog: Any) -> None:
+    same = compose(catalog, "rs.m.lin", "rs.m.ut")
+    assert same["status"] == "conditional"  # frame and dtype are declared by neither side
+    pair = same["pairs"][0]
+    assert pair["checks"] == {
+        "unit": "pass",
+        "frame": "unknown",
+        "dtype": "unknown",
+        "shape": "pass",
+    }
+    assert same["conditions"] == ["A.gaussian", "A.linear", "A.smooth"]
+    unit = compose(catalog, "rs.m.lin", "rs.m.km")
+    assert unit["status"] == "incompatible"
+    assert unit["pairs"][0]["checks"]["unit"] == "fail"
+    symbolic = compose(catalog, "rs.m.lin", "rs.m.sym")
+    assert symbolic["pairs"][0]["checks"]["shape"] == "unknown"
+    none = compose(catalog, "rs.m.lin", "rs.m.cov")
+    assert none["status"] == "no_connection"
+    assert none["inputs_external"] == ["c"]
+
+
+def test_compose_reports_condition_conflicts_and_refuses_incomplete(catalog: Any) -> None:
+    assert compose(catalog, "rs.m.lin", "rs.m.clash")["condition_conflicts"] == ["A.linear"]
+    with pytest.raises(QueryError, match="no complete contract"):
+        compose(catalog, "rs.m.lin", "rs.m.bare")
+
+
+# --- obligations -------------------------------------------------------------------------
+
+
+def _pass(kind: str) -> dict[str, Any]:
+    return {"kind": kind, "outcome": "pass", "applicability": "applicable"}
+
+
+def test_obligations_are_the_smallest_missing_sets() -> None:
+    requirement = {
+        "any_of": [
+            {"all_of": [{"kind": "formal_proof"}, {"kind": "independent_numerical_test"}]},
+            {"kind": "benchmark"},
+        ]
+    }
+    assert obligations(requirement, [_pass("formal_proof")]) == (
+        [["benchmark"], ["independent_numerical_test"]],
+        False,
+    )
+    assert obligations(requirement, [_pass("benchmark")]) == ([[]], False)
+    stale = {"kind": "formal_proof", "outcome": "pass", "applicability": "stale"}
+    assert obligations({"kind": "formal_proof"}, [stale]) == ([["formal_proof"]], False)
+
+
+def test_obligations_drop_supersets() -> None:
+    requirement = {
+        "any_of": [
+            {"kind": "formal_proof"},
+            {"all_of": [{"kind": "formal_proof"}, {"kind": "benchmark"}]},
+        ]
+    }
+    assert obligations(requirement, []) == ([["formal_proof"]], False)
+
+
+def test_obligations_are_bounded() -> None:
+    kinds = [
+        "reference_existence",
+        "source_text_review",
+        "equation_to_code_review",
+        "analytic_derivation",
+        "formal_proof",
+        "code_test",
+        "independent_numerical_test",
+        "convergence_study",
+        "certified_numeric_bound",
+        "benchmark",
+    ]
+    # Five disjoint choices of two: 2**5 = 32 smallest sets, of which 16 are kept.
+    pairs = [{"any_of": [{"kind": kinds[i]}, {"kind": kinds[i + 1]}]} for i in range(0, 10, 2)]
+    routes, cut = obligations({"all_of": pairs}, [])
+    assert cut is True
+    assert len(routes) == MAX_OBLIGATIONS
+    assert all(len(r) == 5 for r in routes)
+    assert routes == sorted(routes)
+
+
+# --- CLI -----------------------------------------------------------------------------------
+
+
+def test_method_reasoning_commands(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code, doc = _json(capsys, "method", "assumptions", "rs.m.lin", "rs.m.ut")
+    assert code == ExitCode.OK
+    assert doc["command"] == "method assumptions"
+    assert doc["status"] == "unknown"
+    code, doc = _json(capsys, "method", "alternatives", "rs.m.lin", "--without", "A.gaussian")
+    assert code == ExitCode.OK
+    assert "rs.m.mc" in [r["method_id"] for r in doc["alternatives"]]
+    code, doc = _json(capsys, "method", "compose", "rs.m.lin", "rs.m.km")
+    assert code == ExitCode.OK
+    assert doc["status"] == "incompatible"
+    code, doc = _json(capsys, "method", "compose", "rs.m.lin", "rs.m.bare")
+    assert code != ExitCode.OK
+    capsys.readouterr()
+    assert main(["method", "compose", "rs.m.lin", "rs.m.ut"]) == ExitCode.OK
+    text = capsys.readouterr().out
+    assert "rs.m.lin -> rs.m.ut: conditional" in text
+
+
+def test_trace_assumptions_follow_the_lineage(
+    project: Path, catalog: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run = "RUN-00000000000000d2"
+    with ScientificSession(
+        catalog, run_id=run, clock=lambda: None, persist_to=project / ".science" / "runs"
+    ) as s:
+        x = s.input([1.0, 2.0], semantic="state.mean")
+        y = s.apply("rs.m.lin", list, inputs=(x,))
+        z = s.apply("rs.m.mc", list, inputs=(x,))
+        s.output("y", y)
+        s.output("z", z)
+    code, doc = _json(capsys, "trace", "assumptions", run, "y")
+    assert doc["command"] == "trace assumptions"
+    assert [r["condition_id"] for r in doc["conditions"]] == ["A.gaussian", "A.linear"]
+    assert code == (ExitCode.OK if doc["trace_complete"] else ExitCode.INCOMPLETE)
+    code, doc = _json(capsys, "trace", "assumptions", run, "z")
+    assert [r["condition_id"] for r in doc["conditions"]] == ["C.samples"]
+    code, doc = _json(capsys, "trace", "assumptions", run, "nope")
+    assert code != ExitCode.OK

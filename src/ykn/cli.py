@@ -168,6 +168,7 @@ from ykn.catalog.query import (
     show_method,
 )
 from ykn.catalog.questions import DEFAULT_QUESTION_LIMIT, generate_questions, parse_known
+from ykn.catalog.reasoning import alternatives, assumptions, compose
 from ykn.catalog.survey import render_text, survey
 from ykn.catalog.workflows import (
     DEFAULT_CANDIDATES_PER_STEP,
@@ -1306,6 +1307,112 @@ def _cmd_trace_lineage(args: argparse.Namespace) -> _Reply:
     return _Reply(code, payload, lines, warnings)
 
 
+def _assumption_lines(found: Mapping[str, Any], head: str) -> list[str]:
+    lines = [
+        f"{head}: {found['status']} ({len(found['conditions'])} condition(s); "
+        "declared assumptions, not evidence)"
+    ]
+    for row in found["conditions"]:
+        flag = (
+            "  CONFLICT: declared with kinds " + "/".join(row["kinds"]) if row["conflict"] else ""
+        )
+        lines.append(
+            f"  [{row['check']}] {row['condition_id']} ({'/'.join(row['assessment'])})"
+            f"  by {', '.join(row['methods'])}{flag}"
+        )
+    lines.extend(f"  undeclared: {u['method_id']} ({u['reason']})" for u in found["undeclared"])
+    return lines
+
+
+def _cmd_method_assumptions(args: argparse.Namespace) -> _Reply:
+    known = _read_known(args.known)
+    catalog, warnings = _open_catalog(args)
+    try:
+        found = assumptions(catalog, args.ids, known)
+    except QueryError as exc:
+        raise _CommandError(exc.message, kind=exc.kind, warnings=warnings) from None
+    payload = {"command": "method assumptions", **found}
+    lines = _assumption_lines(found, ", ".join(args.ids))
+    return _Reply(ExitCode.OK, payload, lines, warnings, None, catalog.digest)
+
+
+def _cmd_method_alternatives(args: argparse.Namespace) -> _Reply:
+    known = _read_known(args.known)
+    catalog, warnings = _open_catalog(args)
+    try:
+        found = alternatives(catalog, args.id, args.without, known)
+    except QueryError as exc:
+        raise _CommandError(exc.message, kind=exc.kind, warnings=warnings) from None
+    payload = {"command": "method alternatives", **found}
+    lines = [
+        f"{found['operation']} without {args.without}: "
+        f"{len(found['alternatives'])} other route(s); not equivalent routes"
+    ]
+    for row in found["alternatives"]:
+        lines.append(f"  [{row['status']}] {row['method_id']}")
+        if row["unknown"]:
+            lines.append(f"      unknown: {', '.join(row['unknown'])}")
+        if row["failed"]:
+            lines.append(f"      fails: {', '.join(row['failed'])}")
+    if found["also_assume_it"]:
+        lines.append(f"also assume it: {', '.join(found['also_assume_it'])}")
+    if found["alternatives"]:
+        lines.append(f"Next: ykn method compare {args.id} {found['alternatives'][0]['method_id']}")
+    return _Reply(ExitCode.OK, payload, lines, warnings, None, catalog.digest)
+
+
+def _cmd_method_compose(args: argparse.Namespace) -> _Reply:
+    catalog, warnings = _open_catalog(args)
+    try:
+        found = compose(catalog, args.a, args.b)
+    except QueryError as exc:
+        raise _CommandError(exc.message, kind=exc.kind, warnings=warnings) from None
+    payload = {"command": "method compose", **found}
+    lines = [f"{args.a} -> {args.b}: {found['status']} (as declared; nothing was run)"]
+    for pair in found["pairs"]:
+        checks = ", ".join(f"{k} {v}" for k, v in sorted(pair["checks"].items()))
+        lines.append(f"  [{pair['status']}] {pair['output']} -> {pair['input']}  ({checks})")
+    if found["inputs_external"]:
+        lines.append(f"inputs from elsewhere: {', '.join(found['inputs_external'])}")
+    if found["condition_conflicts"]:
+        lines.append(f"condition conflicts: {', '.join(found['condition_conflicts'])}")
+    lines.append(
+        f"rests on {len(found['conditions'])} condition(s): "
+        + (", ".join(found["conditions"]) or "(none)")
+    )
+    return _Reply(ExitCode.OK, payload, lines, warnings, None, catalog.digest)
+
+
+def _cmd_trace_assumptions(args: argparse.Namespace) -> _Reply:
+    document, warnings = _load_trace(args)
+    known = _read_known(args.known)
+    try:
+        report = lineage_report(document, args.output)
+    except LineageError as exc:
+        raise _CommandError(str(exc), kind="output_not_found") from None
+    catalog, more = _open_catalog(args)
+    methods = list(report["methods"]) + list(report["possible_methods"])
+    try:
+        found = assumptions(catalog, methods, known)
+    except QueryError as exc:
+        raise _CommandError(exc.message, kind=exc.kind, warnings=warnings + more) from None
+    complete = bool(report["trace_complete"])
+    code = ExitCode.OK if complete else ExitCode.INCOMPLETE
+    payload = {
+        "command": "trace assumptions",
+        "output": args.output,
+        "trace_complete": complete,
+        "possible_methods": report["possible_methods"],
+        **found,
+    }
+    lines = _assumption_lines(found, f"{args.output} in {document['run_id']}")
+    if not complete:
+        lines.append(
+            "lineage INCOMPLETE: the output may rest on more (" + ", ".join(report["reasons"]) + ")"
+        )
+    return _Reply(code, payload, lines, warnings + more, None, catalog.digest)
+
+
 # --- export, questions and workflow templates (P5) --------------------------------------
 
 _MAX_KNOWN_BYTES: Final = 1024 * 1024
@@ -2164,6 +2271,40 @@ def build_parser() -> argparse.ArgumentParser:
     config_option(sub)
     plain(sub, "method questions", _cmd_method_questions)
 
+    def known_option(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument(
+            "--known",
+            default=None,
+            metavar="FILE",
+            help="JSON object of known conditions (COND -> check or {check, reason})",
+        )
+
+    text = "the conditions one or more methods rest on, joined by condition id (not evidence)"
+    sub = actions.add_parser("assumptions", help=text, description=text)
+    sub.add_argument("ids", metavar="METHOD_ID", nargs="+")
+    known_option(sub)
+    catalog_option(sub, "catalog file")
+    config_option(sub)
+    rebuild_option(sub)
+    plain(sub, "method assumptions", _cmd_method_assumptions)
+    text = "methods of the same operation that do not rest on one condition"
+    sub = actions.add_parser("alternatives", help=text, description=text)
+    sub.add_argument("id", metavar="METHOD_ID")
+    sub.add_argument("--without", required=True, metavar="COND", help="condition to drop")
+    known_option(sub)
+    catalog_option(sub, "catalog file")
+    config_option(sub)
+    rebuild_option(sub)
+    plain(sub, "method alternatives", _cmd_method_alternatives)
+    text = "whether the outputs of one method can feed the inputs of another (as declared)"
+    sub = actions.add_parser("compose", help=text, description=text)
+    sub.add_argument("a", metavar="METHOD_ID")
+    sub.add_argument("b", metavar="METHOD_ID")
+    catalog_option(sub, "catalog file")
+    config_option(sub)
+    rebuild_option(sub)
+    plain(sub, "method compose", _cmd_method_compose)
+
     text = "hand-written workflow templates and their deterministic plans (nothing is run)"
     group = commands.add_parser("workflow", help=text, description=text)
     actions = group.add_subparsers(dest="action", metavar="<action>")
@@ -2264,6 +2405,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="output_lineage (default) or executed (the call-level baseline; no OUTPUT)",
     )
     plain(sub, "trace lineage", _cmd_trace_lineage)
+    text = (
+        "the declared conditions one output rests on, through the methods of its lineage "
+        "(exit 3 when the trace is incomplete)"
+    )
+    sub = actions.add_parser("assumptions", help=text, description=text)
+    runs_option(sub)
+    sub.add_argument("output", metavar="OUTPUT", help="output name")
+    sub.add_argument(
+        "--known", default=None, metavar="FILE", help="JSON object of known conditions"
+    )
+    sub.add_argument("--catalog", default=None, metavar="FILE", help="catalog file")
+    sub.add_argument("--no-rebuild-check", action="store_true", help="skip the rebuild comparison")
+    plain(sub, "trace assumptions", _cmd_trace_assumptions)
 
     text = (
         "survey a repository with no configuration: public functions, references and "

@@ -2,6 +2,12 @@
 
 ## Yayımlanmamış
 
+### Akıl yürütme, deney planlama ve makale çıktısı (13 Aralık 2026)
+
+- **Sınırlı akıl yürütme (P2):** `ykn trace assumptions RUN OUTPUT` ve `ykn method assumptions` bir sonucun ya da yöntemlerin dayandığı koşulları kimliğe göre birleştirir; `ykn method alternatives --without` bir varsayımı bildirmeyen yolları, `ykn method compose` iki yöntemin port uyumunu verir; `ykn evidence audit` her iddia için en küçük eksik kanıt kümelerini (`obligations`) yazar. Hiçbir yanıt kanıt değildir.
+- **Deney planlama (P4, deneysel):** `python -m ykn.experimental design plan` ikili hipotezler için beklenen bilgi kazancını (bit) tam hesaplar, kazanç/maliyet ile açgözlü plan kurar ve gereksiz tekrarları ayırır. Önseller ve hata oranları kullanıcınındır.
+- **Makale çıktısı (P6):** `ykn export --format paper` `paper.md` yazar: sonuç başına dayanak, varsayım tablosu, V&V matrisi ve gönderim öncesi açık maddeler.
+
 ### İlk bakış ve kurulum (13 Aralık 2026)
 
 - **`observe_code`:** işlem başına çalışan proje işlevlerini (`executed`, eksiksizlik bayraklı), işlem dışında çalışanları (`executed_outside`), `executed_functions` ve `change_effect` ile etki kararını kaydeder (`provenance/05_tracing.md`). Küme koşu kapsamlıdır: soy kapsamlı kural `functools.cache` ile dolan önbellekte etkilenen çıktıyı etkilenmemiş sayıyordu (Uncertis E03, regresyon testi var). Önekle eşleşen modül oturumdan önce içe aktarılmışsa kayıt eksiktir. Uncertis pilotunda düzenlenen 11 işlevin hepsi çalıştığından dinamik kayıt yanlış alarmı düşürmedi.

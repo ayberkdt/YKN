@@ -75,6 +75,17 @@ Bir kapının tipi anlamsal sınıf, biçim kısıtı, birim, çerçeve, zaman �
 
 `FisherInformation` kendiliğinden `ParameterCovariance` değildir: tersinirlik ve yorum (Cramér–Rao alt sınırı mı, örnekleme kovaryansı mı) koşulları sağlanmalıdır. İş akışı bileşimi dönüşüm ya da değerlendirme düğümü önerebilir; aynı biçimdeki iki matrisi hiçbir zaman eş saymaz.
 
+### Sınırlı akıl yürütme (`ykn.catalog.reasoning`)
+
+Bildirilmiş sözleşmeler üzerinde dört soru yanıtlanır; hiçbir şey çalıştırılmaz ya da ispatlanmaz, yanıt kanıt değildir:
+
+- **Bu sonuç hangi varsayıma dayanıyor?** `ykn trace assumptions RUN ÇIKTI` çıktının soyundaki yöntemlerin koşullarını kimliğe göre birleştirir; `ykn method assumptions` aynısını yöntem listesi için yapar. Sözleşmesi eksik yöntem `undeclared` listesine girer ve sonuç `unknown` kalır; aynı koşul kimliği iki türle bildirilmişse `conflict` işaretlenir. Soy eksikse komut 3 ile çıkar.
+- **Bu varsayım kaldırılabilir mi?** `ykn method alternatives ID --without KOŞUL` aynı `operation` için o koşulu bildirmeyen yöntemleri `known` altındaki eşleşme sınıfıyla verir. Başka yol eşdeğer yol değildir.
+- **İki yöntem birleştirilebilir mi?** `ykn method compose A B` A'nın çıktılarını aynı `semantic` taşıyan B girdileriyle eşler; `unit`, `frame`, `dtype` eşitse `pass`, bir yanda yoksa `unknown`, farklıysa `fail`; şekilde iki farklı simgesel eksen `unknown`, iki farklı sayı `fail`dir. Bileşik, iki yöntemin koşullarının birleşimine dayanır.
+- **İspat için ne eksik?** `ykn evidence audit` her iddia için `obligations` verir: gereksinimi karşılayacak en küçük kanıt türü kümeleri (üst kümesi olan seçenek atılır, en çok 16 seçenek, kesilirse `truncated`). Uygulanabilir bir `fail` varken gereksinimi karşılamak iddiayı `review_required` yapar.
+
+Koşullar arasında olumsuzlama ya da çıkarım kuralı yoktur; iki koşulun birbirini dışladığını ya da birinin ötekini gerektirdiğini bu katman bilmez. Datalog, SMT ya da Lean yükümlülükleriyle genişletme ayrı bir tasarım kararıdır.
+
 ## Değerlendirme arayüzü
 
 `assess(method_id, inputs_summary, assertions, scope)` her koşul için durum, gerekçe ve güvenliyse gözlenen değeri döndürür; ham veri varsayılan olarak döndürülmez. `find` yalnızca bildirilmiş alanları kullanır: `positive_weights=true` isteği, adından çıkarımla değil yöntemin `capabilities` alanıyla eşleşir.

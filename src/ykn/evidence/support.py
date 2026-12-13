@@ -41,6 +41,7 @@ __all__ = [
     "Requirement",
     "claim_status",
     "leaf_kinds",
+    "obligations",
     "satisfied",
     "validate_requirement",
 ]
@@ -133,6 +134,57 @@ def satisfied(
     """
     validate_requirement(requirement)
     return _satisfied(requirement, evidence)
+
+
+#: Most alternatives :func:`obligations` keeps (smallest first).
+MAX_OBLIGATIONS: Final = 16
+
+
+def _minimal(sets: set[frozenset[str]]) -> set[frozenset[str]]:
+    return {s for s in sets if not any(o < s for o in sets)}
+
+
+def _bounded(sets: set[frozenset[str]]) -> tuple[set[frozenset[str]], bool]:
+    kept = sorted(_minimal(sets), key=lambda s: (len(s), sorted(s)))
+    return set(kept[:MAX_OBLIGATIONS]), len(kept) > MAX_OBLIGATIONS
+
+
+def _obligations(
+    requirement: Requirement, evidence: Sequence[Mapping[str, Any]]
+) -> tuple[set[frozenset[str]], bool]:
+    if "kind" in requirement:
+        kind = requirement["kind"]
+        met = any(e["kind"] == kind and _counts(e) and e["outcome"] == "pass" for e in evidence)
+        return {frozenset() if met else frozenset({kind})}, False
+    parts = [_obligations(r, evidence) for r in requirement.get("all_of") or requirement["any_of"]]
+    cut = any(c for _, c in parts)
+    if "any_of" in requirement:
+        merged, more = _bounded(set().union(*(s for s, _ in parts)))
+        return merged, cut or more
+    product: set[frozenset[str]] = {frozenset()}
+    for sets, _ in parts:
+        product, more = _bounded({a | b for a in product for b in sets})
+        cut = cut or more
+    return product, cut
+
+
+def obligations(
+    requirement: Requirement, evidence: Sequence[Mapping[str, Any]]
+) -> tuple[list[list[str]], bool]:
+    """The smallest sets of evidence kinds whose applicable ``pass`` would meet the requirement.
+
+    Each alternative is a sorted list of kinds still missing; no alternative is
+    a superset of another, and they are ordered by size, then by name. A met
+    requirement gives ``[[]]`` (one alternative, nothing missing). At most
+    :data:`MAX_OBLIGATIONS` alternatives are kept; the flag says whether any
+    were cut. An obligation says what would meet the requirement, not that the
+    claim would then be ``supported``: an applicable ``fail`` still makes it
+    ``review_required`` (:func:`claim_status`).
+    """
+    validate_requirement(requirement)
+    sets, cut = _obligations(requirement, evidence)
+    ordered = sorted(sets, key=lambda s: (len(s), sorted(s)))
+    return [sorted(s) for s in ordered], cut
 
 
 def claim_status(

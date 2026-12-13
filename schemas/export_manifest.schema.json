@@ -15,7 +15,7 @@
     "policy": {"enum": ["development", "release"]},
     "run_ids": {"type": "array", "items": {"type": "string", "pattern": "^RUN-[0-9a-f]{16}$"}},
     "catalog_digest": {"type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}$"},
-    "formats": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["json", "bibtex", "markdown", "prov", "ro-crate"]}},
+    "formats": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["json", "bibtex", "markdown", "paper", "prov", "ro-crate"]}},
     "files": {
       "type": "array", "minItems": 1,
       "items": {

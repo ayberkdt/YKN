@@ -30,12 +30,15 @@ run-evidence/
   revalidation.json        # varsa gereken eylemler
   environment.json         # tekrar üretim bilgisi
   audit.md                 # insan için rapor
+  paper.md                 # makale için yöntem ve V&V tabloları (--format paper)
   ro-crate-metadata.json   # isteğe bağlı
 ```
 
 Varsayılan paket yalnızca üstveri içerir; ham girdi ve dosyalar açık istek ve izinle eklenir. Hassas verinin özeti bilgi sızdırabildiğinden paket herkese açık ve özel olmak üzere iki profilde üretilir. Dosya yolları görelidir ve dizin dışına çıkamaz. Markdown raporu HTML ya da betik çalıştırmaz; güvenilmeyen metin kaçışlanır.
 
 Kaynakçada yayın, yazılım ve veri ayrı atıflanır. Soy kümesi kendiliğinden kaynakça değildir; kaynakçaya girecek kayıtları kullanıcı seçer. Aynı DOI tekilleştirilir, birden çok konum korunur; BibTeX alanı uydurulmaz. Rapor çözülmemiş kaynak çatışmalarını, desteklenmeyen yöntemleri ve iz boşluklarını listeler.
+
+`paper.md` aynı anlık görüntüden dört tablo üretir: her sonucun dayandığı yöntem, kaynak (konumuyla), varsayım ve commit; kimliğe göre birleştirilmiş model varsayımları; iddia × kanıt türü doğrulama matrisi; gönderim öncesi açık maddeler (desteklenmeyen iddia ve onu kapatacak en küçük kanıt kümeleri, konumsuz atıf, depoda olmayan kaynak, eksik soy). Her tablonun üstündeki başlık tablonun gösterdiğini sayıyla söyler; sorunlu satırlar önce gelir; değer yoksa `—` yazılır. Metin yazar için taslaktır, hiçbir koşulu değerlendirmez.
 
 ## Rapor bölümleri
 

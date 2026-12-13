@@ -24,11 +24,11 @@ Bir dış değerlendirme F0 acil sorunlarını, P0–P6 geliştirmelerini ve ür
 | F0-8 Eski README durumları | verified in scope | CI çalıştırması 49124483154'e göre güncellendi |
 | P0 `ykn scan` | verified in scope | Uncertis ağacında yaklaşık 50 sn; her öğe `unreviewed` |
 | P1 Statik + dinamik etki | not validated | `change_effect` üç sonuç verir; kazanç ölçülmedi (yukarıda F0-5) |
-| P2 Koşul akıl yürütme motoru | pending | Başlanmadı; sınırlı bir koşul cebiri için tasarım ve karşı örnek araması gerekir |
+| P2 Koşul akıl yürütme motoru | implemented | Sınırlı sürüm: `ykn trace assumptions`, `ykn method assumptions`, `method alternatives`, `method compose`, audit'te `obligations` ([sözleşme](provenance/02_contracts.md)); olumsuzlama ve çıkarım kuralı yok, SMT/Datalog/Lean yükümlülüğü yok |
 | P3 Boşluk ayrımı | implemented | `ykn scan` depo ve kaynakça boşluklarını ayırır; kanıt boşluğu `ykn evidence audit` ile, birleşik rapor yok |
-| P4 Deney planlama (bilgi kazancı / maliyet) | pending | Başlanmadı; P7 planlayıcısı maliyet kullanır, bilgi kazancı modeli yok |
+| P4 Deney planlama (bilgi kazancı / maliyet) | implemented | Deneysel: `python -m ykn.experimental design plan`, ikili hipotezlerde tam karşılıklı bilgi, açgözlü plan, gereksiz tekrar ([yeniden doğrulama](provenance/07_revalidation.md)); önseller kullanıcının, duyarlılık analizi ve ilişkili hipotez yok; gerçek bir araştırmada kullanılmadı |
 | P5 Ajan entegrasyonu | implemented | [Ajan becerisi](agents/skills/ykn/SKILL.md) var olan komutlarla döngüyü kurar ve yalnızca öneri yazar; MCP sunucusu MVP dışı (aşağıda) |
-| P6 Yayın yardımcısı | pending | `ykn export` BibTeX, RO-Crate ve Markdown denetim raporu üretir; denklem başına kaynakça, varsayım tablosu ve V&V matrisi yok |
+| P6 Yayın yardımcısı | implemented | `ykn export --format paper` → `paper.md`: sonuç başına dayanak, varsayım tablosu, V&V matrisi, gönderim öncesi eksikler ([birlikte çalışabilirlik](provenance/08_interop.md)); LaTeX çıktısı yok |
 | İngilizce hızlı başlangıç, demo depo, Jupyter | pending | README hızlı başlangıcı İngilizce; demo depo ve Jupyter örneği yok |
 
 ## Fazlar

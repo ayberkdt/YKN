@@ -11,6 +11,7 @@
     error_budget.json        "not established" until phase P6               (json)
     environment.json         reproduction information                       (json)
     audit.md                 the human report                               (markdown)
+    paper.md                 methods and V&V tables for a paper draft       (paper)
     prov.jsonld              W3C PROV-O mapping                             (prov)
     ro-crate-metadata.json   RO-Crate 1.1 metadata                          (ro-crate)
 
@@ -51,6 +52,7 @@ from ykn.adapters.rocrate import (
 )
 from ykn.reporting.bibtex import to_bibtex
 from ykn.reporting.markdown import to_markdown
+from ykn.reporting.paper import to_paper
 from ykn.reporting.snapshot import EXPORT_SCHEMA_VERSION, ExportError
 
 __all__ = [
@@ -64,7 +66,7 @@ __all__ = [
     "write_package",
 ]
 
-FORMATS: Final = ("json", "bibtex", "markdown", "prov", "ro-crate")
+FORMATS: Final = ("json", "bibtex", "markdown", "paper", "prov", "ro-crate")
 FORMAT_FILES: Final[Mapping[str, tuple[str, ...]]] = {
     "json": (
         "citations.json",
@@ -76,6 +78,7 @@ FORMAT_FILES: Final[Mapping[str, tuple[str, ...]]] = {
     ),
     "bibtex": ("references.bib",),
     "markdown": ("audit.md",),
+    "paper": ("paper.md",),
     "prov": ("prov.jsonld",),
     "ro-crate": (METADATA_FILE,),
 }
@@ -188,6 +191,8 @@ def render_files(
         files["references.bib"] = text.encode("utf-8")
     if "markdown" in formats:
         files["audit.md"] = to_markdown(snapshot, purpose=purpose).encode("utf-8")
+    if "paper" in formats:
+        files["paper.md"] = to_paper(snapshot).encode("utf-8")
     if "prov" in formats:
         files["prov.jsonld"] = _json_bytes(to_prov(snapshot))
     return files, warnings

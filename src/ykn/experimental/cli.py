@@ -9,6 +9,7 @@ Experimental: no stability promise. Run it as a module::
                                                  [--mandatory-full-suite] [--certified] [--json]
     python -m ykn.experimental revalidate assess --graph G.json --changed C.json --actions A.json
                                                  --outcomes O.json [plan options] [--json]
+    python -m ykn.experimental design plan DESIGN.json [--budget X] [--json]
 
 Why not ``ykn impact --changed``. architecture/02_sdk_design.md sketches
 ``scievidence impact --changed changed.json``, but ``ykn impact <id>`` has
@@ -46,6 +47,7 @@ from typing import Any, Final
 from ykn._core.canonical import loads_strict
 from ykn._core.enums import Outcome, PlanStrategy, RevalidationVerdict
 from ykn._core.errors import YknError
+from ykn.experimental.design import parse_design, plan_experiments
 from ykn.experimental.events import parse_events
 from ykn.experimental.graph import load_graph
 from ykn.experimental.impact import analyze_impact, needs_revalidation
@@ -192,6 +194,36 @@ def _cmd_assess(args: argparse.Namespace) -> tuple[int, dict[str, Any], list[str
     return code, payload, lines, list(assessment["reasons"])
 
 
+def _cmd_design(args: argparse.Namespace) -> tuple[int, dict[str, Any], list[str], list[str]]:
+    if args.budget is not None and not args.budget > 0:
+        raise _Failure("--budget must be positive", kind="bad_arguments", code=_USAGE)
+    try:
+        design = parse_design(_read(args.design, "design"))
+    except ValueError as exc:
+        raise _Failure(str(exc), kind="schema_error", code=_USAGE) from None
+    plan = plan_experiments(design, args.budget)
+    unit = plan["unit"]
+    lines = [
+        f"prior uncertainty {plan['prior_entropy_bits']:.3f} bits over "
+        f"{len(design.priors)} hypothesis(es)",
+        "ranking (gain on its own / cost):",
+    ]
+    lines += [
+        f"  {r['experiment_id']}: {r['gain_bits']:.3f} bits, {r['cost']:g} {unit}"
+        for r in plan["ranking"]
+    ]
+    lines += [f"redundant: {r['experiment_id']} ({r['reason']})" for r in plan["redundant"]]
+    lines += [
+        f"plan {i}: {s['experiment_id']} +{s['marginal_gain_bits']:.3f} bits "
+        f"(total {s['cumulative_gain_bits']:.3f} bits, {s['cumulative_cost']:g} {unit})"
+        for i, s in enumerate(plan["plan"], 1)
+    ]
+    if plan["left_out"]:
+        lines.append(f"left out: {', '.join(plan['left_out'])}")
+    lines.append("priors and error rates are your numbers; a gain is not evidence")
+    return _OK, {"command": "design plan", "plan": plan}, lines, []
+
+
 def _emit(payload: Mapping[str, Any], warnings: Sequence[str]) -> None:
     document = {
         "schema_version": RESPONSE_SCHEMA_VERSION,
@@ -247,6 +279,15 @@ def build_parser() -> argparse.ArgumentParser:
             help=f"size limit of the exact search (default {MAX_EXACT_ACTIONS})",
         )
 
+    text = "experiment planning by expected information gain per cost (your priors)"
+    design = groups.add_parser("design", help=text, description=text)
+    design_actions = design.add_subparsers(dest="action", metavar="<action>")
+    sub = design_actions.add_parser("plan", help="rank experiments and choose a greedy plan")
+    sub.add_argument("design", metavar="DESIGN", help="design JSON (ykn.experimental.design)")
+    sub.add_argument("--budget", type=float, default=None, help="overrides the design's budget")
+    sub.add_argument("--json", action="store_true", help="print one JSON response")
+    sub.set_defaults(handler=_cmd_design, name="design plan")
+
     sub = actions.add_parser("impact", help="impact report of the change events")
     common(sub)
     sub.add_argument("--all", action="store_true", help="list unaffected results too")
@@ -273,7 +314,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not hasattr(args, "handler"):
         parser.print_usage(sys.stderr)
         print(
-            "python -m ykn.experimental: error: give 'revalidate impact|plan|assess'",
+            "python -m ykn.experimental: error: give 'revalidate impact|plan|assess' "
+            "or 'design plan'",
             file=sys.stderr,
         )
         return _USAGE
