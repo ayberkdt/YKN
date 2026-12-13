@@ -106,6 +106,7 @@ from ykn.catalog.calls import CallIndex  # noqa: E402
 from ykn.catalog.scan import ast_digest  # noqa: E402
 from ykn.evidence.store import EvidenceLog, derive_states  # noqa: E402
 from ykn.evidence.subject import subject_revision  # noqa: E402
+from ykn.experimental.confirm import confirm_impact, parse_junit  # noqa: E402
 from ykn.experimental.events import ChangeEvent  # noqa: E402
 from ykn.experimental.graph import GraphBuilder  # noqa: E402
 from ykn.experimental.impact import analyze_impact, needs_revalidation  # noqa: E402
@@ -922,7 +923,9 @@ def run_cases(root: Path, cases: list[str], junit: Path) -> dict[str, Any]:
         command, cwd=root, capture_output=True, text=True, env=_env(root), check=False, timeout=1800
     )
     outcomes = dict.fromkeys(cases, "not_run")
+    product: dict[str, str] = {}
     if junit.is_file():
+        product = parse_junit(junit.read_bytes())  # what ``revalidate confirm`` reads
         for case in ET.parse(junit).getroot().iter("testcase"):
             key = f"{case.get('classname')}::{case.get('name')}"
             if key not in outcomes:
@@ -935,7 +938,7 @@ def run_cases(root: Path, cases: list[str], junit: Path) -> dict[str, Any]:
             else:
                 outcomes[key] = "passed"
         junit.unlink()
-    return {"exit_code": done.returncode, "outcomes": outcomes}
+    return {"exit_code": done.returncode, "outcomes": outcomes, "junit": product}
 
 
 # --- impact -----------------------------------------------------------------------------------
@@ -1208,13 +1211,28 @@ def impact_pilot(
                 f"output:{dynamic['run_id']}/{r['output']}": r["outcome"]
                 for r in rerun["comparison"]["outputs"]
             }
-            confirmed = dict(flags_of["dynamic_symbol"])
             for node in output_nodes:
                 found = digest_outcome.get(node, "undetermined")
-                if found == "unchanged":
-                    confirmed[node] = False
                 key = f"digest_{found}/value_{'changed' if truth[node] else 'unchanged'}"
                 agreement[key] = agreement.get(key, 0) + 1
+            # the product command's logic: ``revalidate confirm`` with runs and JUnit files
+            predicted = {
+                "results": [
+                    {"node": n, "status": "stale_evidence" if flag else "unaffected"}
+                    for n, flag in flags_of["dynamic_symbol"].items()
+                ]
+            }
+            found_confirm = confirm_impact(
+                predicted,
+                rerun["comparison"],
+                cases={c.split(":", 1)[1]: cases.get(c.split(":", 1)[1], []) for c in claims},
+                tests_before=baseline_cases["junit"],
+                tests_after=outcome["junit"],
+            )
+            confirmed = dict(flags_of["dynamic_symbol"])
+            for row in [*found_confirm["outputs"], *found_confirm["claims"]]:
+                if row["verdict"] == "cleared":
+                    confirmed[row["node"]] = False
             cell = {
                 "outputs": score({n: confirmed[n] for n in output_nodes}, truth),
                 "claims": score({n: confirmed[n] for n in claims}, truth),
@@ -1223,6 +1241,8 @@ def impact_pilot(
                 "events": verdicts["dynamic_symbol"]["events"],
                 "rerun_seconds": rerun["seconds"],
                 "digest_vs_value": dict(sorted(agreement.items())),
+                "confirm_counts": found_confirm["counts"],
+                "untouched": len(found_confirm["untouched"]),
                 "flagged": cell,
                 "reached": cell,
             }

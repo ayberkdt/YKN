@@ -47,7 +47,7 @@ from typing import Any, Final
 from ykn._core.canonical import loads_strict
 from ykn._core.enums import Outcome, PlanStrategy, RevalidationVerdict
 from ykn._core.errors import YknError
-from ykn.experimental.confirm import confirm_impact
+from ykn.experimental.confirm import confirm_impact, parse_cases, parse_junit
 from ykn.experimental.design import parse_design, plan_experiments, sensitivity
 from ykn.experimental.events import parse_events
 from ykn.experimental.graph import load_graph
@@ -171,29 +171,71 @@ def _run(path: str, what: str) -> dict[str, Any]:
         raise _Failure(f"{what} {path}: {exc}", kind="schema_error", code=_USAGE) from None
 
 
+def _raw(path: str, what: str) -> bytes:
+    file = Path(path)
+    try:
+        if file.is_symlink():
+            raise _Failure(f"{what} {path} is a symbolic link", kind="bad_input", code=_USAGE)
+        data = file.read_bytes()
+    except FileNotFoundError:
+        raise _Failure(f"{what} {path} not found", kind="file_not_found", code=_USAGE) from None
+    except OSError as exc:
+        raise _Failure(f"{what} {path}: {exc}", kind="unreadable", code=_INCOMPLETE) from None
+    if len(data) > MAX_INPUT_BYTES:
+        raise _Failure(
+            f"{what} {path} exceeds {MAX_INPUT_BYTES} bytes", kind="too_large", code=_USAGE
+        )
+    return data
+
+
 def _cmd_confirm(args: argparse.Namespace) -> tuple[int, dict[str, Any], list[str], list[str]]:
     from ykn.tracing.compare import compare_runs
 
+    runs = (args.before, args.after)
+    tests = (args.cases, args.tests_before, args.tests_after)
+    if runs.count(None) == 1 or 0 < tests.count(None) < 3 or (None in runs and None in tests):
+        raise _Failure(
+            "give --before with --after, and/or --cases with --tests-before and --tests-after",
+            kind="bad_arguments",
+            code=_USAGE,
+        )
+    if args.repeat is not None and args.before is None:
+        raise _Failure("--repeat needs --before and --after", kind="bad_arguments", code=_USAGE)
     report = _impact(args)
-    repeat = None if args.repeat is None else _run(args.repeat, "repeat run")
-    comparison = compare_runs(
-        _run(args.before, "before run"), _run(args.after, "after run"), repeat
-    )
-    found = confirm_impact(report, comparison)
-    counts = found["counts"]
+    comparison = None
+    if args.before is not None:
+        repeat = None if args.repeat is None else _run(args.repeat, "repeat run")
+        comparison = compare_runs(
+            _run(args.before, "before run"), _run(args.after, "after run"), repeat
+        )
+    found_tests: dict[str, Any] = {}
+    if args.cases is not None:
+        try:
+            found_tests = {
+                "cases": parse_cases(_read(args.cases, "cases")),
+                "tests_before": parse_junit(_raw(args.tests_before, "tests before")),
+                "tests_after": parse_junit(_raw(args.tests_after, "tests after")),
+            }
+        except ValueError as exc:
+            raise _Failure(str(exc)[:2000], kind="schema_error", code=_USAGE) from None
+    found = confirm_impact(report, comparison, **found_tests)
     lines = [
-        f"{r['node']}: {r['verdict']} (predicted {r['predicted']}, re-run {r['rerun']})"
-        for r in found["outputs"]
+        f"{r['node']}: {r['verdict']} (predicted {r['predicted']}; {r['reason']})"
+        for r in [*found["outputs"], *found["claims"]]
         if r["verdict"] != "cleared" or args.all
     ]
-    lines.append(
-        f"{len(found['outputs'])} flagged output(s) of {found['run']}: "
-        f"{counts['confirmed']} confirmed, {counts['still_flagged']} still flagged, "
-        f"{counts['cleared']} cleared by the re-run"
-    )
+    for section in ("outputs", "claims"):
+        counts = found["counts"][section]
+        if found[section]:
+            where = f" of {found['run']}" if section == "outputs" else ""
+            lines.append(
+                f"{len(found[section])} flagged {section[:-1]}(s){where}: "
+                f"{counts['confirmed']} confirmed, {counts['still_flagged']} still flagged, "
+                f"{counts['cleared']} cleared by the re-run"
+            )
     if found["untouched"]:
         lines.append(f"{len(found['untouched'])} other flagged result(s) keep the predicted status")
-    lines.append("cleared for the recorded inputs only")
+    lines.append("outputs: recorded inputs only; claims: what their registered tests check")
     payload = {"command": "revalidate confirm", "comparison": comparison, "confirmation": found}
     return _OK, payload, lines, list(report["full_suite_reasons"])
 
@@ -356,12 +398,19 @@ def build_parser() -> argparse.ArgumentParser:
     common(sub)
     sub.add_argument("--all", action="store_true", help="list unaffected results too")
     sub.set_defaults(handler=_cmd_impact, name="revalidate impact")
-    sub = actions.add_parser(
-        "confirm", help="clear flagged outputs a re-run reproduced bit for bit"
-    )
+    sub = actions.add_parser("confirm", help="clear flagged outputs and claims a re-run reproduced")
     common(sub)
-    sub.add_argument("--before", required=True, metavar="FILE", help="the recorded run (graph's)")
-    sub.add_argument("--after", required=True, metavar="FILE", help="the run after the change")
+    sub.add_argument("--before", default=None, metavar="FILE", help="the recorded run (graph's)")
+    sub.add_argument("--after", default=None, metavar="FILE", help="the run after the change")
+    sub.add_argument(
+        "--cases", default=None, metavar="FILE", help="JSON list of {claim_id, cases: [test ids]}"
+    )
+    sub.add_argument(
+        "--tests-before", default=None, metavar="JUNIT", help="JUnit XML before the change"
+    )
+    sub.add_argument(
+        "--tests-after", default=None, metavar="JUNIT", help="JUnit XML after the change"
+    )
     sub.add_argument(
         "--repeat", default=None, metavar="FILE", help="a second run of the unchanged code"
     )

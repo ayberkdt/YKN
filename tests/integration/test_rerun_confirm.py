@@ -19,7 +19,7 @@ from ykn.catalog.build import Catalog
 from ykn.cli import ExitCode
 from ykn.cli import main as ykn_main
 from ykn.experimental.cli import main as experimental_main
-from ykn.experimental.confirm import confirm_impact
+from ykn.experimental.confirm import confirm_impact, parse_cases, parse_junit
 from ykn.experimental.events import ChangeEvent
 from ykn.experimental.graph import GraphBuilder
 from ykn.experimental.impact import analyze_impact
@@ -128,6 +128,12 @@ def test_missing_digest_missing_output_and_incomplete_run_are_undetermined(
 def _graph_and_report(before: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     builder = GraphBuilder()
     builder.add_run(before)
+    for method, claim in (("f", "rc.m.f#small"), ("g", "rc.m.g#spread")):
+        builder.add_edge(
+            f"method:rc.m.{method}",
+            builder.add_node(f"claim:{claim}", complete=True, requirement={"kind": "code_test"}),
+            "asserts",
+        )
     graph = builder.build()
     events = [
         ChangeEvent(
@@ -152,11 +158,92 @@ def test_confirm_clears_only_what_the_rerun_reproduced(runs: dict[str, dict[str,
     found = confirm_impact(report, compare_runs(runs["before"], runs["after"], runs["repeat"]))
     verdicts = {r["node"]: r["verdict"] for r in found["outputs"]}
     assert verdicts == {f"output:{BEFORE}/y": "cleared", f"output:{BEFORE}/z": "confirmed"}
-    assert found["needs_revalidation"] == [f"output:{BEFORE}/z"]
+    assert found["needs_revalidation"] == [
+        "claim:rc.m.f#small",
+        "claim:rc.m.g#spread",
+        f"output:{BEFORE}/z",
+    ]
+    assert found["untouched"] == ["claim:rc.m.f#small", "claim:rc.m.g#spread"]
     # without a usable after-run nothing is cleared
     broken = dict(runs["after"], status="error")
     found = confirm_impact(report, compare_runs(runs["before"], broken))
-    assert found["counts"]["cleared"] == 0
+    assert found["counts"]["outputs"]["cleared"] == 0
+
+
+JUNIT = """<?xml version="1.0"?><testsuites><testsuite name="t">{}</testsuite></testsuites>"""
+
+
+def junit(**outcomes: str) -> bytes:
+    body = {"passed": "", "failed": "<failure/>", "skipped": "<skipped/>"}
+    cases = "".join(
+        f'<testcase classname="tests.t" name="{name}">{body[o]}</testcase>'
+        for name, o in outcomes.items()
+    )
+    return JUNIT.format(cases).encode()
+
+
+CASES = [
+    {"claim_id": "rc.m.f#small", "cases": ["tests.t::a", "tests.t::b"], "kind": "code_test"},
+    {"claim_id": "rc.m.g#spread", "cases": ["tests.t::c"]},
+]
+
+
+def test_claims_are_cleared_only_when_every_registered_test_repeats(
+    runs: dict[str, dict[str, Any]],
+) -> None:
+    _, report = _graph_and_report(runs["before"])
+    cases = parse_cases(CASES)
+    before = parse_junit(junit(a="passed", b="passed", c="passed"))
+
+    def verdicts(after: dict[str, str]) -> dict[str, str]:
+        found = confirm_impact(report, cases=cases, tests_before=before, tests_after=after)
+        assert found["outputs"] == []
+        return {r["node"].removeprefix("claim:"): r["verdict"] for r in found["claims"]}
+
+    assert verdicts(before) == {"rc.m.f#small": "cleared", "rc.m.g#spread": "cleared"}
+    changed = parse_junit(junit(a="passed", b="failed", c="passed"))
+    assert verdicts(changed) == {"rc.m.f#small": "confirmed", "rc.m.g#spread": "cleared"}
+    skipped = parse_junit(junit(a="passed", b="passed", c="skipped"))
+    assert verdicts(skipped)["rc.m.g#spread"] == "still_flagged"
+    missing = parse_junit(junit(a="passed", b="passed"))  # c did not run
+    assert verdicts(missing)["rc.m.g#spread"] == "still_flagged"
+    # a failing test that keeps failing repeats: the claim's evidence is unchanged
+    stays = parse_junit(junit(a="failed", b="passed", c="passed"))
+    found = confirm_impact(report, cases=cases, tests_before=stays, tests_after=stays)
+    assert found["counts"]["claims"] == {"confirmed": 0, "still_flagged": 0, "cleared": 2}
+    # a claim with no registered test stays flagged
+    found = confirm_impact(
+        report, cases={"rc.m.f#small": []}, tests_before=before, tests_after=before
+    )
+    assert [r["reason"] for r in found["claims"]] == ["no registered test"]
+    assert found["untouched"] == ["claim:rc.m.g#spread", f"output:{BEFORE}/y", f"output:{BEFORE}/z"]
+    with pytest.raises(ValueError, match="tests_before and tests_after"):
+        confirm_impact(report, cases=cases, tests_before=before)
+
+
+def test_junit_and_cases_inputs_are_checked() -> None:
+    assert parse_junit(junit(a="passed")) == {"tests.t::a": "passed"}
+    twice = JUNIT.format(
+        '<testcase classname="tests.t" name="a"/>'
+        '<testcase classname="tests.t" name="a"><error/></testcase>'
+        '<testcase classname="tests.t" name="a"/>'
+    )
+    assert parse_junit(twice.encode()) == {"tests.t::a": "failed"}  # the worse outcome stays
+    with pytest.raises(ValueError, match="not XML"):
+        parse_junit(b"<testsuite>")
+    with pytest.raises(ValueError, match="not JUnit XML"):
+        parse_junit(b"<html/>")
+    assert parse_cases([{"claim_id": "a", "cases": ["x"]}, {"claim_id": "a", "cases": ["y"]}]) == {
+        "a": ["x", "y"]
+    }
+    for bad, message in (
+        ({}, "expected a list"),
+        (["x"], "expected an object"),
+        ([{"claim_id": "", "cases": []}], "claim_id"),
+        ([{"claim_id": "a", "cases": [""]}], "list of test ids"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            parse_cases(bad)
 
 
 def test_the_command_lines(
@@ -207,6 +294,33 @@ def test_the_command_lines(
     assert f"output:{BEFORE}/z: confirmed" in out
     assert f"output:{BEFORE}/y" not in out  # cleared outputs are listed only with --all
     assert "2 flagged output(s) of " + BEFORE + ": 1 confirmed, 0 still flagged, 1 cleared" in out
-    assert experimental_main([*argv, "--json"]) == 0
+    assert "2 other flagged result(s) keep the predicted status" in out
+    (tmp_path / "cases.json").write_text(json.dumps(CASES), encoding="utf-8")
+    (tmp_path / "before.xml").write_bytes(junit(a="passed", b="passed", c="passed"))
+    (tmp_path / "after.xml").write_bytes(junit(a="passed", b="passed", c="failed"))
+    tests = [
+        "--cases",
+        str(tmp_path / "cases.json"),
+        "--tests-before",
+        str(tmp_path / "before.xml"),
+    ]
+    tests += ["--tests-after", str(tmp_path / "after.xml")]
+    assert experimental_main([*argv, *tests, "--json"]) == 0
     document = json.loads(capsys.readouterr().out)
-    assert document["confirmation"]["needs_revalidation"] == [f"output:{BEFORE}/z"]
+    assert document["confirmation"]["needs_revalidation"] == [
+        "claim:rc.m.g#spread",
+        f"output:{BEFORE}/z",
+    ]
+    assert experimental_main([*argv[:6], *tests]) == 0  # claims alone, no runs
+    out = capsys.readouterr().out
+    assert "claim:rc.m.g#spread: confirmed" in out
+    assert "2 flagged claim(s): 1 confirmed, 0 still flagged, 1 cleared by the re-run" in out
+    assert "2 other flagged result(s)" in out  # the outputs, which no run covered
+    # half an input pair is a usage error, not a silent partial check
+    assert experimental_main([*argv[:6], "--before", str(folder / f"{BEFORE}.json")]) == 2
+    assert experimental_main([*argv[:6], *tests[:4]]) == 2
+    assert experimental_main(argv[:6]) == 2
+    (tmp_path / "bad.xml").write_text("<html/>", encoding="utf-8")
+    assert (
+        experimental_main([*argv[:6], *tests[:4], "--tests-after", str(tmp_path / "bad.xml")]) == 2
+    )

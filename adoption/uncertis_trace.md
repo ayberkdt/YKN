@@ -287,17 +287,18 @@ Fark (−%9,8) bu makinede gürültüden ayrılmıyor. Eksiklik ölçütü, pilo
 
 Öngörü, bir değişikliğin ulaşabileceği her çıktıyı işaretler; düzenlenen 11 işlevin hepsi çalıştığı için dinamik kayıt da bunu daraltamadı. Yeni `dynamic_symbol_rerun` yolu her düzenlemeden sonra iş akışını izle bir kez daha koşar ve çıktı özetlerini düzenlemeden önceki koşuyla karşılaştırır (`ykn.tracing.compare.compare_runs`; ürün komutları `ykn trace diff` ve `python -m ykn.experimental revalidate confirm`). Özeti aynı kalan işaretli çıktı temizlenir; özet yoksa çıktı işaretli kalır.
 
-Tablo: Yeniden koşu çıktı alarmlarının hepsini doğru ayırdı; iddia alarmları değişmedi (11 düzenleme, 77 çıktı ve 99 iddia sonucu).
+Tablo: Yeniden koşu, çıktı ve iddia alarmlarının hepsini doğru ayırdı (11 düzenleme, 77 çıktı ve 99 iddia sonucu).
 
 | Yol | Çıktı: yakalanan / gerçek | Çıktı: yanlış alarm | İddia: yanlış alarm |
 |---|---|---|---|
 | `dynamic_symbol` (öngörü) | 17 / 17 | 53 / 60 | 88 / 97 |
 | + yeniden koşu, dataclass özeti yok | 17 / 17 | 32 / 60 | 88 / 97 |
 | + yeniden koşu, dataclass özetiyle | 17 / 17 | 0 / 60 | 88 / 97 |
+| + iddia testlerinin JUnit karşılaştırması | 17 / 17 | 0 / 60 | 0 / 97 |
 
-İlk yeniden koşuda Uncertis'in dört çıktısı (`PositiveCubatureMoments`, donmuş dataclass) parmak izi almadı ve 44 çıktı `undetermined` kaldı; o ara ölçümün kaydı depoya eklenmedi. Parmak izi artık bütün öznitelikleri bildirilmiş alan olan dataclass'ları kodlar (`ykn.tracing.fingerprint`); başka özniteliği olan örnek yine özetsiz kalır. İkinci ölçümün kaydı [`benchmarks/uncertis_trace_rerun_20261213.json`](../benchmarks/uncertis_trace_rerun_20261213.json): 77 çıktının 77'sinde izli koşunun özet kararı, ayrı bir süreçte koşulan düz iş akışının değer karşılaştırmasıyla aynı (60 değişmedi, 17 değişti); temel koşu bit düzeyinde aynı; yeniden koşu düzenleme başına 9,6 ile 18,9 saniye sürdü; toplam süre 646,8 saniye.
+İlk yeniden koşuda Uncertis'in dört çıktısı (`PositiveCubatureMoments`, donmuş dataclass) parmak izi almadı ve 44 çıktı `undetermined` kaldı; o ara ölçümün kaydı depoya eklenmedi. Parmak izi artık bütün öznitelikleri bildirilmiş alan olan dataclass'ları kodlar (`ykn.tracing.fingerprint`); başka özniteliği olan örnek yine özetsiz kalır. Üçüncü ölçüm iddiaları da `revalidate confirm` ile aynı işlevden (`confirm_impact`, `parse_junit`) geçirir: Uncertis'in gerçek JUnit çıktısı ürünün ayrıştırıcısıyla okunur. Kaydı [`benchmarks/uncertis_trace_rerun_20261213.json`](../benchmarks/uncertis_trace_rerun_20261213.json): 77 çıktının 77'sinde izli koşunun özet kararı, ayrı bir süreçte koşulan düz iş akışının değer karşılaştırmasıyla aynı (60 değişmedi, 17 değişti). İşaretli 110 iddia sonucunun 88'i temizlendi, 2'si doğrulandı, 20'si testi atlandığı için işaretli kaldı; bu 20 sonucun gerçek etiketi de yok ve puanlanmadı. Temel koşu bit düzeyinde aynı; yeniden koşu düzenleme başına 8,5 ile 15,5 saniye sürdü; toplam süre 640,8 saniye. İkinci ölçümde (yalnızca çıktılar) değerler aynıydı, kaydın üstüne bu ölçüm yazıldı.
 
-Bu sonuç bir öngörü başarımı değildir. Gerçek etki de yeniden yürütmeyle tanımlandığı için yeniden koşulan yolun yanlış alarmı tanım gereği düşüktür; ölçülen şey, kaydedilmiş özetin değer karşılaştırmasının yerini tutup tutmadığı ve maliyetidir. Yanıt yalnızca kaydedilmiş girdi için geçerlidir; aynı düzenleme başka bir girdide çıktıyı değiştirebilir. İddia alarmları düşmez, çünkü bir iddia yeniden koşulan testlerle sınanır, çıktı özetiyle değil. Düzenlemeleri ölçümü yapan ajan seçti; ADR-0012 eşikleri bu ölçüme uygulanmaz.
+Bu sonuç bir öngörü başarımı değildir. Gerçek etki de yeniden yürütmeyle tanımlandığı için (çıktıda değer, iddiada test sonucu) yeniden koşulan yolun yanlış alarmı tanım gereği düşüktür; iddialarda 0/97 bu tanımın doğrudan sonucudur. Ölçülen şey, kaydedilmiş özetin değer karşılaştırmasının yerini tutup tutmadığı, ürün komutunun gerçek bir projenin test çıktısını doğru okuyup okumadığı ve maliyettir. Yanıt yalnızca kaydedilmiş girdi için geçerlidir; aynı düzenleme başka bir girdide çıktıyı değiştirebilir. Düzenlemeleri ölçümü yapan ajan seçti; ADR-0012 eşikleri bu ölçüme uygulanmaz.
 
 ## Bağımsız P4.2 ölçümü nasıl koşulur (ADR-0012)
 
