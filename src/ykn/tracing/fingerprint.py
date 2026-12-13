@@ -28,14 +28,25 @@ from __future__ import annotations
 import hashlib
 import random
 import struct
+from types import ModuleType
 from typing import Any, Final
 
-__all__ = ["MAX_BYTES", "MAX_NODES", "fingerprint", "is_immutable", "type_name"]
+__all__ = [
+    "MAX_BYTES",
+    "MAX_NODES",
+    "MAX_SHARE_NODES",
+    "fingerprint",
+    "is_immutable",
+    "mutable_parts",
+    "type_name",
+]
 
 #: Most container nodes visited for one fingerprint.
 MAX_NODES: Final = 200_000
 #: Most bytes hashed for one fingerprint.
 MAX_BYTES: Final = 256 * 1024 * 1024
+#: Most objects visited by :func:`mutable_parts` for one value.
+MAX_SHARE_NODES: Final = 10_000
 
 
 _DOUBLE: Final = struct.Struct("<d")
@@ -151,14 +162,91 @@ _IMMUTABLE_SCALARS: Final = (type(None), bool, int, float, complex, str, bytes, 
 
 
 def is_immutable(value: Any) -> bool:
-    """Whether ``value`` is a plain immutable value (scalars, tuples of them).
+    """Whether ``value`` is a plain immutable value (scalars, tuples and frozensets of them).
 
     Sharing an immutable object between an input and an output is not an
     alias that can carry a later in-place update, so it is not recorded.
     """
-    if isinstance(value, tuple):
+    if isinstance(value, tuple | frozenset):
+        # A tuple or frozenset may hold a mutable object (a frozenset by identity hash).
         return all(is_immutable(item) for item in value)
     return isinstance(value, _IMMUTABLE_SCALARS)
+
+
+_LEAVES: Final = (type(None), bool, int, float, complex, str, bytes)
+_SEQUENCES: Final = (list, tuple, set, frozenset)
+#: Built-in containers whose instances have no attributes to walk.
+_PLAIN: Final = frozenset({list, tuple, set, frozenset, dict, bytearray})
+
+
+def _attributes(item: Any, kind: type) -> list[Any]:
+    """The attribute values of an instance: its ``__dict__`` and its filled ``__slots__``."""
+    found: list[Any] = []
+    try:
+        attributes = object.__getattribute__(item, "__dict__")
+    except AttributeError:
+        attributes = None
+    if type(attributes) is dict:
+        found.extend(attributes.values())
+    for cls in kind.__mro__:
+        slots = cls.__dict__.get("__slots__", ())
+        for name in (slots,) if isinstance(slots, str) else slots:
+            if not isinstance(name, str) or name in ("__dict__", "__weakref__"):
+                continue
+            if name.startswith("__") and not name.endswith("__"):
+                name = f"_{cls.__name__.lstrip('_')}{name}"
+            try:
+                found.append(object.__getattribute__(item, name))
+            except AttributeError:
+                continue  # an empty slot
+    return found
+
+
+def mutable_parts(value: Any, limit: int = MAX_SHARE_NODES) -> tuple[set[int], bool]:
+    """The ``id`` of every mutable object reachable from ``value``, and whether all were seen.
+
+    Two values that reach the same mutable object share it: an update
+    through one changes the other (a containment alias). The walk follows
+    lists, tuples, dicts (keys and values), sets, frozensets and the
+    attributes (``__dict__`` and ``__slots__``) of other objects; array-like
+    objects, classes and modules are counted but not entered. Plain
+    scalars, strings, bytes, tuples and frozensets are not mutable
+    themselves (their subclasses, which may carry attributes, are). The
+    walk stops after ``limit`` objects, or when an object refuses to be
+    walked, and then reports ``False``: the caller must assume that a
+    shared object may have been missed. References held only inside native
+    objects (closures, C extension types) are not seen.
+    """
+    found: set[int] = set()
+    seen: set[int] = set()
+    alive: list[Any] = []  # keeps every visited object alive, so no id is reused
+    stack: list[Any] = [value]
+    try:
+        while stack:
+            item = stack.pop()
+            if id(item) in seen:
+                continue
+            seen.add(id(item))
+            alive.append(item)
+            if len(seen) > limit:
+                return found, False
+            kind = type(item)
+            if kind in _LEAVES:
+                continue
+            if kind is not tuple and kind is not frozenset:
+                found.add(id(item))
+            if issubclass(kind, _SEQUENCES):
+                stack.extend(item)
+            elif issubclass(kind, dict):
+                stack.extend(dict.keys(item))
+                stack.extend(dict.values(item))
+            elif issubclass(kind, type | ModuleType) or _array_like(item):
+                continue
+            if kind not in _PLAIN:
+                stack.extend(_attributes(item, kind))
+    except Exception:  # a hostile __iter__, __hash__ or descriptor: not walked to the end
+        return found, False
+    return found, True
 
 
 def type_name(value: Any) -> str:

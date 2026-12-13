@@ -1265,6 +1265,7 @@ def _cmd_trace_lineage(args: argparse.Namespace) -> _Reply:
     lines.extend(f"possible method: {m}" for m in report["possible_methods"])
     lines.extend(f"possible source: {r}" for r in report["possible_sources"])
     lines.extend(f"unknown: {u}" for u in report["unknown_dependencies"])
+    lines.extend(f"assumes {a['kind']}: {a['method_id']}" for a in report["assumptions"])
     lines.extend(f"{d['code']}: {d['message']}" for d in report["diagnostics"])
     return _Reply(code, payload, lines, warnings)
 

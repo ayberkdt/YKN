@@ -32,12 +32,20 @@ Rules the session keeps:
 * In-place updates are seen when the value has a fingerprint
   (:mod:`ykn.tracing.fingerprint`): an input changed by an operation, or
   changed between operations, is recorded as an ``in_place_update``
-  boundary. An output that is the very same mutable object as an input,
-  when that object has no fingerprint (or mutation checks are off), is
+  boundary. An input of an operation that has no fingerprint (an object
+  the encoder cannot read, or a container holding one) is recorded as an
+  ``unfingerprinted_input`` boundary, since an update of it cannot be
+  seen. An output that shares a mutable object with an input (the input
+  itself, or an object reached through containers and attributes; a
+  bounded search, :func:`ykn.tracing.fingerprint.mutable_parts`), when
+  either value has no fingerprint (or mutation checks are off), is
   recorded as an ``alias`` boundary: an update through one handle could
-  then go unseen. Other hidden effects (views, global
-  state, hidden file or network reads, randomness) are recorded with
-  :meth:`ScientificSession.boundary`.
+  then go unseen. Other hidden effects (views, global state, hidden file
+  or network reads, randomness) are recorded with
+  :meth:`ScientificSession.boundary`; an effect nothing records (a
+  declared-pure method that writes global state) is outside the trace, and
+  the lineage report lists each purity declaration it relies on as an
+  assumption.
 * An operation whose method the catalog does not declare pure
   (``capabilities.pure: true``, SSS-API-003) may read hidden state; the
   lineage of any output that rests on it is labelled incomplete.
@@ -80,7 +88,7 @@ from ykn.tracing.events import (
     event_id,
     value_id,
 )
-from ykn.tracing.fingerprint import fingerprint, is_immutable, type_name
+from ykn.tracing.fingerprint import fingerprint, is_immutable, mutable_parts, type_name
 from ykn.tracing.lineage import lineage_report
 from ykn.tracing.runs import save_run
 
@@ -104,6 +112,8 @@ _PARAM_NAME: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 _REFERENCE_ID: Final = re.compile(r"REF-[A-Z0-9]+(-[A-Z0-9]+)*")
 _DIGEST: Final = re.compile(r"sha256:[0-9a-f]{64}")
 _RUN_ID: Final = re.compile(r"RUN-[0-9a-f]{16}")
+#: Boundary kinds only the session itself records.
+_AUTOMATIC: Final = ("unrecorded_read", "unfingerprinted_input")
 
 
 class TraceStateError(RuntimeError):
@@ -578,20 +588,84 @@ class ScientificSession:
                 if prior is not None and now != prior:
                     object.__setattr__(handle, "_fingerprint", prior)
                     self._refresh(handle, now, f"updated in place by {method_id}", op_id)
-        for out_handle, value in zip(out_handles, values, strict=True):
-            for handle in handles:
-                # A shared object whose fingerprint is checked needs no alias event: a
-                # later in-place update through either handle is seen at the next use.
-                watched = self._check_mutation and handle._fingerprint is not None
-                if value is handle._value and not is_immutable(value) and not watched:
-                    self._boundary(
-                        "alias",
-                        [handle.value_id, out_handle.value_id],
-                        f"{out_handle.value_id} is the same object as {handle.value_id} "
-                        f"({method_id})",
-                        op_id,
-                    )
+        aliased = self._aliases(method_id, handles, out_handles, values, op_id)
+        seen: set[str] = set()
+        for handle in handles:
+            vid = handle.value_id
+            if vid in seen or vid in aliased or handle._fingerprint is not None:
+                continue
+            seen.add(vid)
+            if callable(handle._value) or is_immutable(handle._value):
+                continue  # a callable is an opaque_call; an immutable value cannot change
+            self._boundary(
+                "unfingerprinted_input",
+                [vid],
+                f"{vid} ({type_name(handle._value)}) has no fingerprint: an in-place update "
+                f"by {method_id} or through a shared reference cannot be seen",
+                op_id,
+            )
         return tuple(out_handles) if plan["outputs"] is not None else out_handles[0]
+
+    def _aliases(
+        self,
+        method_id: str,
+        handles: Sequence[ValueHandle],
+        out_handles: Sequence[ValueHandle],
+        values: Sequence[Any],
+        op_id: str | None,
+    ) -> set[str]:
+        """Record an ``alias`` boundary for each output sharing a mutable object with an input.
+
+        A pair whose two values both have fingerprints that are checked needs
+        no alias event: a later in-place update through either handle is seen
+        at the next use. Otherwise the output may be the input object itself
+        or hold it (or a part of it) inside a container or an attribute; the
+        search is bounded (:func:`ykn.tracing.fingerprint.mutable_parts`) and
+        a search that stops early counts as a possible alias. Returns the
+        input value ids named by an alias boundary.
+        """
+        aliased: set[str] = set()
+        parts: dict[str, tuple[set[int], bool]] = {}
+        for out_handle, value in zip(out_handles, values, strict=True):
+            if is_immutable(value):
+                continue
+            out_parts: tuple[set[int], bool] | None = None
+            for handle in handles:
+                watched = (
+                    self._check_mutation
+                    and handle._fingerprint is not None
+                    and out_handle._fingerprint is not None
+                )
+                if watched or is_immutable(handle._value):
+                    continue
+                if value is handle._value:
+                    detail = f"is the same object as {handle.value_id}"
+                else:
+                    if out_parts is None:
+                        out_parts = mutable_parts(value)
+                    if handle.value_id not in parts:
+                        parts[handle.value_id] = mutable_parts(handle._value)
+                    out_set, out_all = out_parts
+                    in_set, in_all = parts[handle.value_id]
+                    if not out_set.isdisjoint(in_set):
+                        detail = f"holds a mutable object of {handle.value_id}"
+                    elif (out_all and not out_set) or (in_all and not in_set):
+                        continue  # one side holds no mutable object at all
+                    elif out_all and in_all:
+                        continue
+                    else:
+                        detail = (
+                            f"may hold a mutable object of {handle.value_id} "
+                            "(the search for shared objects reached its limit)"
+                        )
+                aliased.add(handle.value_id)
+                self._boundary(
+                    "alias",
+                    [handle.value_id, out_handle.value_id],
+                    f"{out_handle.value_id} {detail} ({method_id})",
+                    op_id,
+                )
+        return aliased
 
     def _plan(
         self,
@@ -828,12 +902,13 @@ class ScientificSession:
 
         ``kind`` is one of ``view``, ``alias``, ``global_state``,
         ``hidden_file_read``, ``network_read``, ``randomness``,
-        ``opaque_call`` or ``in_place_update``. Inside an operation the
+        ``opaque_call`` or ``in_place_update`` (``unrecorded_read`` and
+        ``unfingerprinted_input`` are recorded by the session itself). Inside an operation the
         boundary belongs to that operation.
         """
         self._require_open()
-        if kind not in BOUNDARY_KINDS or kind == "unrecorded_read":
-            allowed = [k for k in BOUNDARY_KINDS if k != "unrecorded_read"]
+        if kind not in BOUNDARY_KINDS or kind in _AUTOMATIC:
+            allowed = [k for k in BOUNDARY_KINDS if k not in _AUTOMATIC]
             raise ValueError(f"boundary kind must be one of {allowed}, not {kind!r}")
         if not isinstance(detail, str) or not 0 < len(detail) <= 300:
             raise ValueError("detail must be a string of 1 to 300 characters")

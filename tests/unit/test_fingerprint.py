@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 from typing import Any
 
-from ykn.tracing.fingerprint import fingerprint, is_immutable, type_name
+from ykn.tracing.fingerprint import fingerprint, is_immutable, mutable_parts, type_name
 
 
 class FakeArray:
@@ -83,9 +83,48 @@ def test_unknown_or_hostile_objects_have_no_fingerprint() -> None:
     assert fingerprint(deep) is None
 
 
+class Slotted:
+    __slots__ = ("__hidden", "empty", "public")
+
+    def __init__(self, hidden: Any = None, public: Any = None) -> None:
+        self.__hidden = hidden
+        self.public = public
+
+
+def test_mutable_parts_follow_containers_attributes_and_slots() -> None:
+    shared = [1, 2]
+    parts, complete = mutable_parts({"k": (shared, 3), "s": frozenset({4})})
+    assert complete
+    assert id(shared) in parts
+    assert mutable_parts((1, "a", frozenset({2.0}))) == (set(), True)
+    hidden, public = [0], {"x": 1}
+    parts, complete = mutable_parts(Slotted(hidden, public))  # an empty slot is skipped
+    assert complete
+    assert {id(hidden), id(public)} <= parts
+    holder = FakeArray(b"", ())
+    holder.extra = shared  # type: ignore[attr-defined]
+    parts, _ = mutable_parts([holder])
+    assert id(holder) in parts
+    assert id(shared) not in parts  # an array is not entered
+
+
+def test_mutable_parts_stop_at_the_limit_or_a_hostile_object() -> None:
+    parts, complete = mutable_parts([[i] for i in range(50)], limit=10)
+    assert complete is False
+    assert len(parts) <= 10
+
+    class Hostile(list[int]):
+        def __iter__(self) -> Any:
+            raise RuntimeError("no")
+
+    assert mutable_parts(Hostile())[1] is False
+
+
 def test_immutability_and_type_names() -> None:
     assert is_immutable((1, "a", (2.0, None)))
     assert not is_immutable((1, [2]))
+    assert is_immutable(frozenset({1, "a"}))
+    assert not is_immutable(frozenset({Slotted()}))  # held by identity hash, still mutable
     assert not is_immutable([1])
     assert type_name([]) == "list"
     assert type_name(FakeArray(b"", ())).endswith("FakeArray")

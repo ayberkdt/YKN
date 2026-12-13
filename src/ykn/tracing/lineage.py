@@ -34,11 +34,14 @@ Reasons for ``output_lineage``:
 * ``opaque_call``: an operation in the lineage is opaque or declared unknown
   dependencies, or an untraced callable reached it;
 * ``in_place_update``, ``view``, ``alias``, ``global_state``,
-  ``hidden_file_read``, ``network_read``, ``randomness``: a boundary event
-  belongs to an operation of the lineage, touches a value of the lineage
-  (or names neither value nor operation: a run-wide boundary) before a
-  later event of the lineage, or touches the output value before its output
-  gate;
+  ``hidden_file_read``, ``network_read``, ``randomness``,
+  ``unfingerprinted_input``: a boundary event belongs to an operation of
+  the lineage, touches a value of the lineage (or names neither value nor
+  operation: a run-wide boundary) before a later event of the lineage, or
+  touches the output value before its output gate. When such a boundary
+  belongs to an operation outside the lineage (one that may have updated a
+  lineage value in place), that operation and its own lineage become
+  *possible*;
 * ``unrecorded_flow``: a value outside the lineage was handed to unrecorded
   Python before an event of the lineage was recorded, so that event may
   depend on it without an edge (the escaped value's own lineage becomes
@@ -48,6 +51,13 @@ For ``executed`` only the reasons that can hide a *call* count: the run
 status, truncation, ``opaque_call`` and ``unrecorded_flow`` (Python that is
 not recorded may call methods directly). Purity and value boundaries affect
 data dependencies, not which calls ran.
+
+``trace_complete`` is conditional. An effect no event records (a method
+declared pure that still writes global state, or reads it) cannot be seen;
+the ``output_lineage`` report lists, under ``assumptions``, every purity
+declaration of an operation in the lineage that its completeness rests on
+(``{"kind": "declared_pure", "method_id": ...}``). The ``executed`` scope
+assumes nothing of purity and lists none.
 """
 
 from __future__ import annotations
@@ -70,6 +80,7 @@ _VALUE_BOUNDARIES: Final = (
     "hidden_file_read",
     "network_read",
     "randomness",
+    "unfingerprinted_input",
 )
 
 
@@ -235,6 +246,7 @@ def lineage_report(
             if op["seq"] < impure_last and op["event_id"] not in op_ids
         )
     escaped: list[str] = []
+    updaters: list[str] = []  # operations outside the lineage that may have updated it
     for event in graph.events:
         if event["kind"] != "boundary":
             continue
@@ -272,8 +284,17 @@ def lineage_report(
         if counted and touches:
             reasons.add(kind)
             unknown.add(f"{kind}: {event['detail']}")
-    if escaped:
-        _, reached = graph.walk(escaped)
+            if event["operation"] is not None and event["operation"] not in op_ids:
+                updaters.append(event["operation"])
+    if escaped or updaters:
+        start = list(escaped)
+        for eid in updaters:
+            updater = graph.by_id.get(eid)
+            if updater is None or updater["kind"] != "operation":
+                continue
+            possible_ops.add(eid)
+            start.extend([*updater["inputs"], *updater["control"], *updater["implicit_reads"]])
+        _, reached = graph.walk(start)
         possible_ops.update(
             e for e in reached if graph.by_id[e]["kind"] == "operation" and e not in op_ids
         )
@@ -291,6 +312,16 @@ def lineage_report(
         cite["reference_id"] for op in possible for cite in op["citations"]
     } - known_sources
     complete = not reasons
+    assumptions = (
+        []
+        if scope == "executed"
+        else [
+            {"kind": "declared_pure", "method_id": m}
+            for m in sorted(
+                {op["method_id"] for op in ops if op["catalog_status"] == "declared_pure"}
+            )
+        ]
+    )
     diagnostics = []
     if not complete:
         diagnostics.append(
@@ -320,6 +351,7 @@ def lineage_report(
         "trace_complete": complete,
         "reason": min(reasons) if reasons else None,
         "reasons": sorted(reasons),
+        "assumptions": assumptions,
         "known_sources": sorted(known_sources),
         "possible_sources": [] if complete else sorted(possible_sources),
         "unknown_dependencies": sorted(unknown),

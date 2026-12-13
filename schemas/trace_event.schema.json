@@ -154,7 +154,7 @@
         "seq": {"$ref": "#/$defs/seq"},
         "event_id": {"$ref": "#/$defs/event_id"},
         "parent": {"$ref": "#/$defs/parent"},
-        "boundary": {"enum": ["in_place_update", "view", "alias", "global_state", "hidden_file_read", "network_read", "randomness", "opaque_call", "unrecorded_read"]},
+        "boundary": {"enum": ["in_place_update", "view", "alias", "global_state", "hidden_file_read", "network_read", "randomness", "opaque_call", "unrecorded_read", "unfingerprinted_input"]},
         "values": {"$ref": "#/$defs/value_ids"},
         "operation": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/event_id"}]},
         "detail": {"type": "string", "minLength": 1, "maxLength": 300}
