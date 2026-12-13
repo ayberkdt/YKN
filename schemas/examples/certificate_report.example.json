@@ -26,6 +26,12 @@
       "evidence": []
     },
     {
+      "name": "triangle_inequality",
+      "subject": "abs",
+      "status": "checked",
+      "evidence": []
+    },
+    {
       "name": "arithmetic",
       "subject": "bounds",
       "status": "checked",
@@ -112,6 +118,12 @@
       ]
     },
     {
+      "name": "domain_product_or_convex",
+      "subject": "z",
+      "status": "assumed",
+      "evidence": []
+    },
+    {
       "name": "H4.branches",
       "subject": "z",
       "status": "assumed",
@@ -145,6 +157,9 @@
   "limitations": [
     "H2-H4 are taken from the cited evidence entries; the checker does not re-derive them",
     "evidence entries are summaries embedded in the certificate; they are not compared with an evidence log",
-    "formal proofs are accepted by citation (formal_proof evidence); no Lean proof is checked"
+    "a formal proof counts only through a passing formal_proof record whose revision is the digest of the checked-in Lean file; the checker does not run Lean, and no Lean proof of the checker is checked in, so the checker proof is not established",
+    "preconditions marked assumed (an input error without evidence, an operation declared branch-free, D_v a product set or convex for an operation with several parents) are the certificate's own statements and are not checked",
+    "input-error evidence is matched on kind, outcome and scope; an input node names no revision, so the record's subject_revision is not compared",
+    "the error norm is accepted by name (abs, l1, l2, linf satisfy the triangle inequality); that the computation measures its errors in that norm is not checked"
   ]
 }

@@ -72,6 +72,7 @@ DIAGNOSTIC_CODES: Final = MappingProxyType(
         "SE6013": "graph digest does not match the certificate graph",
         "SE6014": "estimate kind or combination rule not allowed in a deterministic certificate",
         "SE6015": "formal proof of the recurrence or of the checker not established",
+        "SE6016": "error norm not known to satisfy the triangle inequality the recurrence needs",
     }
 )
 

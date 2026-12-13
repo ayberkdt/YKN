@@ -30,23 +30,33 @@ Verdicts (``certificate_status`` in the data model):
 ``unknown``
     A precondition could not be decided: a local value is unknown or
     unbounded, a computed bound overflows the checker limit, a branch is
-    uncertain or may be crossed, or the coverage of the domain by the cited
+    uncertain or may be crossed, the coverage of the domain by the cited
     evidence cannot be decided (different units, incomparable constraints,
-    unknown revision). Never ``certified``.
+    unknown revision), or the error norm is not one the checker knows to
+    satisfy the triangle inequality (:data:`TRIANGLE_NORMS`, ``SE6016``).
+    Never ``certified``.
 ``heuristic``
     The arithmetic and structure are re-checked, but some backing is missing:
-    a local value has no applicable evidence (missing, stale, out of scope,
-    not passed, or an empirical kind), or a formal proof is not established.
-    The Lean recurrence theorem alone cannot establish either proof field.
+    a local value or input error has no applicable evidence (missing, stale,
+    out of scope, not passed, or an empirical kind), or a formal proof is not
+    established.
 ``certified``
-    Every check passed and the certificate cites passing ``formal_proof``
-    evidence for both the recurrence and the checker. The checker proof and
-    the correspondence between the Lean model and Python remain open.
+    Every check passed and the certificate cites, for both the recurrence and
+    the checker, a passing ``formal_proof`` record whose revision is the
+    digest of the checked-in Lean proof (:data:`PROOF_REVISIONS`) and whose
+    scope covers the domain. No Lean proof of the checker is checked in, so
+    with the shipped digests no certificate is ``certified``; the
+    correspondence between the Lean model and Python remains open too.
+
+Preconditions the certificate states without backing (an input error without
+evidence, an operation declared branch-free, ``D_v`` a product set or convex
+for an operation with several parents) are listed as ``assumed``; they do not
+block ``certified``.
 
 What the checker does not do: it does not establish H2-H4 (the evidence
 entries do), it does not compare the embedded evidence summaries with an
-evidence log, and it does not check a Lean proof. Each of these is listed in
-the report's ``limitations``.
+evidence log, and it does not run Lean. Each of these is listed in the
+report's ``limitations``.
 """
 
 from __future__ import annotations
@@ -65,7 +75,9 @@ __all__ = [
     "BACKING_KINDS",
     "CHECKER_VERSION",
     "LIMITATIONS",
+    "PROOF_REVISIONS",
     "SCHEMA_VERSION",
+    "TRIANGLE_NORMS",
     "CertificateReport",
     "Finding",
     "Precondition",
@@ -83,6 +95,24 @@ CHECKER_VERSION: Final = "1"
 #: Evidence kinds that can back a deterministic local bound or constant.
 BACKING_KINDS: Final = frozenset({"analytic_derivation", "formal_proof", "certified_numeric_bound"})
 
+#: Error norms the checker accepts. The recurrence (formal/Recurrence.lean,
+#: ``YKN.recurrence``) needs a node distance satisfying the triangle inequality,
+#: ``d(a, c) <= d(a, b) + d(b, c)``; each of these does: ``abs`` is ``|x - y|`` on
+#: real numbers, ``l1``, ``l2`` and ``linf`` are ``sum |x_i - y_i|``,
+#: ``sqrt(sum (x_i - y_i)^2)`` and ``max |x_i - y_i|``. Any other name (a relative
+#: error, for one, does not satisfy it) leaves the bound ``unknown`` (``SE6016``).
+TRIANGLE_NORMS: Final = frozenset({"abs", "l1", "l2", "linf"})
+
+#: The revision a ``formal_proof`` record must name for each proof: the digest of
+#: the checked-in Lean file, ``sha256:`` and the SHA-256 of its bytes with CRLF
+#: read as LF (``tests/unit/test_certificate.py`` recomputes it). The recurrence
+#: is proved in formal/Recurrence.lean; no Lean proof of the checker exists
+#: (``None``), so its proof cannot be established.
+PROOF_REVISIONS: Final[Mapping[str, str | None]] = {
+    "recurrence": "sha256:07bff35b908b7bb80e9d1c007e67bc77db529e4fb505f3cdddd55adc164605de",
+    "checker": None,
+}
+
 MAX_BYTES: Final = 4 * 1024 * 1024
 MAX_NODES: Final = 10_000
 MAX_EVIDENCE: Final = 10_000
@@ -99,7 +129,16 @@ LIMITATIONS: Final = (
     "H2-H4 are taken from the cited evidence entries; the checker does not re-derive them",
     "evidence entries are summaries embedded in the certificate; they are not compared "
     "with an evidence log",
-    "formal proofs are accepted by citation (formal_proof evidence); no Lean proof is checked",
+    "a formal proof counts only through a passing formal_proof record whose revision is the "
+    "digest of the checked-in Lean file; the checker does not run Lean, and no Lean proof of "
+    "the checker is checked in, so the checker proof is not established",
+    "preconditions marked assumed (an input error without evidence, an operation declared "
+    "branch-free, D_v a product set or convex for an operation with several parents) are "
+    "the certificate's own statements and are not checked",
+    "input-error evidence is matched on kind, outcome and scope; an input node names no "
+    "revision, so the record's subject_revision is not compared",
+    "the error norm is accepted by name (abs, l1, l2, linf satisfy the triangle "
+    "inequality); that the computation measures its errors in that norm is not checked",
 )
 
 _REJECT: Final = frozenset(
@@ -119,7 +158,7 @@ _REJECT: Final = frozenset(
         "SE6014",
     }
 )
-_UNKNOWN: Final = frozenset({"SE6002", "SE6012"})
+_UNKNOWN: Final = frozenset({"SE6002", "SE6012", "SE6016"})
 _HEURISTIC: Final = frozenset({"SE6011", "SE6015"})
 
 _NODE_ID: Final = re.compile(r"[a-z][a-z0-9_]{0,63}")
@@ -937,17 +976,26 @@ def _scope_covers(scope: Mapping[str, Any], domain: Mapping[str, Any]) -> str:
 
 
 def _usable(
-    entry: Mapping[str, Any], revision: str | None, domain: Mapping[str, Any]
+    entry: Mapping[str, Any],
+    revision: str | None,
+    domain: Mapping[str, Any],
+    *,
+    compare_revision: bool = True,
 ) -> tuple[str, str]:
-    """Whether an evidence entry backs a local value: (usable|not|unknown, reason)."""
+    """Whether an evidence entry backs a local value: (usable|not|unknown, reason).
+
+    ``compare_revision=False`` is for an input error: an input node names no
+    revision to compare the record's ``subject_revision`` with (a limitation).
+    """
     if entry["kind"] not in BACKING_KINDS:
         return "not", f"kind {entry['kind']} cannot back a deterministic bound"
     if entry["outcome"] != "pass":
         return "not", f"outcome is {entry['outcome']}"
-    if entry["subject_revision"] is None or revision is None:
-        return "unknown", "revision unknown"
-    if entry["subject_revision"] != revision:
-        return "not", "stale: subject revision differs from the method revision"
+    if compare_revision:
+        if entry["subject_revision"] is None or revision is None:
+            return "unknown", "revision unknown"
+        if entry["subject_revision"] != revision:
+            return "not", "stale: subject revision differs from the method revision"
     coverage = _scope_covers(entry["scope"], domain)
     if coverage == "false":
         return "not", "scope does not cover the domain"
@@ -961,11 +1009,15 @@ def _backing(
     entries: Mapping[str, Mapping[str, Any]],
     revision: str | None,
     domain: Mapping[str, Any],
+    *,
+    compare_revision: bool = True,
 ) -> tuple[str, list[str]]:
     """Combine the cited entries: established, not_established or unknown."""
     if not refs:
         return "not_established", ["no evidence cited"]
-    verdicts = [_usable(entries[ref], revision, domain) for ref in refs]
+    verdicts = [
+        _usable(entries[ref], revision, domain, compare_revision=compare_revision) for ref in refs
+    ]
     if any(v == "usable" for v, _ in verdicts):
         return "established", []
     reasons = [f"{ref}: {why}" for ref, (_, why) in zip(refs, verdicts, strict=True)]
@@ -974,11 +1026,30 @@ def _backing(
     return "not_established", reasons
 
 
+def _proof_usable(
+    entry: Mapping[str, Any], expected: str, domain: Mapping[str, Any]
+) -> tuple[str, str]:
+    """Whether a record backs a formal proof whose checked-in revision is ``expected``."""
+    if entry["kind"] != "formal_proof":
+        return "not", f"kind {entry['kind']} is not formal_proof"
+    if entry["outcome"] != "pass":
+        return "not", f"outcome is {entry['outcome']}"
+    if entry["subject_revision"] != expected:
+        return "not", "revision is not the digest of the checked-in Lean proof"
+    coverage = _scope_covers(entry["scope"], domain)
+    if coverage == "false":
+        return "not", "scope does not cover the domain"
+    if coverage == "unknown":
+        return "unknown", "coverage of the domain undecided"
+    return "usable", ""
+
+
 def _evidence_findings(
     document: Mapping[str, Any],
     bounds: Mapping[str, Value],
     c: _Collector,
     pre: list[Precondition],
+    proof_revisions: Mapping[str, str | None],
 ) -> None:
     entries = {e["evidence_id"]: e for e in document["evidence"]}
     domain = _enlarged_domain(document, bounds)
@@ -990,17 +1061,12 @@ def _evidence_findings(
             if not refs:
                 pre.append(Precondition("input_error", name, "assumed"))
                 continue
-            ok = any(
-                entries[r]["kind"] in BACKING_KINDS and entries[r]["outcome"] == "pass"
-                for r in refs
-            )
-            pre.append(
-                Precondition(
-                    "input_error", name, "established" if ok else "not_established", tuple(refs)
-                )
-            )
-            if not ok:
-                c.add("SE6011", f"{path}.error", "cited evidence does not back the input error")
+            status, reasons = _backing(refs, entries, None, domain, compare_revision=False)
+            pre.append(Precondition("input_error", name, status, tuple(refs)))
+            if status == "not_established":
+                c.add("SE6011", f"{path}.error", "; ".join(reasons))
+            elif status == "unknown":
+                c.add("SE6012", f"{path}.error", "; ".join(reasons))
             continue
         revision = node["method"]["revision"]
         values = [("H2", name, f"{path}.eps", node["eps"]["evidence"])]
@@ -1016,6 +1082,11 @@ def _evidence_findings(
                 c.add("SE6011", sub, "; ".join(reasons))
             elif status == "unknown":
                 c.add("SE6012", sub, "; ".join(reasons))
+        if len(node["lipschitz"]) > 1:
+            # H3 as a sum of separate partial constants needs D_v to be a product
+            # set or convex (provenance/06_quantitative.md); the cited H3 evidence
+            # is taken to state the summed form, which the checker cannot see.
+            pre.append(Precondition("domain_product_or_convex", name, "assumed"))
         branches = node["branches"]
         status = branches["status"]
         if status == "none":
@@ -1038,19 +1109,25 @@ def _evidence_findings(
             c.add("SE6015", sub, f"formal proof of the {part} is pending")
             continue
         refs = item["evidence"]
-        ok = any(
-            entries[r]["kind"] == "formal_proof" and entries[r]["outcome"] == "pass" for r in refs
-        )
-        pre.append(
-            Precondition(
-                f"{part}_proof",
-                "certificate",
-                "established" if ok else "not_established",
-                tuple(refs),
-            )
-        )
-        if not ok:
-            c.add("SE6015", sub, "proved is claimed without passing formal_proof evidence")
+        expected = proof_revisions.get(part)
+        if expected is None:
+            verdicts = [("not", f"no checked-in Lean proof of the {part}")]
+        elif not refs:
+            verdicts = [("not", "no formal_proof evidence cited")]
+        else:
+            verdicts = [_proof_usable(entries[r], expected, domain) for r in refs]
+        if any(v == "usable" for v, _ in verdicts):
+            status = "established"
+        elif any(v == "unknown" for v, _ in verdicts):
+            status = "unknown"
+        else:
+            status = "not_established"
+        pre.append(Precondition(f"{part}_proof", "certificate", status, tuple(refs)))
+        why_not = "; ".join(why for v, why in verdicts if v != "usable")
+        if status == "not_established":
+            c.add("SE6015", sub, f"proved is claimed without applicable formal_proof: {why_not}")
+        elif status == "unknown":
+            c.add("SE6012", sub, f"formal proof coverage undecided: {why_not}")
 
 
 # --- the verdict --------------------------------------------------------------------------
@@ -1088,8 +1165,15 @@ def _report(
     )
 
 
-def check_certificate(document: object) -> CertificateReport:
-    """Re-verify a parsed certificate from its own content. Never raises on bad input."""
+def check_certificate(
+    document: object, *, proof_revisions: Mapping[str, str | None] | None = None
+) -> CertificateReport:
+    """Re-verify a parsed certificate from its own content. Never raises on bad input.
+
+    ``proof_revisions`` maps ``recurrence`` and ``checker`` to the digest a
+    ``formal_proof`` record must name (default :data:`PROOF_REVISIONS`); it is
+    the caller's setting, never read from the certificate.
+    """
     found = structure_problems(document)
     if found:
         return _report(found)
@@ -1102,17 +1186,31 @@ def check_certificate(document: object) -> CertificateReport:
         Precondition("H1", "graph", "checked"),
         Precondition("units_and_norm", "graph", "checked"),
     ]
+    norm = document["norm"]
+    if norm in TRIANGLE_NORMS:
+        pre.append(Precondition("triangle_inequality", norm, "checked"))
+    else:
+        pre.append(Precondition("triangle_inequality", norm, "unknown"))
+        c.add(
+            "SE6016",
+            "$.norm",
+            f"norm {norm!r} is not one known to satisfy the triangle inequality "
+            f"({', '.join(sorted(TRIANGLE_NORMS))}); the recurrence needs it",
+        )
     bounds = _propagate(document, order, c)
     claims = _Collector()
     _compare_claims(document, bounds, claims)
     c.findings.extend(claims.findings)
     if not any(f.code in _REJECT for f in claims.findings):
         pre.append(Precondition("arithmetic", "bounds", "checked"))
-    _evidence_findings(document, bounds, c, pre)
+    revisions = PROOF_REVISIONS if proof_revisions is None else proof_revisions
+    _evidence_findings(document, bounds, c, pre, revisions)
     return _report(c.findings, target=document["target"]["node"], bounds=bounds, preconditions=pre)
 
 
-def check_certificate_text(text: str | bytes) -> CertificateReport:
+def check_certificate_text(
+    text: str | bytes, *, proof_revisions: Mapping[str, str | None] | None = None
+) -> CertificateReport:
     """Parse JSON strictly (duplicate keys, ``NaN``) and check the certificate."""
     size = len(text.encode("utf-8") if isinstance(text, str) else text)
     if size > MAX_BYTES:
@@ -1123,4 +1221,4 @@ def check_certificate_text(text: str | bytes) -> CertificateReport:
         return _report([Finding(exc.code, "$", exc.message)])
     except (ValueError, RecursionError) as exc:
         return _report([Finding("SE6001", "$", f"not JSON: {exc}")])
-    return check_certificate(document)
+    return check_certificate(document, proof_revisions=proof_revisions)

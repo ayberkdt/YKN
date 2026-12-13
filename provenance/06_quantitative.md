@@ -17,7 +17,7 @@ $$E_v = \lVert \hat f_v(\hat z) - f_v(z)\rVert \le \lVert \hat f_v(\hat z) - f_v
 
 Kök düğümlerin hatası `E_r` girdi olarak verilir. Topolojik sırayla tümevarım `B_v = ε_v + Σ L_vu B_u` değerinin `E_v` için üst sınır olduğunu gösterir. [Lean ispatı](../formal/Recurrence.lean) bu toplamın üstünde kalan bütçeleri de kapsar.
 
-Hipotezler uygulamada şunları gerektirir. `L_vu` çıktı birimi bölü girdi birimi taşır ve hatalar aynı normda ölçülür. H3'ün ayrı ayrı kısmi sabitlerle yazılabilmesi için `D_v` çarpım kümesi ya da dışbükey olmalıdır. Pertürbasyon bir dalı aşabiliyorsa H4 doğrulanmış dal kapsamasıyla gösterilir; gösterilemiyorsa sonuç `unknown`dur. Sonsuz ya da taşan değer `unbounded` ya da `unknown` raporlanır (`SE6002`); iyimser bir sonlu değere çevrilmez.
+Hipotezler uygulamada şunları gerektirir. `L_vu` çıktı birimi bölü girdi birimi taşır ve hatalar aynı normda ölçülür; bu norm üçgen eşitsizliğini sağlamalıdır, çünkü yukarıdaki türetme ona dayanır (göreli hata, örneğin, bir fark normu değildir ve sağlamaz). H3'ün ayrı ayrı kısmi sabitlerle yazılabilmesi için `D_v` çarpım kümesi ya da dışbükey olmalıdır. Pertürbasyon bir dalı aşabiliyorsa H4 doğrulanmış dal kapsamasıyla gösterilir; gösterilemiyorsa sonuç `unknown`dur. Sonsuz ya da taşan değer `unbounded` ya da `unknown` raporlanır (`SE6002`); iyimser bir sonlu değere çevrilmez.
 
 ## P6.1 yineleme ispatı
 
@@ -73,11 +73,16 @@ Sertifika biçimi [bound_certificate](../schemas/bound_certificate.schema.json),
 | Karar | Ne zaman |
 |---|---|
 | `rejected` | Şema ihlali, bilinmeyen sürüm, yapı hatası (döngü, sarkan ebeveyn, eksik kenar, birim ya da norm uyuşmazlığı), çizge özeti uyuşmazlığı, ikili kayan nokta, beyan edilen sınırın yeniden hesaplanandan küçük olması, dışa yuvarlamada aşağı yuvarlama (`SE1002`, `SE1003`, `SE6001`, `SE6003`–`SE6010`, `SE6013`, `SE6014`) |
-| `unknown` | Bilinmeyen ya da sınırsız yerel değer, taşma, karar verilemeyen kapsam (birim dönüşümü, kanıtın söz etmediği boyut, bilinmeyen sürüm), dal aşımı ya da belirsiz dal (`SE6002`, `SE6012`) |
-| `heuristic` | Aritmetik doğru, ama bir önkoşul kurulamadı: kanıt yok, başarısız, bayat, kapsamı dar ya da deneysel türde (`SE6011`); ya da yinelemenin veya denetleyicinin biçimsel ispatı yok (`SE6015`) |
-| `certified` | Bütün önkoşullar kurulu ve `proof.recurrence` ile `proof.checker` geçmiş `formal_proof` kanıtına dayanıyor |
+| `unknown` | Bilinmeyen ya da sınırsız yerel değer, taşma, karar verilemeyen kapsam (birim dönüşümü, kanıtın söz etmediği boyut, bilinmeyen sürüm), dal aşımı ya da belirsiz dal (`SE6002`, `SE6012`); üçgen eşitsizliğini sağladığı bilinmeyen norm (`SE6016`) |
+| `heuristic` | Aritmetik doğru, ama bir önkoşul kurulamadı: yerel değerin ya da girdi hatasının kanıtı yok, başarısız, bayat, kapsamı dar ya da deneysel türde (`SE6011`); ya da yinelemenin veya denetleyicinin biçimsel ispatı yok (`SE6015`) |
+| `certified` | Bütün önkoşullar kurulu ve `proof.recurrence` ile `proof.checker`, sürümü depodaki Lean ispat dosyasının özetine eşit, kapsamı tanım kümesini içeren, geçmiş `formal_proof` kaydına dayanıyor |
 
-Öncelik `rejected` > `unknown` > `heuristic` > `certified` sırasıdır. Raporda her önkoşul (H1 çizge, H2 her `ε_v`, H3 her `L_vu`, girdi hatası, H4 dal kapsaması, iki ispat) adıyla ve durumuyla açıkça listelenir. H4 için tanım kümesi, girdi düğümünün adını taşıyan boyutta o girdinin hata sınırı kadar genişletilerek sınanır.
+Öncelik `rejected` > `unknown` > `heuristic` > `certified` sırasıdır. Raporda her önkoşul (H1 çizge, birim ve norm, normun üçgen eşitsizliği, H2 her `ε_v`, H3 her `L_vu`, birden çok ebeveynli işlemde `D_v`'nin çarpım kümesi ya da dışbükey olması, girdi hatası, H4 dal kapsaması, iki ispat) adıyla ve durumuyla açıkça listelenir. H4 için tanım kümesi, girdi düğümünün adını taşıyan boyutta o girdinin hata sınırı kadar genişletilerek sınanır.
+
+- Norm adıyla kabul edilir ve yalnızca üçgen eşitsizliğini sağladığı bilinen bir listeden olabilir: `abs` (`|x − y|`), `l1`, `l2`, `linf` (`TRIANGLE_NORMS`). Başka her ad `unknown` (`SE6016`) verir. Hesabın hatasını gerçekten bu normda ölçtüğü denetlenmez.
+- Girdi hatasının kanıtı da türü, sonucu ve (genişletilmiş) tanım kümesini kapsaması bakımından sınanır: kapsamayan kayıt `SE6011`, kapsaması belirsiz kayıt `SE6012` verir. Girdi düğümü sürüm taşımadığından kaydın `subject_revision` alanı karşılaştırılmaz; bu, raporun `limitations` listesindedir.
+- Biçimsel ispat kaydı yalnızca atıfla kabul edilmez: türü `formal_proof`, sonucu `pass`, `subject_revision` alanı depodaki Lean dosyasının özeti (`PROOF_REVISIONS`; `sha256:` ve CRLF'si LF okunmuş dosya baytlarının SHA-256'sı) olmalı ve kapsamı tanım kümesini içermelidir. Yinelemenin ispatı [Recurrence.lean](../formal/Recurrence.lean) dosyasıdır; denetleyicinin Lean ispatı yoktur, bu yüzden varsayılan özetlerle hiçbir sertifika `certified` olmaz. Testler iki özeti sentetik değerlerle değiştirerek `certified` karar mantığını sınar.
+- Sertifikanın kanıtsız kendi beyanları (kanıtsız girdi hatası, dalsız bildirilen işlem `branches: none`, birden çok ebeveynli işlemde `D_v`'nin biçimi) `assumed` durumuyla listelenir; `certified` kararını engellemez, ama raporda açıkça görünür.
 
 P6.1 teoreminin belirli bir hesapla eşlemesi ve denetleyicinin sağlamlık ispatı hâlâ açıktır. Üretici iki ispat alanını da varsayılan olarak `pending` bırakır. Bu durumda en iyi karar `heuristic` (`SE6015`) olur. Testlerdeki sentetik `formal_proof` kayıtları yalnızca `certified` karar mantığını sınar.
 
