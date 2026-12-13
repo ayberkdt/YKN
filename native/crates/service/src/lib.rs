@@ -272,7 +272,7 @@ fn dispatch(path: &Path, v: &Value) -> Result<Value> {
                 if matches!(r.kind.as_str(), "evidence" | "attempt" | "run") {
                     entry["outcome"] = r.meta["outcome"].clone();
                 }
-                let cost = (serde_json::to_vec(&entry)?.len() as i64 + 4) / 4;
+                let cost = token_estimate(serde_json::to_vec(&entry)?.len());
                 if used + cost > budget {
                     omitted.push(pin)
                 } else {
@@ -291,6 +291,10 @@ fn dispatch(path: &Path, v: &Value) -> Result<Value> {
     answer["loaded_records"] = json!(s.rows.len());
     Ok(answer)
 }
+/// `ceil(bytes / 4)`, the estimator `items_utf8_div4` that `ykn.memory.bundle` documents.
+fn token_estimate(bytes: usize) -> i64 {
+    (bytes as i64 + 3) / 4
+}
 fn encode(result: Result<Value>) -> String {
     match result {
         Ok(value) => json!({"ok":true,"value":value}).to_string(),
@@ -304,6 +308,23 @@ fn encode(result: Result<Value>) -> String {
             json!({"ok":false,"code":code,"error":e.to_string()}).to_string()
         }
     }
+}
+/// Reply code for a Rust panic caught at the Python boundary. The codes 2-5 are
+/// taken by `encode`; this one tells Python that a bug, not bad input, stopped the call.
+const PANIC_CODE: i32 = 6;
+/// Run `f`; if it panics, return the usual `{"ok":false,"code":..,"error":..}`
+/// reply with code 6 and an `internal_panic:` message instead of unwinding into
+/// pyo3, where it would surface as `PanicException` (a `BaseException`).
+pub fn guarded<F: FnOnce() -> String>(f: F) -> String {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|payload| {
+        let detail = payload
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_string())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "non-string panic payload".to_string());
+        let error = format!("internal_panic: {detail}");
+        json!({"ok":false,"code":PANIC_CODE,"error":error}).to_string()
+    })
 }
 pub fn request(root: &str, body: &str) -> String {
     encode(if body.len() > 64 * 1024 * 1024 {
@@ -378,6 +399,26 @@ mod tests {
             }
         }
         Ok(())
+    }
+
+    #[test]
+    fn token_estimate_is_ceil_of_bytes_over_four() {
+        for (bytes, tokens) in [(0, 0), (1, 1), (4, 1), (5, 2), (8, 2), (9, 3)] {
+            assert_eq!(token_estimate(bytes), tokens, "{bytes} bytes");
+        }
+    }
+
+    #[test]
+    fn a_panic_becomes_a_coded_error_reply() {
+        let reply = guarded(|| panic!("boom"));
+        let value: Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(value["ok"], false);
+        assert_eq!(value["code"], 6);
+        assert_eq!(value["error"], "internal_panic: boom");
+        assert_eq!(exit_code(&reply), Some(6));
+        let formatted = guarded(|| panic!("{}", String::from("formatted")));
+        assert!(formatted.contains("internal_panic: formatted"));
+        assert_eq!(guarded(|| "unchanged".to_string()), "unchanged");
     }
 
     #[test]

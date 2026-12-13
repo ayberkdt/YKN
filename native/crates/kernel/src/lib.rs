@@ -351,4 +351,302 @@ mod tests {
         );
         Ok(())
     }
+
+    // The tests below pin the CURRENT Rust behaviour. Where it differs from
+    // src/ykn/evidence/scope.py or support.py, the test says so; the Python
+    // side answers "true"/"false"/"unknown" and raises ValueError on malformed
+    // input, the Rust side answers a plain bool and never raises.
+
+    #[test]
+    fn set_and_points_cover_by_exact_membership() {
+        let have = json!({"t":{"set":["a","b",3]}});
+        assert!(covers(&have, &json!({"t":{"points":["a"]}})));
+        assert!(covers(&have, &json!({"t":{"set":["b",3]}})));
+        assert!(!covers(&have, &json!({"t":{"set":["a","c"]}})));
+        // A string never equals a number.
+        assert!(!covers(&have, &json!({"t":{"set":["3"]}})));
+        // Only integers, strings and booleans are discrete; floats are not covered.
+        let floats = json!({"t":{"set":[1.5]}});
+        assert!(!covers(&floats, &floats));
+        // Python raises ValueError for a boolean member; Rust accepts it.
+        let flags = json!({"t":{"set":[true]}});
+        assert!(covers(&flags, &flags));
+    }
+
+    #[test]
+    fn interval_evidence_covers_integer_points_and_enclosed_intervals() {
+        let have = json!({"n":{"interval":[0,10]}});
+        assert!(covers(&have, &json!({"n":{"interval":[2,4]}})));
+        assert!(covers(&have, &json!({"n":{"interval":[0,10]}})));
+        assert!(!covers(&have, &json!({"n":{"interval":[2,11]}})));
+        assert!(covers(&have, &json!({"n":{"set":[0,5,10]}})));
+        assert!(!covers(&have, &json!({"n":{"set":[11]}})));
+        assert!(!covers(&have, &json!({"n":{"set":["5"]}})));
+        // Python accepts float bounds; Rust reads integer bounds only.
+        assert!(!covers(&have, &json!({"n":{"interval":[0.5,1.5]}})));
+    }
+
+    #[test]
+    fn any_covers_everything_but_is_never_covered_by_less() {
+        let all = json!({"n":{"any":true}});
+        assert!(covers(&all, &json!({"n":{"set":[1]}})));
+        assert!(covers(&all, &json!({"n":{"interval":[1,2]}})));
+        assert!(covers(&all, &all));
+        assert!(!covers(&json!({"n":{"set":[1]}}), &all));
+        assert!(!covers(&json!({"n":{"interval":[1,2]}}), &all));
+    }
+
+    #[test]
+    fn malformed_constraints_are_not_covered() {
+        let have = json!({"n":{"set":[1]}});
+        assert!(!covers(&have, &json!({"n":{"set":[1],"points":[1]}})));
+        assert!(!covers(&json!({"n":{"set":[1],"points":[1]}}), &have));
+        assert!(!covers(&have, &json!({"n":[1]})));
+        assert!(!covers(&json!([1]), &json!({"n":{"set":[1]}})));
+        assert!(!covers(&have, &json!({"n":{"set":[1,[2]]}})));
+        assert!(!covers(&have, &json!({"n":{"interval":[1]}})));
+    }
+
+    #[test]
+    fn covers_differs_from_python_scope_contains() {
+        // Python: "true" (evidence 'any' covers a request that is silent).
+        assert!(!covers(&json!({"n":{"any":true}}), &json!({})));
+        // Python: "true" (two dimension sets need not be equal; a missing
+        // request dimension is "unknown" and an extra one "false"). Rust
+        // requires the same dimension names on both sides.
+        let have = json!({"n":{"set":[1]},"m":{"set":[2]}});
+        assert!(!covers(&have, &json!({"n":{"set":[1]}})));
+        // Python: "true" (a degenerate interval [3, 3] is a point).
+        assert!(!covers(
+            &json!({"n":{"set":[3]}}),
+            &json!({"n":{"interval":[3,3]}})
+        ));
+        // Python supports version_range and quantity constraints; Rust covers none.
+        let versions = json!({"v":{"version_range":["1.0","2.0"]}});
+        assert!(!covers(&versions, &versions));
+        let quantity = json!({"q":{"quantity":{"interval":[0,1],"unit":"m"}}});
+        assert!(!covers(&quantity, &quantity));
+    }
+
+    fn passed(kind: &str) -> Value {
+        json!({"kind":kind,"outcome":"pass","applicability":"applicable"})
+    }
+
+    #[test]
+    fn decide_derives_the_four_statuses() -> Result<()> {
+        let req = json!({"kind":"a"});
+        let out = decide(&req, &[])?;
+        assert_eq!(out["status"], "unsupported");
+        assert_eq!(out["missing"], json!(["a"]));
+        let out = decide(&req, &[passed("a")])?;
+        assert_eq!(out["status"], "supported");
+        assert_eq!(out["missing"], json!([]));
+        let fail = json!({"kind":"b","outcome":"fail","applicability":"applicable"});
+        assert_eq!(
+            decide(&req, std::slice::from_ref(&fail))?["status"],
+            "contradicted"
+        );
+        assert_eq!(
+            decide(&req, &[passed("a"), fail])?["status"],
+            "review_required"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn decide_counts_only_applicable_records() -> Result<()> {
+        let req = json!({"kind":"a"});
+        for applicability in ["stale", "out_of_scope", "unknown"] {
+            let item = json!({"kind":"a","outcome":"pass","applicability":applicability});
+            assert_eq!(decide(&req, &[item])?["status"], "unsupported");
+            let item = json!({"kind":"a","outcome":"fail","applicability":applicability});
+            assert_eq!(decide(&req, &[item])?["status"], "unsupported");
+        }
+        // Not applicable: even an invalid outcome is skipped before validation
+        // (Python's claim_status reads the outcome of every record it keeps).
+        let odd = json!({"kind":"a","outcome":"bogus","applicability":"stale"});
+        assert_eq!(decide(&req, &[odd])?["status"], "unsupported");
+        for outcome in ["inconclusive", "not_run"] {
+            let item = json!({"kind":"a","outcome":outcome,"applicability":"applicable"});
+            assert_eq!(decide(&req, &[item])?["status"], "unsupported");
+        }
+        let bogus = json!({"kind":"a","outcome":"bogus","applicability":"applicable"});
+        assert!(decide(&req, &[bogus]).is_err());
+        let nameless = json!({"kind":"","outcome":"pass","applicability":"applicable"});
+        assert!(decide(&req, &[nameless]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_disputed_pass_needs_review_only_when_it_completes_the_requirement() -> Result<()> {
+        let mut disputed = passed("a");
+        disputed["disputed"] = json!(true);
+        assert_eq!(
+            decide(&json!({"kind":"a"}), std::slice::from_ref(&disputed))?["status"],
+            "review_required"
+        );
+        let both = json!({"all_of":[{"kind":"a"},{"kind":"b"}]});
+        assert_eq!(decide(&both, &[disputed])?["status"], "unsupported");
+        Ok(())
+    }
+
+    #[test]
+    fn decide_rejects_malformed_requirements() {
+        let item = [passed("a")];
+        for req in [
+            json!({}),
+            json!({"kind":""}),
+            json!({"kind":1}),
+            json!({"kind":"a","all_of":[{"kind":"a"}]}),
+            json!({"all_of":[]}),
+            json!({"any_of":[]}),
+            json!({"all_of":{"kind":"a"}}),
+            json!({"none_of":[{"kind":"a"}]}),
+            json!([{"kind":"a"}]),
+        ] {
+            assert!(decide(&req, &item).is_err(), "{req}");
+        }
+    }
+
+    #[test]
+    fn requirement_depth_limit_differs_from_python_by_one_level() {
+        let nested = |wrappers: usize| {
+            (0..wrappers).fold(json!({"kind":"a"}), |inner, _| json!({"all_of":[inner]}))
+        };
+        let item = [passed("a")];
+        // Rust counts depth from 0 and rejects beyond 32, so 32 wrappers pass.
+        // Python's validate_requirement counts from 1: 31 wrappers pass, 32 fail.
+        assert!(decide(&nested(32), &item).is_ok());
+        assert!(decide(&nested(33), &item).is_err());
+    }
+
+    fn record(id: &str, rev: u32, kind: &str, links: Value) -> Record {
+        serde_json::from_value(json!({
+            "id":id,"rev":rev,"kind":kind,"project":"p","text":"t","locator":"l","links":links
+        }))
+        .unwrap()
+    }
+    fn rows(list: Vec<Record>) -> BTreeMap<String, Record> {
+        list.into_iter().map(|r| (r.key(), r)).collect()
+    }
+    fn current(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(id, key)| (id.to_string(), key.to_string()))
+            .collect()
+    }
+    fn set(items: &[&str]) -> BTreeSet<String> {
+        items.iter().map(|s| s.to_string()).collect()
+    }
+    fn link(relation: &str, target: &str) -> Value {
+        json!({"relation":relation,"target":target})
+    }
+
+    #[test]
+    fn closure_marks_superseded_revisions_as_stale() {
+        let rows = rows(vec![
+            record("c", 1, "claim", json!([link("uses", "e@1")])),
+            record("e", 1, "evidence", json!([])),
+            record("e", 2, "evidence", json!([])),
+        ]);
+        let current = current(&[("c", "c@1"), ("e", "e@2")]);
+        let corrupt = BTreeSet::new();
+        let closure = Graph::new(&rows, &current, &corrupt).closure("c@1");
+        assert_eq!(closure.pins, set(&["c@1", "e@1"]));
+        assert_eq!(closure.stale, set(&["e@1"]));
+        assert!(closure.gaps.is_empty());
+    }
+
+    #[test]
+    fn closure_reports_missing_cyclic_open_and_corrupt_records() {
+        let rows = rows(vec![
+            record(
+                "a",
+                1,
+                "claim",
+                json!([link("uses", "b@1"), link("uses", "zz@1")]),
+            ),
+            record("b", 1, "source", json!([link("uses", "a@1")])),
+            record("q", 1, "question", json!([])),
+            record("k", 1, "conjecture", json!([])),
+            record("x", 1, "source", json!([])),
+            record(
+                "t",
+                1,
+                "claim",
+                json!([link("uses", "q@1"), link("uses", "x@1")]),
+            ),
+        ]);
+        let current = current(&[("a", "a@1"), ("b", "b@1"), ("q", "q@1"), ("k", "k@1")]);
+        let corrupt = set(&["x@1"]);
+        let graph = Graph::new(&rows, &current, &corrupt);
+        assert_eq!(
+            graph.closure("a@1").gaps,
+            set(&["cycle:a@1", "missing:zz@1"])
+        );
+        assert_eq!(graph.closure("k@1").gaps, set(&["open:k@1"]));
+        let t = graph.closure("t@1");
+        assert_eq!(t.gaps, set(&["open:q@1", "artifact:x@1"]));
+        // x@1 and t@1 are not in `current`, so they are also stale.
+        assert_eq!(t.stale, set(&["t@1", "x@1"]));
+    }
+
+    #[test]
+    fn closure_ignores_soft_links_and_an_attempts_goal() {
+        let rows = rows(vec![
+            record(
+                "a",
+                1,
+                "attempt",
+                json!([
+                    link("goal", "q@1"),
+                    link("uses", "e@1"),
+                    link("related_to", "r@1")
+                ]),
+            ),
+            record(
+                "c",
+                1,
+                "claim",
+                json!([link("candidate_for", "q@1"), link("goal", "q@1")]),
+            ),
+            record("q", 1, "question", json!([])),
+            record("e", 1, "evidence", json!([])),
+            record("r", 1, "source", json!([])),
+        ]);
+        let current = current(&[("a", "a@1"), ("c", "c@1"), ("q", "q@1"), ("e", "e@1")]);
+        let corrupt = BTreeSet::new();
+        let graph = Graph::new(&rows, &current, &corrupt);
+        let attempt = graph.closure("a@1");
+        assert_eq!(attempt.pins, set(&["a@1", "e@1"]));
+        assert!(attempt.gaps.is_empty());
+        // For a claim, `goal` is a hard link; `candidate_for` is not.
+        assert_eq!(graph.closure("c@1").pins, set(&["c@1", "q@1"]));
+    }
+
+    #[test]
+    fn impact_follows_hard_links_backwards_and_terminates_on_cycles() -> Result<()> {
+        let rows = rows(vec![
+            record("e", 1, "evidence", json!([link("uses", "d@1")])),
+            record(
+                "c",
+                1,
+                "claim",
+                json!([link("uses", "e@1"), link("related_to", "z@1")]),
+            ),
+            record("d", 1, "source", json!([link("uses", "c@1")])),
+            record("z", 1, "source", json!([])),
+        ]);
+        let current = current(&[("c", "c@1"), ("d", "d@1"), ("e", "e@1"), ("z", "z@1")]);
+        let corrupt = BTreeSet::new();
+        let graph = Graph::new(&rows, &current, &corrupt);
+        // c -> e -> d -> c is a cycle; the changed record itself is excluded.
+        assert_eq!(graph.impact("e@1")?, set(&["c@1", "d@1"]));
+        // A soft link does not propagate impact.
+        assert!(graph.impact("z@1")?.is_empty());
+        // An id resolves to its current revision; an unknown record is an error.
+        assert_eq!(graph.resolve("c")?, "c@1");
+        assert!(graph.impact("nope@1").is_err());
+        Ok(())
+    }
 }

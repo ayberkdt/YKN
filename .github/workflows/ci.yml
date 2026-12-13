@@ -19,8 +19,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        python: ["3.11", "3.12", "3.13"]
+        # ADR-0005: Linux runs every version; Windows and macOS run the lowest
+        # and the highest.
+        os: [ubuntu-latest]
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        include:
+          - {os: windows-latest, python: "3.11"}
+          - {os: windows-latest, python: "3.15"}
+          - {os: macos-latest, python: "3.11"}
+          - {os: macos-latest, python: "3.15"}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,10 +35,18 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+          # 3.15 may still be a pre-release on GitHub runners (not verified
+          # here); this lets the cell resolve a release candidate instead of
+          # failing at setup.
+          allow-prereleases: true
       - run: python -m pip install -e . -r requirements-dev.txt
-      - run: python -m ruff check src tests tools
-      - run: python -m ruff format --check src tests
+      - run: python -m ruff check src tests tools benchmarks native/python
+      - run: python -m ruff format --check src tests tools benchmarks native/python
       - run: python -m mypy --strict src
+      # The native package imports the compiled _native module through its
+      # _native.pyi stub, so mypy needs no Rust build; ykn comes from the
+      # editable install above.
+      - run: python -m mypy --strict native/python/ykn_workspace
       - run: python -m pytest -q
       - run: python tools/check_blueprint.py
 
@@ -88,3 +103,21 @@ jobs:
       - run: python -m build
       - name: Check clean installs and compare catalogs
         run: python tools/check_install.py
+
+  interop:
+    # Optional: the export package stays labelled "partial" until this job is
+    # green and its log is recorded in VERIFICATION.md. Until then it must not
+    # block merges. The pinned versions were chosen without being installed or
+    # run on the author's machine (unverified); adjust them to what resolves.
+    name: Export interop (RO-Crate, PROV)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -e . "rocrate-validator==0.7.2" "prov[rdf]==2.0.1"
+      - run: python tools/interop_check.py
