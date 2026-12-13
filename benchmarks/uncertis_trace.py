@@ -110,6 +110,7 @@ from ykn.experimental.events import ChangeEvent  # noqa: E402
 from ykn.experimental.graph import GraphBuilder  # noqa: E402
 from ykn.experimental.impact import analyze_impact, needs_revalidation  # noqa: E402
 from ykn.tracing import ScientificSession, structure  # noqa: E402
+from ykn.tracing.compare import compare_runs  # noqa: E402
 from ykn.tracing.lineage import change_effect  # noqa: E402
 
 RUN_ID = "RUN-0000000000000a11"
@@ -1025,6 +1026,7 @@ def impact_pilot(
     in_process: Mapping[str, Any],
     static: bool = False,
     dynamic: Mapping[str, Any] | None = None,
+    catalog_mode: str = "subset",
 ) -> dict[str, Any]:
     started = time.perf_counter()
     for edit in EDITS:  # fail before minutes of re-execution, not in the middle
@@ -1094,6 +1096,15 @@ def impact_pilot(
             after = function_digest(edited_root / edit.path, edit.symbol)
             body_only = definition_digest(edited_root / edit.path, edit.symbol) == shell_before
             plain = run_plain(edited_root)
+            rerun: dict[str, Any] = {"error": None, "seconds": None, "comparison": None}
+            if dynamic is not None:  # the traced re-run behind ``dynamic_symbol_rerun``
+                begin = time.perf_counter()
+                try:
+                    after_run = run_observed(edited_root, catalog_mode)
+                    rerun["comparison"] = compare_runs(dynamic, after_run["document"])
+                except (RuntimeError, subprocess.TimeoutExpired) as exc:
+                    rerun["error"] = str(exc)[:300]
+                rerun["seconds"] = round(time.perf_counter() - begin, 3)
             outcome = run_cases(edited_root, all_cases, work / f"junit-{edit.edit_id}.xml")
             edited_catalog = subset_catalog(edited_root)
             now = revisions_of(edited_catalog, edited_root)
@@ -1158,6 +1169,7 @@ def impact_pilot(
             if dynamic is not None:
                 events["dynamic_symbol"] = events["symbol"]
         verdicts = {}
+        flags_of: dict[str, dict[str, bool]] = {}
         for variant, listed_events in events.items():
             graph = graphs[variant]
             report = analyze_impact(graph, listed_events)
@@ -1175,6 +1187,7 @@ def impact_pilot(
                     )
                     if effects[node] == "shown_unaffected":
                         flagged[node] = reached[node] = False
+            flags_of[variant] = dict(flagged)
             verdicts[variant] = {
                 "events": [{"target": e.target, "effective": e.effective} for e in listed_events],
                 "target_in_graph": [e.target in graph.nodes for e in listed_events],
@@ -1189,9 +1202,34 @@ def impact_pilot(
                     "claims": score({n: reached[n] for n in claims}, truth),
                 },
             }
+        agreement: dict[str, int] = {}
+        if rerun["comparison"] is not None and "dynamic_symbol" in flags_of:
+            digest_outcome = {
+                f"output:{dynamic['run_id']}/{r['output']}": r["outcome"]
+                for r in rerun["comparison"]["outputs"]
+            }
+            confirmed = dict(flags_of["dynamic_symbol"])
+            for node in output_nodes:
+                found = digest_outcome.get(node, "undetermined")
+                if found == "unchanged":
+                    confirmed[node] = False
+                key = f"digest_{found}/value_{'changed' if truth[node] else 'unchanged'}"
+                agreement[key] = agreement.get(key, 0) + 1
+            cell = {
+                "outputs": score({n: confirmed[n] for n in output_nodes}, truth),
+                "claims": score({n: confirmed[n] for n in claims}, truth),
+            }
+            verdicts["dynamic_symbol_rerun"] = {
+                "events": verdicts["dynamic_symbol"]["events"],
+                "rerun_seconds": rerun["seconds"],
+                "digest_vs_value": dict(sorted(agreement.items())),
+                "flagged": cell,
+                "reached": cell,
+            }
         rows.append(
             {
                 "edit": dataclasses.asdict(edit),
+                "rerun_error_traced": rerun["error"],
                 "function_ast_changed": before != after,
                 "body_only": body_only,
                 "rerun_error": plain.get("error"),
@@ -1206,11 +1244,13 @@ def impact_pilot(
         )
     graph = graphs["revision"]
     totals: dict[str, Any] = {}
-    for variant in graphs:
+    for variant in dict.fromkeys(v for row in rows for v in row["variants"]):
         for mode in ("flagged", "reached"):
             for kind in ("outputs", "claims"):
                 agg = {"tp": 0, "fn": 0, "fp": 0, "tn": 0}
                 for row in rows:
+                    if variant not in row["variants"]:
+                        continue
                     cell = row["variants"][variant][mode][kind]
                     for key in agg:
                         agg[key] += cell[key]
@@ -1393,6 +1433,7 @@ def main(argv: list[str] | None = None) -> int:
             plain,
             static=args.dependencies == "both",
             dynamic=None if observed_run is None else observed_run["document"],
+            catalog_mode=args.catalog,
         )
         if registered is not None:
             report["preregistration"] = registered

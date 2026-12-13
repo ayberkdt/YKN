@@ -47,6 +47,7 @@ from typing import Any, Final
 from ykn._core.canonical import loads_strict
 from ykn._core.enums import Outcome, PlanStrategy, RevalidationVerdict
 from ykn._core.errors import YknError
+from ykn.experimental.confirm import confirm_impact
 from ykn.experimental.design import parse_design, plan_experiments, sensitivity
 from ykn.experimental.events import parse_events
 from ykn.experimental.graph import load_graph
@@ -158,6 +159,43 @@ def _cmd_impact(args: argparse.Namespace) -> tuple[int, dict[str, Any], list[str
     if report["full_suite_required"]:
         lines.append("full suite required")
     return _OK, {"command": "revalidate impact", "report": report}, lines, warnings
+
+
+def _run(path: str, what: str) -> dict[str, Any]:
+    from ykn.tracing.runs import load_run
+
+    _read(path, what)  # the size, symlink and JSON checks
+    try:
+        return load_run(Path(path))
+    except YknError as exc:
+        raise _Failure(f"{what} {path}: {exc}", kind="schema_error", code=_USAGE) from None
+
+
+def _cmd_confirm(args: argparse.Namespace) -> tuple[int, dict[str, Any], list[str], list[str]]:
+    from ykn.tracing.compare import compare_runs
+
+    report = _impact(args)
+    repeat = None if args.repeat is None else _run(args.repeat, "repeat run")
+    comparison = compare_runs(
+        _run(args.before, "before run"), _run(args.after, "after run"), repeat
+    )
+    found = confirm_impact(report, comparison)
+    counts = found["counts"]
+    lines = [
+        f"{r['node']}: {r['verdict']} (predicted {r['predicted']}, re-run {r['rerun']})"
+        for r in found["outputs"]
+        if r["verdict"] != "cleared" or args.all
+    ]
+    lines.append(
+        f"{len(found['outputs'])} flagged output(s) of {found['run']}: "
+        f"{counts['confirmed']} confirmed, {counts['still_flagged']} still flagged, "
+        f"{counts['cleared']} cleared by the re-run"
+    )
+    if found["untouched"]:
+        lines.append(f"{len(found['untouched'])} other flagged result(s) keep the predicted status")
+    lines.append("cleared for the recorded inputs only")
+    payload = {"command": "revalidate confirm", "comparison": comparison, "confirmation": found}
+    return _OK, payload, lines, list(report["full_suite_reasons"])
 
 
 def _cmd_plan(args: argparse.Namespace) -> tuple[int, dict[str, Any], list[str], list[str]]:
@@ -318,6 +356,17 @@ def build_parser() -> argparse.ArgumentParser:
     common(sub)
     sub.add_argument("--all", action="store_true", help="list unaffected results too")
     sub.set_defaults(handler=_cmd_impact, name="revalidate impact")
+    sub = actions.add_parser(
+        "confirm", help="clear flagged outputs a re-run reproduced bit for bit"
+    )
+    common(sub)
+    sub.add_argument("--before", required=True, metavar="FILE", help="the recorded run (graph's)")
+    sub.add_argument("--after", required=True, metavar="FILE", help="the run after the change")
+    sub.add_argument(
+        "--repeat", default=None, metavar="FILE", help="a second run of the unchanged code"
+    )
+    sub.add_argument("--all", action="store_true", help="list cleared outputs too")
+    sub.set_defaults(handler=_cmd_confirm, name="revalidate confirm")
     sub = actions.add_parser("plan", help="candidate revalidation plan")
     common(sub)
     planning(sub)

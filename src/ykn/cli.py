@@ -206,6 +206,7 @@ from ykn.memory import (
 from ykn.memory.search import PostingSource
 from ykn.reporting.package import FORMATS, parse_formats, write_package
 from ykn.reporting.snapshot import ExportError, build_snapshot
+from ykn.tracing.compare import compare_runs
 from ykn.tracing.lineage import LINEAGE_SCOPES, LineageError, lineage_report
 from ykn.tracing.runs import DEFAULT_RUNS, load_run, resolve_run
 
@@ -1223,13 +1224,15 @@ def _operation(text: str) -> str:
 # --- tracing (P4) -----------------------------------------------------------------
 
 
-def _load_trace(args: argparse.Namespace) -> tuple[dict[str, Any], list[str]]:
+def _load_trace(
+    args: argparse.Namespace, ref: str | None = None
+) -> tuple[dict[str, Any], list[str]]:
     config = _config(args)
     try:
         runs_dir = project_path(config.root, args.runs or config.runs or DEFAULT_RUNS)
     except ConfigError as exc:
         raise _CommandError(str(exc), kind="bad_config", warnings=config.warnings) from None
-    path = resolve_run(args.run, runs_dir)
+    path = resolve_run(args.run if ref is None else ref, runs_dir)
     if not path.is_file():
         raise _CommandError(f"no run file at {path.as_posix()}", kind="run_not_found")
     try:
@@ -1243,6 +1246,34 @@ def _load_trace(args: argparse.Namespace) -> tuple[dict[str, Any], list[str]]:
             code=ExitCode.INCOMPLETE,
         ) from None
     return document, list(config.warnings)
+
+
+#: Most per-output lines ``trace diff`` prints (``--json`` lists every output).
+_DIFF_LINES: Final = 20
+
+
+def _cmd_trace_diff(args: argparse.Namespace) -> _Reply:
+    before, warnings = _load_trace(args)
+    after, _ = _load_trace(args, args.after)
+    repeat = None if args.repeat is None else _load_trace(args, args.repeat)[0]
+    found = compare_runs(before, after, repeat)
+    counts = found["counts"]
+    lines = [
+        f"{found['after']} against {found['before']}: "
+        + ", ".join(
+            f"{counts[k]} {k}" for k in ("changed", "nondeterministic", "undetermined", "unchanged")
+        )
+    ]
+    shown = [r for r in found["outputs"] if r["outcome"] != "unchanged" or args.all]
+    lines.extend(
+        f"  {row['outcome'].upper()}: {row['output']}"
+        + ("" if row["outcome"] in ("changed", "unchanged") else f" ({row['reason']})")
+        for row in shown[:_DIFF_LINES]
+    )
+    if len(shown) > _DIFF_LINES:
+        lines.append(f"  ... {len(shown) - _DIFF_LINES} more (--json lists all)")
+    lines.append("recorded inputs only: unchanged here is not unchanged for every input")
+    return _Reply(ExitCode.OK, {"command": "trace diff", **found}, lines, warnings)
 
 
 def _cmd_trace_show(args: argparse.Namespace) -> _Reply:
@@ -2439,6 +2470,21 @@ def build_parser() -> argparse.ArgumentParser:
         )
         config_option(sub)
 
+    text = (
+        "did each output change between two runs of the same workflow? "
+        "(bit-identical digests; recorded inputs only)"
+    )
+    sub = actions.add_parser("diff", help=text, description=text)
+    runs_option(sub)
+    sub.add_argument("after", metavar="AFTER", help="the run after the change (id or path)")
+    sub.add_argument(
+        "--repeat",
+        default=None,
+        metavar="RUN",
+        help="a second run of the unchanged code; outputs differing from RUN are nondeterministic",
+    )
+    sub.add_argument("--all", action="store_true", help="list unchanged outputs too")
+    plain(sub, "trace diff", _cmd_trace_diff)
     text = "status, counts, outputs and executed methods of one run"
     sub = actions.add_parser("show", help=text, description=text)
     runs_option(sub)

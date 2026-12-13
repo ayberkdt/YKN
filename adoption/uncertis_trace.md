@@ -283,6 +283,22 @@ Yukarıdaki ölçümde yedi çıktının hepsinin raporunda `positive_gaussian_r
 
 Fark (−%9,8) bu makinede gürültüden ayrılmıyor. Eksiklik ölçütü, pilotun kendi `sys.setprofile` ölçümüdür (`hidden_calls`); YKN'nin gözlemi bu ölçümden ayrı bir yoldan (`sys.monitoring`) yapılır. `trace_complete` değişmedi: `opaque_call` ve saflık bildirimi eksikliği nedenleri sürüyor; gözlem yalnızca hangi yöntemlerin çalıştığını söyler, veri akışını söylemez.
 
+## Yeniden koşuyla doğrulama (13 Aralık 2026)
+
+Öngörü, bir değişikliğin ulaşabileceği her çıktıyı işaretler; düzenlenen 11 işlevin hepsi çalıştığı için dinamik kayıt da bunu daraltamadı. Yeni `dynamic_symbol_rerun` yolu her düzenlemeden sonra iş akışını izle bir kez daha koşar ve çıktı özetlerini düzenlemeden önceki koşuyla karşılaştırır (`ykn.tracing.compare.compare_runs`; ürün komutları `ykn trace diff` ve `python -m ykn.experimental revalidate confirm`). Özeti aynı kalan işaretli çıktı temizlenir; özet yoksa çıktı işaretli kalır.
+
+Tablo: Yeniden koşu çıktı alarmlarının hepsini doğru ayırdı; iddia alarmları değişmedi (11 düzenleme, 77 çıktı ve 99 iddia sonucu).
+
+| Yol | Çıktı: yakalanan / gerçek | Çıktı: yanlış alarm | İddia: yanlış alarm |
+|---|---|---|---|
+| `dynamic_symbol` (öngörü) | 17 / 17 | 53 / 60 | 88 / 97 |
+| + yeniden koşu, dataclass özeti yok | 17 / 17 | 32 / 60 | 88 / 97 |
+| + yeniden koşu, dataclass özetiyle | 17 / 17 | 0 / 60 | 88 / 97 |
+
+İlk yeniden koşuda Uncertis'in dört çıktısı (`PositiveCubatureMoments`, donmuş dataclass) parmak izi almadı ve 44 çıktı `undetermined` kaldı; o ara ölçümün kaydı depoya eklenmedi. Parmak izi artık bütün öznitelikleri bildirilmiş alan olan dataclass'ları kodlar (`ykn.tracing.fingerprint`); başka özniteliği olan örnek yine özetsiz kalır. İkinci ölçümün kaydı [`benchmarks/uncertis_trace_rerun_20261213.json`](../benchmarks/uncertis_trace_rerun_20261213.json): 77 çıktının 77'sinde izli koşunun özet kararı, ayrı bir süreçte koşulan düz iş akışının değer karşılaştırmasıyla aynı (60 değişmedi, 17 değişti); temel koşu bit düzeyinde aynı; yeniden koşu düzenleme başına 9,6 ile 18,9 saniye sürdü; toplam süre 646,8 saniye.
+
+Bu sonuç bir öngörü başarımı değildir. Gerçek etki de yeniden yürütmeyle tanımlandığı için yeniden koşulan yolun yanlış alarmı tanım gereği düşüktür; ölçülen şey, kaydedilmiş özetin değer karşılaştırmasının yerini tutup tutmadığı ve maliyetidir. Yanıt yalnızca kaydedilmiş girdi için geçerlidir; aynı düzenleme başka bir girdide çıktıyı değiştirebilir. İddia alarmları düşmez, çünkü bir iddia yeniden koşulan testlerle sınanır, çıktı özetiyle değil. Düzenlemeleri ölçümü yapan ajan seçti; ADR-0012 eşikleri bu ölçüme uygulanmaz.
+
 ## Bağımsız P4.2 ölçümü nasıl koşulur (ADR-0012)
 
 Depo sahibi düzenlemeleri kendisi yazacağını 13 Aralık 2026'da belirtti. Yol:

@@ -58,6 +58,7 @@ stated difference (assumption, precision, backend).
 | What evidence would settle a claim? | `obligations` of each claim in `ykn evidence audit --json` |
 | Is this claim supported, and under which policy? | `ykn memory explain STORE CLAIM_ID --policy release` |
 | Which results rest on this record? | `ykn memory impact STORE KEY`, `ykn impact NOTE_ID` |
+| Did my edit really change an output? | run the traced workflow again, then `ykn trace diff BEFORE AFTER [--repeat RUN]`; `python -m ykn.experimental revalidate confirm ...` clears flagged outputs the re-run reproduced (recorded inputs only) |
 
 `explain` under `release` counts only evidence with a verified attestation;
 anything else is `unverified_trust` with a `trust_reason`. A condition that

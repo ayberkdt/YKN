@@ -16,7 +16,12 @@ Encodable values:
   generator passed as an input is seen as an in-place update;
 * array-like objects with ``dtype``, ``shape`` and a ``tobytes()`` method
   (NumPy arrays among them, without importing NumPy): dtype text, shape and
-  the raw bytes.
+  the raw bytes;
+* dataclass instances whose every attribute is a declared field: the
+  qualified class name and each field by name. An instance with any other
+  attribute (set in ``__post_init__`` or later, or an extra ``__slots__``
+  entry) has no fingerprint, since two values differing only there would
+  otherwise get the same digest.
 
 Anything else has no fingerprint (``None``): its digest is unknown and an
 in-place update of it cannot be seen. Encoding stops after
@@ -25,6 +30,7 @@ in-place update of it cannot be seen. Encoding stops after
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import random
 import struct
@@ -126,11 +132,35 @@ class _Encoder:
             self.put(b"A", str(value.dtype).encode("utf-8"))
             self.value(tuple(int(n) for n in value.shape), depth + 1)
             self.put(b"a", value.tobytes())
+        elif (names := _dataclass_fields(value)) is not None:
+            self.put(b"O", f"{kind.__module__}.{kind.__qualname__}".encode())
+            self.put(b"o", str(len(names)).encode())
+            for name in names:
+                self.put(b"K", name.encode("utf-8", "surrogatepass"))
+                self.value(getattr(value, name), depth + 1)
         else:
             raise _Opaque
 
     def hexdigest(self) -> str:
         return hashlib.sha256(b"".join(self.parts)).hexdigest()
+
+
+def _dataclass_fields(value: Any) -> tuple[str, ...] | None:
+    """The field names of a dataclass instance holding nothing else, else ``None``."""
+    if isinstance(value, type) or not dataclasses.is_dataclass(value):
+        return None
+    names = tuple(f.name for f in dataclasses.fields(value))
+    declared = set(names)
+    extra = getattr(value, "__dict__", {})
+    if not isinstance(extra, dict) or not set(extra) <= declared:
+        return None
+    cls: type[Any] = type(value)
+    for klass in cls.__mro__:
+        slots = klass.__dict__.get("__slots__", ())
+        slots = (slots,) if isinstance(slots, str) else tuple(slots)
+        if not set(slots) - {"__dict__", "__weakref__"} <= declared:
+            return None
+    return names
 
 
 def _array_like(value: Any) -> bool:

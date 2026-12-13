@@ -88,6 +88,8 @@ Aşağıdakiler araştırma kapsamındadır ve MVP koşulu değildir: çağrı d
 - Koşular `.science/runs/<run_id>.json` dosyasına atomik yazılır (yapılandırma anahtarı `runs`; dizin Git'e girmez). Koşu kataloğa `catalog_digest`, `method_id`, simgeyle eşlenen uygulama ve kaynakça anlık görüntüsüyle bağlanır.
 - CLI: `ykn trace show RUN --json` koşunun özetini, `ykn trace lineage RUN [OUTPUT] [--scope executed|output_lineage] --json` soy raporunu verir. Çıkış kodu eksiksiz izde 0, eksik izde 3, bulunamayan koşu ya da çıktıda 2'dir.
 
+`ykn trace diff ÖNCE SONRA [--repeat KOŞU]` aynı iş akışının iki koşusunda her çıktının kaydedilmiş özetini karşılaştırır (`ykn.tracing.compare`): `unchanged`, `changed`, `nondeterministic` (değişmemiş kodla yapılmış tekrar farklı özet verdi) ya da `undetermined` (özet yok, çıktı eksik, koşu tamamlanmamış ya da kesilmiş). Yanıt yalnızca kaydedilmiş girdiler için geçerlidir; kod çalıştırılmaz.
+
 ## P4 kabul testleri
 
 Elle yazılmış beklenen çizgeyle karşılaştırılan durumlar: kullanılmayan çağrı; yöntemi yalnızca dal koşulunda kullanan hesap; ortak bağımlılık; çok çıktılı kapı; yerinde değişim ve takma ad; üreteç durumu; opak geri çağrı; yinelenen ve yeniden girişli çağrı; istisna; iş parçacığı ve görev yalıtımı; oturumlar arası tutamaç; serileştirme ve yeniden oynatma; döngü reddi; kesilmiş iz; ayıklama.

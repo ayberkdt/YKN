@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import random
 from typing import Any
 
@@ -81,6 +82,57 @@ def test_unknown_or_hostile_objects_have_no_fingerprint() -> None:
     for _ in range(300):
         deep = [deep]
     assert fingerprint(deep) is None
+
+
+@dataclasses.dataclass(frozen=True)
+class Moments:
+    mean: tuple[float, ...]
+    points: int
+
+
+@dataclasses.dataclass(frozen=True)
+class Renamed:  # same fields, another class: another digest
+    mean: tuple[float, ...]
+    points: int
+
+
+@dataclasses.dataclass(slots=True)
+class SlottedMoments:
+    mean: list[float]
+    points: int
+
+
+def test_dataclasses_are_encoded_by_class_and_fields() -> None:
+    a = fingerprint(Moments((1.0, 2.0), 3))
+    assert a is not None
+    assert fingerprint(Moments((1.0, 2.0), 3)) == a
+    assert fingerprint(Moments((1.0, 2.5), 3)) != a
+    assert fingerprint(Moments((1.0, 2.0), 4)) != a
+    assert fingerprint(Renamed((1.0, 2.0), 3)) != a
+    assert fingerprint((1.0, 2.0)) != a
+    mutable = SlottedMoments([1.0], 1)
+    before = fingerprint(mutable)
+    assert before is not None
+    mutable.mean.append(2.0)  # an in-place update is seen
+    assert fingerprint(mutable) != before
+    assert fingerprint(Moments) is None  # the class itself is not a value
+    assert fingerprint(Moments((object(),), 1)) is None  # type: ignore[arg-type]
+
+
+def test_a_dataclass_holding_more_than_its_fields_has_no_fingerprint() -> None:
+    @dataclasses.dataclass
+    class Cached:
+        x: float
+
+        def __post_init__(self) -> None:
+            self.cache = self.x * 2  # not a field: two values could differ only here
+
+    assert fingerprint(Cached(1.0)) is None
+
+    class ExtraSlot(SlottedMoments):
+        __slots__ = ("hidden",)
+
+    assert fingerprint(ExtraSlot([1.0], 1)) is None
 
 
 class Slotted:
