@@ -150,7 +150,12 @@ impl<'a> Graph<'a> {
         }
         Closure { pins, gaps, stale }
     }
-    pub fn explain(&self, id: &str, policy: &str) -> Result<Value> {
+    /// Explain one record. Under `release`, a passing applicable evidence is
+    /// `applicable` only when its key is in `trusted`; any other passing
+    /// evidence is `unverified_trust`. The kernel does not verify trust: the
+    /// caller (the Python API, which holds the attestation key) decides which
+    /// keys to pass. An empty set trusts nothing.
+    pub fn explain(&self, id: &str, policy: &str, trusted: &BTreeSet<String>) -> Result<Value> {
         let k = self.resolve(id)?;
         let c = self.closure(&k);
         let row = &self.rows[&k];
@@ -202,7 +207,11 @@ impl<'a> Graph<'a> {
                         ev.meta["subject_revision"].as_str(),
                         row.meta["subject_revision"].as_str(),
                     ) {
-                        Ok("applicable") if policy == "release" && ev.meta["outcome"] == "pass" => {
+                        Ok("applicable")
+                            if policy == "release"
+                                && ev.meta["outcome"] == "pass"
+                                && !trusted.contains(edge) =>
+                        {
                             "unverified_trust"
                         }
                         Ok("applicable") => "applicable",
@@ -470,6 +479,83 @@ mod tests {
             decide(&req, &[pass("a"), pass("c"), fail])?["status"],
             "review_required"
         );
+        Ok(())
+    }
+
+    fn trust_graph() -> (BTreeMap<String, Record>, BTreeMap<String, String>) {
+        let scope = json!({"n":{"set":[2]}});
+        let sha = "sha256:".to_owned() + &"1".repeat(64);
+        let claim = json!({"id":"c","rev":1,"kind":"claim","project":"default","text":"t",
+            "locator":"l","meta":{"scope":scope,"subject_revision":sha,
+            "requirement":{"kind":"code_test"}}});
+        let ev = |id: &str, outcome: &str, relation: &str| {
+            json!({"id":id,"rev":1,"kind":"evidence","project":"default","text":"t",
+            "locator":"l","artifact":"sha256:".to_owned() + &"2".repeat(64),
+            "links":[{"relation":relation,"target":"c@1"}],
+            "meta":{"scope":scope,"subject_revision":sha,"outcome":outcome,
+            "kind":"code_test","applicability":"applicable"}})
+        };
+        let mut rows = BTreeMap::new();
+        for v in [
+            claim,
+            ev("p", "pass", "supports"),
+            ev("q", "pass", "supports"),
+        ] {
+            let r: Record = serde_json::from_value(v).expect("record");
+            rows.insert(r.key(), r);
+        }
+        let current = rows
+            .values()
+            .map(|r| (r.id.as_str().to_owned(), r.key()))
+            .collect();
+        (rows, current)
+    }
+
+    fn status(report: &Value, id: &str) -> String {
+        report["evidence"]
+            .as_array()
+            .and_then(|a| a.iter().find(|e| e["id"] == id))
+            .and_then(|e| e["applicability"].as_str())
+            .expect("evidence listed")
+            .to_owned()
+    }
+
+    #[test]
+    fn trusted_keys_lift_unverified_trust_only_under_release() -> Result<()> {
+        let (rows, current) = trust_graph();
+        let corrupt = Pins::new();
+        let g = Graph::new(&rows, &current, &corrupt);
+        let none = Pins::new();
+        let one = Pins::from(["p@1".to_owned()]);
+        let r = g.explain("c", "release", &none)?;
+        assert_eq!(status(&r, "p@1"), "unverified_trust");
+        assert_eq!(r["decision"]["status"], "unsupported");
+        let r = g.explain("c", "release", &one)?;
+        assert_eq!(status(&r, "p@1"), "applicable");
+        // A key that is not in the set stays untrusted.
+        assert_eq!(status(&r, "q@1"), "unverified_trust");
+        assert_eq!(r["decision"]["status"], "supported");
+        // Development ignores the set.
+        for t in [&none, &one] {
+            let r = g.explain("c", "development", t)?;
+            assert_eq!(status(&r, "p@1"), "applicable");
+            assert_eq!(status(&r, "q@1"), "applicable");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn trust_does_not_touch_failing_or_non_applicable_evidence() -> Result<()> {
+        let (mut rows, current) = trust_graph();
+        rows.get_mut("p@1").expect("p").meta["outcome"] = json!("fail");
+        rows.get_mut("q@1").expect("q").meta["applicability"] = json!("unknown");
+        let corrupt = Pins::new();
+        let g = Graph::new(&rows, &current, &corrupt);
+        let all = Pins::from(["p@1".to_owned(), "q@1".to_owned()]);
+        let r = g.explain("c", "release", &all)?;
+        assert_eq!(status(&r, "p@1"), "applicable");
+        assert_eq!(r["evidence"][0]["outcome"], "fail");
+        assert_eq!(status(&r, "q@1"), "unknown");
         Ok(())
     }
 
