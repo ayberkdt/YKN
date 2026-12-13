@@ -47,7 +47,8 @@ from __future__ import annotations
 
 import ast
 import copy
-from collections.abc import Iterator, Sequence
+import functools
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -63,6 +64,9 @@ OPERATORS: Final = ("arithmetic", "comparison", "constant", "sign")
 MAX_MUTANTS: Final = 200
 #: Relative change of a float constant.
 FLOAT_STEP: Final = 1e-3
+#: Larger relative changes tried on a float constant whose mutant survived, when the
+#: caller asks how large a coefficient error the tests notice (``--sensitivity``).
+SENSITIVITY_STEPS: Final = (1e-2, 1e-1)
 
 _SWAP_BIN: Final = {
     ast.Add: ast.Sub,
@@ -103,6 +107,10 @@ class Mutant:
     line: int
     description: str
     source: str  # the whole file with the function replaced
+    #: relative change of a float constant (``None`` for other operators)
+    step: float | None = None
+    #: the same constant changed by each of :data:`SENSITIVITY_STEPS`, in order
+    escalations: tuple[Mutant, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -132,10 +140,10 @@ def _find(tree: ast.Module, qualname: str) -> ast.FunctionDef | ast.AsyncFunctio
     raise ValueError(f"no function {qualname!r} in the file")
 
 
-def _nudged(value: float) -> float:
-    """A float slightly wrong: ``c * (1 + 1e-3)``, and ``1e-3`` for zero (where a
+def _nudged(value: float, step: float = FLOAT_STEP) -> float:
+    """A float slightly wrong: ``c * (1 + step)``, and ``step`` for zero (where a
     relative step changes nothing; found on Uncertis, where 0.0 -> 0.0 survived)."""
-    return value * (1 + FLOAT_STEP) if value != 0 else FLOAT_STEP
+    return value * (1 + step) if value != 0 else step
 
 
 def _sites(function: ast.AST) -> Iterator[tuple[str, ast.AST, str]]:
@@ -186,6 +194,15 @@ def _apply(node: ast.AST, operator: str) -> ast.AST:
         return ast.copy_location(ast.Constant(new_value), node)
     assert isinstance(node, ast.UnaryOp)
     return node.operand
+
+
+def _set_value(value: float) -> Callable[[ast.AST], ast.AST]:
+    """A replacement maker: the constant at ``target`` becomes ``value``."""
+
+    def make(target: ast.AST) -> ast.AST:
+        return ast.copy_location(ast.Constant(value), target)
+
+    return make
 
 
 class _Replace(ast.NodeTransformer):
@@ -249,22 +266,38 @@ def mutants(
         _sites(function),
         key=lambda s: (getattr(s[1], "lineno", 0), getattr(s[1], "col_offset", 0), s[0]),
     )
+
+    def mutated(node: ast.AST, replace: Callable[[ast.AST], ast.AST]) -> str:
+        clone = copy.deepcopy(function)
+        target = list(ast.walk(clone))[next(i for i, n in enumerate(order) if n is node)]
+        return _splice(source, function, _Replace(target, replace(target)).visit(clone))
+
     for number, (operator, node, description) in enumerate(sites):  # in source order
         if operator not in operators:
             continue
-        clone = copy.deepcopy(function)
-        target = list(ast.walk(clone))[next(i for i, n in enumerate(order) if n is node)]
-        changed = _Replace(target, _apply(target, operator)).visit(clone)
-        mutated = _splice(source, function, changed)
-        if mutated == unchanged:
+        text = mutated(node, functools.partial(_apply, operator=operator))
+        if text == unchanged:
             continue  # changes nothing (it would only ever "survive"): not a mutant
+        line = getattr(node, "lineno", function.lineno)
+        step = None
+        escalations: list[Mutant] = []
+        if operator == "constant" and isinstance(node, ast.Constant):
+            value = node.value
+            if isinstance(value, float):
+                step = FLOAT_STEP
+                for larger in SENSITIVITY_STEPS:
+                    bigger = _nudged(value, larger)
+                    escalations.append(
+                        Mutant(
+                            f"M{number:03d}@{larger:g}",
+                            operator,
+                            line,
+                            f"{value!r} -> {bigger!r}",
+                            mutated(node, _set_value(bigger)),
+                            larger,
+                        )
+                    )
         out.append(
-            Mutant(
-                f"M{number:03d}",
-                operator,
-                getattr(node, "lineno", function.lineno),
-                description,
-                mutated,
-            )
+            Mutant(f"M{number:03d}", operator, line, description, text, step, tuple(escalations))
         )
     return canary, out

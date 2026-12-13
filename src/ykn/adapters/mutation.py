@@ -33,7 +33,11 @@ _IGNORED_DIRS: Final = (".git", ".venv", "venv", "__pycache__", ".mypy_cache", "
 
 
 class MutantLike(Protocol):
-    """A mutant: the whole mutated file and its description."""
+    """A mutant: the whole mutated file and its description.
+
+    It may also carry ``step`` (the relative change of a float constant) and ``escalations``
+    (mutants of the same constant with larger steps), read with ``getattr``.
+    """
 
     @property
     def source(self) -> str: ...
@@ -94,12 +98,17 @@ def analyse(
     max_mutants: int = 50,
     timeout: float = 300.0,
     progress: Callable[[str], None] | None = None,
+    sensitivity: bool = False,
 ) -> dict[str, Any]:
     """Run the canary and up to ``max_mutants`` of ``all_mutants`` (sources of ``path``).
 
     ``command`` is run as given (no shell) in a temporary copy of ``root`` with
     the copy's ``roots`` first on ``PYTHONPATH``. The project itself is never
     written.
+
+    With ``sensitivity``, a surviving mutant that carries ``escalations`` (the same float
+    constant changed by larger relative steps) has them run in order until one is killed;
+    its row gets ``sensitivity``. The counts stay those of the mutants themselves.
     """
     if not command:
         raise ValueError("a test command is required")
@@ -120,6 +129,8 @@ def analyse(
         "mutants": [],
         "counts": {"killed": 0, "survived": 0, "timeout": 0},
     }
+    if sensitivity:
+        result["sensitivity_runs"] = 0
     with tempfile.TemporaryDirectory(prefix="ykn-mutation-") as tmp:
         work = Path(tmp) / "project"
         _copy_project(root, work)
@@ -163,14 +174,31 @@ def analyse(
             row = mutant.to_dict()
             say(f"mutant {number}/{len(chosen)} {row.get('mutant_id')}: {verdict} ({seconds:.1f}s)")
             result["counts"][verdict] += 1
-            result["mutants"].append(
-                {
-                    **row,
-                    "result": verdict,
-                    "seconds": seconds,
-                    "last_line": _last(tail),
+            entry: dict[str, Any] = {
+                **row,
+                "result": verdict,
+                "seconds": seconds,
+                "last_line": _last(tail),
+            }
+            larger = tuple(getattr(mutant, "escalations", ()))
+            if sensitivity and verdict == "survived" and larger:
+                tried: list[dict[str, Any]] = []
+                noticed = None
+                for bigger in larger:
+                    status, seconds, tail = attempt(bigger.source)
+                    result["sensitivity_runs"] += 1
+                    outcome = {"fail": "killed", "pass": "survived", "timeout": "timeout"}[status]
+                    say(f"  {bigger.to_dict().get('mutant_id')}: {outcome} ({seconds:.1f}s)")
+                    tried.append({**bigger.to_dict(), "step": bigger.step, "result": outcome})
+                    if outcome == "killed":
+                        noticed = bigger.to_dict().get("description")
+                        break
+                entry["sensitivity"] = {
+                    "step": getattr(mutant, "step", None),
+                    "tried": tried,
+                    "noticed_at": noticed,
                 }
-            )
+            result["mutants"].append(entry)
         result["mutants_run"] = len(chosen)
     result["status"] = "complete" if len(chosen) == len(all_mutants) else "partial"
     return result

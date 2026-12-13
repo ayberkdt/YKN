@@ -58,3 +58,11 @@ Bir `code_test` kaydı, testin geçtiğini söyler. Kodun yanlış olduğu durum
 - başarısız taban koşu `baseline_failed` verir;
 - zaman aşımına uğrayan kanarya `canary_inconclusive` verir;
 - mutant dosyanın geri kalanını ve dekoratörü korur.
+
+## Ek: duyarlılık eşiği (14 Aralık 2026, önerildi, sahibin kabulünü bekliyor)
+
+`--sensitivity` verildiğinde, hayatta kalan her kayan noktalı sabit mutantı (%0,1) aynı sabit %1 ve %10 değiştirilerek sırayla yeniden koşulur. İlk öldürülen adımda durulur. Satıra `sensitivity: {step, tried, noticed_at}` eklenir. Sayımlar mutantların kendi sonucudur; ek koşular `sensitivity_runs` altında sayılır. Hayatta kalan her sabit için en çok iki ek koşu yapılır; bayrak verilmezse hiçbir şey eklenmez.
+
+Gerekçe: Hayatta kalan bir katsayı mutantı iki şey olabilir: bir test açığı ya da kütüphanenin vaat ettiği doğruluğun altında kalan bir değişiklik. Testlerin hangi büyüklükteki hatayı yakaladığını bilmek, bu ikisini ayırmaya yardım eder. Eşdeğerlik kararı yine verilmez. Demo projesinde trapez kuralının uç ağırlığı (0,5) için testler %10'luk hatayı yakalar, %1'lik hatayı yakalamaz (`examples/demo/README.md`).
+
+Kabul testi: `tests/integration/test_mutation_adequacy.py::test_sensitivity_says_how_large_a_coefficient_error_the_tests_notice`.

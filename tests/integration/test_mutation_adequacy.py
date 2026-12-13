@@ -175,6 +175,45 @@ def test_a_weak_test_lets_mutants_survive(
     assert "equivalence is not decided" in out
 
 
+# notices a 10% error in the coefficient 2.5, not a 0.1% or a 1% one
+TOLERANT = """from pkg.arith import scale
+
+assert abs(scale(2.0) - 6.0) < 0.06
+"""
+
+
+def test_sensitivity_says_how_large_a_coefficient_error_the_tests_notice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, found = mutants(MODULE, "scale", ["constant"])
+    assert [(e.mutant_id, e.step) for e in found[0].escalations] == [
+        ("M002@0.01", 0.01),
+        ("M002@0.1", 0.1),
+    ]
+    assert found[1].escalations == ()  # integers are not escalated
+    monkeypatch.chdir(make_project(tmp_path, TOLERANT))
+    code, doc = adequacy(capsys, "--operators", "constant", "--sensitivity")
+    assert code == ExitCode.OK
+    (survivor,) = [m for m in doc["mutants"] if m["result"] == "survived"]
+    band = survivor["sensitivity"]
+    assert band["step"] == 0.001
+    assert [(t["step"], t["result"]) for t in band["tried"]] == [
+        (0.01, "survived"),
+        (0.1, "killed"),
+    ]
+    assert band["noticed_at"].startswith("2.5 -> 2.75")
+    assert doc["counts"] == {"killed": 1, "survived": 1, "timeout": 0}  # escalations not counted
+    assert doc["sensitivity_runs"] == 2
+    capsys.readouterr()
+    argv = ["verification", "adequacy", "--method", "pkg.arith.scale", "--operators", "constant"]
+    assert main([*argv, "--sensitivity", "--", *SCRIPT]) == ExitCode.OK
+    assert "the tests notice 2.5 -> 2.75" in capsys.readouterr().out
+    # without the flag nothing more is run
+    _, plain = adequacy(capsys, "--operators", "constant")
+    assert "sensitivity_runs" not in plain
+    assert all("sensitivity" not in m for m in plain["mutants"])
+
+
 @pytest.mark.parametrize(
     ("test", "status"), [(UNRELATED, "not_exercised"), (BROKEN, "baseline_failed")]
 )

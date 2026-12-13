@@ -1291,6 +1291,7 @@ def _cmd_verification_adequacy(args: argparse.Namespace) -> _Reply:
             max_mutants=args.max_mutants,
             timeout=args.timeout,
             progress=_elapsed_printer(),  # each run may take minutes: say what is running
+            sensitivity=args.sensitivity,
         )
     except (ValueError, OSError, SyntaxError) as exc:
         raise _CommandError(str(exc), kind="mutation_failed") from None
@@ -1318,6 +1319,11 @@ def _cmd_verification_adequacy(args: argparse.Namespace) -> _Reply:
                 f"  SURVIVED {mutant['mutant_id']} line {mutant['line']}: "
                 f"{mutant['operator']} {mutant['description']}"
             )
+            band = mutant.get("sensitivity")
+            if band and band["noticed_at"]:
+                lines.append(f"           the tests notice {band['noticed_at']}")
+            elif band and band["tried"]:
+                lines.append(f"           not noticed up to {band['tried'][-1]['description']}")
     lines.append("a survivor is a test gap or an equivalent mutant; equivalence is not decided")
     code = ExitCode.OK if found["status"] in ("complete", "partial") else ExitCode.INCOMPLETE
     payload = {"command": "verification adequacy", "method_id": args.method, **found}
@@ -2894,6 +2900,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub.add_argument(
         "--timeout", type=float, default=300.0, metavar="S", help="seconds per test run (300)"
+    )
+    sub.add_argument(
+        "--sensitivity",
+        action="store_true",
+        help="for a surviving float constant, rerun with 1%% and 10%% changes: how large a "
+        "coefficient error do the tests notice? (up to two more runs per survivor)",
     )
     sub.add_argument(
         "test_command", nargs=argparse.REMAINDER, help="-- then the test command to run"

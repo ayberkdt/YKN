@@ -61,7 +61,15 @@ Read each survivor before acting on it; YKN does not decide which are real gaps:
 
 - `M003`, `h = (b + a) / n`: every test integrates over `[0, 1]`, where `a = 0` hides the sign. A test on `[1, 2]` would catch it.
 - `M000` and `M001` move the guard to `n <= 1` or `n < 2`: no test calls the rule with `n = 1`.
-- `M011` changes an end weight by 0.1 %: the change is smaller than the slack the bound leaves at `n = 8`. Whether a test should notice it depends on the accuracy the library promises.
+- `M011` changes an end weight by 0.1 %: the change is smaller than the slack the bound leaves at `n = 8`. Whether a test should notice it depends on the accuracy the library promises. `--sensitivity` measures how large a change the tests do notice:
+
+  ```text
+  $ ykn verification adequacy --method quad.rules.trapezoid --operators constant --sensitivity -- python -m pytest -q -x tests
+    SURVIVED M011 line 39: constant 0.5 -> 0.5005
+             the tests notice 0.5 -> 0.55
+  ```
+
+  The tests catch a 10 % error in the end weight and miss a 1 % one.
 
 Exact timings and record identifiers differ from run to run; the counts above do not.
 
