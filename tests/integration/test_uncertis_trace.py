@@ -23,6 +23,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "benchmarks" / "uncertis_trace.py"
 COMMITTED = ROOT / "benchmarks" / "uncertis_trace_20261213.json"
+COMMITTED_STATIC = ROOT / "benchmarks" / "uncertis_trace_static_20261213.json"
 ORBIT = "src/uncertis/engineering/aerospace/orbit_uncertainty.py"
 ORACLE = "tests/test_aerospace_orbit_uncertainty.py"
 
@@ -127,11 +128,12 @@ def test_report_is_well_formed(report: dict[str, Any]) -> None:
     assert report["impact"] is None
 
 
-def test_committed_report_is_consistent() -> None:
-    """The committed run: bit identity held, and every score cell adds up to its results."""
-    if not COMMITTED.is_file():
-        pytest.skip(f"{COMMITTED.name} not present")
-    document = json.loads(COMMITTED.read_text(encoding="utf-8"))
+@pytest.mark.parametrize("path", [COMMITTED, COMMITTED_STATIC], ids=lambda p: p.stem)
+def test_committed_report_is_consistent(path: Path) -> None:
+    """The committed runs: bit identity held, and every score cell adds up to its results."""
+    if not path.is_file():
+        pytest.skip(f"{path.name} not present")
+    document = json.loads(path.read_text(encoding="utf-8"))
     assert document["bit_identity"]["identical"] is True
     assert document["overhead"]["repeats"] >= 11
     impact = document["impact"]
@@ -146,3 +148,21 @@ def test_committed_report_is_consistent() -> None:
                     assert cell["fn"] == len(cell["misses"])
                     assert cell["fp"] == len(cell["false_alarms"])
         assert set(row["outputs_changed"]) <= set(outputs)
+
+
+def test_committed_static_report_compares_the_same_edits() -> None:
+    """The static run scores four variants on one ground truth; totals add up per variant."""
+    if not COMMITTED_STATIC.is_file():
+        pytest.skip(f"{COMMITTED_STATIC.name} not present")
+    impact = json.loads(COMMITTED_STATIC.read_text(encoding="utf-8"))["impact"]
+    variants = ("revision", "symbol", "static_revision", "static_symbol")
+    assert impact["static"] is not None
+    for row in impact["edits"]:
+        assert tuple(row["variants"]) == variants
+    for variant in variants:
+        for mode in ("flagged", "reached"):
+            for kind in ("outputs", "claims"):
+                total = impact["totals"][f"{variant}.{mode}.{kind}"]
+                for key in ("tp", "fn", "fp", "tn"):
+                    cells = [row["variants"][variant][mode][kind][key] for row in impact["edits"]]
+                    assert total[key] == sum(cells)

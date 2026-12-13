@@ -2,6 +2,21 @@
 
 ## Yayımlanmamış
 
+### Durağan çağrı kapanışı (13 Aralık 2026, deneysel)
+
+- **Kanıt:** `[tool.ykn] static-dependencies = true` (varsayılan `false`) konu
+  sürümüne uygulamanın durağan çağrı kapanışını ekler (`ykn.catalog.calls`):
+  çağrılan proje işlevlerinin, yöntemlerinin, sınıflarının ve modül düzeyindeki
+  değerlerinin AST özetleri. Özel bir yardımcının düzenlenmesi çağıran
+  yöntemin kanıtını bayatlatır; `x_dependency_files` çalışmaya devam eder.
+  Çözülemeyen çağrılar (geri çağrı, hesaplanan `getattr`) gerekçesiyle
+  denetim notlarına yazılır. Anahtarı açmak önceki bütün kanıtı bayatlatır.
+- **Etki çizgesi:** `GraphBuilder.add_catalog(..., calls=...)` yardımcıları
+  `implementation` düğümü yapar ve `calls` kenarıyla bağlar. Uncertis
+  pilotunda yalnızca işlev adlı olaylar 17 gerçek etkilenmenin 15'ini
+  yakaladı (önce 2); kalan iki kaçırma kaynak kökü dışındaki geri çağrıdır
+  ([uncertis_trace.md](adoption/uncertis_trace.md)).
+
 ### Denetim düzeltmeleri (13 Aralık 2026)
 
 Bağımsız denetimin yeniden üretilen bulguları kapatıldı; her biri testle korunuyor.

@@ -158,3 +158,114 @@ yazılmalıdır.
   saflık bildirimine bağlıdır. Etki çözümlemesinde kaçırmayı önleyen, el ile
   yazılmış bağımlılık dosyası listeleriydi; yalnızca düzenlenen işlevi
   adlandıran olaylar 17 etkilenmenin 15'ini kaçırdı.
+
+## Durağan çağrı kapanışı ile yeniden ölçüm
+
+Yukarıdaki etki pilotunda kaçırmayı önleyen, el ile yazılmış
+`x_dependency_files` listeleriydi. `ykn.catalog.calls` bu listelerin yerine
+uygulamanın çağırdığı proje kodunu kaynaktan durağan olarak çıkarır
+([kanıt modeli](../provenance/04_evidence.md), `static-dependencies`).
+Aynı 11 düzenleme aynı yeniden yürütme ölçütüyle bir kez daha koşuldu:
+
+```text
+python benchmarks/uncertis_trace.py --uncertis <Uncertis kökü> --work <boş dizin> \
+    --catalog full --repeats 21 --edits all --dependencies both \
+    --output benchmarks/uncertis_trace_static_20261213.json
+```
+
+Çıkış kodu 0, 7/7 çıktı bit düzeyinde aynı, düz koşunun özeti önceki
+koşuyla aynı (`sha256:0c14ed10…`). Ham sonuç
+[uncertis_trace_static_20261213.json](../benchmarks/uncertis_trace_static_20261213.json).
+YKN ağacı `512085e`, makine ve Python önceki koşuyla aynı. Uncertis'in
+okunan dosyaları önceki koşuyla bayt bayt aynı, ama katalog özeti farklı
+(`sha256:e710cf06…`; depodaki katalogla da aynı değil). Arada katalog,
+soy ve iz kodu değişti (`b9f8870`, `40f7172` ve birleştirme `7351929`).
+Bu yüzden el ile yazılmış listelerin sayıları da bu koşuda yeniden ölçüldü
+ve karşılaştırma yalnızca bu koşunun içinde yapılır. Önceki tablodan farkı:
+`reference` çıktısı artık E02–E05 ve E07'de de erişiliyor; `revision`
+erişim görünümünde yanlış alarm 49'dan 53'e, `symbol` için 16'dan 18'e çıktı.
+
+Durağan değişkenler aynı yeniden yürütme sonucunu kullanır. Katalog
+girdilerinden `x_dependency_files` bellekte silinir (kopyadaki sözleşme
+dosyaları değişmez) ve her kopyanın kaynak kökünden (`src`) bir çağrı
+dizini kurulur. `static_revision` yolunda, kapanışlı konu revizyonu değişen
+her yöntem için olay üretilir. `static_symbol` yolunda önceki `symbol` olayı,
+yardımcıların `implementation` düğümü olduğu çizgede çözümlenir (92 düğüm,
+182 kenar, 78 `calls` kenarı, bunların 15'i kesin değil). Dizin ve çizge
+4,6 saniyede kuruldu.
+
+Kapanışlar: yedi yöntemin kapanışında 1 ile 45 arasında üye var. Hiçbiri
+sınıra takılmadı. Düzenlenen yardımcıların tümü ilgili kapanışlarda:
+örneğin `directional_cubature_transform` 42 üyeyle `_gauss_hermite`,
+`_complement_basis`, `_place`, `_rule7_stored`, `_moments` ve
+`cholesky_semidefinite` yardımcılarını içerir. Önceki bölümde `sys.setprofile`
+ile görülen iç çağrılar (`directional_gaussian_rule`,
+`positive_gaussian_rule`) da durağan olarak görünür. Dört yöntem
+(`directional_cubature_transform`, `orbital_cubature_transform`,
+`positive_cubature_transform`, `positive_cubature_expectation`) tek bir
+gerekçeyle eksik kalır: yayıcı parametreyle gelir (`call through parameter
+f`, `g`). Üç yöntem eksiksizdir. `semi_major_axis_gradient` dışındaki altı
+kapanışta 4 kesin olmayan üye vardır: `rule.weights` yüklemesi, ilgisiz üç
+sınıftaki `weights` özelliğine (`property`) ad eşlemesiyle bağlanır, biri
+de bu özelliğin yardımcısıdır. Kaynakta `PositiveRule` ve `DirectionalRule`
+için `weights` bir dataclass alanıdır; bu dört üye yanlış üyedir ve yalnızca
+fazladan bayatlamaya yol açabilir.
+
+Çıktılarda 17 gerçek etkilenme ve 60 etkilenmeme vardır (önceki koşuyla
+aynı yeniden yürütme sonucu). Bu tablodaki bütün satırlar aynı koşudandır.
+
+| Yol | Görünüm | Yakalanan | Kaçırılan | Yanlış alarm | Doğru sessiz |
+|---|---|---|---|---|---|
+| `revision`, el ile listeler | erişim | 17 | 0 | 53 | 7 |
+| `static_revision`, listesiz | erişim | 15 | 2 | 47 | 13 |
+| `symbol`, listeli çizge | erişim | 2 | 15 | 18 | 42 |
+| `static_symbol`, kapanışlı çizge | erişim | 15 | 2 | 47 | 13 |
+| `revision`, el ile listeler | yeniden doğrulama | 17 | 0 | 53 | 7 |
+| `static_revision`, listesiz | yeniden doğrulama | 15 | 2 | 48 | 12 |
+| `static_symbol`, kapanışlı çizge | yeniden doğrulama | 17 | 0 | 53 | 7 |
+
+İddialarda (erişim görünümü) sayılar `revision` için 2, 0, 40, 57;
+`static_revision` ve `static_symbol` için 2, 0, 39, 58; `symbol` için
+2, 0, 3, 94.
+
+Ne değişti:
+
+- Yalnızca düzenlenen işlevi adlandıran olay artık özel yardımcılara
+  ulaşır. `symbol` yolunda kaçırılan 15 etkilenmenin 13'ü yakalandı (E03,
+  E06, E08, E09). Olayın hedefi E10 dışındaki her düzenlemede çizgededir.
+- El ile liste olmadan revizyon yolu 17 etkilenmenin 15'ini yakaladı ve 6
+  yanlış alarmı daha az üretti. E07'de (yalnızca belge dizesi) 4 yerine 1
+  yöntemin revizyonu değişti. E01'de `orbital_cubature_transform` da
+  değişti, çünkü `semi_major_axis_gradient` işlevini doğrudan çağırır.
+- Yanlış alarm oranı yüksek kalır (47/60). Olaylar yöntem düzeyindedir ve
+  çıktının kullandığı yöntemlerden birine ulaşan her olay o çıktıyı
+  işaretler. Bit değişmeyen E01, E04, E05 ve E07 düzenlemeleri yine
+  işaretlenir.
+
+Kalan kaçırmalar: iki etkilenme, ikisi de E10'dadır (`isotropic`,
+`error_isotropic`). E10, testteki `kepler_propagate` işlevini değiştirir. Bu
+işlev Uncertis'in kaynak kökünde (`src`) değildir ve yöntemlere `f`
+parametresi olarak geçer. Durağan kapanış bunu göremez; yalnızca `call
+through parameter f` gerekçesini kaydeder ve yöntemi eksik işaretler.
+El ile yazılmış liste test dosyasını `orbital_cubature_transform` ve
+`semi_major_axis_gradient` için adlandırdığından E10'u yakaladı. Eksik
+işaret yalnızca "yeniden doğrulama" görünümünde iş görür: `static_symbol`
+olayı çizgede olmasa da eksik düğümler her sonucu `unknown` yapar. Bu
+görünüm her şeyi işaretlediği için ayırt edici değildir.
+`static_revision` E10'da hiç olay üretmez, bu yüzden orada da kaçırır.
+
+Sınırlar: önceki bölümün sınırları geçerlidir. Düzenlemeleri ölçümü yapan
+ajan seçti ve kapanış koduyla aynı ajan yazdı; düzenleme kümesi kapanışı
+sınamak için değil, önceki pilot için seçilmişti. Ad eşlemeli adaylar ve
+yerleşik değer kuralı (`{}`, `set()`) sezgiseldir. Dışarıdan yeniden
+bağlanan modül adları, operatör aşırı yüklemesi ve kaynak kökü dışındaki
+kod görünmez.
+
+Karar: durağan kapanış, kaynak kökündeki yardımcılar için el ile yazılmış
+listelerin işini görür. Bu koşuda listesiz revizyon yolu 15/17 yakaladı ve
+listeli yoldan az yanlış alarm verdi; `symbol` yolu 2/17'den 15/17'ye çıktı.
+Kaynak kökü dışından geri çağrıyla gelen kodu yerine koyamaz (E10). Böyle
+kod için `x_dependency_files` gerekli kalır; ikisi birlikte kullanılabilir.
+Anahtar varsayılan olarak kapalıdır. Durum: kapanış `implemented`; bu
+pilottaki 11 düzenleme için `verified in scope`; genel yararı
+`not validated`.
