@@ -148,6 +148,56 @@ def _claims(db: Workspace, spec: Document, seq: int, policy: str, gaps: list[str
         }
     return result
 
+# Fixed order in which heavy optional fields are dropped when the comparison is over budget:
+# (stage name, per-method fields, bundle fields). Method identity (key, source, operation, api)
+# and the bundle's conditions and rule are never listed here, so prerequisites survive.
+DEGRADE_ORDER: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
+    ("docstring", ("docstring",), ()),
+    ("unreviewed", (), ("unreviewed",)),
+    ("notes", ("notes",), ("notes",)),
+    ("capabilities_limitations", ("summary", "limitations", "capabilities"), ()),
+    ("sources", ("sources",), ()),
+    ("claims", ("claims",), ()),
+    ("equations", ("decorator_ids", "docstring_ids", "local_registry", "bibliography"), ()),
+    ("ports", ("inputs", "outputs"), ()),
+)
+
+
+def _fit_degrading(pack: Document, budget: int, counter: Counter) -> Document:
+    """Fit the single comparison bundle, shedding optional fields before giving it up."""
+    original = json.loads(_json(pack))
+    first = _fit_prompt(dict(pack), budget, counter)
+    if not first["omitted"]:
+        return first
+    bundle = json.loads(_json(original["items"][0]))
+    dropped: list[str] = []
+    for name, item_keys, bundle_keys in DEGRADE_ORDER:
+        present = any(k in m for m in bundle["methods"] for k in item_keys) or any(
+            k in bundle for k in bundle_keys
+        )
+        if not present:
+            continue
+        for method in bundle["methods"]:
+            for k in item_keys:
+                method.pop(k, None)
+        for k in bundle_keys:
+            bundle.pop(k, None)
+        dropped.append(name)
+        bundle["degraded"] = list(dropped)
+        trial = json.loads(_json(original))
+        trial["items"] = [bundle]
+        trial["gaps"] = sorted({*trial["gaps"], "degraded: " + ", ".join(dropped)})
+        trial["coverage"] = "partial"
+        try:
+            fitted = _fit_prompt(trial, budget, counter)
+        except WorkspaceError:
+            continue
+        if not fitted["omitted"]:
+            fitted["degraded"] = list(dropped)
+            return fitted
+    # Even the minimal bundle does not fit: keep the old behaviour, the comparison is omitted.
+    return _fit_prompt(pack, budget, counter)
+
 
 def research(
     db: Workspace,
@@ -291,7 +341,8 @@ def research(
         token_estimate=0,
         coverage="partial" if gaps else "declared_only",
     )
-    pack = _fit_prompt(pack, budget, counter or (lambda s: (len(s.encode()) + 2) // 3))
+    count = counter or (lambda s: (len(s.encode()) + 2) // 3)
+    pack = _fit_degrading(pack, budget, count)
     if counter is None:
         pack["token_estimate"] = pack.pop("token_count")
         pack["estimator"] = "utf8_bytes_div_3"

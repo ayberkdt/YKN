@@ -450,7 +450,13 @@ def test_research_conditions_keep_scope_and_budget(tmp_path: Path) -> None:
         max_tokens=pack["token_count"] - 1,
     )
     assert cut["coverage"] == "partial"
-    assert not cut["items"]
+    assert cut["omitted"] == [] and cut["degraded"]
+    assert cut["items"][0]["conditions"]["a@1"][0]["fact_check"] == "matches"
+    tiny = db.research(
+        ["a", "b"], facts={"degree": 3, "dimension": 4}, token_counter=len, max_tokens=200
+    )
+    assert tiny["coverage"] == "partial"
+    assert not tiny["items"] and tiny["omitted"] == ["methods"]
     commit(db, method("a", 9, rev=2))
     detail = db.research(["a"], facets=["equations"], as_of_seq=pack["snapshot"])
     assert "a@1" in detail["prompt"]
@@ -465,6 +471,80 @@ def test_research_conditions_keep_scope_and_budget(tmp_path: Path) -> None:
         db.research(["a"], facets=["typo"])
     with pytest.raises(WorkspaceError):
         db.research(["missing"])
+
+
+def _heavy_methods(db: Workspace) -> None:
+    doc = "x" * 4000
+    src = db.put(f'def model(x):\n    """{doc}"""\n    raise AssertionError\n'.encode())
+    rows = []
+    for key in ("a", "b"):
+        item = contract(key)
+        item["artifact"] = src
+        item["meta"]["contract"].update(
+            implementations=[dict(symbol="lib.model", backend="python")],
+            summary="s" * 300,
+            limitations=["l" * 300],
+            conditions=[dict(id="C.dimension", description="in bounds", kind="executable")],
+        )
+        rows.append(item)
+    commit(db, *rows)
+
+
+FACETS_HEAVY = ["conditions", "documentation", "capabilities"]
+
+
+def test_research_degrades_optional_fields_before_dropping_comparison(tmp_path: Path) -> None:
+    db = Workspace.open(tmp_path, create=True)
+    _heavy_methods(db)
+    full = db.research(["a", "b"], facets=FACETS_HEAVY, token_counter=len, max_tokens=1_000_000)
+    assert "degraded" not in full
+    assert full["omitted"] == []
+    assert "x" * 4000 in full["prompt"]
+    budget = full["token_count"] - 1000
+    cut = db.research(["a", "b"], facets=FACETS_HEAVY, token_counter=len, max_tokens=budget)
+    assert cut["omitted"] == []
+    assert cut["coverage"] == "partial"
+    assert cut["token_count"] <= budget
+    assert cut["degraded"][0] == "docstring"
+    assert "x" * 4000 not in cut["prompt"]
+    assert any(g.startswith("degraded: docstring") for g in cut["gaps"])
+    bundle = cut["items"][0]
+    assert bundle["degraded"] == cut["degraded"]
+    assert [m["key"] for m in bundle["methods"]] == ["a@1", "b@1"]
+    assert all(m["operation"] == "test" and "api" in m for m in bundle["methods"])
+    assert bundle["conditions"]["all"][0]["id"] == "C.dimension"
+    assert bundle["rule"]
+
+
+def test_research_degrades_in_fixed_order_and_keeps_conditions(tmp_path: Path) -> None:
+    db = Workspace.open(tmp_path, create=True)
+    _heavy_methods(db)
+    full = db.research(["a", "b"], facets=FACETS_HEAVY, token_counter=len, max_tokens=1_000_000)
+    minimal = None
+    for budget in range(full["token_count"], 0, -20):
+        try:
+            pack = db.research(["a", "b"], facets=FACETS_HEAVY, token_counter=len, max_tokens=budget)
+        except WorkspaceError:
+            break
+        if pack["omitted"]:
+            break
+        minimal = pack
+    assert minimal is not None and "capabilities_limitations" in minimal["degraded"]
+    order = ["docstring", "unreviewed", "notes", "capabilities_limitations", "sources"]
+    ranks = [order.index(d) for d in minimal["degraded"]]
+    assert ranks == sorted(ranks)
+    assert minimal["items"][0]["conditions"]["all"][0]["id"] == "C.dimension"
+    assert "s" * 300 not in minimal["prompt"]
+
+
+def test_research_omits_comparison_when_minimal_bundle_exceeds_budget(tmp_path: Path) -> None:
+    db = Workspace.open(tmp_path, create=True)
+    _heavy_methods(db)
+    pack = db.research(["a", "b"], facets=FACETS_HEAVY, token_counter=len, max_tokens=400)
+    assert pack["items"] == []
+    assert pack["omitted"] == ["methods"]
+    assert pack["coverage"] == "partial"
+    assert "degraded" not in pack
 
 
 def test_research_notes_include_attempts_for_exact_goal(tmp_path: Path) -> None:
