@@ -12,6 +12,8 @@
   yardımcıları listeler. Kodu içe aktarmaz, çalıştırmaz, projeye yazmaz; her
   öğe `unreviewed`. Uzun koşuda ilerleme satırları stderr'e gider (`--quiet`).
   Uncertis ağacında (1091 dosya, 9351 genel işlev) yaklaşık 50 sn.
+  Bulgular depo boşluğu (kod, test) ve kaynakça boşluğu (atıf) olarak ayrılır;
+  kanıt boşluğu taramada incelenmez, rapor `ykn evidence audit` komutunu gösterir.
 - **`ykn memory sync`:** `drift` raporundaki `missing` not sürümlerini öneri
   kuyruğuna koyar (`--stage`); kabul `review` ile kişide kalır, `conflicting`
   sürümler kuyruğa alınmaz, `workspace_only` sürümler silinmez (ADR-0010).

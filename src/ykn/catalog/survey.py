@@ -34,7 +34,7 @@ import ast
 import hashlib
 import os
 import re
-from collections import Counter, defaultdict, deque
+from collections import defaultdict, deque
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -554,6 +554,27 @@ def survey(root: str | Path, *, progress: Callable[[str], None] | None = None) -
     cited_keys = {r[4:] for f in functions for r in f.references if r.startswith("key:")}
     bibliography = _bibliography(base, files)
     unknown_keys = sorted(cited_keys - set(bibliography["keys"]))
+    if bibliography["files"]:
+        for key in unknown_keys:
+            findings.append(
+                {
+                    "kind": "cited_key_not_in_bibliography",
+                    "symbols": sorted(f.symbol for f in functions if "key:" + key in f.references),
+                    "key": key,
+                    "detail": "cited in code, no entry in " + ", ".join(bibliography["files"]),
+                }
+            )
+        for doi in sorted(cited - set(bibliography["dois"])):
+            findings.append(
+                {
+                    "kind": "doi_not_in_bibliography",
+                    "symbols": sorted(f.symbol for f in functions if doi in f.references),
+                    "key": doi,
+                    "detail": "cited in a docstring, not in the bibliography files",
+                }
+            )
+    for item in findings:
+        item["gap"] = _GAP[item["kind"]]
     summary = {
         "modules": modules,
         "public_functions": len(functions),
@@ -581,6 +602,16 @@ def survey(root: str | Path, *, progress: Callable[[str], None] | None = None) -
         "roots": {"source": source_roots, "tests": test_roots},
         "ykn_configured": _configured(base),
         "summary": summary,
+        "gaps": {
+            "repository": sum(1 for f in findings if f["gap"] == "repository"),
+            "literature": sum(1 for f in findings if f["gap"] == "literature"),
+            "evidence": {
+                "status": "not_examined",
+                "reason": "the survey reads no evidence records; whether a claim is supported "
+                "needs the evidence log and a policy",
+                "next": "ykn evidence audit --policy development",
+            },
+        },
         "findings": findings,
         "bibliography": bibliography,
         "functions": [f.to_dict() for f in sorted(functions, key=lambda f: f.symbol)],
@@ -603,10 +634,21 @@ def _finding(kind: str, fn: _Function, detail: str) -> dict[str, Any]:
 
 
 _TITLES: Final = {
-    "no_stated_basis": "Numeric code with no reference or equation in its docstring",
     "no_test_reaches": "Numeric code that no test reaches (static)",
     "possible_duplicate": "Possible duplicated algorithms",
     "wide_change_effect": "Helpers with a wide change effect",
+    "no_stated_basis": "Numeric code with no reference or equation",
+    "cited_key_not_in_bibliography": "Cited keys with no bibliography entry",
+    "doi_not_in_bibliography": "Cited DOIs missing from the bibliography",
+}
+#: Which kind of gap a finding is: in the code and its tests, or in what it cites.
+_GAP: Final = {
+    "no_test_reaches": "repository",
+    "possible_duplicate": "repository",
+    "wide_change_effect": "repository",
+    "no_stated_basis": "literature",
+    "cited_key_not_in_bibliography": "literature",
+    "doi_not_in_bibliography": "literature",
 }
 
 
@@ -631,28 +673,30 @@ def render_text(report: dict[str, Any], *, limit: int = 5) -> list[str]:
             f"  {s['cited_keys_not_in_bibliography']} of {s['cited_keys']} cited keys "
             "have no bibliography entry"
         )
-    lines += [
-        "",
-        "To review:",
-    ]
     by_kind: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for item in report["findings"]:
         by_kind[item["kind"]].append(item)
-    counts = Counter({k: len(v) for k, v in by_kind.items()})
-    if not counts:
-        lines.append("  nothing flagged")
-    for kind, title in _TITLES.items():
-        items = by_kind.get(kind, [])
-        if not items:
-            continue
-        lines.append(f"  {title}: {len(items)}")
-        for item in items[:limit]:
-            if "symbols" in item:
-                lines.append("    - " + " = ".join(item["symbols"]))
-            else:
-                lines.append(f"    - {item['symbol']} ({item['path']}:{item['line']})")
-        if len(items) > limit:
-            lines.append(f"    ... {len(items) - limit} more (--json for all)")
+    for gap, heading in (
+        ("repository", "Repository gaps (code and tests)"),
+        ("literature", "Literature gaps (what the code cites)"),
+    ):
+        lines += ["", f"{heading}: {report['gaps'][gap]}"]
+        for kind, title in _TITLES.items():
+            items = by_kind.get(kind, [])
+            if _GAP[kind] != gap or not items:
+                continue
+            lines.append(f"  {title}: {len(items)}")
+            for item in items[:limit]:
+                if "key" in item:
+                    lines.append(f"    - {item['key']} ({', '.join(item['symbols'][:2])})")
+                elif "symbols" in item:
+                    lines.append("    - " + " = ".join(item["symbols"]))
+                else:
+                    lines.append(f"    - {item['symbol']} ({item['path']}:{item['line']})")
+            if len(items) > limit:
+                lines.append(f"    ... {len(items) - limit} more (--json for all)")
+    evidence = report["gaps"]["evidence"]
+    lines += ["", f"Evidence gaps: not examined; run `{evidence['next']}`"]
     lines.append("")
     if report.get("ykn_configured"):
         lines.append("Next: `ykn doctor` runs the configured checks on what you have reviewed.")

@@ -234,3 +234,23 @@ def test_cli_scan_json_and_output_file(tmp_path: Path, capsys: pytest.CaptureFix
     assert reply["schema"] == SCHEMA
     assert json.loads(out.read_text(encoding="utf-8"))["summary"] == reply["summary"]
     assert main(["scan", str(tmp_path / "missing")]) == 2
+
+
+def test_gaps_are_kept_apart_and_evidence_is_not_examined(report: dict[str, object]) -> None:
+    findings = report["findings"]
+    assert isinstance(findings, list)
+    by_gap: dict[str, set[str]] = {}
+    for item in findings:
+        by_gap.setdefault(item["gap"], set()).add(item["kind"])
+    assert by_gap["repository"] == {"no_test_reaches", "possible_duplicate", "wide_change_effect"}
+    assert by_gap["literature"] == {"no_stated_basis", "cited_key_not_in_bibliography"}
+    (missing,) = [f for f in findings if f["kind"] == "cited_key_not_in_bibliography"]
+    assert missing["key"] == "REF-OTHER-2019"
+    assert missing["symbols"] == ["pkg.keyed.known"]
+    gaps = report["gaps"]
+    assert gaps["evidence"]["status"] == "not_examined"  # type: ignore[index]
+    lines = render_text(report)
+    assert any(line.startswith("Repository gaps") for line in lines)
+    assert any(line.startswith("Literature gaps") for line in lines)
+    assert any(line.startswith("Evidence gaps: not examined") for line in lines)
+    assert lines[-1].startswith("Next: ")
