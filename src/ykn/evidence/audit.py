@@ -63,6 +63,9 @@ the reference store, the claim files, the evidence log with its artifact
 files, and the ``.git`` directory. It writes nothing; the CLI writes the
 report. A test file that exists is never evidence: only records in the log
 count, and only when their artifact files still have the recorded digest.
+With ``static-dependencies = true`` the subject revisions also cover the
+static call closure of every implementation (``ykn.evidence.subject``); an
+incomplete closure of a claimed method is listed in the notes, never an error.
 """
 
 from __future__ import annotations
@@ -91,7 +94,7 @@ from ykn.evidence.store import (
     artifact_problem,
     derive_states,
 )
-from ykn.evidence.subject import file_digests, subject_revision
+from ykn.evidence.subject import closure_notes, file_digests, static_index, subject_revision
 from ykn.evidence.support import claim_status, satisfied
 from ykn.evidence.worktree import WorkTreeState, work_tree_state
 
@@ -743,11 +746,15 @@ def run_audit(
 
     # Claims, one by one.
     claim_rows: list[dict[str, Any]] = []
+    calls = static_index(config, inputs)
     revisions = {
-        key: subject_revision(entry, root=config.root)
+        key: subject_revision(entry, root=config.root, calls=calls)
         for key, entry in methods.items()
         if key in claimed_methods
     }
+    if calls is not None:
+        for key in sorted(revisions):
+            notes.extend(closure_notes(methods[key], calls))
     for claim_id in sorted(claims):
         source = claims[claim_id]
         claim = source.claim

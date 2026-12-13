@@ -1,7 +1,8 @@
 """Uncertis pilot of the execution trace (ROADMAP P4.2, G4) and impact analysis (P7.1).
 
     python benchmarks/uncertis_trace.py [--uncertis PATH] [--work DIR] [--catalog full|subset]
-                                        [--repeats K] [--edits all|none] [--output FILE]
+                                        [--repeats K] [--edits all|none]
+                                        [--dependencies listed|both] [--output FILE]
 
 The workflow is Uncertis's own accuracy check of the orbital cubature
 (``tests/test_aerospace_orbit_uncertainty.py``,
@@ -33,6 +34,19 @@ the traced run, for change events derived two ways:
 ``symbol``
     one ``code_changed`` event naming the edited function, with its old and
     new AST digest (a comment-only edit is then not effective).
+
+With ``--dependencies both`` two more variants run on the same ground truth.
+They drop the hand-written ``x_dependency_files`` of every method (from the
+catalog entries built from the copied contracts, in memory) and use the
+static call closure of ``ykn.catalog.calls`` instead, built from the source
+roots of each copy:
+
+``static_revision``
+    every method whose subject revision, computed with the static closure
+    and without the listed files, changed;
+``static_symbol``
+    the ``symbol`` event on a graph whose helper functions are nodes with
+    ``calls`` edges (``GraphBuilder.add_catalog(..., calls=...)``).
 
 A result is *flagged* when its status needs revalidation (not ``unaffected``
 or ``supported``) and *reached* when some event reaches it over graph edges.
@@ -74,6 +88,7 @@ sys.dont_write_bytecode = True
 
 from ykn._core.config import load_config  # noqa: E402
 from ykn.catalog.build import Catalog, SourceFile, build_catalog, collect_inputs  # noqa: E402
+from ykn.catalog.calls import CallIndex  # noqa: E402
 from ykn.catalog.scan import ast_digest  # noqa: E402
 from ykn.evidence.store import EvidenceLog, derive_states  # noqa: E402
 from ykn.evidence.subject import subject_revision  # noqa: E402
@@ -501,8 +516,48 @@ def subset_catalog(root: Path) -> dict[str, Any]:
     return result.catalog
 
 
-def revisions_of(catalog: Mapping[str, Any], root: Path) -> dict[str, str | None]:
-    return {m["method_id"]: subject_revision(m, root=root) for m in catalog["methods"]}
+def revisions_of(
+    catalog: Mapping[str, Any], root: Path, calls: CallIndex | None = None
+) -> dict[str, str | None]:
+    return {m["method_id"]: subject_revision(m, root=root, calls=calls) for m in catalog["methods"]}
+
+
+def call_index(root: Path) -> CallIndex:
+    """The static call index of the source roots of ``root`` (as ``static_index`` builds it)."""
+    inputs = collect_inputs(load_config(cwd=root))
+    if inputs.io_failed:
+        raise RuntimeError("some Uncertis sources could not be read")
+    return CallIndex(inputs.sources, decorator_modules=inputs.settings["decorator_modules"])
+
+
+def without_listed(catalog: Mapping[str, Any]) -> dict[str, Any]:
+    """A copy of the catalog without any hand-written ``x_dependency_files``."""
+    document = json.loads(json.dumps(catalog))
+    for entry in document["methods"]:
+        entry["spec"].pop("x_dependency_files", None)
+    return document
+
+
+def closure_facts(catalog: Mapping[str, Any], calls: CallIndex) -> dict[str, Any]:
+    """Per method: size, certainty and unresolved reasons of each implementation's closure."""
+    out: dict[str, Any] = {}
+    edited = {e.symbol for e in EDITS}
+    for entry in catalog["methods"]:
+        for item in entry["spec"].get("implementations") or []:
+            closure = calls.closure(item["symbol"])
+            out[entry["method_id"]] = {
+                "symbol": item["symbol"],
+                "found": closure.found,
+                "complete": closure.complete,
+                "truncated": closure.truncated,
+                "members": len(closure.members),
+                "uncertain_members": sum(not m.certain for m in closure.members),
+                "edited_symbols_in_closure": sorted(
+                    s for s in edited if s in closure.digests() or s == item["symbol"]
+                ),
+                "unresolved": [f"{u.symbol}: {u.reason}" for u in closure.unresolved],
+            }
+    return out
 
 
 def annotated(catalog: Mapping[str, Any]) -> Catalog:
@@ -792,6 +847,7 @@ def impact_pilot(
     catalog: Mapping[str, Any],
     document: Mapping[str, Any],
     in_process: Mapping[str, Any],
+    static: bool = False,
 ) -> dict[str, Any]:
     started = time.perf_counter()
     for edit in EDITS:  # fail before minutes of re-execution, not in the middle
@@ -804,6 +860,39 @@ def impact_pilot(
     builder.add_evidence(records, revisions)
     output_nodes = builder.add_run(document)
     graph = builder.build()
+    graphs = {"revision": graph, "symbol": graph}
+    static_facts: dict[str, Any] | None = None
+    if static:
+        begin = time.perf_counter()
+        base_calls = call_index(base)
+        static_builder = GraphBuilder()
+        static_revisions = static_builder.add_catalog(
+            without_listed(catalog)["methods"], root=base, calls=base_calls
+        )
+        static_builder.add_evidence(records, static_revisions)
+        static_builder.add_run(document)
+        static_graph = static_builder.build()
+        graphs.update(static_revision=static_graph, static_symbol=static_graph)
+        static_facts = {
+            "index_and_graph_s": round(time.perf_counter() - begin, 3),
+            "graph": {
+                "nodes": len(static_graph.nodes),
+                "edges": len(static_graph.document["edges"]),
+                "calls_edges": sum(
+                    e["relation"] == "calls" for e in static_graph.document["edges"]
+                ),
+                "uncertain_calls_edges": sum(
+                    e["relation"] == "calls" and not e["certain"]
+                    for e in static_graph.document["edges"]
+                ),
+                "incomplete_nodes": sum(
+                    not n["dependencies_complete"] for n in static_graph.nodes.values()
+                ),
+            },
+            "closures": closure_facts(catalog, base_calls),
+        }
+        subset_static_base = revisions_of(without_listed(subset_catalog(base)), base, base_calls)
+        static_facts["subset_revisions_match_graph"] = subset_static_base == static_revisions
     applicability: dict[str, int] = {}
     for node in graph.nodes.values():
         if node["kind"] == "evidence":
@@ -825,7 +914,12 @@ def impact_pilot(
             after = function_digest(edited_root / edit.path, edit.symbol)
             plain = run_plain(edited_root)
             outcome = run_cases(edited_root, all_cases, work / f"junit-{edit.edit_id}.xml")
-            now = revisions_of(subset_catalog(edited_root), edited_root)
+            edited_catalog = subset_catalog(edited_root)
+            now = revisions_of(edited_catalog, edited_root)
+            if static:
+                static_now = revisions_of(
+                    without_listed(edited_catalog), edited_root, call_index(edited_root)
+                )
         finally:
             (edited_root / edit.path).write_bytes(original)
         truth: dict[str, bool | None] = {}
@@ -867,8 +961,22 @@ def impact_pilot(
                 )
             ],
         }
+        if static:
+            events["static_revision"] = [
+                ChangeEvent(
+                    "code_changed",
+                    f"method:{method_id}",
+                    subset_static_base[method_id],
+                    static_now[method_id],
+                    f"{edit.edit_id}: subject revision with the static closure changed",
+                )
+                for method_id in sorted(static_now)
+                if static_now[method_id] != subset_static_base[method_id]
+            ]
+            events["static_symbol"] = events["symbol"]
         verdicts = {}
         for variant, listed_events in events.items():
+            graph = graphs[variant]
             report = analyze_impact(graph, listed_events)
             results = {r["node"]: r for r in report["results"]}
             flagged = {n: needs_revalidation(r) for n, r in results.items()}
@@ -900,8 +1008,9 @@ def impact_pilot(
                 "variants": verdicts,
             }
         )
+    graph = graphs["revision"]
     totals: dict[str, Any] = {}
-    for variant in ("revision", "symbol"):
+    for variant in graphs:
         for mode in ("flagged", "reached"):
             for kind in ("outputs", "claims"):
                 agg = {"tp": 0, "fn": 0, "fp": 0, "tn": 0}
@@ -924,6 +1033,7 @@ def impact_pilot(
             "incomplete_nodes": sum(not n["dependencies_complete"] for n in graph.nodes.values()),
         },
         "subset_revisions_match_graph": subset_base == revisions,
+        "static": static_facts,
         "baseline": {
             "plain_rerun_ok": "outputs" in baseline_plain,
             "plain_rerun_equals_in_process": baseline_plain.get("outputs") == in_process,
@@ -956,6 +1066,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--catalog", choices=("full", "subset"), default="full")
     parser.add_argument("--repeats", type=int, default=21)
     parser.add_argument("--edits", choices=("all", "none"), default="all")
+    parser.add_argument(
+        "--dependencies",
+        choices=("listed", "both"),
+        default="listed",
+        help="both: also the static call closure instead of the listed files",
+    )
     parser.add_argument("--output", help="also write the JSON report here")
     parser.add_argument("--plain-only", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -994,7 +1110,7 @@ def main(argv: list[str] | None = None) -> int:
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "command": (
             f"python benchmarks/uncertis_trace.py --catalog {args.catalog} "
-            f"--repeats {args.repeats} --edits {args.edits}"
+            f"--repeats {args.repeats} --edits {args.edits} --dependencies {args.dependencies}"
         ),
         "python": sys.version.split()[0],
         "platform": platform.platform(),
@@ -1048,7 +1164,15 @@ def main(argv: list[str] | None = None) -> int:
         },
     }
     if args.edits == "all":
-        report["impact"] = impact_pilot(source, base, work, document, session.document(), plain)
+        report["impact"] = impact_pilot(
+            source,
+            base,
+            work,
+            document,
+            session.document(),
+            plain,
+            static=args.dependencies == "both",
+        )
     text = json.dumps(report, indent=1, sort_keys=False)
     print(text)
     if args.output:

@@ -7,22 +7,25 @@ presence only produces a warning. There is no separate configuration file.
 
 Keys (all optional):
 
-=====================  ==========  ====================================================
-key                    type        meaning
-=====================  ==========  ====================================================
-``roots``              [str]       source roots to scan (static catalog, phase P2)
-``decorator-modules``  [str]       module names the decorators come from (P2 scanner)
-``sidecars``           [str]       glob patterns of M0 method sidecars (``*.method.json``)
-``references``         [str]       reference store files (JSON arrays of references)
-``policy``             str         ``development`` (default) or ``release``
-``public-manifest``    str         public API snapshot (P2)
-``notes``              str         note store directory (YKN addition, M1-M3)
-``catalog``            str         catalog file (P2; default ``.science/catalog.json``)
-``evidence``           str         evidence log directory (P3; default ``.science/evidence``)
-``claims``             [str]       glob patterns of claim files (P3; ``*.claims.json``)
-``reviewers``          [str]       names of independent reviewers (P3; not paths)
-``runs``               str         recorded run directory (P4; default ``.science/runs``)
-=====================  ==========  ====================================================
+=========================  ======  ==========================================================
+key                        type    meaning
+=========================  ======  ==========================================================
+``roots``                  [str]   source roots to scan (static catalog, phase P2)
+``decorator-modules``      [str]   module names the decorators come from (P2 scanner)
+``sidecars``               [str]   glob patterns of M0 method sidecars (``*.method.json``)
+``references``             [str]   reference store files (JSON arrays of references)
+``policy``                 str     ``development`` (default) or ``release``
+``public-manifest``        str     public API snapshot (P2)
+``notes``                  str     note store directory (YKN addition, M1-M3)
+``catalog``                str     catalog file (P2; default ``.science/catalog.json``)
+``evidence``               str     evidence log directory (P3; default ``.science/evidence``)
+``claims``                 [str]   glob patterns of claim files (P3; ``*.claims.json``)
+``reviewers``              [str]   names of independent reviewers (P3; not paths)
+``runs``                   str     recorded run directory (P4; default ``.science/runs``)
+``static-dependencies``    bool    add the static call closure of each implementation to
+                                   the subject revision (default ``false``; P3, experimental;
+                                   turning it on makes earlier evidence ``stale``)
+=========================  ======  ==========================================================
 
 An unknown key or a value of the wrong type is a :class:`ConfigError`, so a
 typo never silently disables a check. Every path is relative to the directory
@@ -60,6 +63,7 @@ MAX_LIST: Final = 256
 
 _LIST_KEYS: Final = ("roots", "decorator-modules", "sidecars", "references", "claims", "reviewers")
 _STR_KEYS: Final = ("policy", "public-manifest", "notes", "catalog", "evidence", "runs")
+_BOOL_KEYS: Final = ("static-dependencies",)
 _PATH_KEYS: Final = (
     "roots",
     "sidecars",
@@ -99,6 +103,7 @@ class ProjectConfig:
     claims: tuple[str, ...] = ()
     reviewers: tuple[str, ...] = ()
     runs: str | None = None
+    static_dependencies: bool = False
     warnings: tuple[str, ...] = field(default_factory=tuple)
 
 
@@ -133,7 +138,7 @@ def project_path(root: Path, relative: str) -> Path:
 def _validate(
     table: dict[str, Any], root: Path, source: Path | None, warns: list[str]
 ) -> ProjectConfig:
-    unknown = sorted(set(table) - {*_LIST_KEYS, *_STR_KEYS})
+    unknown = sorted(set(table) - {*_LIST_KEYS, *_STR_KEYS, *_BOOL_KEYS})
     if unknown:
         raise ConfigError(f"[tool.ykn]: unknown key(s) {unknown}")
     values: dict[str, Any] = {}
@@ -159,6 +164,12 @@ def _validate(
         if key in _PATH_KEYS:
             check_relative(key, value)
         values[key.replace("-", "_")] = value
+    for key in _BOOL_KEYS:
+        if key not in table:
+            continue
+        if not isinstance(table[key], bool):
+            raise ConfigError(f"[tool.ykn] {key}: expected true or false")
+        values[key.replace("-", "_")] = table[key]
     return ProjectConfig(root=root, source=source, warnings=tuple(warns), **values)
 
 
