@@ -302,3 +302,58 @@ def test_note_show_links_the_method_id_to_the_catalog(
     argv = ["search", "--method-id", "example.uq.absent", "--store", str(store)]
     code, doc = run_json(capsys, *argv)
     assert any(w.startswith("catalog_missing_method: ") for w in doc["warnings"])
+
+
+def _forge_catalog(project: Path) -> None:
+    """Drop every condition, promote the lifecycle and recompute the self digest."""
+    from ykn._core.canonical import canonical_bytes, digest, loads_strict
+
+    path = project / CATALOG
+    document = loads_strict(path.read_bytes().decode("utf-8"))
+    for entry in document["methods"]:
+        entry["spec"]["conditions"] = []
+        entry["spec"]["lifecycle"] = "stable"
+    document["digest"] = digest({k: v for k, v in document.items() if k != "digest"})
+    path.write_bytes(canonical_bytes(document))
+
+
+def test_hand_edited_catalog_with_a_recomputed_digest_is_flagged(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(capsys, "catalog", "build")[0] == ExitCode.OK
+    code, doc = find(capsys, "--operation", "uq.covariance", "--include-conditional")
+    assert code == ExitCode.OK
+    assert not any(w.startswith("catalog_stale") for w in doc["warnings"])
+    _forge_catalog(project)
+    # The file still passes its own digest; the rebuild from the sources does not agree.
+    for argv in (
+        ("method", "find", "--operation", "uq.covariance"),
+        ("method", "show", "example.uq.cond"),
+        ("method", "compare", "example.uq.cond", "example.uq.m0"),
+    ):
+        code, doc = run_json(capsys, *argv)
+        assert code == ExitCode.OK
+        stale = [w for w in doc["warnings"] if w.startswith("catalog_stale")]
+        assert stale, (argv, doc["warnings"])
+        assert "rebuild" in stale[0]
+    # `catalog check` reports SE3006 for the same file.
+    assert run(capsys, "catalog", "check")[0] == ExitCode.POLICY_VIOLATION
+
+
+def test_the_rebuild_check_can_be_skipped(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(capsys, "catalog", "build")[0] == ExitCode.OK
+    _forge_catalog(project)
+    code, doc = find(capsys, "--operation", "uq.covariance", "--no-rebuild-check")
+    assert code == ExitCode.OK
+    assert not any(w.startswith("catalog_stale") for w in doc["warnings"])
+
+
+def test_find_no_longer_mentions_a_future_evidence_phase(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(capsys, "catalog", "build")[0] == ExitCode.OK
+    code, doc = find(capsys, "--operation", "uq.covariance")
+    assert code == ExitCode.OK
+    assert not any("before phase P3" in w for w in doc["warnings"])

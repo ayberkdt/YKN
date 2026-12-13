@@ -107,7 +107,7 @@ Kaynak deposu, `pyproject.toml` içindeki `[tool.ykn] references` listesindeki J
 | `SE2003` | Konumu olmayan bağlantı | Uyarı | Hata |
 | `SE2004` | Saklanan `bibliographic_check` değeri `conflict` | Uyarı | Hata |
 | `SE2005` | Aynı kimlik ya da takma ad özdeş içerikle yeniden tanımlı | Hata | Hata |
-| `SE2006` | Aynı kimlik ya da takma ad farklı içerikle; aynı DOI, arXiv ya da ISBN iki kimlikte | Hata | Hata |
+| `SE2006` | Aynı kimlik ya da takma ad farklı içerikle; aynı DOI, arXiv ya da ISBN iki kimlikte (ISBN-10 sağlama basamağı doğruysa ISBN-13'e çevrilip karşılaştırılır) | Hata | Hata |
 | `SE3005` | Aynı `method_id` iki yan bildirimde | Hata | Hata |
 
 Çıkış kodu en ağır bulgudan gelir: okunamayan dosya `3`, şema hatası (`SE1xxx`) `2`, diğer hatalar `1`, yalnız uyarılar `0`.
