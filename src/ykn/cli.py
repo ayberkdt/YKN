@@ -1983,6 +1983,21 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def use_utf8_streams() -> None:
+    """Write stdout and stderr as UTF-8, whatever the console code page is.
+
+    Agents read the output through pipes, where Windows defaults to the ANSI
+    code page (cp1254 for Turkish) and a note holding ``σ`` would crash
+    ``--json``. Streams that already are UTF-8, or that cannot be
+    reconfigured (a test capture object), are left alone.
+    """
+    for stream, errors in ((sys.stdout, "strict"), (sys.stderr, "backslashreplace")):
+        reconfigure = getattr(stream, "reconfigure", None)
+        encoding = getattr(stream, "encoding", None) or ""
+        if reconfigure is not None and encoding.lower().replace("-", "") != "utf8":
+            reconfigure(encoding="utf-8", errors=errors)
+
+
 def main(
     argv: Sequence[str] | None = None,
     *,
@@ -1994,6 +2009,7 @@ def main(
     ``transport`` and ``today`` replace the network transport and the clock
     of ``refs verify`` (tests inject a fake; no test reaches the network).
     """
+    use_utf8_streams()
     arguments = sys.argv[1:] if argv is None else list(argv)
     if arguments[:1] == ["memory"]:
         from importlib import import_module
