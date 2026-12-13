@@ -70,6 +70,11 @@ def check_install(archive: Path, directory: Path) -> bytes:
     catalog = json.loads(data)
     if catalog["diagnostics"] or not catalog["symbols"]:
         raise RuntimeError(f"empty or invalid catalog for {archive.name}")
+    shipped = Path(site) / "ykn" / "resources" / "catalog.json"
+    if not shipped.is_file():
+        raise RuntimeError(f"{archive.name} ships no ykn/resources/catalog.json (ADR-0003)")
+    if json.loads(shipped.read_bytes())["digest"] != catalog["digest"]:
+        raise RuntimeError(f"{archive.name}: shipped catalog differs from the installed code")
     return data
 
 

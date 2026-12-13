@@ -6,7 +6,7 @@ ortak kullanımını, kanıt makbuzlarını ve belirteç sayımını tanımlar.
 [ADR-0010](ADR-0010-native-workspace.md) Rust çalışma alanı ve Uncertis için uygulanıyor.
 Bu alanın depolama ve dil kararı 0008 ve 0009'dan ayrılır. Aşağıdaki tablo ilk önerileri korur.
 
-Depo sahibi 13 Aralık 2026'da tablodaki bütün kararları kabul etti (ADR-0007'nin ad kısmı 11 Aralık'tan beri kabul edilmişti) ve P4.2 eşiğini [ADR-0012](ADR-0012-p4-stop-threshold.md) ile yazdı. ADR-0003'ün kataloğu wheel'e koyma adımı henüz uygulanmadı. Her biri v0.1'de açık bırakılmış ya da belgeler arasında çelişen bir noktayı kapatmak için yazılmıştır. Onaylanan karar `Kabul edildi` durumuna geçer; değişen karar düzenlenmez, yeni bir ADR onun yerine geçer ([SSS-DOC-003](../standards/05_docs_governance.md)).
+Depo sahibi 13 Aralık 2026'da tablodaki bütün kararları kabul etti (ADR-0007'nin ad kısmı 11 Aralık'tan beri kabul edilmişti) ve P4.2 eşiğini [ADR-0012](ADR-0012-p4-stop-threshold.md) ile yazdı. Her biri v0.1'de açık bırakılmış ya da belgeler arasında çelişen bir noktayı kapatmak için yazılmıştır. Onaylanan karar `Kabul edildi` durumuna geçer; değişen karar düzenlenmez, yeni bir ADR onun yerine geçer ([SSS-DOC-003](../standards/05_docs_governance.md)).
 
 | ADR | Karar | Öneri | Engellediği faz |
 |---|---|---|---|
