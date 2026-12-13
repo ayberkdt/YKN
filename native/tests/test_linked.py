@@ -523,7 +523,9 @@ def test_research_degrades_in_fixed_order_and_keeps_conditions(tmp_path: Path) -
     minimal = None
     for budget in range(full["token_count"], 0, -20):
         try:
-            pack = db.research(["a", "b"], facets=FACETS_HEAVY, token_counter=len, max_tokens=budget)
+            pack = db.research(
+                ["a", "b"], facets=FACETS_HEAVY, token_counter=len, max_tokens=budget
+            )
         except WorkspaceError:
             break
         if pack["omitted"]:

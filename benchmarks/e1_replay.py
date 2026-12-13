@@ -92,15 +92,20 @@ def populations(doc: Doc) -> dict[str, list[str]]:
     }
 
 
-def retrieve(arm: str, snapshot: Path, row: Task, budget: int) -> str:
-    qid, operation, facets, question = row
+def retrieval_command(arm: str, snapshot: Path, row: Task, budget: int) -> list[str]:
+    """Script and arguments for one arm; both arms receive the same context budget."""
+    _qid, operation, facets, question = row
     here = Path(__file__).parent
     if arm == "A_repository":
         command = [str(here / "repository_context.py"), str(snapshot), operation, facets]
-        command += [question, str(budget)]
-    else:
-        command = [str(here / "focused_context.py"), str(snapshot), str(LOCAL / "ab-db-new")]
-        command += [operation, facets]
+        return [*command, question, str(budget)]
+    command = [str(here / "focused_context.py"), str(snapshot), str(LOCAL / "ab-db-new")]
+    return [*command, operation, facets, str(budget)]
+
+
+def retrieve(arm: str, snapshot: Path, row: Task, budget: int) -> str:
+    qid = row[0]
+    command = retrieval_command(arm, snapshot, row, budget)
     env = {**os.environ, "PYTHONUTF8": "1"}
     p = subprocess.run(
         [sys.executable, "-B", *command], capture_output=True, env=env, timeout=120, check=True
@@ -188,6 +193,33 @@ def holm(pvalues: dict[str, float]) -> dict[str, float]:
     return adjusted
 
 
+def _tight_around_zero(ci: list[float]) -> bool:
+    """Interval contains zero and its half-width is below 0.10 (NaN never qualifies)."""
+    return ci[0] <= 0 <= ci[1] and (ci[1] - ci[0]) / 2 < 0.10
+
+
+def decide(
+    acc_ci: list[float],
+    tok_ci: list[float],
+    adjusted_p_acc: float,
+    d_only: int,
+    a_only: int,
+    rule: Doc,
+) -> str:
+    """The preregistered decision rule (research/e1_preregistration.json decision_rule)."""
+    if acc_ci[1] < 0:
+        return "no_signal"
+    if (
+        acc_ci[0] >= rule["non_inferiority_margin_accuracy"]
+        and tok_ci[1] <= rule["token_reduction_required"]
+    ) or (adjusted_p_acc < 0.05 and d_only > a_only):
+        return "signal"
+    # Both the accuracy and the relative-token intervals must be tight around zero.
+    if _tight_around_zero(acc_ci) and _tight_around_zero(tok_ci):
+        return "no_signal"
+    return "inconclusive"
+
+
 def analyse(doc: Doc, trials: dict[tuple[str, str, int], list[Doc]], ids: list[str]) -> Doc:
     """Apply the preregistered analysis and decision rule to one population."""
     reps = range(doc["replications"])
@@ -225,18 +257,7 @@ def analyse(doc: Doc, trials: dict[tuple[str, str, int], list[Doc]], ids: list[s
     # Exact two-sided sign test on per-question token changes (ties dropped).
     p_tok = exact_mcnemar(sum(x > 0 for x in rel_tokens), sum(x < 0 for x in rel_tokens))
     adjusted = holm({"accuracy": p_acc, "answer_tokens": p_tok})
-    rule = doc["decision_rule"]
-    if acc_ci[1] < 0:
-        decision = "no_signal"
-    elif (
-        acc_ci[0] >= rule["non_inferiority_margin_accuracy"]
-        and tok_ci[1] <= rule["token_reduction_required"]
-    ) or (adjusted["accuracy"] < 0.05 and d_only > a_only):
-        decision = "signal"
-    elif acc_ci[0] <= 0 <= acc_ci[1] and (acc_ci[1] - acc_ci[0]) / 2 < 0.10:
-        decision = "no_signal"
-    else:
-        decision = "inconclusive"
+    decision = decide(acc_ci, tok_ci, adjusted["accuracy"], d_only, a_only, doc["decision_rule"])
     return dict(
         questions=len(ids),
         accuracy={arm: round(mean(v), 4) for arm, v in acc.items()},

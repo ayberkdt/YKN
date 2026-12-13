@@ -148,6 +148,7 @@ def _claims(db: Workspace, spec: Document, seq: int, policy: str, gaps: list[str
         }
     return result
 
+
 # Fixed order in which heavy optional fields are dropped when the comparison is over budget:
 # (stage name, per-method fields, bundle fields). Method identity (key, source, operation, api)
 # and the bundle's conditions and rule are never listed here, so prerequisites survive.

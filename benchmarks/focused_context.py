@@ -9,7 +9,7 @@ from pathlib import Path
 from ykn_workspace import Workspace
 
 
-def main(snapshot: Path, store: Path, operation: str, facets: str) -> None:
+def main(snapshot: Path, store: Path, operation: str, facets: str, budget: int) -> None:
     db = Workspace.open(store, "uncertis")
     methods = json.loads((snapshot / "science/ykn/contracts.json").read_text(encoding="utf-8-sig"))
     lookup = db.lookup(sorted(methods))
@@ -28,12 +28,14 @@ def main(snapshot: Path, store: Path, operation: str, facets: str) -> None:
         facets=facets.split(),
         registry=registry,
         as_of_seq=lookup["snapshot"],
-        max_tokens=3200,
+        max_tokens=budget,
     )
     if pack["omitted"]:
         raise ValueError("incomplete comparison")
+    if pack.get("degraded"):
+        print("degraded fields: " + ", ".join(pack["degraded"]), file=sys.stderr)
     print(pack["prompt"])
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4])
+    main(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4], int(sys.argv[5]))
