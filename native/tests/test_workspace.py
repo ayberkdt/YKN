@@ -396,6 +396,7 @@ def test_python_api_surface() -> None:
         "ingest",
         "note_store",
         "discover",
+        "research",
         "proposals",
         "commit_proposals",
         "lookup",

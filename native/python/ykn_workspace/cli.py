@@ -7,6 +7,7 @@ import json
 import sys
 import zipfile
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 from .api import Workspace, WorkspaceError, local_counter
@@ -59,6 +60,19 @@ def _execute(a: argparse.Namespace) -> Any:
         )
     if op == "search":
         return db.search(a.value, limit=a.limit, as_of_seq=a.at)
+    if op == "research":
+        return db.research(
+            a.keys,
+            facets=a.facet or ["conditions", "capabilities"],
+            facts=json.loads(a.facts),
+            registry=json.loads(Path(a.registry).read_text(encoding="utf-8-sig"))
+            if a.registry
+            else {},
+            max_tokens=a.budget,
+            policy=a.policy,
+            as_of_seq=a.at,
+            token_counter=local_counter(a.tokenizer_json) if a.tokenizer_json else None,
+        )
     if op == "discover":
         return db.discover(
             a.key, include_projects=a.include_project, as_of_seq=a.at, limit=a.limit, stage=a.stage
@@ -90,6 +104,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "lookup",
         "search",
         "discover",
+        "research",
         "ask",
         "explain",
         "resume",
@@ -132,7 +147,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 p.add_argument("keys", nargs="+")
             elif name != "resume":
                 p.add_argument("value")
-        if name in {"explain", "ask", "run"}:
+        if name == "research":
+            p.add_argument("keys", nargs="+")
+            p.add_argument("--facet", action="append")
+            p.add_argument("--facts", default="{}")
+            p.add_argument("--registry")
+            p.add_argument("--at", type=int)
+            p.add_argument("--budget", type=int, default=1800)
+            p.add_argument("--tokenizer-json")
+        if name in {"explain", "ask", "run", "research"}:
             p.add_argument("--policy", choices=["development", "release"], default="development")
         if name in {"resume", "ask"}:
             p.add_argument("--budget", type=int, default=1800)

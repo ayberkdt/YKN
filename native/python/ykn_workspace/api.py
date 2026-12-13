@@ -335,6 +335,37 @@ class Workspace:
     def search(self, query: str, *, limit: int = 20, as_of_seq: int | None = None) -> Document:
         return self._call("search", query=query, limit=limit, as_of_seq=as_of_seq)
 
+    def research(
+        self,
+        keys: Sequence[str],
+        *,
+        facets: Sequence[str] = ("conditions", "capabilities"),
+        facts: Document | None = None,
+        registry: Document | None = None,
+        policy: str = "development",
+        as_of_seq: int | None = None,
+        max_tokens: int = 1800,
+        token_counter: Counter | None = None,
+    ) -> Document:
+        """Return one comparison. Request more facets at the returned snapshot for details."""
+        from .research import research
+
+        if isinstance(keys, str) or isinstance(facets, str) or not keys:
+            raise WorkspaceError(2, "provide lists of keys and facets")
+        if any(x is not None and not isinstance(x, dict) for x in (facts, registry)):
+            raise WorkspaceError(2, "expected JSON objects for facts and registry")
+        return research(
+            self,
+            keys,
+            facets,
+            facts or {},
+            registry or {},
+            policy,
+            as_of_seq,
+            max_tokens,
+            token_counter,
+        )
+
     def discover(
         self,
         key: str | None = None,

@@ -135,6 +135,51 @@ Sayaç verilmediğinde `token_estimate` yaklaşımı sürer. Yerel tokenizer
 eklenti belirteçleri, kırpma ve dolguyu devre dışı bırakır. Modelin kendi
 sohbet şablonu ve hizmetin eklediği belirteçler ayrıca hesaplanmalıdır.
 
+## Soruya göre araştırma bağlamı
+
+`Workspace.research` seçilen yöntemleri aynı işlem sırasındaki kayıtlarla
+karşılaştırır. İlk sorgu koşulları ve yetenekleri getirir. Bir sonraki
+sorgu aynı `snapshot` ile yalnızca ihtiyaç duyulan ayrıntıyı alabilir.
+
+```python
+from ykn_workspace import Workspace
+
+db = Workspace.open(".ykn/uncertis", "uncertis")
+methods = ["uncertis.positive_gaussian_rule", "uncertis.directional_gaussian_rule"]
+first = db.research(methods, facts={"dimension": 3, "degree": 5})
+evidence = db.research(methods, facets=["evidence"], as_of_seq=first["snapshot"])
+print(first["prompt"])
+print(evidence["prompt"])
+```
+
+Komut satırında `--facet` tekrarlanabilir. Örneğin şu sorgu kaynak ve
+deneme kayıtlarıyla kanıt kararlarını birlikte ister.
+
+```shell
+ykn memory research .ykn/uncertis uncertis.orbital_cubature_transform --project uncertis --facet notes --facet evidence --budget 3200
+```
+
+| Seçim | Getirilen bilgi |
+|---|---|
+| `conditions`, `capabilities`, `limitations` | Yöntem koşulları, sınırları ve ilgili özetler. Özdeş koşullar bir kez görünür |
+| `ports`, `documentation` | Tam girdi ve çıktı tanımları veya özeti doğrulanmış Python kaynağından açıklama |
+| `equations` | Dekoratör ve açıklama içindeki yerel denklem kimlikleri ayrı listelenir. Konumlar için `--registry DOSYA` verilir |
+| `evidence` | Aynı yöntem revizyonuna bağlı iddialar, politika kararı, ölçüt, kapsam, güven ve uygulama durumu |
+| `notes` | SDK notları, dayanaklar, açık sorular ve aynı hedef revizyonundaki denemeler |
+| `relations` | İncelenmemiş keşif adayları. Bu seçim olmadan keşif çalışmaz |
+
+`--facts` bir JSON nesnesi alır. `x_controls` içindeki `one_of`, kapalı
+`integer_range` ve seçiciye bağlı `integer_ranges` için `matches`,
+`conflict` veya `unknown` döner. Bildirilmeyen değerler bilinmiyor kalır.
+Bir koşulun özetle eşleşmesi analitik varsayımı ispatlamaz. Çerçeve,
+dağılım ve kullanım amacı kendiliğinden tahmin edilmez.
+
+Modele yalnızca `prompt` gönderilir. Tam karşılaştırma bütçeye sığmazsa
+sonuç `partial` olur ve eksik yöntemler üzerinden seçim yapılmaz.
+Üstveri dahi sığmazsa komut çıkış 4 verir. `--tokenizer-json` ile
+serileştirilmiş metin sayılır. Varsayılan tahmin UTF-8 bayt sayısının
+üçe bölümünü yukarı yuvarlar. Uzak modelin tüketimi ayrıca ölçülür.
+
 ## Otomatik bağlantı keşfi
 
 ```powershell

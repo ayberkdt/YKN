@@ -411,3 +411,84 @@ def test_discovery_uses_dimensions_and_canonical_pairs(tmp_path: Path) -> None:
     short = db.discover(limit=1)
     assert short["truncated"]
     assert short["items"] == items[:1]
+
+
+def test_research_conditions_keep_scope_and_budget(tmp_path: Path) -> None:
+    db = Workspace.open(tmp_path, create=True)
+    src = db.put(b'def model(x):\n    """See [EQ-SAMPLE-01]."""\n    raise AssertionError\n')
+
+    def method(key: str, cap: int, rev: int = 1) -> Doc:
+        item = contract(key, rev=rev)
+        item["artifact"] = src
+        item["meta"]["contract"].update(
+            implementations=[dict(symbol="lib.model", backend="python")],
+            conditions=[
+                dict(id="A.distribution", description="Gaussian", kind="analytic"),
+                dict(id="C.dimension", description="in bounds", kind="executable"),
+            ],
+            x_controls={
+                "A.distribution": dict(field="distribution", one_of=["gaussian"]),
+                "C.dimension": dict(field="dimension", by="degree", integer_ranges={"3": [1, cap]}),
+            },
+        )
+        return item
+
+    commit(db, method("a", 4), method("b", 3))
+    pack = db.research(["b", "a", "b"], facts={"degree": 3, "dimension": 4}, token_counter=len)
+    assert pack["token_count"] == len(pack["prompt"])
+    assert pack["prompt"].count("A.distribution") == 1
+    assert "unreviewed" not in pack["prompt"]
+    assert "EQ-SAMPLE" not in pack["prompt"]
+    checks = pack["items"][0]["conditions"]
+    assert checks["all"][0]["fact_check"] == "unknown"
+    assert checks["a@1"][0]["fact_check"] == "matches"
+    assert checks["b@1"][0]["fact_check"] == "conflict"
+    cut = db.research(
+        ["a", "b"],
+        facts={"degree": 3, "dimension": 4},
+        token_counter=len,
+        max_tokens=pack["token_count"] - 1,
+    )
+    assert cut["coverage"] == "partial"
+    assert not cut["items"]
+    commit(db, method("a", 9, rev=2))
+    detail = db.research(["a"], facets=["equations"], as_of_seq=pack["snapshot"])
+    assert "a@1" in detail["prompt"]
+    assert "unresolved EQ-SAMPLE-01" in detail["gaps"]
+    assert (
+        db.research(["a"], facts={"degree": 3, "dimension": True})["items"][0]["conditions"]["all"][
+            1
+        ]["fact_check"]
+        == "conflict"
+    )
+    with pytest.raises(WorkspaceError):
+        db.research(["a"], facets=["typo"])
+    with pytest.raises(WorkspaceError):
+        db.research(["missing"])
+
+
+def test_research_notes_include_attempts_for_exact_goal(tmp_path: Path) -> None:
+    db = Workspace.open(tmp_path, create=True)
+    method = contract("m")
+    method["meta"]["contract"]["x_notes"] = ["demo.q@1"]
+    question = dict(id="demo.q", kind="question", rev=1, statement="why")
+    trial = dict(
+        id="demo.test", kind="attempt", rev=1, statement="failed", goal="demo.q@1", outcome="fail"
+    )
+    commit(
+        db,
+        method,
+        dict(id="note:demo.q", kind="question", text="why", rev=1, locator="notes", meta=question),
+        dict(
+            id="note:demo.test",
+            kind="attempt",
+            text="failed",
+            rev=1,
+            locator="notes",
+            meta=trial,
+            links=[dict(relation="goal", target="note:demo.q@1")],
+        ),
+    )
+    report = db.research(["m"], facets=["notes"])
+    assert report["items"][0]["notes"]["demo.test@1"]["outcome"] == "fail"
+    assert "demo.test@1" not in db.research(["m"], facets=["ports"])["prompt"]

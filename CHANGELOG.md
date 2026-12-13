@@ -4,6 +4,10 @@
 
 ### Added
 
+- `ykn memory research` ve `Workspace.research()` yöntemlerin ortak
+  koşullarını tekilleştirir. Ajan aynı kayıt sürümünde yalnızca ihtiyaç
+  duyduğu kanıt, denklem, deneme ve bağlantı ayrıntılarını isteyebilir.
+
 - `ykn memory discover` ve `Workspace.discover()` yöntem sözleşmelerinden
   gerekçeli ilişki adayları çıkarıyor. `--stage` inceleme kuyruğuna sanı ekliyor.
 - Lean hedefi, kaynak özetleri ve iddia sürümü birlikte denetleniyor.
