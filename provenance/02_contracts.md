@@ -25,7 +25,7 @@ Biçim: [method.schema.json](../schemas/method.schema.json); doğrulanmış örn
 
 | Tür | Örnek | Nasıl değerlendirilir |
 |---|---|---|
-| `executable` | Kovaryans belgelenmiş tolerans içinde simetrik ve pozitif yarı tanımlı | Denetleyici çalışır |
+| `executable` | Kovaryans belgelenmiş tolerans içinde simetrik ve pozitif yarı tanımlı (tolerans matris ölçeğine göreli, varsayılan `1e-12`, en çok `1e-6`; daha büyük, negatif ya da sayı olmayan tolerans `unknown` verir) | Denetleyici çalışır |
 | `analytic` | Dönüşüm bölgede türevlenebilir; Lipschitz sabiti geçerli | İspat ya da türetim kanıtı; yoksa `unknown` |
 | `empirical` | Gürültü Gauss dağılımlı; ölçümler bağımsız | Veriyle çelişebilir, veriyle kanıtlanamaz |
 | `intended_use` | Çalışma rejimi, ölçüm belirsizliği, uygulama emniyeti | İnsan incelemesi |
