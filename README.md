@@ -129,6 +129,19 @@ python tools/check_blueprint.py
 
 `pytest` runs the package tests under `tests/` (the former executable specification under `prototypes/` was ported into the package and removed in phase P6.2). `check_blueprint.py` verifies that the documents, schemas and package agree with each other: links, rule identifiers, enumerations and JSON blocks. It uses the standard library only.
 
+### In your own project
+
+```sh
+python -m pip install -e path/to/YKN    # not on PyPI yet
+cd your-project
+ykn init --dry-run       # shows the [tool.ykn] table, notes/ and .gitignore lines it would add
+ykn init
+ykn catalog build        # static scan; never imports your code
+ykn doctor               # every configured check once, with the next command for each failure
+```
+
+`ykn doctor` also compares a vendored `_scimeta.py` (integration mode M1, [ADR-0002](decisions/ADR-0002-integration-modes.md)) with every published shim and fails on a `PROTOCOL_VERSION` that was never published. On a real library, start with `roots` narrowed to the packages you have annotated: the first run on Uncertis with `roots = ["src"]` reported 3478 unclassified public functions ([adoption/01_migration.md](adoption/01_migration.md)).
+
 ## Project status
 
 | Component | State |
