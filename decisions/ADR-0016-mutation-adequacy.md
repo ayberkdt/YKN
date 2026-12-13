@@ -1,6 +1,6 @@
 # ADR-0016: Mutasyonla test yeterliliği
 
-Durum: Önerildi ve bu dalda uygulandı (2026-12-13); depo sahibinin kabulü bekleniyor · Tarih: 2026-12-13 · Karar sahibi: depo sahibi
+Durum: Kabul edildi (2026-12-14; 2026-12-13'te önerildi ve uygulandı) · Tarih: 2026-12-13 · Karar sahibi: depo sahibi
 
 ## Bağlam
 

@@ -1,6 +1,6 @@
 # ADR-0014: Nicel kısıtlarda değişken kimliği
 
-Durum: Önerildi ve bu dalda uygulandı (2026-12-13); depo sahibinin kabulü bekleniyor · Tarih: 2026-12-13 · Karar sahibi: depo sahibi
+Durum: Kabul edildi (2026-12-14; 2026-12-13'te önerildi ve uygulandı) · Tarih: 2026-12-13 · Karar sahibi: depo sahibi
 
 Bu karar [ADR-0013](ADR-0013-condition-solver.md)'ün iki cümlesinin yerine geçer: "Değişkenler gerçel sayıdır ve bir bileşimde adla eşleşir" ve "yalnızca tamsayılarda var olan çelişki bulunmaz". ADR-0013'ün öteki hükümleri (kısıt biçimi, isteğe bağlı z3, `unsat` bir inceleme adayıdır, `sat` kanıt değildir) aynen geçerlidir.
 

@@ -2,6 +2,10 @@
 
 ## Yayımlanmamış
 
+### ADR kabulü (14 Aralık 2026)
+
+Depo sahibi ADR-0014 (nicelik kimliği), ADR-0015 (doğrulama kapsamı) ve ADR-0016 (mutasyonla test yeterliliği) kararlarını kabul etti. Üçünün kodu zaten main'deydi; kod değişmedi.
+
 ### Dış inceleme düzeltmeleri (13 Aralık 2026, gece)
 
 Her biri karşı örnekle yeniden üretildi, sonra düzeltildi:
