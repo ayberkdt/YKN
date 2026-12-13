@@ -272,7 +272,7 @@ fn dispatch(path: &Path, v: &Value) -> Result<Value> {
                 if matches!(r.kind.as_str(), "evidence" | "attempt" | "run") {
                     entry["outcome"] = r.meta["outcome"].clone();
                 }
-                let cost = (serde_json::to_vec(&entry)?.len() as i64 + 4) / 4;
+                let cost = token_estimate(serde_json::to_vec(&entry)?.len());
                 if used + cost > budget {
                     omitted.push(pin)
                 } else {
@@ -290,6 +290,10 @@ fn dispatch(path: &Path, v: &Value) -> Result<Value> {
     answer["projects"] = json!(projects);
     answer["loaded_records"] = json!(s.rows.len());
     Ok(answer)
+}
+/// `ceil(bytes / 4)`, the estimator `items_utf8_div4` that `ykn.memory.bundle` documents.
+fn token_estimate(bytes: usize) -> i64 {
+    (bytes as i64 + 3) / 4
 }
 fn encode(result: Result<Value>) -> String {
     match result {
@@ -395,6 +399,13 @@ mod tests {
             }
         }
         Ok(())
+    }
+
+    #[test]
+    fn token_estimate_is_ceil_of_bytes_over_four() {
+        for (bytes, tokens) in [(0, 0), (1, 1), (4, 1), (5, 2), (8, 2), (9, 3)] {
+            assert_eq!(token_estimate(bytes), tokens, "{bytes} bytes");
+        }
     }
 
     #[test]
