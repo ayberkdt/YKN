@@ -50,6 +50,7 @@ from ykn._core.config import ConfigError, ProjectConfig, check_relative, project
 from ykn._core.diagnostics import Diagnostic, sort_diagnostics
 from ykn._core.errors import SchemaError, StaleCatalog
 from ykn._core.identifiers import IdKind, is_valid
+from ykn._core.links import escapes, is_link
 from ykn.catalog.scan import (
     MAX_SOURCE_BYTES,
     ModuleScan,
@@ -189,7 +190,7 @@ def _walk_root(base: Path, root: str, found: list[Diagnostic]) -> tuple[list[Sou
     files: list[SourceFile] = []
     io_failed = False
     top = project_path(base, root)
-    if top.is_symlink():
+    if is_link(top):
         found.append(Diagnostic("SE1003", "error", root, None, "symbolic link is not followed"))
         return files, False
     if not top.is_dir():
@@ -201,7 +202,7 @@ def _walk_root(base: Path, root: str, found: list[Diagnostic]) -> tuple[list[Sou
             child = here / name
             if name.startswith(".") or name == "__pycache__":
                 continue
-            if child.is_symlink():
+            if is_link(child) or escapes(base, child):
                 rel = posix_path(child.relative_to(base))
                 found.append(
                     Diagnostic("SE1003", "error", rel, None, "symbolic link is not followed")
@@ -214,7 +215,7 @@ def _walk_root(base: Path, root: str, found: list[Diagnostic]) -> tuple[list[Sou
                 continue
             path = here / name
             rel = posix_path(path.relative_to(base))
-            if path.is_symlink():
+            if is_link(path) or escapes(base, path):
                 found.append(
                     Diagnostic("SE1003", "error", rel, None, "symbolic link is not followed")
                 )
@@ -238,7 +239,12 @@ def _walk_root(base: Path, root: str, found: list[Diagnostic]) -> tuple[list[Sou
 def _file_digest(base: Path, rel: str, limit: int) -> str | None:
     path = project_path(base, rel)
     try:
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
+        if (
+            is_link(path)
+            or escapes(base, path)
+            or not path.is_file()
+            or path.stat().st_size > limit
+        ):
             return None
         return normalized_text_digest(path.read_bytes())
     except OSError:
