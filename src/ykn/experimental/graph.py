@@ -26,7 +26,12 @@ is not a second copy of their logic:
 
 * :meth:`GraphBuilder.add_catalog`: methods, implementations, citations and
   equations, and the claims of each contract (``ykn.catalog`` entries;
-  subject revisions from :func:`ykn.evidence.subject.subject_revision`);
+  subject revisions from :func:`ykn.evidence.subject.subject_revision`); with
+  a :class:`ykn.catalog.calls.CallIndex`, also the static call closure of
+  every implementation: each project function, method, class or module-level
+  value it may reach is an ``implementation:<symbol>`` node with a ``calls``
+  edge to its caller (``certain: false`` for a name-matched method candidate),
+  and an implementation with unresolved calls is incomplete, as is its method;
 * :meth:`GraphBuilder.add_evidence`: evidence records
   (:class:`ykn.evidence.records.Evidence`), stale when their subject
   revision differs from the method's current one;
@@ -56,6 +61,7 @@ from typing import Any, Final
 from ykn._core.canonical import digest, normalize
 from ykn._core.enums import Applicability, DependencyNode, EvidenceKind, Outcome
 from ykn._core.errors import SchemaError
+from ykn.catalog.calls import CallIndex, Closure
 from ykn.evidence.records import Evidence
 from ykn.evidence.subject import subject_revision
 from ykn.evidence.support import validate_requirement
@@ -373,6 +379,7 @@ class GraphBuilder:
         *,
         assume_complete: bool = False,
         root: Path | None = None,
+        calls: CallIndex | None = None,
     ) -> dict[str, str | None]:
         """Methods of static catalog entries; returns ``method_id -> subject revision``.
 
@@ -382,7 +389,10 @@ class GraphBuilder:
         methods nor library dependencies, so method nodes are incomplete
         unless ``assume_complete``. Pass the same project root used by the
         audit for ``x_dependency_files``. Unknown revisions with attachments
-        cannot be marked complete.
+        cannot be marked complete. Pass the audit's ``calls`` index
+        (:func:`ykn.evidence.subject.static_index`) to add the static call
+        closures and to compute the same revisions as the audit; a method is
+        then complete only with ``assume_complete`` and complete closures.
         """
         revisions: dict[str, str | None] = {}
         for entry in entries:
@@ -390,7 +400,7 @@ class GraphBuilder:
             spec = entry.get("spec")
             if not isinstance(method_id, str) or not isinstance(spec, Mapping):
                 continue
-            revisions[method_id] = subject_revision(entry, root=root)
+            revisions[method_id] = subject_revision(entry, root=root, calls=calls)
             method = self.add_node(f"method:{method_id}", complete=assume_complete)
             if "x_dependency_files" in spec:
                 if revisions[method_id] is None:
@@ -417,6 +427,10 @@ class GraphBuilder:
                     file=path if symbol == entry.get("symbol") else None,
                 )
                 self.add_edge(impl, method, "implements")
+                if calls is not None and not self._add_closure(
+                    calls.closure(symbol), impl, assume_complete
+                ):
+                    self.mark_incomplete(method)
             for link in spec.get("citations") or []:
                 if not isinstance(link, Mapping) or not isinstance(link.get("reference_id"), str):
                     continue
@@ -439,6 +453,30 @@ class GraphBuilder:
                 )
                 self.add_edge(method, node, "asserts")
         return revisions
+
+    def _add_closure(self, closure: Closure, impl: str, assume_complete: bool) -> bool:
+        """Nodes and ``calls`` edges of one static closure; returns whether it is complete."""
+        complete = closure.complete
+        open_symbols = {u.symbol for u in closure.unresolved}
+        named = {closure.start: impl}
+        for member in closure.members:
+            node_id = f"implementation:{member.symbol}"
+            if NODE_ID.fullmatch(node_id) is None:
+                complete = False  # a symbol the node id grammar cannot carry
+                continue
+            named[member.symbol] = self.add_node(
+                node_id,
+                complete=assume_complete,
+                file=member.path if len(member.path) <= 500 else None,
+            )
+            if member.symbol in open_symbols:
+                self.mark_incomplete(node_id)
+        for caller, callee, certain in closure.calls:
+            if caller in named and callee in named:
+                self.add_edge(named[callee], named[caller], "calls", certain=certain)
+        if not complete:
+            self.mark_incomplete(impl)
+        return complete
 
     def add_evidence(
         self,

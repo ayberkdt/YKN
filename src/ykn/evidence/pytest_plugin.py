@@ -81,7 +81,7 @@ from ykn.evidence.records import (
 from ykn.evidence.runs import ARTIFACT_SCHEMA, map_outcome
 from ykn.evidence.scope import validate_scope
 from ykn.evidence.store import DEFAULT_EVIDENCE_DIR, EvidenceLog
-from ykn.evidence.subject import file_digests, subject_revision
+from ykn.evidence.subject import file_digests, static_index, subject_revision
 from ykn.evidence.worktree import work_tree_state
 
 __all__ = ["MARKER", "MarkerError", "Recorder", "parse_marker"]
@@ -232,8 +232,11 @@ class Recorder:
         if built.catalog is None:
             self.catalog_problem = "the catalog has conflicting declarations; nothing is recorded"
         else:
+            calls = static_index(project, inputs)
             for entry in built.catalog["methods"]:
-                self.revisions[entry["method_id"]] = subject_revision(entry, root=project.root)
+                self.revisions[entry["method_id"]] = subject_revision(
+                    entry, root=project.root, calls=calls
+                )
         state = work_tree_state(project.root)
         self.work_tree = {
             "status": state.status,

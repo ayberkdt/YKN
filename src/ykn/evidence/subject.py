@@ -13,7 +13,21 @@ the revision of the code asked about; a difference makes the evidence
   AST digest the scanner records, insensitive to layout and comments),
 
 so both a version change (a new contract revision) and a digest change (edited
-code) turn earlier evidence stale. A method with an implementation whose
+code) turn earlier evidence stale.
+
+With ``static-dependencies = true`` in ``[tool.ykn]`` (default ``false``) the
+body also holds, for every implementation symbol, its static call closure
+(:class:`ykn.catalog.calls.CallIndex`): the AST digest of each project
+function, method, class and module-level value it may reach, and whether the
+closure was found and cut short. An edited private helper then turns the
+evidence of every method that calls it stale, without a hand-written
+``x_dependency_files`` list; the two are combined when both are present.
+Unresolved calls (callbacks, dynamic lookups) do not enter the digest, so the
+revision stays deterministic; :func:`closure_notes` reports them. The key is
+off by default because turning it on changes every subject revision, which
+makes all earlier evidence stale. The pytest plugin, the audit and the
+revalidation graph build the index with :func:`static_index` from the same
+inputs, so they compute the same revision. A method with an implementation whose
 source digest is unknown (a sidecar-only declaration) has no subject revision:
 its evidence can never be ``applicable``, only ``unknown``.
 
@@ -34,9 +48,14 @@ from pathlib import Path
 from typing import Any
 
 from ykn._core.canonical import digest
-from ykn._core.config import ConfigError, project_path
+from ykn._core.config import ConfigError, ProjectConfig, project_path
+from ykn.catalog.build import Inputs
+from ykn.catalog.calls import CallIndex
 
-__all__ = ["file_digests", "subject_revision"]
+__all__ = ["closure_notes", "file_digests", "static_index", "subject_revision"]
+
+#: Unresolved reasons listed per method by :func:`closure_notes`; the rest are counted.
+MAX_NOTED_REASONS = 5
 
 
 def file_digests(root: Path, files: list[str]) -> dict[str, str] | None:
@@ -72,8 +91,54 @@ def file_digests(root: Path, files: list[str]) -> dict[str, str] | None:
     return result
 
 
-def subject_revision(entry: Mapping[str, Any], *, root: Path | None = None) -> str | None:
-    """The subject revision of the catalog ``entry`` of a method, or ``None`` (module notes)."""
+def static_index(config: ProjectConfig, inputs: Inputs) -> CallIndex | None:
+    """The call index of the project when ``static-dependencies`` is on, else ``None``.
+
+    ``inputs`` are those of :func:`ykn.catalog.build.collect_inputs` for ``config``.
+    """
+    if not config.static_dependencies:
+        return None
+    return CallIndex(inputs.sources, decorator_modules=inputs.settings["decorator_modules"])
+
+
+def _symbols(entry: Mapping[str, Any]) -> list[str]:
+    spec = entry.get("spec")
+    items = spec.get("implementations") if isinstance(spec, Mapping) else None
+    if not isinstance(items, list):
+        return []
+    found = {i.get("symbol") for i in items if isinstance(i, Mapping)}
+    return sorted(s for s in found if isinstance(s, str))
+
+
+def closure_notes(entry: Mapping[str, Any], calls: CallIndex) -> list[str]:
+    """One line per implementation whose static closure is incomplete (none when complete)."""
+    out = []
+    for symbol in _symbols(entry):
+        closure = calls.closure(symbol)
+        if closure.complete:
+            continue
+        reasons = closure.reasons()
+        shown = "; ".join(reasons[:MAX_NOTED_REASONS])
+        more = len(reasons) - MAX_NOTED_REASONS
+        tail = f"; and {more} more" if more > 0 else ""
+        out.append(
+            f"static dependencies of {entry.get('method_id')} ({symbol}) are incomplete, "
+            f"{len(closure.members)} member(s): {shown}{tail}"
+        )
+    return out
+
+
+def subject_revision(
+    entry: Mapping[str, Any],
+    *,
+    root: Path | None = None,
+    calls: CallIndex | None = None,
+) -> str | None:
+    """The subject revision of the catalog ``entry`` of a method, or ``None`` (module notes).
+
+    With ``calls`` (see :func:`static_index`) the static call closure of every
+    implementation symbol is part of the revision.
+    """
     spec = entry.get("spec")
     if not isinstance(spec, Mapping):
         return None
@@ -103,4 +168,7 @@ def subject_revision(entry: Mapping[str, Any], *, root: Path | None = None) -> s
         if root is None or (dependencies := file_digests(root, files)) is None:
             return None
         body["dependencies"] = dependencies
+    if calls is not None:
+        symbols = sorted({p[0] for p in parts})
+        body["static_dependencies"] = {s: calls.closure(s).revision_body() for s in symbols}
     return digest(body)
