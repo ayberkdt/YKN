@@ -384,21 +384,25 @@ def lineage_report(
 
 
 def executed_functions(document: Mapping[str, Any], output: str) -> tuple[frozenset[str], bool]:
-    """The functions that ran while ``output`` was computed, and whether the list is complete.
+    """The functions that ran during the run of ``output``, and whether the list is complete.
 
-    The set is the union of ``executed.functions`` over the operations of the
-    output's lineage (nested operations included) and of the run's
-    ``executed_outside.functions``. The flag is true only when the output's
-    lineage is complete (``trace_complete``), every operation of it has an
+    The set is the union of ``executed.functions`` over **every** operation of
+    the run and of the run's ``executed_outside.functions``, not only over the
+    output's lineage: operations share state the lineage does not record (a
+    ``functools.cache`` filled in one operation and read in another, a module
+    global), so a function absent from the lineage's operations may still have
+    shaped the output. The flag is true only when every operation has an
     ``executed`` record with ``complete: true`` and ``executed_outside`` is
-    present and complete. An unknown ``output`` raises :class:`LineageError`.
+    present and complete; the session marks it incomplete when a matching
+    module was imported before the session (import-time code and caches filled
+    earlier are unseen). ``output`` must name an output of the run
+    (:class:`LineageError` otherwise).
     """
-    report = lineage_report(document, output)
-    wanted = set(report["operations"])
+    lineage_report(document, output)  # validates the document and the output name
     functions: set[str] = set()
-    complete = bool(report["trace_complete"])
+    complete = True
     for event in document["events"]:
-        if event["kind"] != "operation" or event["event_id"] not in wanted:
+        if event["kind"] != "operation":
             continue
         record = event.get("executed")
         if record is None:

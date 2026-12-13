@@ -123,7 +123,7 @@ _FIELDS: Final[Mapping[str, tuple[str, ...]]] = {
 #: recorded without them stay valid.
 _OPTIONAL: Final[Mapping[str, tuple[str, ...]]] = {"operation": ("observed", "executed")}
 #: Largest number of function names in one ``executed`` record, and the longest name.
-MAX_EXECUTED: Final = 4096
+MAX_EXECUTED: Final = 65536
 MAX_EXECUTED_NAME: Final = 300
 _RUN_FIELDS: Final = (
     "schema_version",

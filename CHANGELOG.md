@@ -4,7 +4,7 @@
 
 ### İlk bakış ve kurulum (13 Aralık 2026)
 
-- **`observe_code`:** işlem başına çalışan proje işlevlerini (`executed`, eksiksizlik bayraklı), işlem dışında çalışanları (`executed_outside`), `executed_functions` ve `change_effect` ile etki kararını kaydeder (`provenance/05_tracing.md`).
+- **`observe_code`:** işlem başına çalışan proje işlevlerini (`executed`, eksiksizlik bayraklı), işlem dışında çalışanları (`executed_outside`), `executed_functions` ve `change_effect` ile etki kararını kaydeder (`provenance/05_tracing.md`). Küme koşu kapsamlıdır: soy kapsamlı kural `functools.cache` ile dolan önbellekte etkilenen çıktıyı etkilenmemiş sayıyordu (Uncertis E03, regresyon testi var). Önekle eşleşen modül oturumdan önce içe aktarılmışsa kayıt eksiktir. Uncertis pilotunda düzenlenen 11 işlevin hepsi çalıştığından dinamik kayıt yanlış alarmı düşürmedi.
 - **`ykn scan`:** yapılandırma ve dekoratör istemeyen depo taraması
   (`ykn.catalog.survey`). Docstring ve `@source` içindeki atıfları, denklem
   izlerini, kaynakça dosyalarını (`*.bib`, `CITATION.cff`, `references.md`) ve

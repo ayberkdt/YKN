@@ -21,7 +21,7 @@
       "description": "Functions of the observed modules that started while no operation of the run was running; written only with observe_code.",
       "type": "object", "additionalProperties": false, "required": ["functions", "complete"],
       "properties": {
-        "functions": {"type": "array", "maxItems": 4096, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 300}},
+        "functions": {"type": "array", "maxItems": 65536, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 300}},
         "complete": {"type": "boolean"}
       }
     },

@@ -47,6 +47,13 @@ roots of each copy:
 ``static_symbol``
     the ``symbol`` event on a graph whose helper functions are nodes with
     ``calls`` edges (``GraphBuilder.add_catalog(..., calls=...)``).
+``dynamic_symbol``
+    ``static_symbol``, then an output flag is dropped when a second traced run
+    with ``observe_code`` shows the edited function never started while the
+    output was computed (``ykn.tracing.lineage.change_effect`` gives
+    ``shown_unaffected``). That needs a complete record and an edit confined to
+    the body: an edit to decorators, defaults or the signature stays flagged.
+    Claims keep the ``static_symbol`` flags (their tests are not traced).
 
 Independent measurement (``--edit-file``, ADR-0012): the edits are read from
 a JSON file that someone other than the implementer wrote and committed
@@ -103,6 +110,7 @@ from ykn.experimental.events import ChangeEvent  # noqa: E402
 from ykn.experimental.graph import GraphBuilder  # noqa: E402
 from ykn.experimental.impact import analyze_impact, needs_revalidation  # noqa: E402
 from ykn.tracing import ScientificSession, structure  # noqa: E402
+from ykn.tracing.lineage import change_effect  # noqa: E402
 
 RUN_ID = "RUN-0000000000000a11"
 ORACLE = "tests/test_aerospace_orbit_uncertainty.py"
@@ -302,71 +310,119 @@ def plain_workflow(u: SimpleNamespace) -> dict[str, Any]:
     return results
 
 
+#: Modules whose functions the dynamic variant records (the oracle module is loaded
+#: under this name by :func:`load_uncertis`).
+OBSERVED_MODULES = ("uncertis", "uncertis_pilot_oracle")
+
+
+def _workflow_operations(s: ScientificSession, u: SimpleNamespace) -> dict[str, Any]:
+    """The operations of the traced workflow; returns the output handles by name."""
+    state = s.apply("pilot.orbit.nominal_state", u.nominal_state)
+    cov = [[0.0] * 6 for _ in range(6)]
+    for i in range(3):
+        cov[i][i] = 1.0
+        cov[i + 3][i + 3] = 1e-6
+    cov = s.input(cov, semantic="orbit.cartesian.covariance")
+
+    def propagate(x: Any) -> Any:
+        return u.kepler_propagate(x, 100.0 * u.PERIOD)
+
+    prop = s.input(propagate, semantic="orbit.state_map")
+    gradient = s.apply(
+        "uncertis.semi_major_axis_gradient",
+        lambda x: u.semi_major_axis_gradient(x[:3], x[3:]),
+        inputs=(state,),
+    )
+    reference = s.apply(
+        "uncertis.directional_cubature_transform",
+        u.directional_cubature_transform,
+        inputs=(prop, state, cov, gradient),
+        params={"line_points": 41, "complement_degree": 5},
+    )
+    factor = s.apply(
+        "pilot.linalg.cholesky_semidefinite",
+        lambda r: u.cholesky_semidefinite(r.covariance),
+        inputs=(reference,),
+    )
+    directional = s.apply(
+        "uncertis.orbital_cubature_transform",
+        u.orbital_cubature_transform,
+        inputs=(prop, state, cov),
+    )
+    isotropic = s.apply(
+        "uncertis.positive_cubature_transform",
+        u.positive_cubature_transform,
+        inputs=(prop, state, cov),
+        params={"degree": 7},
+    )
+    larger = s.apply(
+        "uncertis.directional_cubature_transform",
+        u.directional_cubature_transform,
+        inputs=(prop, state, cov, gradient),
+        params={"line_points": 61, "complement_degree": 7},
+    )
+    results = {
+        "directional": directional,
+        "isotropic": isotropic,
+        "reference": reference,
+        "larger": larger,
+    }
+    for name, moments in (
+        ("error_directional", directional),
+        ("error_isotropic", isotropic),
+        ("error_larger", larger),
+    ):
+        results[name] = s.apply(
+            "pilot.metric.mahalanobis", mahalanobis, inputs=(moments, reference, factor)
+        )
+    return results
+
+
 def traced_workflow(
-    u: SimpleNamespace, catalog: Catalog
+    u: SimpleNamespace, catalog: Catalog, observe_code: tuple[str, ...] = ()
 ) -> tuple[ScientificSession, dict[str, Any]]:
-    with ScientificSession(catalog, run_id=RUN_ID, clock=lambda: None) as s:
-        state = s.apply("pilot.orbit.nominal_state", u.nominal_state)
-        cov = [[0.0] * 6 for _ in range(6)]
-        for i in range(3):
-            cov[i][i] = 1.0
-            cov[i + 3][i + 3] = 1e-6
-        cov = s.input(cov, semantic="orbit.cartesian.covariance")
-
-        def propagate(x: Any) -> Any:
-            return u.kepler_propagate(x, 100.0 * u.PERIOD)
-
-        prop = s.input(propagate, semantic="orbit.state_map")
-        gradient = s.apply(
-            "uncertis.semi_major_axis_gradient",
-            lambda x: u.semi_major_axis_gradient(x[:3], x[3:]),
-            inputs=(state,),
-        )
-        reference = s.apply(
-            "uncertis.directional_cubature_transform",
-            u.directional_cubature_transform,
-            inputs=(prop, state, cov, gradient),
-            params={"line_points": 41, "complement_degree": 5},
-        )
-        factor = s.apply(
-            "pilot.linalg.cholesky_semidefinite",
-            lambda r: u.cholesky_semidefinite(r.covariance),
-            inputs=(reference,),
-        )
-        directional = s.apply(
-            "uncertis.orbital_cubature_transform",
-            u.orbital_cubature_transform,
-            inputs=(prop, state, cov),
-        )
-        isotropic = s.apply(
-            "uncertis.positive_cubature_transform",
-            u.positive_cubature_transform,
-            inputs=(prop, state, cov),
-            params={"degree": 7},
-        )
-        larger = s.apply(
-            "uncertis.directional_cubature_transform",
-            u.directional_cubature_transform,
-            inputs=(prop, state, cov, gradient),
-            params={"line_points": 61, "complement_degree": 7},
-        )
-        results = {
-            "directional": directional,
-            "isotropic": isotropic,
-            "reference": reference,
-            "larger": larger,
-        }
-        for name, moments in (
-            ("error_directional", directional),
-            ("error_isotropic", isotropic),
-            ("error_larger", larger),
-        ):
-            results[name] = s.apply(
-                "pilot.metric.mahalanobis", mahalanobis, inputs=(moments, reference, factor)
-            )
+    extra: dict[str, Any] = {"observe_code": observe_code} if observe_code else {}
+    with ScientificSession(catalog, run_id=RUN_ID, clock=lambda: None, **extra) as s:
+        results = _workflow_operations(s, u)
         for name, handle in results.items():
             s.output(name, handle)
     return s, {name: handle.value for name, handle in results.items()}
+
+
+def observed_only(root: Path, mode: str) -> int:
+    """Run the traced workflow with ``observe_code``, opening the session before Uncertis
+    is imported, so import-time code and every cache fill are seen; print the run
+    document and the encoded outputs (used in a fresh interpreter by :func:`run_observed`).
+    """
+    document = full_catalog(root) if mode == "full" else subset_catalog(root)
+    catalog = Catalog(document, "<built from the Uncertis copy>")
+    with ScientificSession(
+        catalog, run_id=RUN_ID, clock=lambda: None, observe_code=OBSERVED_MODULES
+    ) as s:
+        u = load_uncertis(root)
+        results = _workflow_operations(s, u)
+        for name, handle in results.items():
+            s.output(name, handle)
+    outputs = {name: encode(handle.value) for name, handle in results.items()}
+    print(json.dumps({"document": s.document(), "outputs": outputs}, sort_keys=True))
+    return 0
+
+
+def run_observed(root: Path, mode: str) -> dict[str, Any]:
+    """:func:`observed_only` in a fresh interpreter (Uncertis not imported before)."""
+    script = str(Path(__file__).resolve())
+    done = subprocess.run(
+        [sys.executable, "-B", script, "--observed-only", str(root), "--catalog", mode],
+        capture_output=True,
+        text=True,
+        env=_env(root),
+        check=False,
+        timeout=900,
+    )
+    if done.returncode != 0:
+        raise RuntimeError((done.stderr or done.stdout).strip().splitlines()[-1])
+    result: dict[str, Any] = json.loads(done.stdout)
+    return result
 
 
 # --- encoding and comparison --------------------------------------------------------------
@@ -892,6 +948,33 @@ def function_digest(path: Path, qualified: str) -> str | None:
     return None
 
 
+def definition_digest(path: Path, qualified: str) -> str | None:
+    """Digest of everything of a top-level function except its body.
+
+    Decorators, defaults and annotations run when the module is imported, so a
+    change there can matter even if the body never runs.
+    """
+    name = qualified.rsplit(".", 1)[-1]
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.FunctionDef) and node.name == name:
+            shell = ast.FunctionDef(
+                name=node.name,
+                args=node.args,
+                body=[ast.Pass()],
+                decorator_list=node.decorator_list,
+                returns=node.returns,
+            )
+            return ast_digest(shell)
+    return None
+
+
+def observed_name(edit: Edit) -> str:
+    """The ``module.qualname`` an ``observe_code`` record uses for the edited function."""
+    if edit.path == ORACLE:
+        return "uncertis_pilot_oracle." + edit.symbol.rsplit(".", 1)[-1]
+    return edit.symbol
+
+
 def apply_edit(root: Path, edit: Edit) -> bytes:
     """Apply ``edit`` in place; return the original bytes for the restore."""
     path = root / edit.path
@@ -933,6 +1016,7 @@ def impact_pilot(
     document: Mapping[str, Any],
     in_process: Mapping[str, Any],
     static: bool = False,
+    dynamic: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     started = time.perf_counter()
     for edit in EDITS:  # fail before minutes of re-execution, not in the middle
@@ -958,6 +1042,8 @@ def impact_pilot(
         static_builder.add_run(document)
         static_graph = static_builder.build()
         graphs.update(static_revision=static_graph, static_symbol=static_graph)
+        if dynamic is not None:
+            graphs["dynamic_symbol"] = static_graph
         static_facts = {
             "index_and_graph_s": round(time.perf_counter() - begin, 3),
             "graph": {
@@ -994,9 +1080,11 @@ def impact_pilot(
     rows = []
     for edit in EDITS:
         before = function_digest(edited_root / edit.path, edit.symbol)
+        shell_before = definition_digest(edited_root / edit.path, edit.symbol)
         original = apply_edit(edited_root, edit)
         try:
             after = function_digest(edited_root / edit.path, edit.symbol)
+            body_only = definition_digest(edited_root / edit.path, edit.symbol) == shell_before
             plain = run_plain(edited_root)
             outcome = run_cases(edited_root, all_cases, work / f"junit-{edit.edit_id}.xml")
             edited_catalog = subset_catalog(edited_root)
@@ -1059,6 +1147,8 @@ def impact_pilot(
                 if static_now[method_id] != subset_static_base[method_id]
             ]
             events["static_symbol"] = events["symbol"]
+            if dynamic is not None:
+                events["dynamic_symbol"] = events["symbol"]
         verdicts = {}
         for variant, listed_events in events.items():
             graph = graphs[variant]
@@ -1066,10 +1156,22 @@ def impact_pilot(
             results = {r["node"]: r for r in report["results"]}
             flagged = {n: needs_revalidation(r) for n, r in results.items()}
             reached = {n: bool(r["events"]) for n, r in results.items()}
+            effects: dict[str, str] = {}
+            if variant == "dynamic_symbol" and dynamic is not None:
+                for node in output_nodes:
+                    effects[node] = change_effect(
+                        dynamic,
+                        node.rsplit("/", 1)[-1],
+                        observed_name(edit),
+                        body_only=body_only,
+                    )
+                    if effects[node] == "shown_unaffected":
+                        flagged[node] = reached[node] = False
             verdicts[variant] = {
                 "events": [{"target": e.target, "effective": e.effective} for e in listed_events],
                 "target_in_graph": [e.target in graph.nodes for e in listed_events],
                 "status": {n: r["status"] for n, r in sorted(results.items())},
+                "dynamic_effect": dict(sorted(effects.items())),
                 "flagged": {
                     "outputs": score({n: flagged[n] for n in output_nodes}, truth),
                     "claims": score({n: flagged[n] for n in claims}, truth),
@@ -1083,6 +1185,7 @@ def impact_pilot(
             {
                 "edit": dataclasses.asdict(edit),
                 "function_ast_changed": before != after,
+                "body_only": body_only,
                 "rerun_error": plain.get("error"),
                 "pytest_exit_code": outcome["exit_code"],
                 "case_outcomes": outcome["outcomes"],
@@ -1163,9 +1266,12 @@ def main(argv: list[str] | None = None) -> int:
         help="committed JSON edits written by someone other than the implementer (ADR-0012)",
     )
     parser.add_argument("--plain-only", help=argparse.SUPPRESS)
+    parser.add_argument("--observed-only", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.plain_only:
         return plain_only(Path(args.plain_only))
+    if args.observed_only:
+        return observed_only(Path(args.observed_only), args.catalog)
     if args.repeats < 1:
         parser.error("--repeats must be at least 1")
     registered: dict[str, Any] | None = None
@@ -1200,6 +1306,15 @@ def main(argv: list[str] | None = None) -> int:
     session, values = traced_workflow(u, catalog)
     traced = {k: encode(v) for k, v in values.items()}
     identical = {name: plain[name] == traced[name] for name in plain}
+    observed_run: dict[str, Any] | None = None
+    if args.dependencies == "both":
+        observed_run = run_observed(base, args.catalog)
+        identical.update(
+            {
+                f"{name} (observe_code)": plain[name] == observed_run["outputs"][name]
+                for name in plain
+            }
+        )
     annotated_session, _ = traced_workflow(u, annotated(document))
     names = list(plain)
     report: dict[str, Any] = {
@@ -1269,6 +1384,7 @@ def main(argv: list[str] | None = None) -> int:
             session.document(),
             plain,
             static=args.dependencies == "both",
+            dynamic=None if observed_run is None else observed_run["document"],
         )
         if registered is not None:
             report["preregistration"] = registered

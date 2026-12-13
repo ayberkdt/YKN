@@ -120,7 +120,7 @@ __all__ = [
 ]
 
 #: Largest number of function names in one ``executed`` record, and the longest name.
-_MAX_EXECUTED: Final = 4096
+_MAX_EXECUTED: Final = 65536  # an import of a large package alone starts > 4096
 _MAX_EXECUTED_NAME: Final = 300
 _MAX_PREFIXES: Final = 32
 #: CPython audit events that create a process (documented names; see the tests for
@@ -413,6 +413,10 @@ class ScientificSession:
         self._outside_truncated = False
         self._outside_blind = False
         self._outside_child = False
+        # A matching module imported before the session ran its import-time code
+        # unobserved, and may hold caches filled by functions that will not start
+        # again: such a record cannot show that a function never ran.
+        self._outside_preloaded = False
         if prefixes:
             _install_audit_hook()
         if observe_calls:
@@ -455,6 +459,10 @@ class ScientificSession:
                 # The profile hook only exists inside operations: code that starts
                 # between them cannot be seen.
                 self._outside_blind = True
+            self._outside_preloaded = any(
+                name in self._prefixes or name.startswith(self._dotted)
+                for name in list(sys.modules)
+            )
         return self
 
     def __exit__(
@@ -1322,7 +1330,10 @@ class ScientificSession:
                     document["executed_outside"] = {
                         "functions": sorted(self._outside),
                         "complete": not (
-                            self._outside_truncated or self._outside_blind or self._outside_child
+                            self._outside_truncated
+                            or self._outside_blind
+                            or self._outside_child
+                            or self._outside_preloaded
                         ),
                     }
             return document

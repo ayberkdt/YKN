@@ -246,12 +246,12 @@ MUTATIONS: list[tuple[str, str, Callable[[Any], None]]] = [
     (
         "trace_event",
         "trace_event.operation.example.json",
-        _set(("executed",), {"functions": [f"m.f{i}" for i in range(4097)], "complete": True}),
+        _set(("executed",), {"functions": [f"m.f{i}" for i in range(65537)], "complete": True}),
     ),
     (
         "trace_event",
         "trace_event.operation.example.json",
-        _set(("executed",), {"functions": [f"m.f{i}" for i in range(4096)], "complete": True}),
+        _set(("executed",), {"functions": [f"m.f{i}" for i in range(65536)], "complete": True}),
     ),
     (
         "trace_event",
@@ -316,14 +316,16 @@ MUTATIONS: list[tuple[str, str, Callable[[Any], None]]] = [
         "trace_run",
         "trace_run.example.json",
         _set(
-            ("executed_outside",), {"functions": [f"m.f{i}" for i in range(4097)], "complete": True}
+            ("executed_outside",),
+            {"functions": [f"m.f{i}" for i in range(65537)], "complete": True},
         ),
     ),
     (
         "trace_run",
         "trace_run.example.json",
         _set(
-            ("executed_outside",), {"functions": [f"m.f{i}" for i in range(4096)], "complete": True}
+            ("executed_outside",),
+            {"functions": [f"m.f{i}" for i in range(65536)], "complete": True},
         ),
     ),
     (

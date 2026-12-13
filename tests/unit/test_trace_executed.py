@@ -88,7 +88,10 @@ def mod(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     import importlib
 
     module = importlib.import_module(name)
-    monkeypatch.setitem(sys.modules, name, module)
+    # Out of sys.modules again, as if first imported inside the session: a matching
+    # module that is already loaded makes executed_outside incomplete (see
+    # test_a_module_imported_before_the_session_makes_the_record_incomplete).
+    monkeypatch.delitem(sys.modules, name)
     return module
 
 
@@ -417,6 +420,7 @@ def test_no_observer_available_is_incomplete(
 def test_truncation_at_4096_names_is_incomplete(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(session_module, "_MAX_EXECUTED", 4096)  # the real cap is 65536
     name = f"ykn_xbig_{next(_COUNTER)}"
     lines = [f"def f{i}():\n    return {i}\n" for i in range(4100)]
     lines.append("def run():\n" + "".join(f"    f{i}()\n" for i in range(4100)))
@@ -454,6 +458,7 @@ def test_a_name_over_300_characters_is_cut_and_incomplete(
 
 
 def test_outside_list_truncates_at_4096(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(session_module, "_MAX_EXECUTED", 4096)  # the real cap is 65536
     name = f"ykn_xbig_{next(_COUNTER)}"
     lines = [f"def f{i}():\n    return {i}\n" for i in range(4100)]
     lines.append("def run():\n" + "".join(f"    f{i}()\n" for i in range(4100)))
@@ -620,13 +625,14 @@ def traced_run(mod: ModuleType, *, outside: bool = False) -> dict[str, Any]:
     return checked(s)
 
 
-def test_executed_functions_is_the_union_over_the_lineage(mod: ModuleType) -> None:
+def test_executed_functions_is_the_union_over_the_run(mod: ModuleType) -> None:
+    """Every operation counts, not only the lineage: operations may share state."""
     doc = traced_run(mod)
     n = prefix(mod)
     functions, complete = executed_functions(doc, "y")
-    assert functions == frozenset({f"{n}.helper", f"{n}.leaf"})
+    assert functions == frozenset({f"{n}.helper", f"{n}.leaf", f"{n}.other"})
     assert complete is True
-    assert executed_functions(doc, "z") == (frozenset({f"{n}.other"}), True)
+    assert executed_functions(doc, "z") == (functions, True)
 
 
 def test_executed_outside_joins_every_output(mod: ModuleType) -> None:
@@ -654,16 +660,68 @@ def test_completeness_needs_every_part(mod: ModuleType) -> None:
     assert variant(lambda d: op(d, "t.x.a").pop("executed")) is False
     assert variant(lambda d: d["executed_outside"].update(complete=False)) is False
     assert variant(lambda d: d.pop("executed_outside")) is False
-    assert variant(lambda d: op(d, "t.x.a").update(opaque=True)) is False  # lineage incomplete
-    # An operation outside the lineage does not matter.
-    assert variant(lambda d: op(d, "t.x.b")["executed"].update(complete=False)) is True
+    # An operation outside the lineage counts too (shared caches, module state).
+    assert variant(lambda d: op(d, "t.x.b")["executed"].update(complete=False)) is False
 
 
-def test_an_incomplete_lineage_is_never_complete(mod: ModuleType) -> None:
+def test_the_record_does_not_depend_on_lineage_completeness(mod: ModuleType) -> None:
     with ScientificSession(None, run_id=RUN, clock=lambda: None, observe_code=[prefix(mod)]) as s:
         x = s.input(1)
         s.output("y", s.apply("t.x.a", mod.helper, (x,)))  # no catalog: purity unknown
-    assert executed_functions(checked(s), "y")[1] is False
+    functions, complete = executed_functions(checked(s), "y")
+    assert complete is True
+    assert f"{prefix(mod)}.helper" in functions
+
+
+def test_a_module_imported_before_the_session_makes_the_record_incomplete(
+    mod: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, mod.__name__, mod)
+    doc = traced_run(mod)
+    assert doc["executed_outside"]["complete"] is False
+    assert change_effect(doc, "y", f"{prefix(mod)}.unused", body_only=True) == "undetermined"
+
+
+CACHED = """
+import functools
+
+
+@functools.cache
+def table(n):
+    return [k * k for k in range(n)]
+
+
+def fill(n):
+    return len(table(n))
+
+
+def read(n):
+    return sum(table(n))
+"""
+
+
+def test_a_cache_filled_in_another_operation_is_not_shown_unaffected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``read`` gets ``table``'s value from a cache that ``fill`` filled: no start of ``table``."""
+    name = f"ykn_xcache_{next(_COUNTER)}"
+    (tmp_path / f"{name}.py").write_text(textwrap.dedent(CACHED), encoding="utf-8")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    import importlib
+
+    with new_session(name) as s:
+        module = importlib.import_module(name)  # imported inside: import-time code is seen
+        monkeypatch.setitem(sys.modules, name, module)
+        x = s.input(5)
+        filled = s.apply("t.x.a", module.fill, (x,))
+        total = s.apply("t.x.b", module.read, (x,))
+        s.output("filled", filled)
+        s.output("total", total)
+    doc = checked(s)
+    assert operations(doc)["t.x.b"]["executed"]["functions"] == [f"{name}.read"]
+    assert doc["executed_outside"]["complete"] is True
+    # The lineage of "total" never started table, yet its value came from table.
+    assert change_effect(doc, "total", f"{name}.table", body_only=True) == "possibly_affected"
 
 
 def test_change_effect_has_three_outcomes(mod: ModuleType) -> None:
@@ -671,11 +729,11 @@ def test_change_effect_has_three_outcomes(mod: ModuleType) -> None:
     n = prefix(mod)
     assert change_effect(doc, "y", f"{n}.leaf", body_only=True) == "possibly_affected"
     assert change_effect(doc, "y", f"{n}.leaf", body_only=False) == "possibly_affected"
-    assert change_effect(doc, "y", f"{n}.other", body_only=True) == "shown_unaffected"
-    assert change_effect(doc, "y", f"{n}.other", body_only=False) == "undetermined"
+    assert change_effect(doc, "y", f"{n}.unused", body_only=True) == "shown_unaffected"
+    assert change_effect(doc, "y", f"{n}.unused", body_only=False) == "undetermined"
     incomplete = traced_run(mod)
     operations(incomplete)["t.x.a"]["executed"]["complete"] = False
-    assert change_effect(incomplete, "y", f"{n}.other", body_only=True) == "undetermined"
+    assert change_effect(incomplete, "y", f"{n}.unused", body_only=True) == "undetermined"
     assert change_effect(incomplete, "y", f"{n}.leaf", body_only=True) == "possibly_affected"
 
 
