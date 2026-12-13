@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -19,10 +18,9 @@ SCOPE = {"n": {"set": [2]}}
 
 
 @pytest.fixture(autouse=True)
-def clean_environ(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def clean_environ(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(ENV_KEY, raising=False)
     monkeypatch.delenv(ENV_KEY_ID, raising=False)
-    yield
 
 
 def _meta(**extra: Any) -> dict[str, Any]:
@@ -38,7 +36,15 @@ def _meta(**extra: Any) -> dict[str, Any]:
     }
 
 
-def _workspace(tmp_path: Path, mutate: Any = None, key: AttestationKey | None = KEY) -> Workspace:
+LINKS: list[dict[str, str]] = [{"relation": "supports", "target": "c@1"}]
+
+
+def _workspace(
+    tmp_path: Path,
+    mutate: Any = None,
+    key: AttestationKey | None = KEY,
+    signed_links: list[dict[str, str]] | None = None,
+) -> Workspace:
     """A claim and one passing evidence ``e``, signed with ``key`` unless it is ``None``."""
     db = Workspace.open(tmp_path / "ws", create=True)
     meta = _meta(trust="ci_attested")
@@ -46,7 +52,9 @@ def _workspace(tmp_path: Path, mutate: Any = None, key: AttestationKey | None = 
     artifact["phases"] = {p: {"outcome": "passed"} for p in ("setup", "call", "teardown")}
     digest = db.put(json.dumps(artifact).encode())
     if key is not None:
-        meta["attestation"] = sign_evidence(meta, digest, key)
+        meta["attestation"] = sign_evidence(
+            meta, digest, key, LINKS if signed_links is None else signed_links
+        )
     if mutate is not None:
         mutate(meta)
     claim = {
@@ -65,7 +73,7 @@ def _workspace(tmp_path: Path, mutate: Any = None, key: AttestationKey | None = 
         "locator": "fixture.md:2",
         "artifact": digest,
         "meta": meta,
-        "links": [{"relation": "supports", "target": "c@1"}],
+        "links": LINKS,
     }
     ids = list(db.stage([claim, evidence], dry_run=False)["proposals"])
     db.commit_proposals(ids, actor="tester", idempotency_key="batch")
@@ -232,3 +240,19 @@ def test_other_domain_code_does_not_verify() -> None:
     }
     assert verify_evidence(forged, SHA, KEY) is not None
     assert verify_evidence({**meta, "attestation": sign_evidence(meta, SHA, KEY)}, SHA, KEY) is None
+
+
+def test_attestation_does_not_move_to_another_link(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Signed for another claim, then recorded as support of ``c``: not trusted."""
+    db = _workspace(tmp_path, signed_links=[{"relation": "supports", "target": "other@1"}])
+    _arm(monkeypatch)
+    status, report = _status(db)
+    assert status == "unverified_trust"
+    assert "links" in report["evidence"][0]["trust_reason"]
+    meta = _meta(trust="ci_attested")
+    block = sign_evidence(meta, SHA, KEY, LINKS)
+    moved = [{"relation": "supports", "target": "other@1"}]
+    assert verify_evidence({**meta, "attestation": block}, SHA, KEY, LINKS) is None
+    assert verify_evidence({**meta, "attestation": block}, SHA, KEY, moved) is not None

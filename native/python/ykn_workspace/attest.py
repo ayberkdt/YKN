@@ -12,9 +12,11 @@ The key and its handling are those of ``ykn.evidence.attestation``
 The authenticated message is
 
     ``b"ykn-native-evidence-attestation/1\\n"`` + the SE-CJ1 canonical bytes of
-    ``{"scheme", "key_id", "artifact_digest", "meta"}``
+    ``{"scheme", "key_id", "artifact_digest", "links", "meta"}``
 
-with ``meta`` taken without its ``attestation`` member. The domain string
+with ``meta`` taken without its ``attestation`` member and ``links`` the sorted
+``[relation, target]`` pairs of the record, so a signed evidence cannot be
+moved to another claim. The domain string
 differs from the one of the Python record scheme, so a code made for one
 format never verifies in the other. The limits are those of the Python scheme:
 whoever holds the key can sign any record, and a code says nothing about
@@ -25,7 +27,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any, Final
 
 from ykn._core.canonical import canonical_bytes
@@ -37,29 +39,56 @@ DOMAIN: Final = b"ykn-native-evidence-attestation/1\n"
 _TRUST: Final = "ci_attested"
 
 
-def message(meta: Mapping[str, Any], artifact_digest: str, key_id: str | None) -> bytes:
-    """The authenticated bytes for ``meta`` and its artifact under ``key_id``."""
+def _pairs(links: Iterable[Mapping[str, Any]]) -> list[list[Any]]:
+    return sorted([link.get("relation"), link.get("target")] for link in links)
+
+
+def message(
+    meta: Mapping[str, Any],
+    artifact_digest: str,
+    key_id: str | None,
+    links: Iterable[Mapping[str, Any]] = (),
+) -> bytes:
+    """The authenticated bytes for ``meta``, its artifact and its links under ``key_id``."""
     body = {k: v for k, v in meta.items() if k != "attestation"}
     return DOMAIN + canonical_bytes(
-        {"scheme": SCHEME, "key_id": key_id, "artifact_digest": artifact_digest, "meta": body}
+        {
+            "scheme": SCHEME,
+            "key_id": key_id,
+            "artifact_digest": artifact_digest,
+            "links": _pairs(links),
+            "meta": body,
+        }
     )
 
 
-def _mac(secret: bytes, meta: Mapping[str, Any], artifact_digest: str, key_id: str | None) -> str:
-    msg = message(meta, artifact_digest, key_id)
+def _mac(
+    secret: bytes,
+    meta: Mapping[str, Any],
+    artifact_digest: str,
+    key_id: str | None,
+    links: Iterable[Mapping[str, Any]],
+) -> str:
+    msg = message(meta, artifact_digest, key_id, links)
     return "sha256:" + hmac.new(secret, msg, hashlib.sha256).hexdigest()
 
 
 def sign_evidence(
-    meta: Mapping[str, Any], artifact_digest: str, key: AttestationKey
+    meta: Mapping[str, Any],
+    artifact_digest: str,
+    key: AttestationKey,
+    links: Iterable[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
-    """The ``attestation`` block for ``meta`` (set ``trust`` first; it is covered)."""
-    mac = _mac(key.secret, meta, artifact_digest, key.key_id)
+    """The ``attestation`` block for ``meta`` and the record's ``links`` (set ``trust`` first)."""
+    mac = _mac(key.secret, meta, artifact_digest, key.key_id, links)
     return {"scheme": SCHEME, "key_id": key.key_id, "mac": mac}
 
 
 def verify_evidence(
-    meta: Mapping[str, Any], artifact_digest: str | None, key: AttestationKey | None
+    meta: Mapping[str, Any],
+    artifact_digest: str | None,
+    key: AttestationKey | None,
+    links: Iterable[Mapping[str, Any]] = (),
 ) -> str | None:
     """``None`` when the evidence is attested under ``key``, else the reason it is not."""
     if meta.get("trust") != _TRUST:
@@ -80,9 +109,9 @@ def verify_evidence(
         return f"signed with key id {key_id!r}, the auditor holds {key.key_id!r}"
     mac = block.get("mac")
     try:
-        expected = _mac(key.secret, meta, artifact_digest, key_id).encode("ascii")
-    except (TypeError, ValueError):
+        expected = _mac(key.secret, meta, artifact_digest, key_id, links).encode("ascii")
+    except (TypeError, ValueError, AttributeError):
         return "the evidence meta cannot be canonicalised"
     if not isinstance(mac, str) or not hmac.compare_digest(mac.encode("utf-8"), expected):
-        return "the attestation code does not match the evidence meta and its artifact digest"
+        return "the attestation code does not match the evidence meta, links and artifact digest"
     return None

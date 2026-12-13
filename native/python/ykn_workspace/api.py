@@ -527,7 +527,8 @@ class Workspace:
             if not isinstance(meta, dict):
                 reasons[key] = "the evidence has no meta"
                 continue
-            reason = verify_evidence(meta, record.get("artifact"), attestation_key)
+            links = record.get("links") or []
+            reason = verify_evidence(meta, record.get("artifact"), attestation_key, links)
             if reason is None:
                 trusted.add(key)
             else:
