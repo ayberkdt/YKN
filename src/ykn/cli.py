@@ -156,6 +156,8 @@ from ykn.catalog.build import (
     load_catalog,
     write_catalog,
 )
+from ykn.catalog.cache import FileScanCache
+from ykn.catalog.cache import default_directory as default_scan_cache
 from ykn.catalog.query import (
     DEFAULT_LIMIT as FIND_DEFAULT_LIMIT,
 )
@@ -919,7 +921,13 @@ def _collect(config: ProjectConfig, roots: Sequence[str] | None) -> Any:
     return inputs
 
 
-def _build(config: ProjectConfig, inputs: Any) -> Any:
+def _scan_cache() -> FileScanCache | None:
+    """The user's scan cache (``$YKN_SCAN_CACHE``; ``off`` disables it), never the project's."""
+    directory = default_scan_cache()
+    return FileScanCache(directory) if directory is not None else None
+
+
+def _build(config: ProjectConfig, inputs: Any, cache: FileScanCache | None = None) -> Any:
     result = build_catalog(
         inputs.sources,
         settings=inputs.settings,
@@ -927,6 +935,7 @@ def _build(config: ProjectConfig, inputs: Any) -> Any:
         references=inputs.references,
         reference_digests=inputs.reference_digests,
         diagnostics=inputs.diagnostics,
+        cache=cache,
     )
     if result.conflicts:
         raise _CommandError(
@@ -940,7 +949,8 @@ def _build(config: ProjectConfig, inputs: Any) -> Any:
 
 def _cmd_catalog_build(args: argparse.Namespace) -> _Reply:
     config = _config(args)
-    result = _build(config, _collect(config, args.root))
+    cache = _scan_cache()
+    result = _build(config, _collect(config, args.root), cache)
     catalog = result.catalog
     assert catalog is not None
     target = Path(args.output) if args.output is not None else _catalog_path(config, None)
@@ -967,6 +977,16 @@ def _cmd_catalog_build(args: argparse.Namespace) -> _Reply:
         f"{len(result.diagnostics)} diagnostic(s)"
     )
     lines.append(f"digest: {catalog['digest']}  (not tracked in Git, ADR-0003)")
+    if cache is not None:
+        payload["scan_cache"] = {
+            "reused": cache.hits,
+            "scanned": cache.misses,
+            "directory": cache.directory.as_posix(),
+        }
+        lines.append(
+            f"scan cache: {cache.hits} file(s) reused, {cache.misses} scanned "
+            "(YKN_SCAN_CACHE=off disables it)"
+        )
     return _Reply(ExitCode.OK, payload, lines, list(config.warnings), None, catalog["digest"])
 
 
@@ -1503,6 +1523,7 @@ def _rebuild_warnings(catalog: Catalog, inputs: Any) -> list[str]:
         references=inputs.references,
         reference_digests=inputs.reference_digests,
         diagnostics=inputs.diagnostics,
+        cache=_scan_cache(),
     )
     if result.catalog is None:
         return [
@@ -1591,9 +1612,13 @@ def _cmd_method_search(args: argparse.Namespace) -> _Reply:
     payload = {"command": "method search", "query": query, **found}
     hits = found["hits"]
     searched = found["searched"]
+    words = " ".join(found["terms"]) or "?"
     lines = [
-        f"{len(hits)} of {found.get('total', 0)} match(es) for {' '.join(found['terms']) or '?'}"
-        f" in {searched['catalog']} catalogued method(s) and {searched['code']} other function(s)"
+        f"{len(hits)} of {found.get('total', 0)} match(es) for {words}"
+        if hits
+        else f"no match for {words}",
+        f"searched {searched['catalog']} catalogued method(s), "
+        f"{searched['code']} other function(s)",
     ]
     for hit in hits:
         if hit["origin"] == "catalog":
@@ -1605,12 +1630,11 @@ def _cmd_method_search(args: argparse.Namespace) -> _Reply:
             lines.append(f"  CODE   {hit['id']}  {hit['location']}  (not catalogued{private})")
         if hit["missing"]:
             lines.append(f"         no match for: {', '.join(hit['missing'])}")
-    if not hits:
-        lines.append("  no catalogued method and no function in the source roots matches")
-    lines.append(
-        "a match is text, not evidence; CODE has no contract: run 'ykn method find --operation OP' "
-        "for a METHOD's alternatives, or declare the CODE function before relying on it"
-    )
+    if hits:
+        lines.append("a match is text, not evidence: declare a CODE function before relying on it")
+        lines.append("next: 'ykn method find --operation OP' lists the alternatives of a METHOD")
+    else:
+        lines.append("try other words or an identifier")
     return _Reply(ExitCode.OK, payload, lines, warnings, None, catalog.digest)
 
 

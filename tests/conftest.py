@@ -9,6 +9,13 @@ from typing import Any
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _no_user_scan_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests never read or write the user's catalog scan cache; a test that needs one sets
+    ``YKN_SCAN_CACHE`` to a temporary directory itself."""
+    monkeypatch.setenv("YKN_SCAN_CACHE", "off")
+
+
 @pytest.fixture(scope="session")
 def symlink_support(tmp_path_factory: pytest.TempPathFactory) -> None:
     """Probe the test volume once. Unexpected I/O errors remain failures (V-108)."""

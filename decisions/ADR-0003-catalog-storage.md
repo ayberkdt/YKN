@@ -28,3 +28,20 @@ Aynı commit üzerinde iki ayrı işletim sisteminde kurulan katalogların özet
 ## Kabul (13 Aralık 2026)
 
 Depo sahibi bu kararı 13 Aralık 2026'da kabul etti. Uygulamadaki karşılığı: depoda izlenen `catalog.json` yoktur (`git ls-files`, 13 Aralık 2026); CI'daki temiz kurulum işi kataloğu kurulu paketten üretir, denetler ve iki dağıtımınkini karşılaştırır (`tools/check_install.py`). Kataloğun wheel'e konması aynı gün uygulandı: `setup.py` içindeki `build_py` kancası kopyalanan kaynaktan `ykn catalog build` çalıştırır ve sonucu `ykn/resources/catalog.json` olarak paketler (editable kurulumda katalog yoktur). `tools/check_install.py` wheel ve sdist kurulumlarında paketlenen kataloğun özetini kurulu koddan yeniden üretilenle karşılaştırır; 13 Aralık 2026'da ikisi de `sha256:c79945ee…` verdi. YKN'nin kendi kodu dekoratör taşımadığından bu katalogda yöntem yoktur (323 sınıflandırılmamış simge); mekanizma, onu benimseyen kütüphaneler içindir.
+
+## Ek: tarama önbelleği (14 Aralık 2026, önerildi, sahibin kabulünü bekliyor)
+
+`ykn catalog build` ve sorgu komutlarının yeniden derleme denetimi, metni değişmeyen bir dosyanın tarama sonucunu yeniden kullanır (`src/ykn/catalog/cache.py`). Anahtar dört parçadır: tarayıcının kaynak özeti, dekoratör modülleri, dosya yolu, dosya metninin özeti. Katalog önbellekle ve önbelleksiz aynıdır. Bunu `tests/unit/test_scan_cache.py` sınar. Uncertis kopyasında (1084 dosya) üç katalog birebir eşit çıktı: önbelleksiz, soğuk ve sıcak.
+
+Önbellek projede değil, kullanıcının önbellek klasöründe durur: Windows'ta `%LOCALAPPDATA%/ykn/scan-cache`, öteki sistemlerde `$XDG_CACHE_HOME` ya da `~/.cache` altında. `YKN_SCAN_CACHE=DİZİN` başka bir dizin seçer, `YKN_SCAN_CACHE=off` önbelleği kapatır.
+
+Gerekçe: depo veridir (SSS-AGT-005). Depoyla gelen bir önbellek, kaynakların bildirmediği kayıtlar taşıyabilir ve katalogu taze derlemeyle karşılaştıran denetimi boşa çıkarabilir. Okunamayan ya da beklenen yapıda olmayan bir kayıt yok sayılır ve dosya yeniden taranır. JSON'a dönüşüp geri geldiğinde eşit kalmayan bir tarama hiç yazılmaz.
+
+Ölçüm, aynı Windows makinesinde Uncertis kopyasıyla:
+- değişiklikten önce tam derleme 37,7 s;
+- dekoratör adı olmayan dosyada ağaç dolaşmayı atlayan erken dönüşle 29,0 s (katalog özeti değişmedi);
+- soğuk önbellekle 31,1 s, sıcak önbellekle 19,4 s.
+
+Kalan sürenin çoğu kanonik JSON yazımında (yaklaşık 5 s) ve dosya okumada (yaklaşık 3 s); bu ölçüm profilleyiciyle alındı.
+
+Reddedilen seçenek: önbelleği `.science/` altında tutmak (yukarıdaki gerekçe).

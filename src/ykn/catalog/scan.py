@@ -271,6 +271,8 @@ def _rebound(tree: ast.Module, known: set[str]) -> set[str]:
     ``global``) makes the name untrusted for the whole module, regardless of
     statement order.
     """
+    if not known:
+        return set()  # every result below is a subset of ``known``
     bound = _bindings(tree.body)
     suspect = {name for name in known if bound.count(name) != 1}
     if "*" in bound:
@@ -283,6 +285,8 @@ def _rebound(tree: ast.Module, known: set[str]) -> set[str]:
 
 def _escaped(tree: ast.Module, modules: set[str]) -> set[str]:
     """Module aliases used in any way other than reading a plain attribute."""
+    if not modules:
+        return set()  # only names in ``modules`` can be reported
     plain: set[int] = set()
     suspect: set[str] = set()
     for node in ast.walk(tree):

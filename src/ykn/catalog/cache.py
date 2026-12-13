@@ -1,0 +1,149 @@
+"""Reuse of per-file scan results between catalog builds (incremental build).
+
+A full build parses and scans every source file; on a tree of about a thousand files that is
+most of the build. A file whose text did not change scans to the same result, so the result is
+kept under a key of four parts:
+
+* the digest of the scanner's own source (``scan.py``): a changed scanner invalidates all;
+* the recognised decorator modules;
+* the file's project-relative path (the records carry it);
+* the digest of the file's text, line ends normalised.
+
+The cache lives in the user's cache directory, never in the project. A repository is data
+(SSS-AGT-005): a cache shipped inside one could carry records its sources do not declare and
+defeat the rebuild check that compares the catalog against a fresh build. An entry that does
+not read back as the shape a scan returns is ignored and the file is scanned again.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import json
+import os
+import tempfile
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any, Final, Protocol
+
+from ykn.catalog import scan as _scan_module
+from ykn.catalog.scan import ModuleScan
+
+#: Environment variable naming the cache directory; ``off`` disables the cache.
+CACHE_ENV: Final = "YKN_SCAN_CACHE"
+_FORMAT: Final = "ykn-scan-cache/1"
+
+
+class ScanCache(Protocol):
+    """What ``build_catalog`` asks of a cache."""
+
+    def get(self, key: str) -> ModuleScan | None: ...
+
+    def put(self, key: str, scan: ModuleScan) -> None: ...
+
+
+def scanner_digest() -> str:
+    """Digest of the scanner's source: part of every key."""
+    return hashlib.sha256(Path(_scan_module.__file__).read_bytes()).hexdigest()
+
+
+def scan_key(scanner: str, decorator_modules: Sequence[str], path: str, text_digest: str) -> str:
+    material = json.dumps(
+        [_FORMAT, scanner, sorted(decorator_modules), path, text_digest], separators=(",", ":")
+    )
+    return hashlib.sha256(material.encode()).hexdigest()
+
+
+def _to_json(scan: ModuleScan) -> dict[str, Any]:
+    return {
+        "format": _FORMAT,
+        "path": scan.path,
+        "records": list(scan.records),
+        "all_status": scan.all_status,
+        "all_names": list(scan.all_names),
+        "reexports": [list(r) for r in scan.reexports],
+        "star_imports": [list(s) for s in scan.star_imports],
+    }
+
+
+def _from_json(document: Any) -> ModuleScan | None:
+    if not isinstance(document, dict) or document.get("format") != _FORMAT:
+        return None
+    try:
+        records = document["records"]
+        if not isinstance(records, list) or not all(isinstance(r, dict) for r in records):
+            return None
+        reexports = tuple((str(a), str(b), str(c), int(d)) for a, b, c, d in document["reexports"])
+        stars = tuple((str(a), int(b)) for a, b in document["star_imports"])
+        return ModuleScan(
+            str(document["path"]),
+            tuple(records),
+            str(document["all_status"]),
+            tuple(str(n) for n in document["all_names"]),
+            reexports,
+            stars,
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def default_directory() -> Path | None:
+    """The cache directory: ``$YKN_SCAN_CACHE``, else the platform's user cache, else none."""
+    chosen = os.environ.get(CACHE_ENV)
+    if chosen is not None:
+        return None if chosen.strip().lower() in ("", "off", "0", "no") else Path(chosen)
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA")
+        return Path(base) / "ykn" / "scan-cache" if base else None
+    base = os.environ.get("XDG_CACHE_HOME") or (
+        str(Path.home() / ".cache") if "HOME" in os.environ else None
+    )
+    return Path(base) / "ykn" / "scan-cache" if base else None
+
+
+class FileScanCache:
+    """One JSON file per entry under ``directory``; failures to read or write are ignored.
+
+    ``hits`` and ``misses`` count lookups, so a build can say how much it reused.
+    """
+
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+        self.hits = 0
+        self.misses = 0
+
+    def _file(self, key: str) -> Path:
+        return self.directory / key[:2] / f"{key}.json"
+
+    def get(self, key: str) -> ModuleScan | None:
+        try:
+            document = json.loads(self._file(key).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            document = None
+        found = _from_json(document)
+        if found is None:
+            self.misses += 1
+        else:
+            self.hits += 1
+        return found
+
+    def put(self, key: str, scan: ModuleScan) -> None:
+        target = self._file(key)
+        try:
+            text = json.dumps(_to_json(scan), separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError):
+            return  # a record that is not plain JSON is scanned again next time
+        if _from_json(json.loads(text)) != scan:
+            return  # does not read back equal: never cache what would change the catalog
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            handle, name = tempfile.mkstemp(dir=target.parent, suffix=".tmp")
+        except OSError:
+            return  # a cache that cannot be written only costs time
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as stream:
+                stream.write(text)
+            os.replace(name, target)
+        except OSError:
+            with contextlib.suppress(OSError):
+                os.unlink(name)

@@ -51,6 +51,7 @@ from ykn._core.diagnostics import Diagnostic, sort_diagnostics
 from ykn._core.errors import SchemaError, StaleCatalog
 from ykn._core.identifiers import IdKind, is_valid
 from ykn._core.links import escapes, is_link
+from ykn.catalog.cache import ScanCache, scan_key, scanner_digest
 from ykn.catalog.scan import (
     MAX_SOURCE_BYTES,
     ModuleScan,
@@ -328,7 +329,7 @@ class _Method:
 
 
 def _scan_sources(
-    sources: Iterable[SourceFile], settings: ScanSettings
+    sources: Iterable[SourceFile], settings: ScanSettings, cache: ScanCache | None = None
 ) -> tuple[
     dict[str, tuple[ModuleScan, str | None, bool, str]], list[Diagnostic], list[dict[str, Any]]
 ]:
@@ -336,6 +337,7 @@ def _scan_sources(
     scans: dict[str, tuple[ModuleScan, str | None, bool, str]] = {}
     found: list[Diagnostic] = []
     inputs: list[dict[str, Any]] = []
+    scanner = scanner_digest() if cache is not None else ""
     for source in sources:
         rel = posix_path(source.path)
         root = posix_path(source.root)
@@ -383,9 +385,16 @@ def _scan_sources(
                     ),
                 )
             else:
-                scan = scan_module(
-                    text.replace("\r\n", "\n").replace("\r", "\n"), rel, settings=settings
-                )
+                key = scan_key(scanner, sorted(settings.decorator_modules), rel, text_digest)
+                cached = cache.get(key) if cache is not None else None
+                if cached is not None and cached.path == rel:
+                    scan = cached
+                else:
+                    scan = scan_module(
+                        text.replace("\r\n", "\n").replace("\r", "\n"), rel, settings=settings
+                    )
+                    if cache is not None:
+                        cache.put(key, scan)
         for record in scan.records:
             if record["status"] == "error":
                 found.append(Diagnostic(record["code"], "error", rel, None, record["message"]))
@@ -559,8 +568,12 @@ def build_catalog(
     references: Mapping[str, str] | None = None,
     reference_digests: Iterable[tuple[str | PurePath, str]] = (),
     diagnostics: Iterable[Diagnostic] = (),
+    cache: ScanCache | None = None,
 ) -> BuildResult:
     """Build the catalog of ``sources`` (a pure function of its arguments).
+
+    ``cache`` reuses the scan of a file whose text, path, decorator modules and scanner are
+    unchanged (:mod:`ykn.catalog.cache`); the catalog is the same with or without it.
 
     ``settings`` is the ``[tool.ykn]`` view that enters the digest (roots,
     decorator modules, sidecar patterns, reference files); its
@@ -574,7 +587,7 @@ def build_catalog(
     )
     scan_settings = ScanSettings.from_modules(view.get("decorator_modules", ["scimeta"]))
     ordered = sorted(sources, key=lambda s: posix_path(s.path))
-    scans, found, inputs = _scan_sources(ordered, scan_settings)
+    scans, found, inputs = _scan_sources(ordered, scan_settings, cache)
     found.extend(diagnostics)
     conflicts: list[Diagnostic] = []
     methods: dict[str, _Method] = {}

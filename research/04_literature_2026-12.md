@@ -58,7 +58,7 @@ YKN'de: `verification assertable` hedef kapsam dışındaki bir noktaya `outside
 ### Köken araçları: ne yaşadı, ne öldü
 
 - Sumatra **[açıldı]**: PyPI'da hâlâ "4 - Beta", tek bakımcı. Tasarım belgesinin uyarısı: araç çok kolay olmazsa yalnızca çok titiz kişiler kullanır. YKN'nin `scan` ve `init --dry-run` yolu bu yüzden yapılandırma istemez.
-- noWorkflow **[açıldı]**: bakımı sürüyor; tanım, dağıtım ve yürütme kökenini değiştirilmemiş Python betiklerinden toplar. Öneri: her ize ortam özeti (yorumlayıcı, işletim sistemi, kütüphane sürümleri). YKN izlerinin `environment` alanı Python sürümünü, uygulamayı, platformu ve makineyi tutuyor (`src/ykn/tracing/session.py`, `_environment`), kütüphane sürümlerini tutmuyor. İki koşu arasında NumPy sürümü değişirse `trace diff` ortamı `same` görür. Eklemek iz şemasını değiştirir; bekleyen iş.
+- noWorkflow **[açıldı]**: bakımı sürüyor; tanım, dağıtım ve yürütme kökenini değiştirilmemiş Python betiklerinden toplar. Öneri: her ize ortam özeti (yorumlayıcı, işletim sistemi, kütüphane sürümleri). YKN izlerinin `environment` alanı Python sürümünü, uygulamayı, platformu ve makineyi tutuyor (`src/ykn/tracing/session.py`, `_environment`), kütüphane sürümlerini tutmuyor. İki koşu arasında NumPy sürümü değişirse `trace diff` ortamı `same` görür. Eklemek iz şemasını değiştirir; bekleyen iş. Tasarım engeli (çıkarım, ölçülmedi): sürümü commit'ten türeten paketlerde (örneğin setuptools_scm) değişen paketin kendi sürümü de her önce/sonra çiftinde farklı olur; sürümler olduğu gibi karşılaştırılırsa `trace diff` her çıktıyı `undetermined` sayar. Değişen kodun dağıtımı karşılaştırma dışında tutulmalıdır. Hangi dağıtımın "değişen kod" sayılacağı bir şema ve karar meselesi; ADR ister.
 - ReproZip **[açıldı]**: paketleme yalnızca Linux'ta. Ders: platforma bağlı yakalama yapılmaz.
 - Workflow Run RO-Crate ([arXiv 2312.07852](https://arxiv.org/abs/2312.07852)) **[doğrulandı]**: model W3C PROV ile hizalı, altı iş akışı sisteminde uygulanmış. YKN'nin RO-Crate dışa aktarımı `partial` etiketli; Workflow Run profiline yükseltme bekleyen iş.
 - FAIR4RS **[açıldı]**: R1.2 "ayrıntılı köken", F1.2 "farklı sürümlere farklı kimlik". YKN kanıt kaydını içerik özetiyle kod revizyonuna bağlıyor; SWHID kullanımı bekleyen iş.
@@ -81,7 +81,7 @@ CrossHair **[açıldı]**: icontract ve deal sözleşmelerini sembolik olarak de
 | Bilimsel bilgi kaybı denetimi | implemented | `loss`: düşen koşul, sınırlama, denklem kimliği ve iddia adıyla; korunmuş sayılmak için metnin gönderilen `prompt` içinde geçmesi gerekir |
 | Hibrit kaynak araması | implemented | `ykn method search` (`src/ykn/catalog/search.py`) |
 | Yanıt öncesi kanıt yeterliliği | implemented | `ykn verification assertable` (`src/ykn/evidence/coverage.py`, `assertion`) |
-| Artımlı katalog güncelleme | ayrı kayıt | [CHANGELOG](../CHANGELOG.md) |
+| Artımlı katalog güncelleme | implemented | Kullanıcı düzeyinde tarama önbelleği (`src/ykn/catalog/cache.py`); Uncertis kopyasında 37,7 s → 19,4 s, katalog birebir aynı ([ADR-0003 eki](../decisions/ADR-0003-catalog-storage.md)) |
 | En az 100 soru ve tekrarlı kör deney | protokol | [05_blind_experiment_protocol.md](05_blind_experiment_protocol.md); koşu bağımsız taraf ister |
 
 Dördü de `not validated`: bir ajanın bu araçlarla daha az hata yaptığı ölçülmedi. Gloaguen ve ark. bulgusu yüzünden bu ölçüm atlanamaz.

@@ -661,7 +661,7 @@ def assertion(row: Mapping[str, Any], at: Mapping[str, Any]) -> dict[str, Any]:
             f"{claim_id} holds at {where} by {', '.join(forms)}; "
             f"it is not established for its whole target ({support})."
         ),
-        "not_established": f"Not established: {claim_id} at {where} ({'; '.join(reasons)}).",
+        "not_established": f"{claim_id} is not established at {where} ({'; '.join(reasons)}).",
         "contradicted": f"Contradicted: {claim_id} has failing evidence at {where}.",
         "outside_target": (
             f"{claim_id} says nothing about {where}: it lies outside the claim's target scope."

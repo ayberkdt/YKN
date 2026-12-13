@@ -137,7 +137,7 @@ cd your-project
 ykn scan                 # no configuration, no decorators; reads files, runs nothing, writes nothing
 ykn init --dry-run       # shows the [tool.ykn] table, notes/ and .gitignore lines it would add
 ykn init
-ykn catalog build        # static scan; never imports your code
+ykn catalog build        # static scan; never imports your code; unchanged files are reused from a user-level cache (YKN_SCAN_CACHE=off disables it)
 ykn doctor               # every configured check once, with the next command for each failure
 ```
 
