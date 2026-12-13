@@ -218,16 +218,34 @@ _CODE_SESSIONS: tuple[ScientificSession, ...] = ()  # open observing sessions
 _AUDIT_HOOKED = False
 
 
+def _mark_child() -> None:
+    for frame in _CODE_FRAMES:
+        frame.child_process = True
+    for session in _CODE_SESSIONS:
+        session._outside_child = True
+
+
 def _audit(event: str, args: tuple[Any, ...]) -> None:
     """Mark running operations incomplete when a process is created; never raises."""
     try:
         if event in _PROCESS_EVENTS:
-            for frame in _CODE_FRAMES:
-                frame.child_process = True
-            for session in _CODE_SESSIONS:
-                session._outside_child = True
+            _mark_child()
     except Exception:  # an audit hook must not break the audited call
         return
+
+
+def _starts_a_process(code: Any) -> bool:
+    """``multiprocessing``'s ``BaseProcess.start``: it raises no audit event on POSIX.
+
+    There the ``spawn`` and ``forkserver`` contexts create the child through
+    ``_posixsubprocess.fork_exec`` or a request to the fork server, neither of
+    which is audited, so the Python function that starts every context is
+    watched instead.
+    """
+    if getattr(code, "co_qualname", code.co_name) != "BaseProcess.start":
+        return False
+    path = str(code.co_filename).replace("\\", "/")
+    return path.endswith("multiprocessing/process.py")
 
 
 def _install_audit_hook() -> None:
@@ -986,6 +1004,9 @@ class ScientificSession:
 
         def started(code: Any, offset: int) -> Any:
             name = code.co_name
+            if name == "start" and prefixes and _starts_a_process(code):
+                _mark_child()
+                return None  # never disabled: every later start must be seen too
             if not prefixes and name not in names:
                 return disable
             module = sys._getframe(1).f_globals.get("__name__", "")
@@ -1036,6 +1057,8 @@ class ScientificSession:
         def hook(py_frame: Any, event: str, arg: Any) -> None:
             if event == "call":
                 code = py_frame.f_code
+                if prefixes and code.co_name == "start" and _starts_a_process(code):
+                    frame.child_process = True
                 name = getattr(code, "co_qualname", code.co_name)
                 module = py_frame.f_globals.get("__name__", "")
                 if not isinstance(module, str):

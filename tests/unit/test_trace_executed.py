@@ -28,6 +28,11 @@ from ykn.tracing.events import run_schema_problems
 from ykn.tracing.lineage import change_effect, executed_functions
 
 RUN = "RUN-00000000000000cc"
+# Without sys.monitoring (Python 3.11) nothing is seen between operations, so a run
+# record is never complete and these tests would only show "undetermined".
+NEEDS_MONITORING = pytest.mark.skipif(
+    not hasattr(sys, "monitoring"), reason="sys.monitoring is Python 3.12+"
+)
 _COUNTER = itertools.count()
 
 SOURCE = """
@@ -525,6 +530,38 @@ def test_multiprocessing_start_makes_the_record_incomplete() -> None:
     assert operations(checked(s))["t.x.a"]["executed"]["complete"] is False
 
 
+def test_multiprocessing_without_an_audit_event_is_still_seen(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On POSIX, spawn and forkserver start the child with no audit event (CI, 2026-12-13)."""
+    monkeypatch.setattr(session_module, "_PROCESS_EVENTS", frozenset())
+    ctx = multiprocessing.get_context("spawn")
+
+    def body(v: Any) -> Any:
+        proc = ctx.Process(target=time.sleep, args=(0,))
+        proc.start()
+        proc.join(60)
+        assert proc.exitcode == 0
+        return v
+
+    with new_session("ykn_nothing_matches") as s:
+        x = s.input(1)
+        s.output("y", s.apply("t.x.a", body, (x,)))
+    doc = checked(s)
+    assert operations(doc)["t.x.a"]["executed"]["complete"] is False
+    assert doc["executed_outside"]["complete"] is False
+
+
+def test_without_monitoring_the_run_record_is_never_complete(
+    mod: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The profile hook only exists inside operations (Python 3.11 and a taken tool id)."""
+    monkeypatch.setattr(ScientificSession, "_monitoring", lambda self: False)
+    doc = traced_run(mod)
+    assert executed_functions(doc, "y")[1] is False
+    assert change_effect(doc, "y", f"{prefix(mod)}.unused", body_only=True) == "undetermined"
+
+
 def test_a_process_started_outside_operations_makes_executed_outside_incomplete() -> None:
     with new_session("ykn_nothing_matches") as s:
         subprocess.run([sys.executable, "-c", "pass"], check=True)
@@ -625,6 +662,7 @@ def traced_run(mod: ModuleType, *, outside: bool = False) -> dict[str, Any]:
     return checked(s)
 
 
+@NEEDS_MONITORING
 def test_executed_functions_is_the_union_over_the_run(mod: ModuleType) -> None:
     """Every operation counts, not only the lineage: operations may share state."""
     doc = traced_run(mod)
@@ -635,6 +673,7 @@ def test_executed_functions_is_the_union_over_the_run(mod: ModuleType) -> None:
     assert executed_functions(doc, "z") == (functions, True)
 
 
+@NEEDS_MONITORING
 def test_executed_outside_joins_every_output(mod: ModuleType) -> None:
     doc = traced_run(mod, outside=True)
     functions, complete = executed_functions(doc, "z")
@@ -642,6 +681,7 @@ def test_executed_outside_joins_every_output(mod: ModuleType) -> None:
     assert complete is True
 
 
+@NEEDS_MONITORING
 def test_completeness_needs_every_part(mod: ModuleType) -> None:
     import copy
 
@@ -664,6 +704,7 @@ def test_completeness_needs_every_part(mod: ModuleType) -> None:
     assert variant(lambda d: op(d, "t.x.b")["executed"].update(complete=False)) is False
 
 
+@NEEDS_MONITORING
 def test_the_record_does_not_depend_on_lineage_completeness(mod: ModuleType) -> None:
     with ScientificSession(None, run_id=RUN, clock=lambda: None, observe_code=[prefix(mod)]) as s:
         x = s.input(1)
@@ -700,6 +741,7 @@ def read(n):
 """
 
 
+@NEEDS_MONITORING
 def test_a_cache_filled_in_another_operation_is_not_shown_unaffected(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -724,6 +766,7 @@ def test_a_cache_filled_in_another_operation_is_not_shown_unaffected(
     assert change_effect(doc, "total", f"{name}.table", body_only=True) == "possibly_affected"
 
 
+@NEEDS_MONITORING
 def test_change_effect_has_three_outcomes(mod: ModuleType) -> None:
     doc = traced_run(mod)
     n = prefix(mod)
@@ -737,6 +780,7 @@ def test_change_effect_has_three_outcomes(mod: ModuleType) -> None:
     assert change_effect(incomplete, "y", f"{n}.leaf", body_only=True) == "possibly_affected"
 
 
+@NEEDS_MONITORING
 def test_change_effect_counts_functions_nested_in_the_symbol(mod: ModuleType) -> None:
     with new_session(prefix(mod)) as s:
         add = mod.make_adder(1)  # created outside; only its closure runs inside
