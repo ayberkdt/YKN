@@ -400,3 +400,88 @@ def test_observe_outside_a_recording_does_nothing_and_checks_its_input() -> None
         observe("x", [1, 2])
     with pytest.raises(ValueError, match="nonempty"):
         observe("", 1)
+
+
+JOINT = """
+import pytest
+from ykn.evidence.pytest_plugin import observe, observe_scenario
+
+CLAIM = "pkg.arith.double#exact"
+SCOPE = {"dimension": {"points": [3, 6]}, "sigma": {"points": [1, 3]}}
+RAN = ((3, 1), (6, 3))
+
+@pytest.mark.parametrize("dimension,sigma", RAN)
+@pytest.mark.ykn_claim(CLAIM, scope=SCOPE)
+def test_parametrized(dimension, sigma):
+    observe_scenario(dimension=dimension, sigma=sigma)
+
+@pytest.mark.ykn_claim(CLAIM, scope=SCOPE)
+def test_loop_with_scenarios():
+    for dimension, sigma in RAN:
+        observe_scenario(dimension=dimension, sigma=sigma)
+
+@pytest.mark.ykn_claim(CLAIM, scope=SCOPE)
+def test_loop_with_observe():
+    for dimension, sigma in RAN:
+        observe("dimension", dimension)
+        observe("sigma", sigma)
+
+@pytest.mark.ykn_claim(CLAIM, scope=SCOPE)
+def test_loop_over_every_combination():
+    for dimension in (3, 6):
+        for sigma in (1, 3):
+            observe_scenario(dimension=dimension, sigma=sigma)
+"""
+
+
+def test_a_loop_records_the_scenarios_it_ran_not_their_combinations(
+    project: Path, pytester: pytest.Pytester
+) -> None:
+    # external review, 14 Dec 2026: a loop over (3, 1) and (6, 3) covered four scenarios
+    from ykn.evidence.coverage import claim_coverage
+
+    (project / "test_claims.py").write_text(JOINT, encoding="utf-8")
+    result = pytester.runpytest(*PLUGIN, "--ykn-evidence")
+    result.assert_outcomes(passed=5)
+    scopes: dict[str, list[dict[str, Any]]] = {}
+    for _, event in EvidenceLog(project).read().events:
+        if event.evidence is None:
+            continue
+        artifact = json.loads((project / str(event.evidence.artifact_uri)).read_text("utf-8"))
+        name = artifact["nodeid"].rsplit("::", 1)[1].split("[")[0]
+        scopes.setdefault(name, []).append(event.evidence.to_dict()["scope"])
+
+    def covered(name: str) -> int:
+        claim = {
+            "claim_id": "pkg.arith.double#exact",
+            "scope": {"dimension": {"points": [3, 6]}, "sigma": {"points": [1, 3]}},
+            "evidence": [
+                {
+                    "evidence_id": f"E{i}",
+                    "kind": "code_test",
+                    "outcome": "pass",
+                    "counted": True,
+                    "applicability": "applicable",
+                    "scope": scope,
+                }
+                for i, scope in enumerate(scopes[name])
+            ],
+        }
+        return claim_coverage(claim)["counts"]["covered"]
+
+    one = {"dimension": {"points": [3]}, "sigma": {"points": [1]}}
+    two = {"dimension": {"points": [6]}, "sigma": {"points": [3]}}
+    assert sorted(map(json.dumps, scopes["test_parametrized"])) == sorted(
+        map(json.dumps, [one, two])
+    )
+    assert sorted(map(json.dumps, scopes["test_loop_with_scenarios"])) == sorted(
+        map(json.dumps, [one, two])
+    )  # one record per scenario
+    assert covered("test_parametrized") == covered("test_loop_with_scenarios") == 2
+    # observe alone cannot pair the values: both dimensions are dropped, nothing is covered
+    assert scopes["test_loop_with_observe"] == [{}]
+    assert covered("test_loop_with_observe") == 0
+    # every combination ran: one record holds them all
+    assert len(scopes["test_loop_over_every_combination"]) == 1
+    assert covered("test_loop_over_every_combination") == 4
+    result.stdout.fnmatch_lines(["*test_loop_with_scenarios*2 records, one per scenario*"])

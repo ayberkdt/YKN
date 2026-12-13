@@ -64,7 +64,21 @@ in the record to the declared values it observed; one with none observed is
 dropped, so the record says nothing (``unknown``) about it. A scope is never
 widened: an observed value that was not declared is only reported. The
 artifact keeps ``declared_scope``, ``observed`` and the differences.
-``observe`` does nothing when no record is being made.
+
+``observe`` reports one dimension at a time, so it cannot say which values ran
+together. When two observed dimensions each took several values, the record
+would claim every combination; those dimensions are dropped instead (the
+check lists them under ``unpaired``). A test that runs some combinations
+reports each with ``observe_scenario``::
+
+    for dimension, sigma in ((3, 1), (6, 3)):
+        observe_scenario(dimension=dimension, sigma=sigma)
+        ...
+
+When the reported combinations are all the combinations of their values, one
+record holds them; otherwise each combination gets its own record, so a loop
+records what a parametrized test would. Both do nothing when no record is
+being made.
 
 The plugin does not import pytest: it only defines hook functions, so the
 ``evidence`` layer stays standard-library only.
@@ -75,7 +89,7 @@ from __future__ import annotations
 import os
 import platform
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -100,7 +114,16 @@ from ykn.evidence.store import DEFAULT_EVIDENCE_DIR, EvidenceLog
 from ykn.evidence.subject import file_digests, static_index, subject_revision
 from ykn.evidence.worktree import work_tree_state
 
-__all__ = ["MARKER", "MarkerError", "Recorder", "narrow_scope", "observe", "parse_marker"]
+__all__ = [
+    "MARKER",
+    "MarkerError",
+    "Recorder",
+    "narrow_scope",
+    "narrow_scopes",
+    "observe",
+    "observe_scenario",
+    "parse_marker",
+]
 
 #: The marker name.
 MARKER: Final = "ykn_claim"
@@ -193,6 +216,7 @@ class _Test:
     test_file: dict[str, str] | None = None
     test_file_problem: str | None = None
     observed: dict[str, list[Any]] = field(default_factory=dict)
+    scenarios: list[dict[str, Any]] = field(default_factory=list)
 
 
 #: The test being recorded, while its phases run (``observe`` writes to it).
@@ -216,40 +240,116 @@ def observe(name: str, value: Any) -> None:
         seen.append(value)
 
 
-def narrow_scope(
-    declared: Mapping[str, Any], observed: Mapping[str, list[Any]]
-) -> tuple[dict[str, Any], dict[str, Any]]:
-    """``(record scope, check)``: the declared scope narrowed to the observed values.
+def observe_scenario(**values: Any) -> None:
+    """Report that the running test ran these values together (one scenario).
 
-    Only listed dimensions (``points``, ``set``) the test observed change. The
-    check lists declared values not observed, observed values not declared, and
-    observed dimensions the scope does not name. Nothing is ever added.
+    Values are JSON scalars. Does nothing when no evidence record is being made.
     """
+    if not values:
+        raise ValueError("observe_scenario: give at least one name=value")
+    for name, value in values.items():
+        if not isinstance(value, _SCALARS):
+            raise ValueError(
+                f"observe_scenario: {name} must be a JSON scalar, not {type(value).__name__}"
+            )
+    if not _RUNNING:
+        return
+    seen = _RUNNING[-1].scenarios
+    if values not in seen:
+        seen.append(dict(values))
+
+
+def _listed(constraint: Any) -> str | None:
+    kind = next(iter(constraint)) if isinstance(constraint, Mapping) and constraint else None
+    return kind if kind in ("points", "set") else None
+
+
+def narrow_scopes(
+    declared: Mapping[str, Any],
+    observed: Mapping[str, list[Any]],
+    scenarios: Sequence[Mapping[str, Any]] = (),
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """``(record scopes, check)``: the declared scope narrowed to what the test ran.
+
+    ``observed`` holds the values :func:`observe` reported one dimension at a
+    time, ``scenarios`` the combinations :func:`observe_scenario` reported.
+    Only listed dimensions (``points``, ``set``) change, and nothing is ever
+    added. Several-valued dimensions whose pairing is not known are dropped
+    (``unpaired``); combinations that are not all the combinations of their
+    values give one scope each.
+    """
+    values: dict[str, list[Any]] = {}
+    for name, seen in observed.items():
+        values.setdefault(name, []).extend(v for v in seen if v not in values.get(name, []))
+    for scenario in scenarios:
+        for name, value in scenario.items():
+            row = values.setdefault(name, [])
+            if value not in row:
+                row.append(value)
     scope: dict[str, Any] = {}
+    kept: dict[str, list[Any]] = {}
     not_observed: dict[str, list[Any]] = {}
     not_declared: dict[str, list[Any]] = {}
     for name, constraint in declared.items():
-        kind = next(iter(constraint)) if isinstance(constraint, Mapping) and constraint else None
-        if kind not in ("points", "set") or name not in observed:
+        kind = _listed(constraint)
+        if kind is None or name not in values:
             scope[name] = constraint
             continue
-        values = list(constraint[kind])
-        seen = observed[name]
-        kept = [v for v in values if v in seen]
-        missed = [v for v in values if v not in seen]
-        extra = [v for v in seen if v not in values]
+        listed = list(constraint[kind])
+        seen = values[name]
+        missed = [v for v in listed if v not in seen]
+        extra = [v for v in seen if v not in listed]
         if missed:
             not_observed[name] = missed
         if extra:
             not_declared[name] = extra
-        if kept:
-            scope[name] = {kind: kept}
-    check = {
+        kept[name] = [v for v in listed if v in seen]
+        if kept[name]:
+            scope[name] = {kind: kept[name]}
+    joint = sorted({n for s in scenarios for n in s if n in kept})
+    several = sorted(n for n, k in kept.items() if n not in joint and len(k) > 1)
+    unpaired = several if (scenarios and joint) or len(several) > 1 else []
+    for name in unpaired:
+        scope.pop(name, None)  # which values ran together is not known: say nothing
+    check: dict[str, Any] = {
         "not_observed": not_observed,
         "not_declared": not_declared,
-        "undeclared_dimensions": sorted(set(observed) - set(declared)),
+        "undeclared_dimensions": sorted(set(values) - set(declared)),
     }
-    return scope, check
+    if unpaired:
+        check["unpaired"] = unpaired
+    if not joint:
+        return [scope], check
+    combos: list[dict[str, Any]] = []
+    for scenario in scenarios:
+        combo = {n: scenario[n] for n in joint if n in scenario}
+        if all(v in kept[n] for n, v in combo.items()) and combo and combo not in combos:
+            combos.append(combo)
+    base = {n: c for n, c in scope.items() if n not in joint}
+    if not combos:
+        return [base], check
+    full = all(set(c) == set(joint) for c in combos)
+    product = 1
+    for name in joint:
+        product *= len({c[name] for c in combos if name in c})
+    if full and product == len(combos):
+        merged = {
+            n: {_listed(declared[n]): [v for v in kept[n] if any(c[n] == v for c in combos)]}
+            for n in joint
+        }
+        return [{**base, **merged}], check
+    check["records_per_scenario"] = len(combos)
+    return [
+        {**base, **{n: {_listed(declared[n]): [v]} for n, v in combo.items()}} for combo in combos
+    ], check
+
+
+def narrow_scope(
+    declared: Mapping[str, Any], observed: Mapping[str, list[Any]]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """``(record scope, check)``: :func:`narrow_scopes` without combinations."""
+    scopes, check = narrow_scopes(declared, observed)
+    return scopes[0], check
 
 
 def _test_file(root: Path, item: Any) -> tuple[dict[str, str] | None, str | None]:
@@ -388,65 +488,74 @@ class Recorder:
                 )
                 self.skipped.append(f"{nodeid} -> {mark.claim_id}: method {why}")
                 continue
-            executed_at = _now()
-            scope = dict(mark.scope)
+            scopes = [dict(mark.scope)]
             check: dict[str, Any] | None = None
-            if test.observed:
-                scope, check = narrow_scope(mark.scope, test.observed)
-                if scope != dict(mark.scope):
-                    self.narrowed.append(f"{nodeid} -> {mark.claim_id}")
-            artifact = {
-                "schema": ARTIFACT_SCHEMA,
-                "nodeid": nodeid,
-                "claim_id": mark.claim_id,
-                "kind": mark.kind,
-                "scope": scope,
-                "oracle": dict(mark.oracle),
-                "phases": test.phases,
-                "outcome": outcome,
-                "subject_revision": revision,
-                "test_file": dict(test.test_file),
-                "work_tree": self.work_tree,
-                "environment": {
-                    "python": platform.python_version(),
-                    "implementation": platform.python_implementation(),
-                    "platform": sys.platform,
-                    "pytest": str(getattr(sys.modules.get("pytest"), "__version__", "unknown")),
-                },
-                "executed_at": executed_at,
-            }
-            if check is not None:
-                artifact["declared_scope"] = dict(mark.scope)
-                artifact["observed"] = {k: list(v) for k, v in test.observed.items()}
-                artifact["scope_check"] = check
-            try:
-                uri, digest = self.log.write_artifact(canonical_bytes(artifact))
-                fields: dict[str, Any] = {
+            if test.observed or test.scenarios:
+                scopes, check = narrow_scopes(mark.scope, test.observed, test.scenarios)
+                if scopes != [dict(mark.scope)]:
+                    many = f" ({len(scopes)} records, one per scenario)" if len(scopes) > 1 else ""
+                    self.narrowed.append(f"{nodeid} -> {mark.claim_id}{many}")
+            for scope in scopes:
+                executed_at = _now()
+                artifact: dict[str, Any] = {
+                    "schema": ARTIFACT_SCHEMA,
+                    "nodeid": nodeid,
                     "claim_id": mark.claim_id,
                     "kind": mark.kind,
-                    "outcome": outcome,
-                    "subject_revision": revision,
                     "scope": scope,
                     "oracle": dict(mark.oracle),
-                    "artifact_uri": uri,
-                    "artifact_digest": digest,
-                    "trust": self.trust,
-                    "producer": self.producer,
-                    "reviewer": None,
+                    "phases": test.phases,
+                    "outcome": outcome,
+                    "subject_revision": revision,
+                    "test_file": dict(test.test_file),
+                    "work_tree": self.work_tree,
+                    "environment": {
+                        "python": platform.python_version(),
+                        "implementation": platform.python_implementation(),
+                        "platform": sys.platform,
+                        "pytest": str(getattr(sys.modules.get("pytest"), "__version__", "unknown")),
+                    },
                     "executed_at": executed_at,
-                    "limitations": [f"produced by the ykn pytest plugin; {self.attestation_note}"],
                 }
-                evidence = Evidence.create(**fields)
-                if self.key is not None:
-                    attestation = sign(evidence.to_dict(), self.key)
-                    evidence = Evidence.create(**fields, attestation=attestation)
-                self.log.record(
-                    evidence, reason=f"pytest run of {nodeid}", source=self.producer, at=executed_at
-                )
-            except (OSError, SchemaError, EvidenceMismatch, ValueError) as exc:
-                self.failed.append(f"{nodeid} -> {mark.claim_id}: {exc}")
-                continue
-            self.written.append(evidence.evidence_id)
+                if check is not None:
+                    artifact["declared_scope"] = dict(mark.scope)
+                    artifact["observed"] = {k: list(v) for k, v in test.observed.items()}
+                    if test.scenarios:
+                        artifact["observed_scenarios"] = [dict(s) for s in test.scenarios]
+                    artifact["scope_check"] = check
+                try:
+                    uri, digest = self.log.write_artifact(canonical_bytes(artifact))
+                    fields: dict[str, Any] = {
+                        "claim_id": mark.claim_id,
+                        "kind": mark.kind,
+                        "outcome": outcome,
+                        "subject_revision": revision,
+                        "scope": scope,
+                        "oracle": dict(mark.oracle),
+                        "artifact_uri": uri,
+                        "artifact_digest": digest,
+                        "trust": self.trust,
+                        "producer": self.producer,
+                        "reviewer": None,
+                        "executed_at": executed_at,
+                        "limitations": [
+                            f"produced by the ykn pytest plugin; {self.attestation_note}"
+                        ],
+                    }
+                    evidence = Evidence.create(**fields)
+                    if self.key is not None:
+                        attestation = sign(evidence.to_dict(), self.key)
+                        evidence = Evidence.create(**fields, attestation=attestation)
+                    self.log.record(
+                        evidence,
+                        reason=f"pytest run of {nodeid}",
+                        source=self.producer,
+                        at=executed_at,
+                    )
+                except (OSError, SchemaError, EvidenceMismatch, ValueError) as exc:
+                    self.failed.append(f"{nodeid} -> {mark.claim_id}: {exc}")
+                    break
+                self.written.append(evidence.evidence_id)
 
 
 # --- module-level hooks -----------------------------------------------------------------

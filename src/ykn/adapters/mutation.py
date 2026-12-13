@@ -8,8 +8,10 @@ user's test command (no shell) once on the unchanged copy, once on the canary
 and once per mutant. The project itself is never written.
 
 Statuses: ``baseline_failed`` (the tests fail on the unchanged code),
-``not_exercised`` (they pass even when the function raises), ``complete`` or
-``partial`` (fewer mutants run than found).
+``not_exercised`` (they pass even when the function raises),
+``canary_inconclusive`` (the canary run timed out: whether the tests reach the
+function is not known), ``complete`` or ``partial`` (fewer mutants run than
+found). Only the last two run mutants.
 """
 
 from __future__ import annotations
@@ -140,6 +142,11 @@ def analyse(
         result["canary"] = {"status": status, "seconds": seconds, "last_line": _last(tail)}
         if status == "pass":
             result["status"] = "not_exercised"
+            return result
+        if status != "fail":
+            # a timeout is not a failure the canary caused: the tests may never reach it
+            result["canary"]["output_tail"] = tail
+            result["status"] = "canary_inconclusive"
             return result
         for number, mutant in enumerate(chosen, start=1):
             status, seconds, tail = attempt(mutant.source)

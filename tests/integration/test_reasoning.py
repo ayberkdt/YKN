@@ -146,6 +146,37 @@ MODULE = (
         [_full("a", "s.cov", "m", '["k"]'), _full("b", "s.two", "m", '["k"]')],
         MEAN_OUT_M,
     )
+    # 17 outputs per input, 4913 assignments: more than compose tries (external review)
+    + _method(
+        "many",
+        "cp.lim.src",
+        [],
+        MEAN_M,
+        [
+            _full(f"{s}{i:02d}", f"s.{s}", "m", f"[{size}]")
+            for s, base in (("p", 0), ("q", 100), ("r", 200))
+            for i, size in enumerate([*range(base + 1, base + 17), 50])
+        ],
+    )
+    # the same, but the 16 wrong outputs of each input are alike
+    + _method(
+        "alike",
+        "cp.lim.src",
+        [],
+        MEAN_M,
+        [
+            _full(f"{s}{i:02d}", f"s.{s}", "m", f"[{size}]")
+            for s, first, wrong in (("p", 1, 7), ("q", 2, 8), ("r", 3, 9))
+            for i, size in enumerate([first, *([wrong] * 15), 50])
+        ],
+    )
+    + _method(
+        "three",
+        "cp.lim.sink",
+        [],
+        [_full(n, f"s.{n}", "m", '["k"]') for n in ("p", "q", "r")],
+        MEAN_OUT_M,
+    )
     + '\n@scientific_method("rs.m.bare", operation="uq.mean.propagate")\ndef bare(x):\n'
     "    return x\n"
 )
@@ -525,3 +556,19 @@ def test_the_decision_does_not_depend_on_the_order_of_the_outputs(catalog: Any) 
         ("p", False),
         ("q", True),
     ]
+
+
+def test_a_search_cut_short_never_reports_a_failure_it_did_not_find(catalog: Any) -> None:
+    # external review, 14 Dec 2026: past 4096 assignments, compose kept each input's
+    # first match and reported "incompatible" although all three can take 50
+    found = compose(catalog, "rs.m.many", "rs.m.three")
+    assert found["assignment_search"] == "per_input"
+    assert found["status"] == "conditional"
+    assert found["inputs_failed"] == []
+    assert sorted(found["inputs_unsettled"]) == ["p", "q", "r"]
+    # alike candidates are tried once: 3 x 3 x 3 kinds, and the answer is exact
+    # (only 50 fits all three inputs)
+    alike = compose(catalog, "rs.m.alike", "rs.m.three")
+    assert alike["assignment_search"] == "exhaustive"
+    assert alike["status"] == "compatible"
+    assert alike["chosen"] == {"p": "p16", "q": "q16", "r": "r16"}

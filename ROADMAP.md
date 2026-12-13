@@ -57,6 +57,9 @@ Bir dış değerlendirme F0 acil sorunlarını, P0–P6 geliştirmelerini ve ür
 | Kare matris `[2, 3]` → `[n, n]` `compatible` | verified in scope | Aynı simgenin eksenleri tek boyut alır (`test_a_square_input_does_not_take_a_rectangular_output`) |
 | `compose` kararı çıktı sırasına bağlı | verified in scope | Atamaların hepsi (≤ 4096) birlikte denenir (`test_the_decision_does_not_depend_on_the_order_of_the_outputs`) |
 | Tekrar koşusunda eksik çıktı `nondeterministic` | verified in scope | `undetermined` (`test_an_output_the_repeat_did_not_record_is_undetermined_not_nondeterministic`); fe0639d'de yeniden üretildi |
+| Döngülü test birlikte koşmayan senaryoları kapsıyor | verified in scope | Üçüncü inceleme: eşleşmesi bilinmeyen boyutlar düşer; `observe_scenario` (`test_a_loop_records_the_scenarios_it_ran_not_their_combinations`) |
+| `compose` 4096 atamanın üstünde kesin `fail` | verified in scope | Üçüncü inceleme: benzer adaylar birleşir, sınırda çakışma `unknown` (`test_a_search_cut_short_never_reports_a_failure_it_did_not_find`); z3 ile tam çözüm yapılmadı |
+| Kanarya zaman aşımı `complete` | verified in scope | Üçüncü inceleme: `canary_inconclusive` (`test_a_canary_that_times_out_measures_nothing`) |
 | Eski `focused_replay.py` bütçe argümanı vermiyor | verified in scope | Sahibin kararıyla odaklı kola çalışmanın bütçesi (3200) verilir, E1 kuralı korunur (`test_focused_replay_budget.py`); kayıtlı çalışmanın betik özeti artık eşleşmez |
 
 ## Fazlar

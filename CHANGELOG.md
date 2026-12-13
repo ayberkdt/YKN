@@ -2,6 +2,14 @@
 
 ## Yayımlanmamış
 
+### Üçüncü dış inceleme (14 Aralık 2026)
+
+Her bulgu önce karşı örnekle yeniden üretildi:
+
+- **Kapsam olduğundan geniş görünüyordu.** (3, 1) ve (6, 3) senaryolarını koşup `observe` ile boyutları tek tek bildiren döngülü test dört senaryoyu kapsıyordu ve iddia `supported` çıkıyordu. Aynı senaryoları koşan parametrik test ise iki senaryo kapsıyor ve `unsupported` kalıyordu. Artık birlikte değişen boyutların eşleşmesi bilinmiyorsa bu boyutlar kayıttan düşer (`unpaired`) ve kapsam `unknown` olur. Yeni `observe_scenario(**değerler)` birlikte koşan değerleri bildirir: kombinasyonlar tam çarpım değilse her biri ayrı kayıt olur. Döngü ve parametrik test artık aynı iki senaryoyu kaydediyor.
+- **`compose` arama sınırında kesin `fail` veriyordu.** 4096'dan çok atama olduğunda her girdinin ilk eşleşmesi tutuluyor ve geçerli bir atama varken `incompatible` dönülüyordu. Artık aynı denetim sonucunu ve aynı simge boyutlarını veren adaylar tek aday sayılıyor. Sınır yine aşılırsa girdiler arası simge çakışması `unknown` olur ve yanıt `conditional` döner.
+- **Kanarya zaman aşımı `complete` sayılıyordu.** Yeni `canary_inconclusive` durumunda hiçbir mutant koşulmaz ve çıkış kodu 3 olur.
+
 ### ADR kabulü (14 Aralık 2026)
 
 Depo sahibi ADR-0014 (nicelik kimliği), ADR-0015 (doğrulama kapsamı) ve ADR-0016 (mutasyonla test yeterliliği) kararlarını kabul etti. Üçünün kodu zaten main'deydi; kod değişmedi.

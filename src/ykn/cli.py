@@ -1230,6 +1230,11 @@ def _cmd_verification_adequacy(args: argparse.Namespace) -> _Reply:
             "  the tests pass even when the function raises: they do not call it, "
             "or another copy of the code ran"
         )
+    elif found["status"] == "canary_inconclusive":
+        lines.append(
+            f"  the run with the function raising timed out ({found['canary']['seconds']:.0f}s): "
+            "whether the tests reach it is not known; no mutant was run (raise --timeout?)"
+        )
     else:
         lines.append(
             f"  {found['mutants_run']} of {found['mutants_found']} mutant(s) run: "
@@ -1802,8 +1807,8 @@ def _cmd_method_compose(args: argparse.Namespace) -> _Reply:
         how = (
             "every assignment tried"
             if found["assignment_search"] == "exhaustive"
-            else "too many to try all: each input kept its own best match, "
-            "a joint assignment that works may exist"
+            else "too many to try all: each input kept its own best match; "
+            "a clash between them is unknown, not a failure"
         )
         chosen = ", ".join(f"{i} <- {o}" for i, o in found["chosen"].items())
         lines.append(f"chosen: {chosen} ({how})")

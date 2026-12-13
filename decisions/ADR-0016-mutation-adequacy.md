@@ -32,7 +32,7 @@ Bir `code_test` kaydı, testin geçtiğini söyler. Kodun yanlış olduğu durum
 3. **Güvenceler.**
    - **Kopyada çalışma.** Komut projenin geçici bir kopyasında koşar; projenin kendi dosyalarına hiç yazılmaz. Kopyanın kök dizinleri `PYTHONPATH`'in başına konur. Böylece orijinalin düzenlenebilir (editable) kurulumu kopyanın önüne geçemez.
    - **Taban koşu.** Önce testler değiştirilmemiş kopyada koşar. Geçmezlerse sonuç `baseline_failed` olur.
-   - **Kanarya.** Sonra hemen hata fırlatan fonksiyonla bir koşu yapılır. Testler buna rağmen geçerse ya testler yöntemi hiç çağırmıyordur ya da koşan kod kopyadaki kod değildir. Bu durumda sonuç `not_exercised` olur ve hiçbir mutant koşulmaz.
+   - **Kanarya.** Sonra hemen hata fırlatan fonksiyonla bir koşu yapılır. Testler buna rağmen geçerse ya testler yöntemi hiç çağırmıyordur ya da koşan kod kopyadaki kod değildir. Bu durumda sonuç `not_exercised` olur ve hiçbir mutant koşulmaz. Kanarya koşusu zaman aşımına uğrarsa testlerin fonksiyona ulaşıp ulaşmadığı bilinmez; sonuç `canary_inconclusive` olur ve hiçbir mutant koşulmaz (14 Aralık 2026 eki, dış inceleme: önceden bu durumda sonuç `complete` çıkıyordu).
    - **Çıkış kodu.** Bu iki durumda çıkış kodu 3'tür (`INCOMPLETE`).
 
 4. **Sonuç biçimi.** Her mutant için sonuç `killed`, `survived` ya da `timeout` olur. Sayılar ve hayatta kalan mutantların listesi verilir; tek bir mutasyon skoru ya da yüzde verilmez.
@@ -56,4 +56,5 @@ Bir `code_test` kaydı, testin geçtiğini söyler. Kodun yanlış olduğu durum
 - zayıf bir test (`scale(1) > 0`) dört mutantı da hayatta bırakır;
 - yöntemi çağırmayan test `not_exercised` verir;
 - başarısız taban koşu `baseline_failed` verir;
+- zaman aşımına uğrayan kanarya `canary_inconclusive` verir;
 - mutant dosyanın geri kalanını ve dekoratörü korur.

@@ -30,6 +30,7 @@ Condition logic keeps the explicit unknown (:mod:`ykn.contracts.logic`).
 from __future__ import annotations
 
 import itertools
+import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -479,15 +480,23 @@ def _assign(pairs: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], str
     Every assignment (one candidate output per input) is tried, up to
     :data:`MAX_ASSIGNMENTS`; the best has the fewest failing inputs, then the
     fewest unsettled ones, then the smallest output names: never the order in
-    which the outputs were declared. Above the limit each input keeps its own
-    best match (``"per_input"``), which can miss a joint assignment that works.
+    which the outputs were declared. Candidates of one input with the same
+    checks and the same symbol sizes are one candidate (the smallest name).
+    Above the limit each input keeps its own best match (``"per_input"``);
+    that can miss a joint assignment that works, so a failure that comes only
+    from the symbols across inputs is reported ``unknown``, never ``fail``.
     """
     candidates: dict[str, list[dict[str, Any]]] = {}
     for pair in pairs:
         candidates.setdefault(pair["input"], []).append(pair)
     names = sorted(candidates)
     for name in names:
-        candidates[name].sort(key=lambda p: (_RANK[p["status"]], p["output"]))
+        ordered = sorted(candidates[name], key=lambda p: (_RANK[p["status"]], p["output"]))
+        kinds: dict[str, dict[str, Any]] = {}
+        for pair in ordered:  # alike candidates: one is enough to decide
+            key = json.dumps([pair["checks"], pair["_bound"]], sort_keys=True, default=str)
+            kinds.setdefault(key, pair)
+        candidates[name] = list(kinds.values())
     total = 1
     for name in names:
         total *= len(candidates[name])
@@ -502,7 +511,16 @@ def _assign(pairs: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], str
         return (ranks.count(2), ranks.count(1), tuple(found[n]["output"] for n in names))
 
     if total > MAX_ASSIGNMENTS:
-        return judged([candidates[n][0] for n in names]), "per_input"
+        found = judged([candidates[n][0] for n in names])
+        for pair in found.values():
+            if pair["status"] == Check.FAIL.value and pair["_origin"]["status"] != Check.FAIL.value:
+                # the clash is between this choice and the others; another choice may fit
+                pair["checks"]["shape"] = all_of(
+                    [Check(pair["_origin"]["checks"]["shape"]), Check.UNKNOWN]
+                ).value
+                pair["status"] = all_of([Check(v) for v in pair["checks"].values()]).value
+                pair["unsettled_by"] = "assignment_search_limit"
+        return found, "per_input"
     best = None
     for choice in itertools.product(*(candidates[n] for n in names)):
         found = judged(choice)

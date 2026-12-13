@@ -67,6 +67,7 @@ Eksik olan, hedef kapsamı senaryolara bölüp her senaryoyu hangi kaydın, hang
   Türler iddianın gereksiniminden gelir. Adım, kanıtın geçeceğini söylemez.
 - **`ykn verification graph [--dot]` (F3).** Yöntem, iddia, senaryo ve kayıt düğümleri. Kenar türleri: `asserts`, `targets`, `covers`, `contradicts`, `may_cover`, `supports_method`. Her kenar tek bir kayda aittir.
 - **Beyan edilen ve gözlenen kapsam.** pytest eklentisinin `observe(ad, değer)` işlevi testin gerçekten koştuğu değeri bildirir. Kayıt kapsamı gözlenen beyan değerlerine daraltılır, hiç gözlenmeyen boyut düşer, kapsam genişletilmez. Fark ham dosyada `scope_check` alanında durur.
+- **Birlikte gözlenen senaryolar (14 Aralık 2026, dış inceleme).** `observe` boyutları tek tek kaydettiği için (3, 1) ve (6, 3) senaryolarını koşan bir döngü dört senaryoyu kapsıyor ve iddiayı `supported` yapıyordu; aynı senaryoları koşan parametrik test ise iki senaryo kapsıyor ve `unsupported` kalıyordu. Artık birden çok değer alan iki boyutun eşleşmesi bilinmiyorsa bu boyutlar kayıttan düşer (`unpaired`). `observe_scenario(**değerler)` birlikte koşan değerleri bildirir; kombinasyonlar tam çarpım değilse her biri ayrı kayıt olur.
 - **Mutasyonla test yeterliliği (F2).** Ayrı karar: [ADR-0016](ADR-0016-mutation-adequacy.md).
 
 ## Uygulanmayanlar

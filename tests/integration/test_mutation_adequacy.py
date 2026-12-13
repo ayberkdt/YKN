@@ -58,6 +58,15 @@ UNRELATED = """assert True
 """
 BROKEN = """assert False
 """
+# hangs instead of failing when the function raises: the canary run times out
+HANGS = """import time
+from pkg.arith import scale
+
+try:
+    scale(1)
+except AssertionError:
+    time.sleep(60)
+"""
 SCRIPT = [sys.executable, "tests/test_arith.py"]
 PYTEST = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"]
 
@@ -181,3 +190,16 @@ def test_a_run_that_cannot_measure_says_so(
     assert code == ExitCode.INCOMPLETE
     assert doc["status"] == status
     assert doc["mutants"] == []
+
+
+def test_a_canary_that_times_out_measures_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # external review, 14 Dec 2026: baseline pass, canary timeout, status "complete"
+    monkeypatch.chdir(make_project(tmp_path, HANGS))
+    code, doc = adequacy(capsys, "--timeout", "3")
+    assert doc["baseline"]["status"] == "pass"
+    assert doc["canary"]["status"] == "timeout"
+    assert doc["status"] == "canary_inconclusive"
+    assert doc["mutants"] == []
+    assert code == ExitCode.INCOMPLETE
