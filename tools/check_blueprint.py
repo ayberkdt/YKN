@@ -186,7 +186,7 @@ def check_decision_facts(defects: list[str]) -> None:
     shim = ROOT / "src" / "ykn" / "citations" / "scimeta.py"
     if not adr.is_file() or not shim.is_file():
         return
-    stated = re.search(r"boş satırlar dışında (\d+) satırdır", adr.read_text(encoding="utf-8"))
+    stated = re.search(r"boş satırlar dışında (\d+) satırdır", adr.read_text(encoding="utf-8"))  # noqa: RUF001 (Turkish ADR text)
     actual = sum(1 for line in shim.read_text(encoding="utf-8").splitlines() if line.strip())
     if stated is None:
         defects.append(f"{adr.relative_to(ROOT)}: shim line count sentence not found")
