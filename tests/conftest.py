@@ -25,6 +25,10 @@ def symlink_support(tmp_path_factory: pytest.TempPathFactory) -> None:
         raise
 
 
+# Read once: a test may change os.environ while its report is written.
+_ON_GITHUB = os.environ.get("GITHUB_ACTIONS") == "true"
+
+
 def _escape(text: str, *, prop: bool = False) -> str:
     text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
     return text.replace(":", "%3A").replace(",", "%2C") if prop else text
@@ -36,7 +40,7 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     Annotations are readable from the public checks API without signing in,
     so a failing cell can be diagnosed from its run alone.
     """
-    if os.environ.get("GITHUB_ACTIONS") != "true" or not report.failed:
+    if not _ON_GITHUB or not report.failed:
         return
     path, line, _ = report.location
     message = report.longreprtext.strip().splitlines()[-12:]
@@ -54,7 +58,7 @@ def pytest_terminal_summary(terminalreporter: Any, exitstatus: int) -> None:
     failing test; this writes the exit status, the interpreter and the
     outcome counts, and one annotation per collection or session error.
     """
-    if os.environ.get("GITHUB_ACTIONS") != "true" or exitstatus == 0:
+    if not _ON_GITHUB or exitstatus == 0:
         return
     stats = terminalreporter.stats
     counts = ", ".join(f"{key}={len(value)}" for key, value in sorted(stats.items()) if key)
@@ -62,7 +66,7 @@ def pytest_terminal_summary(terminalreporter: Any, exitstatus: int) -> None:
         f"::error title=pytest exit {exitstatus}::"
         f"{_escape(sys.version)} {platform.platform()}; {_escape(counts)}\n"
     )
-    for report in stats.get("error", []):
+    for report in [*stats.get("failed", []), *stats.get("error", [])]:
         text = getattr(report, "longreprtext", "") or str(getattr(report, "longrepr", ""))
         name = getattr(report, "nodeid", "") or "session"
         lines = text.strip().splitlines()[-15:]
