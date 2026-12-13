@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import unicodedata
 from collections.abc import Mapping
 from typing import Any, Final
@@ -132,6 +133,36 @@ def _lone_surrogate(value: Any) -> bool:
     return False
 
 
+MAX_JSON_DEPTH: Final = 512
+"""Deepest JSON nesting read. Checked before parsing, because whether ``json``
+itself overflows depends on the interpreter's stack (Python 3.14 sizes it from
+the C stack), which made the same document readable on one machine only."""
+
+_TOKENS_STR = re.compile(r'"(?:[^"\\]|\\.)*"|[\[\]{}]', re.DOTALL)
+_TOKENS_BYTES = re.compile(rb'"(?:[^"\\]|\\.)*"|[\[\]{}]', re.DOTALL)
+
+
+def _too_deep(text: str | bytes) -> bool:
+    """Whether brackets outside strings nest deeper than :data:`MAX_JSON_DEPTH`."""
+    if isinstance(text, str):
+        if text.count("[") + text.count("{") <= MAX_JSON_DEPTH:
+            return False
+        tokens = [m.group()[0] for m in _TOKENS_STR.finditer(text)]
+    else:
+        if text.count(b"[") + text.count(b"{") <= MAX_JSON_DEPTH:
+            return False
+        tokens = [chr(m.group()[0]) for m in _TOKENS_BYTES.finditer(text)]
+    depth = 0
+    for first in tokens:
+        if first in "[{":
+            depth += 1
+            if depth > MAX_JSON_DEPTH:
+                return True
+        elif first != '"':
+            depth -= 1
+    return False
+
+
 def loads_strict(text: str | bytes) -> Any:
     """Parse JSON, rejecting duplicate keys, ``NaN``/``Infinity`` and lone surrogates.
 
@@ -140,7 +171,11 @@ def loads_strict(text: str | bytes) -> Any:
     :class:`SchemaError` (``SE1002``). Malformed JSON raises
     :class:`json.JSONDecodeError` (a ``ValueError``). Keys are compared as
     written; NFC collisions are caught by :func:`normalize`.
+    Nesting deeper than :data:`MAX_JSON_DEPTH` raises :class:`RecursionError`
+    on every interpreter, before ``json`` runs.
     """
+    if _too_deep(text):
+        raise RecursionError(f"JSON nests deeper than {MAX_JSON_DEPTH} levels")
     try:
         document = json.loads(
             text, object_pairs_hook=_no_duplicates, parse_constant=_reject_constant

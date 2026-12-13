@@ -125,3 +125,16 @@ def test_round_trip_is_stable() -> None:
     record = {"b": [1, {"c": None}], "a": "x"}
     once = canonical_bytes(record)
     assert canonical_bytes(loads_strict(once.decode("utf-8"))) == once
+
+
+def test_json_depth_is_limited_the_same_on_every_interpreter() -> None:
+    from ykn._core.canonical import MAX_JSON_DEPTH, loads_strict
+
+    deepest = "[" * MAX_JSON_DEPTH + "]" * MAX_JSON_DEPTH
+    assert loads_strict(deepest) is not None
+    assert loads_strict(deepest.encode()) is not None
+    for text in ("[" * (MAX_JSON_DEPTH + 1), "[" * 100_000, b'{"a":' * (MAX_JSON_DEPTH + 1)):
+        with pytest.raises(RecursionError, match="deeper than"):
+            loads_strict(text)
+    # Brackets inside strings, escaped quotes included, are not nesting.
+    assert loads_strict('["' + "[" * 2000 + '\\"' + "{" * 2000 + '"]') is not None
