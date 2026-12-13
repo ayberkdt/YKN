@@ -1,6 +1,6 @@
 # ADR-0004: Özet için kısıtlı kanonik JSON profili
 
-Durum: Önerildi · Tarih: 2026-12-10
+Durum: Kabul edildi (2026-12-13) · Tarih: 2026-12-10 · Karar sahibi: depo sahibi
 
 ## Bağlam
 
@@ -34,3 +34,7 @@ JCS'yi benimsemek: ya üçüncü taraf bağımlılığı ya da ECMAScript sayı 
 ## Kabul testi
 
 Aynı kayıt farklı anahtar sırası ve farklı Unicode biçimiyle verildiğinde özet aynıdır (prototipte var). Kayan noktalı değer içeren kayıt `TypeError` verir (prototipte var). Sabit test verisinin özeti Linux, Windows ve macOS koşucularında aynıdır (P1).
+
+## Kabul (13 Aralık 2026)
+
+Depo sahibi bu kararı 13 Aralık 2026'da kabul etti. Uygulamadaki karşılığı: SE-CJ1 `src/ykn/_core/canonical.py` içindedir. Aynı gün eklenen `MAX_JSON_DEPTH` (512) iç içelik sınırı bu profilin okuma tarafına aittir ve özetleri değiştirmez.

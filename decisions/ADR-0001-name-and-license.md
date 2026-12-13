@@ -36,4 +36,4 @@ Ad kararı verilene kadar PyPI'a yükleme yapılmaz. Lisans kararıyla `LICENSE`
 
 ## Kabul (13 Aralık 2026)
 
-Depo sahibi bu kararı 13 Aralık 2026'da kabul etti. Lisans BSD-3-Clause olarak kalır. Ad için yukarıdaki `scievidence` önerisi uygulanmadı: ürünün ve deponun adı YKN, içe aktarma ve dağıtım adı `ykn`dir ([ADR-0007](ADR-0007-product-scope.md), `pyproject.toml`). PyPI'de `ykn` adının uygunluğu bu kabulde denetlenmedi; ilk yüklemeden önce denetlenir.
+Depo sahibi bu kararı 13 Aralık 2026'da kabul etti. Lisans BSD-3-Clause olarak kalır. Ad için yukarıdaki `scievidence` önerisi uygulanmadı: ürünün ve deponun adı YKN, içe aktarma ve dağıtım adı `ykn`dir ([ADR-0007](ADR-0007-product-scope.md), `pyproject.toml`). 13 Aralık 2026'da `pypi.org/pypi/ykn/json`, `pypi.org/simple/ykn/` ve `pypi.org/pypi/ykn-workspace/json` 404 döndürdü; bu adlarla kayıtlı proje yoktur. Yukarıdaki gibi 404 adın alınabileceğini garanti etmez (benzer ad ve yasaklı ad denetimi kayıtta yapılır); marka çakışması denetlenmedi.

@@ -1,0 +1,20 @@
+{
+  "author": "Bu düzenlemeleri yazan kişinin adı (uygulayıcı değil)",
+  "instructions": [
+    "Bu dosyayı benchmarks/p42_independent_edits.json adıyla kopyalayın ve 'instructions' alanını silin.",
+    "Uncertis kaynağında 10-20 gerçekçi, tek işlevlik düzenleme yazın: yeniden düzenleme, ayar değişikliği, hata düzeltmesi, yorum değişikliği karışık olsun.",
+    "'old' metni dosyada tam bir kez geçmelidir; 'new' onun yerine konur. 'path' Uncertis köküne görelidir, 'symbol' düzenlenen işlevin tam adıdır.",
+    "Hangi çıktının etkilendiğini yazmayın: gerçek etkilenme yeniden yürütmeyle ölçülür.",
+    "Dosyayı ölçümden önce commit edin; koşu commit'i ve özeti rapora yazar (ADR-0012)."
+  ],
+  "edits": [
+    {
+      "edit_id": "I01",
+      "path": "src/uncertis/...",
+      "symbol": "uncertis....",
+      "old": "değiştirilecek tam metin",
+      "new": "yerine gelecek metin",
+      "note": "neden bu düzenleme gerçekçi"
+    }
+  ]
+}

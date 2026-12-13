@@ -1,6 +1,6 @@
 # ADR-0003: Katalog depoya işlenmez
 
-Durum: Önerildi · Tarih: 2026-12-10
+Durum: Kabul edildi (2026-12-13) · Tarih: 2026-12-10 · Karar sahibi: depo sahibi
 
 ## Bağlam
 
@@ -24,3 +24,7 @@ Kataloğu işlemek ve CI'da güncelliğini denetlemek. Bu, birleştirme çatış
 ## Kabul testi
 
 Aynı commit üzerinde iki ayrı işletim sisteminde kurulan katalogların özeti aynıdır. Bir dekoratör bağımsız değişkeni değiştirildiğinde `catalog check` sıfırdan farklı kodla çıkar.
+
+## Kabul (13 Aralık 2026)
+
+Depo sahibi bu kararı 13 Aralık 2026'da kabul etti. Uygulamadaki karşılığı: depoda izlenen `catalog.json` yoktur (`git ls-files`, 13 Aralık 2026); CI'daki temiz kurulum işi kataloğu kurulu paketten üretir, denetler ve iki dağıtımınkini karşılaştırır (`tools/check_install.py`). Kataloğun sürümde wheel'in `resources/` dizinine konması **henüz uygulanmadı**; bu kabul o adımı ilk sürüm hazırlığına bırakır.

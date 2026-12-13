@@ -282,3 +282,20 @@ Yukarıdaki ölçümde yedi çıktının hepsinin raporunda `positive_gaussian_r
 | `observe_calls` | 0 / 7 | evet | 0,268 s |
 
 Fark (−%9,8) bu makinede gürültüden ayrılmıyor. Eksiklik ölçütü, pilotun kendi `sys.setprofile` ölçümüdür (`hidden_calls`); YKN'nin gözlemi bu ölçümden ayrı bir yoldan (`sys.monitoring`) yapılır. `trace_complete` değişmedi: `opaque_call` ve saflık bildirimi eksikliği nedenleri sürüyor; gözlem yalnızca hangi yöntemlerin çalıştığını söyler, veri akışını söylemez.
+
+## Bağımsız P4.2 ölçümü nasıl koşulur (ADR-0012)
+
+Depo sahibi düzenlemeleri kendisi yazacağını 13 Aralık 2026'da belirtti. Yol:
+
+1. `benchmarks/p42_independent_edits.template.json` dosyasını `benchmarks/p42_independent_edits.json` olarak kopyalayın, `instructions` alanını silin ve 10–20 tek işlevlik düzenleme yazın. Hangi çıktının etkileneceği yazılmaz; gerçek etkilenme yeniden yürütmeyle ölçülür.
+2. Dosyayı ölçümden **önce** commit edin. Koşu, commit edilmemiş ya da değiştirilmiş dosyayı reddeder.
+3. Ölçümü koşun:
+
+```text
+python benchmarks/uncertis_trace.py --uncertis <Uncertis kökü> --work <boş dizin> \
+    --catalog full --repeats 21 --dependencies both \
+    --edit-file benchmarks/p42_independent_edits.json --output <rapor>.json
+```
+
+Rapor `preregistration` (dosyanın commit'i ve SHA-256 özeti) ve `adr_0012` (kaçırma ve yanlış alarm oranları, `meets ADR-0012` ya da `fails ADR-0012`) alanlarını taşır. Değerlendirilen yol `static_revision.flagged.outputs`'tur: kullanıcının liste yazmadığı, eskimiş kanıt kuralının işaretlediği çıktılar. Sonuç ROADMAP'e P4.2 kararı olarak yazılır.
+

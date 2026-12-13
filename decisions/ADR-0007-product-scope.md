@@ -1,6 +1,6 @@
 # ADR-0007: Ürün adı ve kapsamı
 
-Durum: Ad kabul edildi, kapsam ve paket adı önerildi · Tarih: 2026-12-11 · Karar sahibi: depo sahibi
+Durum: Kabul edildi (ad 2026-12-11, kapsam ve paket adı 2026-12-13) · Tarih: 2026-12-11 · Karar sahibi: depo sahibi
 
 ## Karar
 
@@ -37,3 +37,7 @@ Tek sözlük, tek kimlik dilbilgisi ve tek enum bloğu kalır; tutarlılık dene
 ## Kabul testi
 
 `python tools/check_blueprint.py` 0 kusur verir; not türleri, dayanak türleri ve durum değerleri veri modeli, şema ve prototipte aynıdır.
+
+## Kabul (13 Aralık 2026)
+
+Depo sahibi bu kararı 13 Aralık 2026'da kabul etti. Kapsam ve paket adı da kabul edildi. Dağıtım adı `ykn`, yerel çalışma alanının dağıtım adı `ykn-workspace`tır; 13 Aralık 2026'da ikisi de PyPI'de kayıtlı değildi ([ADR-0001](ADR-0001-name-and-license.md)).

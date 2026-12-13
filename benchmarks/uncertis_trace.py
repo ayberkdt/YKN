@@ -48,6 +48,13 @@ roots of each copy:
     the ``symbol`` event on a graph whose helper functions are nodes with
     ``calls`` edges (``GraphBuilder.add_catalog(..., calls=...)``).
 
+Independent measurement (``--edit-file``, ADR-0012): the edits are read from
+a JSON file that someone other than the implementer wrote and committed
+before the run; the report records the file's commit and digest and compares
+``static_revision.flagged.outputs`` with the ADR-0012 thresholds (miss rate at
+most 10 %, false alarm rate at most 50 %). Ground truth still comes from
+re-execution, never from the file.
+
 A result is *flagged* when its status needs revalidation (not ``unaffected``
 or ``supported``) and *reached* when some event reaches it over graph edges.
 Timings depend on the machine; report them with the machine and Python
@@ -536,6 +543,84 @@ def without_listed(catalog: Mapping[str, Any]) -> dict[str, Any]:
     for entry in document["methods"]:
         entry["spec"].pop("x_dependency_files", None)
     return document
+
+
+ADR_0012: dict[str, Any] = {
+    "variant": "static_revision.flagged.outputs",
+    "max_miss_rate": 0.10,
+    "max_false_alarm_rate": 0.50,
+}
+EDIT_FIELDS = ("edit_id", "path", "symbol", "old", "new", "note")
+
+
+def load_edits(path: Path) -> tuple[Edit, ...]:
+    """Edits of an ``--edit-file``: ``{"author": str, "edits": [{edit_id, path, ...}]}``."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("author"), str) or not data["author"]:
+        raise ValueError(f"{path}: an object with a non-empty 'author' and 'edits'")
+    if set(data) != {"author", "edits"}:
+        raise ValueError(f"{path}: only the fields 'author' and 'edits' (remove the instructions)")
+    rows = data.get("edits")
+    if not isinstance(rows, list) or not rows:
+        raise ValueError(f"{path}: 'edits' is a non-empty list")
+    edits: list[Edit] = []
+    for number, row in enumerate(rows, 1):
+        if not isinstance(row, dict) or set(row) != set(EDIT_FIELDS):
+            raise ValueError(
+                f"{path}: edit {number} has exactly the fields {', '.join(EDIT_FIELDS)}"
+            )
+        if not all(isinstance(row[key], str) and row[key] for key in EDIT_FIELDS):
+            raise ValueError(f"{path}: edit {number}: every field is a non-empty string")
+        if row["old"] == row["new"]:
+            raise ValueError(f"{path}: edit {number}: 'old' and 'new' are the same")
+        edits.append(Edit(**{key: row[key] for key in EDIT_FIELDS}))
+    ids = [e.edit_id for e in edits]
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"{path}: edit ids repeat")
+    return tuple(edits)
+
+
+def preregistration(path: Path) -> dict[str, Any]:
+    """The commit that holds ``path`` unchanged; refuses an uncommitted or modified file."""
+    root = Path(__file__).resolve().parents[1]
+    rel = path.resolve().relative_to(root).as_posix()
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(root), *args], capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    commit = git("log", "-1", "--format=%H", "--", rel)
+    if not commit or git("status", "--porcelain", "--", rel):
+        raise ValueError(f"{rel}: commit the edit file before the run (ADR-0012)")
+    return {
+        "path": rel,
+        "commit": commit,
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    }
+
+
+def adr_0012_verdict(totals: Mapping[str, Mapping[str, int]]) -> dict[str, Any]:
+    """Compare the static, list-free path with the ADR-0012 thresholds."""
+    row = totals.get(ADR_0012["variant"])
+    if row is None:
+        return {**ADR_0012, "verdict": "not measured (run with --dependencies both)"}
+    affected, unaffected = row["tp"] + row["fn"], row["fp"] + row["tn"]
+    miss = row["fn"] / affected if affected else None
+    alarm = row["fp"] / unaffected if unaffected else None
+    if miss is None or alarm is None:
+        verdict = "undecided: the edits produced no affected or no unaffected output"
+    elif miss <= ADR_0012["max_miss_rate"] and alarm <= ADR_0012["max_false_alarm_rate"]:
+        verdict = "meets ADR-0012"
+    else:
+        verdict = "fails ADR-0012"
+    return {
+        **ADR_0012,
+        "counts": dict(row),
+        "miss_rate": miss,
+        "false_alarm_rate": alarm,
+        "verdict": verdict,
+    }
 
 
 def closure_facts(catalog: Mapping[str, Any], calls: CallIndex) -> dict[str, Any]:
@@ -1073,12 +1158,24 @@ def main(argv: list[str] | None = None) -> int:
         help="both: also the static call closure instead of the listed files",
     )
     parser.add_argument("--output", help="also write the JSON report here")
+    parser.add_argument(
+        "--edit-file",
+        help="committed JSON edits written by someone other than the implementer (ADR-0012)",
+    )
     parser.add_argument("--plain-only", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.plain_only:
         return plain_only(Path(args.plain_only))
     if args.repeats < 1:
         parser.error("--repeats must be at least 1")
+    registered: dict[str, Any] | None = None
+    if args.edit_file:
+        global EDITS
+        try:
+            EDITS = load_edits(Path(args.edit_file))
+            registered = preregistration(Path(args.edit_file))
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            parser.error(str(exc))
     source = find_uncertis(args.uncertis)
     if source is None:
         print("Uncertis tree not found (--uncertis or YKN_UNCERTIS_ROOT)", file=sys.stderr)
@@ -1173,6 +1270,9 @@ def main(argv: list[str] | None = None) -> int:
             plain,
             static=args.dependencies == "both",
         )
+        if registered is not None:
+            report["preregistration"] = registered
+            report["adr_0012"] = adr_0012_verdict(report["impact"]["totals"])
     text = json.dumps(report, indent=1, sort_keys=False)
     print(text)
     if args.output:

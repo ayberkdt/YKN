@@ -1,6 +1,6 @@
 # ADR-0008: Notlar dosyadır, dizin türevdir
 
-Durum: Önerildi · Tarih: 2026-12-11 · Karar sahibi: depo sahibi
+Durum: Kabul edildi (2026-12-13) · Tarih: 2026-12-11 · Karar sahibi: depo sahibi
 
 ## Bağlam
 
@@ -31,3 +31,7 @@ Eşzamanlı yazma Git'in birleştirme kurallarına kalır; tek kullanıcı için
 ## Kabul testi
 
 Dizin silinip yeniden kurulduğunda bütün sorgular aynı yanıtı verir. Bir not dosyası elle bozulduğunda `check` kusuru dosya adıyla bildirir.
+
+## Kabul (13 Aralık 2026)
+
+Depo sahibi bu kararı 13 Aralık 2026'da kabul etti. Uygulamadaki karşılığı: notlar Git'teki dosyalardır; `src/ykn/memory/index.py` SQLite dizinini bu dosyalardan yeniden kurar. Rust çalışma alanının ayrı depolama kararı [ADR-0010](ADR-0010-native-workspace.md) içindedir; bu kabul onu değiştirmez.

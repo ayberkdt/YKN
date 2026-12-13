@@ -1,6 +1,6 @@
 # ADR-0002: Kütüphaneler SDK'ya nasıl bağlanır
 
-Durum: Önerildi · Tarih: 2026-12-10
+Durum: Kabul edildi (2026-12-13) · Tarih: 2026-12-10 · Karar sahibi: depo sahibi
 
 ## Bağlam
 
@@ -37,3 +37,7 @@ Yalnızca M2: bağımlılıksız kütüphaneleri dışarıda bırakır ve döng�
 ## Kabul testi
 
 Aynı örnek paket üç kiple işaretlenir; üç katalog, kip alanı dışında bayt bayt aynıdır. M1 paketi SDK kurulu olmayan temiz bir ortamda içe aktarılır ve testleri geçer. Dekoratörlü ve dekoratörsüz içe aktarma süresi ile sıcak yol süresi ölçülür ve raporlanır.
+
+## Kabul (13 Aralık 2026)
+
+Depo sahibi bu kararı 13 Aralık 2026'da kabul etti. Uygulamadaki karşılığı: M0 yan bildirimleri ve M1 shim'i katalog derlemesi okur (`src/ykn/catalog/`); yayımlanmış shim sürümleri `src/ykn/resources/known_shims.json` dosyasındadır ve `ykn doctor` kopyalanan shim'i bunlarla karşılaştırır.
