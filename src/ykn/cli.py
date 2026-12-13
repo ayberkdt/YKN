@@ -85,7 +85,11 @@ project code, and is not tracked in Git (ADR-0003); its default path is
   ``schemas/find_response.schema.json``; only ``compatible`` ones unless asked,
   and ``unknown`` never yields ``compatible`` (gate G2). A stale catalog is a
   ``catalog_stale`` warning; a catalog that fails its own digest is ``2``.
-* ``method show ID [--detail SECTIONS]`` and ``method compare A B``.
+  The catalog is also rebuilt from the sources and its digest compared (a
+  hand-edited catalog with a recomputed digest is a ``catalog_stale`` warning
+  too); ``--no-rebuild-check`` skips that rebuild.
+* ``method show ID [--detail SECTIONS]`` and ``method compare A B``, with the
+  same ``--no-rebuild-check``.
 
 Evidence (ROADMAP P3, provenance/04_evidence.md, architecture/02_sdk_design.md):
 
@@ -1084,7 +1088,35 @@ def _open_catalog(args: argparse.Namespace) -> tuple[Catalog, list[str]]:
                 "catalog_stale: " + "; ".join(changes) + "; answers come from the catalog file "
                 "(run 'ykn catalog build' or read the code)"
             )
+        elif not getattr(args, "no_rebuild_check", False):
+            # Equal input digests do not show that the methods in the file came from
+            # those inputs: a hand-edited catalog can carry a recomputed digest.
+            warnings.extend(_rebuild_warnings(catalog, inputs))
     return catalog, [_clip(w) for w in warnings]
+
+
+def _rebuild_warnings(catalog: Catalog, inputs: Any) -> list[str]:
+    """``catalog_stale`` when a rebuild from the sources does not give the catalog's digest."""
+    result = build_catalog(
+        inputs.sources,
+        settings=inputs.settings,
+        sidecars=inputs.sidecars,
+        references=inputs.references,
+        reference_digests=inputs.reference_digests,
+        diagnostics=inputs.diagnostics,
+    )
+    if result.catalog is None:
+        return [
+            "catalog_stale: the sources no longer build (conflicting declarations); "
+            "answers come from the catalog file (run 'ykn catalog build')"
+        ]
+    if result.catalog["digest"] != catalog.digest:
+        return [
+            "catalog_stale: the catalog does not match a rebuild from the sources "
+            f"({catalog.digest} against {result.catalog['digest']}); it may have been edited by "
+            "hand; answers come from the catalog file (run 'ykn catalog build' or read the code)"
+        ]
+    return []
 
 
 def _require(text: str) -> tuple[str, bool | int | str]:
@@ -1639,6 +1671,15 @@ def build_parser() -> argparse.ArgumentParser:
     def config_option(sub: argparse.ArgumentParser) -> None:
         sub.add_argument("--config", default=None, metavar="FILE", help="default: ./pyproject.toml")
 
+    def rebuild_option(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument(
+            "--no-rebuild-check",
+            action="store_true",
+            help="skip rebuilding the catalog from the sources to compare digests "
+            "(faster on large trees; a hand-edited catalog with a recomputed digest "
+            "is then not noticed)",
+        )
+
     def plain(sub: argparse.ArgumentParser, name: str, handler: Any) -> None:
         sub.add_argument("--json", action="store_true", help="print one JSON response")
         sub.set_defaults(handler=handler, name=name)
@@ -1827,6 +1868,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--cursor", default=None, help="next_cursor of the previous page")
     catalog_option(sub, "catalog file")
     config_option(sub)
+    rebuild_option(sub)
     plain(sub, "method find", _cmd_method_find)
     text = "one method's contract, section by section"
     sub = actions.add_parser("show", help=text, description=text)
@@ -1839,6 +1881,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     catalog_option(sub, "catalog file")
     config_option(sub)
+    rebuild_option(sub)
     plain(sub, "method show", _cmd_method_show)
     text = "differences between two methods' contracts (no ranking)"
     sub = actions.add_parser("compare", help=text, description=text)
@@ -1846,6 +1889,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("b", metavar="METHOD_ID")
     catalog_option(sub, "catalog file")
     config_option(sub)
+    rebuild_option(sub)
     plain(sub, "method compare", _cmd_method_compare)
 
     text = (
@@ -1983,6 +2027,21 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def use_utf8_streams() -> None:
+    """Write stdout and stderr as UTF-8, whatever the console code page is.
+
+    Agents read the output through pipes, where Windows defaults to the ANSI
+    code page (cp1254 for Turkish) and a note holding a Greek letter would crash
+    ``--json``. Streams that already are UTF-8, or that cannot be
+    reconfigured (a test capture object), are left alone.
+    """
+    for stream, errors in ((sys.stdout, "strict"), (sys.stderr, "backslashreplace")):
+        reconfigure = getattr(stream, "reconfigure", None)
+        encoding = getattr(stream, "encoding", None) or ""
+        if reconfigure is not None and encoding.lower().replace("-", "") != "utf8":
+            reconfigure(encoding="utf-8", errors=errors)
+
+
 def main(
     argv: Sequence[str] | None = None,
     *,
@@ -1994,6 +2053,7 @@ def main(
     ``transport`` and ``today`` replace the network transport and the clock
     of ``refs verify`` (tests inject a fake; no test reaches the network).
     """
+    use_utf8_streams()
     arguments = sys.argv[1:] if argv is None else list(argv)
     if arguments[:1] == ["memory"]:
         from importlib import import_module

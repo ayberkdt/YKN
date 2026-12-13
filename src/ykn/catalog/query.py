@@ -20,7 +20,8 @@ the caller's ``require`` entries (provenance/02_contracts.md):
 gives ``compatible`` (gate G2). Under the strict default only ``compatible``
 candidates are listed; ``include_conditional`` and ``include_incompatible``
 add the others, which sort after them. Claims are reported ``unsupported``:
-there is no evidence store before phase P3, so no requirement can be met.
+discovery reads the catalog only and does not consult the evidence store, so no
+requirement is met here (``ykn evidence audit`` judges claims).
 
 Order (lexicographic, no single score): unmet ``require`` entries (failed,
 then unknown), match class, number of supported claims, relevance (exact
@@ -306,8 +307,8 @@ def find_methods(
         )
     if ordered:
         warnings.append(
-            "claims are unsupported: there is no evidence store before phase P3; "
-            "a match class rests on declared metadata, not on evidence"
+            "claims are unsupported here: discovery does not consult the evidence store "
+            "(run 'ykn evidence audit'); a match class rests on declared metadata, not on evidence"
         )
     return FindPage(tuple(page), len(ordered), excluded, following, tuple(warnings))
 

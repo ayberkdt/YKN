@@ -41,6 +41,7 @@ from ykn._core.config import POLICIES, ConfigError, ProjectConfig, check_relativ
 from ykn._core.diagnostics import Diagnostic, sort_diagnostics
 from ykn._core.enums import Relation, Review, ReviewerIndependence
 from ykn._core.identifiers import IdKind, is_valid
+from ykn._core.links import is_link
 from ykn.citations.store import ReferenceStore, load_references, read_json_file
 
 __all__ = [
@@ -192,7 +193,7 @@ def expand_sidecars(root: Path, patterns: Iterable[str], found: list[Diagnostic]
         check_relative("sidecars", pattern)
         for path in root.glob(pattern):
             rel = path.relative_to(root).as_posix()
-            if path.is_symlink():
+            if is_link(path):
                 found.append(
                     Diagnostic("SE1003", "error", rel, None, "symbolic link is not followed")
                 )

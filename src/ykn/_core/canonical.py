@@ -116,10 +116,41 @@ def _reject_constant(name: str) -> Any:
     raise SchemaError(f"nonfinite JSON number: {name}", code="SE1002")
 
 
-def loads_strict(text: str | bytes) -> Any:
-    """Parse JSON, rejecting duplicate keys and ``NaN``/``Infinity`` (``SE1002``).
+def _lone_surrogate(value: Any) -> bool:
+    """True if any string or key of a parsed document holds a lone surrogate."""
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            if any("\ud800" <= char <= "\udfff" for char in item):
+                return True
+        elif isinstance(item, dict):
+            stack.extend(item.keys())
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+    return False
 
-    Malformed JSON raises :class:`json.JSONDecodeError` (a ``ValueError``).
-    Keys are compared as written; NFC collisions are caught by :func:`normalize`.
+
+def loads_strict(text: str | bytes) -> Any:
+    """Parse JSON, rejecting duplicate keys, ``NaN``/``Infinity`` and lone surrogates.
+
+    The three refusals, an integer beyond Python's digit limit and a lone
+    surrogate code point (``"\\ud800"``, which cannot be encoded as UTF-8) raise
+    :class:`SchemaError` (``SE1002``). Malformed JSON raises
+    :class:`json.JSONDecodeError` (a ``ValueError``). Keys are compared as
+    written; NFC collisions are caught by :func:`normalize`.
     """
-    return json.loads(text, object_pairs_hook=_no_duplicates, parse_constant=_reject_constant)
+    try:
+        document = json.loads(
+            text, object_pairs_hook=_no_duplicates, parse_constant=_reject_constant
+        )
+    except json.JSONDecodeError:
+        raise
+    except ValueError as exc:  # int() digit limit; SchemaError is handled by callers
+        if isinstance(exc, SchemaError):
+            raise
+        raise SchemaError(f"number is too large to read: {exc}", code="SE1002") from exc
+    if _lone_surrogate(document):
+        raise SchemaError("lone surrogate code point in a JSON string", code="SE1002")
+    return document

@@ -15,6 +15,7 @@ from ykn.citations.store import (
     MAX_REFERENCE_FILE_BYTES,
     load_references,
     normalize_doi,
+    normalize_isbn,
     validate_reference,
 )
 
@@ -215,3 +216,56 @@ def test_reference_link_is_rejected(tmp_path: Path) -> None:
     target.write_text("[]", encoding="utf-8")
     (tmp_path / "link.json").symlink_to(target)
     assert codes(tmp_path, "link.json") == ["SE1003"]
+
+
+# --- ISBN-10 and ISBN-13 of one book ---
+
+
+def isbn_ref(reference_id: str, isbn: str) -> dict[str, Any]:
+    return {
+        "schema_version": "1.0",
+        "reference_id": reference_id,
+        "kind": "book",
+        "title": "Same book",
+        "authors": ["A. Author"],
+        "year": 1990,
+        "identifiers": {"isbn": isbn},
+        "bibliographic_check": {"status": "unchecked", "checked_at": None, "source": None},
+    }
+
+
+def test_isbn_normalisation() -> None:
+    assert normalize_isbn("0-306-40615-2") == "9780306406157"
+    assert normalize_isbn("978-0-306-40615-7") == "9780306406157"
+    assert normalize_isbn("080442957x") == "9780804429573"
+    # A wrong check digit is compared as written, never converted.
+    assert normalize_isbn("0-306-40615-3") == "0306406153"
+
+
+def test_isbn10_and_isbn13_of_one_book_conflict(tmp_path: Path) -> None:
+    path = tmp_path / "refs.json"
+    path.write_text(
+        json.dumps(
+            [
+                isbn_ref("REF-A-1990-X", "0-306-40615-2"),
+                isbn_ref("REF-B-1990-X", "978-0-306-40615-7"),
+            ]
+        ),
+        encoding="utf-8",
+    )
+    store = load_references(tmp_path, ["refs.json"])
+    assert [d.code for d in store.diagnostics] == ["SE2006"]
+
+
+def test_different_isbns_do_not_conflict(tmp_path: Path) -> None:
+    path = tmp_path / "refs.json"
+    path.write_text(
+        json.dumps(
+            [
+                isbn_ref("REF-A-1990-X", "0-306-40615-2"),
+                isbn_ref("REF-B-1990-X", "978-0-804-42957-3"),
+            ]
+        ),
+        encoding="utf-8",
+    )
+    assert load_references(tmp_path, ["refs.json"]).diagnostics == ()
