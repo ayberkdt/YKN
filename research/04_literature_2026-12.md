@@ -41,13 +41,13 @@ Ders: kaynak bağlantısı okunmadıysa `pending` kalır (SSS-AGT-001). Bu kural
 
 Kanewala ve Bieman ([arXiv 1804.01954](https://ar5iv.labs.arxiv.org/html/1804.01954)) **[doğrulandı, kısmen]**: bilimsel yazılım testinin zorlukları arasında kâhin (oracle) sorunu sayılıyor. Özette "yaygın" sözcüğü ve bir sıklık ölçüsü görülmedi. Bağımsız yazılmış ikinci bir programın (sözde kâhin) uyuşmazlıkta hangisinin hatalı olduğunu söyleyemediği iddiası tarayan ajanın raporunda var, ama yeniden açılan metinde birebir bulunamadı **[açıldı]**.
 
-YKN'ye etkisi: tek bir kayıt asla iki kaydı birleştirmez ve bir uyuşmazlık `failed` ya da `review_required` olur, "doğru olan şu" denmez. Metamorfik ilişki ve sözde kâhin için ayrı kanıt biçimleri henüz yok (aşağıda "yapılmayanlar").
+YKN'ye etkisi: tek bir kayıt asla iki kaydı birleştirmez ve bir uyuşmazlık `failed` ya da `review_required` olur, "doğru olan şu" denmez. Metamorfik ilişki ve sözde kâhin için ayrı kanıt biçimleri yok. Property ve metamorfik testler [SSS-TST-001](../standards/03_testing_vv.md)'de `code_test` türüne bağlı. Örneklenen her girdi kapsamda tek nokta sayılıyor ve bu doğru. Ayrı bir biçim kapsama yeni bir anlam eklemez (aşağıda "yapılmayanlar").
 
 ### Mutasyon testi sayısal kodda tolerans istiyor
 
 Hook ve Kelly (2009) ile Wu ve Mitchell (NSV@CAV 2019) **[özet]**: sayısal kodda mutantın sonucu bir toleransla karşılaştırılmalı; tolerans içindeki fark "fark edilmedi" ile aynı şey değil. Eşdeğer mutant sorunu genel olarak karar verilemez **[özet]**.
 
-YKN'de: `adequacy` eşdeğerliğe karar vermez ve hayatta kalanı "test boşluğu ya da eşdeğer" diye bildirir. Demo bunu gösteriyor: `0.5 → 0.5005` mutantı, sınırın bıraktığı paydan küçük bir değişiklik. Tolerans bandı eklemek, kaynağı tam metinden okunana kadar ertelendi.
+YKN'de: `adequacy` eşdeğerliğe karar vermez ve hayatta kalanı "test boşluğu ya da eşdeğer" diye bildirir. Demo bunu gösteriyor: `0.5 → 0.5005` mutantı, sınırın bıraktığı paydan küçük bir değişiklik. Tolerans bandı (mutant çıktısını bir toleransla kıyaslamak) eklenmedi; kaynaklar tam metinden okunmadı. Bunun yerine `--sensitivity` (14 Aralık) tolerans varsaymadan ölçüm yapar: hayatta kalan katsayı mutantını %1 ve %10 kaydırır ve testlerin hangisini fark ettiğini yazar. Demo'da %10'u fark ediyor, %1'i etmiyor ([ADR-0016 eki](../decisions/ADR-0016-mutation-adequacy.md)).
 
 ### Doğrulama alanı dışı ayrı bir durum
 
@@ -88,8 +88,8 @@ Dördü de `not validated`: bir ajanın bu araçlarla daha az hata yaptığı ö
 
 ## Yapılmayanlar ve nedenleri
 
-- **Metamorfik ilişki ve sözde kâhin kanıt biçimleri.** Kanıt türü listesini değiştirir; ADR ister. Kâhin sorununun kaynağı kısmen doğrulandı.
-- **Mutasyonda tolerans bandı.** Kaynaklar yalnızca özetten görüldü.
+- **Metamorfik ilişki ve sözde kâhin kanıt biçimleri.** Gerek görülmedi: bu testler `code_test` olarak kaydediliyor ve kapsam anlamları `tested_points` ile aynı. Kâhin sorununun kaynağı kısmen doğrulandı.
+- **Mutasyonda tolerans bandı.** Kaynaklar yalnızca özetten görüldü. Yerine ölçüme dayalı duyarlılık eşiği eklendi (`--sensitivity`).
 - **Karar etkisi ve sonuç ağırlığına göre plan sıralaması (V&V 40).** Kaynak özetten; ağırlıklar kullanıcının kararı.
 - **Atıfların ağdan denetlenmesi.** Ağ erişimi ve gizlilik kararı ister.
 - **Çiftli (pairwise) senaryo üretici.** Hedef kapsam bugün tam çarpımdır; çiftli kapsamı "kapsandı" saymak kapsam iddiasını değiştirir.
