@@ -40,6 +40,7 @@ from typing import Any, Final
 
 from ykn._core.canonical import loads_strict
 from ykn._core.enums import Conformance
+from ykn._core.links import is_link
 from ykn.adapters.prov import PROV_CHECKS, PROV_PROFILE, check_prov, to_prov
 from ykn.adapters.rocrate import (
     METADATA_FILE,
@@ -340,7 +341,7 @@ def read_package(directory: Path) -> PackageContents:
             continue
         listed.add(name)
         path = directory / name
-        if path.is_symlink() or not path.is_file():
+        if is_link(path) or not path.is_file():
             problems.append(f"{name} is missing")
             continue
         if path.stat().st_size > MAX_PACKAGE_FILE_BYTES:

@@ -46,6 +46,7 @@ from typing import Any, Final
 
 from ykn._core.canonical import loads_strict
 from ykn._core.errors import SchemaError
+from ykn._core.links import is_link
 from ykn.citations.store import Reference, json_depth, normalize_doi
 
 __all__ = [
@@ -325,7 +326,7 @@ def _read_cache(
 ) -> tuple[str, ExternalRecord | None, str] | None:
     """A fresh cached answer ``(found | not_found, record, retrieved_at)``, or ``None``."""
     try:
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_RESPONSE_BYTES:
+        if is_link(path) or not path.is_file() or path.stat().st_size > MAX_RESPONSE_BYTES:
             return None
         entry = loads_strict(path.read_bytes().decode("utf-8"))
         if not isinstance(entry, dict) or entry.get("schema_version") != CACHE_SCHEMA_VERSION:
