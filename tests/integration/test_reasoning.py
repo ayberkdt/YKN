@@ -111,6 +111,41 @@ MODULE = (
         MEAN_M,
         [_full("u", "s.one", "m", "[3]"), _full("v", "s.two", "m", "[4]")],
     )
+    # a symbol repeated in one input (a square matrix) takes one size (external review)
+    + _method("rect", "cp.mat.src", [], MEAN_M, [_full("m", "s.mat", "m", "[2, 3]")])
+    + _method("sq3", "cp.mat.src", [], MEAN_M, [_full("m", "s.mat", "m", "[3, 3]")])
+    + _method("symsq", "cp.mat.src", [], MEAN_M, [_full("m", "s.mat", "m", '["r", "c"]')])
+    + _method("square", "cp.mat.sink", [], [_full("c", "s.mat", "m", '["n", "n"]')], MEAN_OUT_M)
+    # two outputs could feed input a; only one agrees with b on k, in either order
+    + _method(
+        "orda",
+        "cp.ord.src",
+        [],
+        MEAN_M,
+        [
+            _full("p", "s.cov", "m", "[3]"),
+            _full("q", "s.cov", "m", "[4]"),
+            _full("w", "s.two", "m", "[4]"),
+        ],
+    )
+    + _method(
+        "ordb",
+        "cp.ord.src",
+        [],
+        MEAN_M,
+        [
+            _full("q", "s.cov", "m", "[4]"),
+            _full("p", "s.cov", "m", "[3]"),
+            _full("w", "s.two", "m", "[4]"),
+        ],
+    )
+    + _method(
+        "pick",
+        "cp.ord.sink",
+        [],
+        [_full("a", "s.cov", "m", '["k"]'), _full("b", "s.two", "m", '["k"]')],
+        MEAN_OUT_M,
+    )
     + '\n@scientific_method("rs.m.bare", operation="uq.mean.propagate")\ndef bare(x):\n'
     "    return x\n"
 )
@@ -466,3 +501,27 @@ def test_trace_assumptions_follow_the_lineage(
     assert [r["condition_id"] for r in doc["conditions"]] == ["C.samples"]
     code, doc = _json(capsys, "trace", "assumptions", run, "nope")
     assert code != ExitCode.OK
+
+
+def test_a_square_input_does_not_take_a_rectangular_output(catalog: Any) -> None:
+    # external review, 13 Dec 2026: [2, 3] into [n, n] was compatible
+    found = compose(catalog, "rs.m.rect", "rs.m.square")
+    assert found["pairs"][0]["checks"]["shape"] == "fail"
+    assert found["status"] == "incompatible"
+    assert compose(catalog, "rs.m.sq3", "rs.m.square")["status"] == "compatible"
+    # [r, c] into [n, n]: the output's axes may or may not be equal
+    symbolic = compose(catalog, "rs.m.symsq", "rs.m.square")
+    assert symbolic["pairs"][0]["checks"]["shape"] == "unknown"
+    assert symbolic["status"] == "conditional"
+
+
+def test_the_decision_does_not_depend_on_the_order_of_the_outputs(catalog: Any) -> None:
+    # external review, 13 Dec 2026: the first match of a was kept, then k clashed with b
+    first = compose(catalog, "rs.m.orda", "rs.m.pick")
+    second = compose(catalog, "rs.m.ordb", "rs.m.pick")
+    assert first["status"] == second["status"] == "compatible"
+    assert first["chosen"] == second["chosen"] == {"a": "q", "b": "w"}
+    assert [(p["output"], p["chosen"]) for p in first["pairs"] if p["input"] == "a"] == [
+        ("p", False),
+        ("q", True),
+    ]

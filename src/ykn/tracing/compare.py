@@ -179,7 +179,12 @@ def compare_runs(
             outcome, why = "undetermined", "output missing from one run"
         elif a is None or b is None:
             outcome, why = "undetermined", "no digest recorded (sensitive, too large or opaque)"
-        elif again is not None and again.get(name) != a:
+        elif again is not None and name not in again:
+            # not measured in the repeat: says nothing about determinism
+            outcome, why = "undetermined", "output missing from the repeat run"
+        elif again is not None and again[name] is None:
+            outcome, why = "undetermined", "no digest recorded in the repeat run"
+        elif again is not None and again[name] != a:
             outcome, why = "nondeterministic", "a repeat of the unchanged code gave another digest"
         elif a == b:
             outcome, why = "unchanged", "same digest"

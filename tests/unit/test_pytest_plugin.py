@@ -340,3 +340,63 @@ def test_the_plugin_loads_with_dash_p_in_a_fresh_interpreter(
     assert [e.evidence.outcome for _, e in EvidenceLog(project).read().events if e.evidence] == [
         "pass"
     ]
+
+
+OBSERVED = """
+import pytest
+from ykn.evidence.pytest_plugin import observe
+
+CLAIM = "pkg.arith.double#exact"
+
+@pytest.mark.ykn_claim(CLAIM, scope={"x": {"points": [1, 2, 3]}, "dtype": {"set": ["f8"]}})
+def test_runs_two_of_three():
+    for x in (1, 2, 7):
+        observe("x", x)
+    observe("seed", 4)
+
+@pytest.mark.ykn_claim(CLAIM, scope={"x": {"points": [1, 2]}})
+def test_runs_none_declared():
+    observe("x", 9)
+
+@pytest.mark.ykn_claim(CLAIM, scope={"x": {"points": [1, 2]}})
+def test_reports_nothing():
+    pass
+"""
+
+
+def test_a_record_holds_only_the_declared_values_the_test_observed(
+    project: Path, pytester: pytest.Pytester
+) -> None:
+    (project / "test_claims.py").write_text(OBSERVED, encoding="utf-8")
+    result = pytester.runpytest(*PLUGIN, "--ykn-evidence")
+    result.assert_outcomes(passed=3)
+    result.stdout.fnmatch_lines(["*scope narrowed to the observed values: *two_of_three*"])
+    records = _records(project)
+    # 3 was declared but not run: dropped; 7 was run but not declared: never added
+    assert dict(records["test_runs_two_of_three"].scope) == {
+        "x": {"points": (1, 2)},
+        "dtype": {"set": ("f8",)},
+    }
+    # nothing declared was run: the record says nothing about x (unknown, not covered)
+    assert dict(records["test_runs_none_declared"].scope) == {}
+    assert dict(records["test_reports_nothing"].scope) == {"x": {"points": (1, 2)}}
+    record = records["test_runs_two_of_three"]
+    data = (project / str(record.artifact_uri)).read_bytes()
+    assert mismatch(record, data) is None
+    artifact = json.loads(data)
+    assert artifact["declared_scope"]["x"] == {"points": [1, 2, 3]}
+    assert artifact["scope_check"] == {
+        "not_observed": {"x": [3]},
+        "not_declared": {"x": [7]},
+        "undeclared_dimensions": ["seed"],
+    }
+
+
+def test_observe_outside_a_recording_does_nothing_and_checks_its_input() -> None:
+    from ykn.evidence.pytest_plugin import observe
+
+    observe("x", 1)  # no recorder: a no-op
+    with pytest.raises(ValueError, match="JSON scalar"):
+        observe("x", [1, 2])
+    with pytest.raises(ValueError, match="nonempty"):
+        observe("", 1)

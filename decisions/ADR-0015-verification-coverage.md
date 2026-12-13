@@ -53,15 +53,26 @@ Eksik olan, hedef kapsamı senaryolara bölüp her senaryoyu hangi kaydın, hang
 5. **Tek yüzde yok.** Tek bir kapsam yüzdesi ya da güvenilirlik puanı üretilmez. `covered` "doğrulandı" demek değildir. Bir noktadaki geçen test komşu noktalar hakkında bir şey söylemez.
 6. **Boşluk türleri ayrıdır.** `verification gaps` yalnızca kanıt boşluğu verir. Depo ve kaynakça boşluklarını `ykn scan` verir. Literatür boşluğu YKN'nin söyleyebileceği bir şey değildir.
 
-## Uygulanmayanlar (F1–F7'nin geri kalanı)
+## Ek: aynı turda eklenenler
 
-- Beyan edilen ile gözlenen test kapsamının ayrımı: pytest eklentisi `scope`'u işaretçiden alır, testin gerçekten çalıştırdığı girdileri ölçmez.
-- Bilimsel mutasyon testi ve test yeterliliği (F2).
-- Doğrulama çizgesinin yeni ilişkileri (F3).
-- Boşluklardan test planına bağlantı (F5): `design plan` hâlâ kullanıcının yazdığı hipotez ve deneyleri alır.
-- Gerçek bir projede ölçüm (F7).
+- **Senaryo başına gereksinim.** Her senaryoda iddianın kendi kanıt gereksinimi, o senaryoyu kapsayan kayıtlarla karşılanıyor mu (`requirement_met`), karşılanmıyorsa eksik olan en küçük tür kümeleri (`missing`).
+- **`ykn verification explain --claim ID [--at AD=DEĞER]`.** Her kaydın senaryoyu neden kapsadığını ya da kapsamadığını boyut boyut verir; denetimin saymadığı kaydın nedenini de yazar.
+- **`ykn verification plan` (F5).** Boşlukları kapatacak adımlar, ucuzdan pahalıya:
+  1. başarısız kaydı incele;
+  2. eskimiş kaydı yeniden koş (`refresh_stale`): eksik türden bir kayıt var ve senaryoya uyardı, ama kodun başka bir sürümüne karşı alınmış ya da testi değişmiş. Bu adım F7 ölçümünden sonra eklendi; Uncertis'te boşlukların 11'inden 10'u bu türdendi ve `plan` hepsine "yeni kanıt" diyordu;
+  3. boyutu yazılmamış kaydı yeniden kaydet;
+  4. yeni kanıt üret: senaryolar listelenen değerlerle en az kapsama birleştirilir, asla aralığa genişletilmez;
+  5. bölge bağımsız inceleme.
 
-Bu kalemlerin her biri ayrı karar ister. Ölçüm protokolü ve kabul eşikleri sonuçlardan önce yazılmalıdır.
+  Türler iddianın gereksiniminden gelir. Adım, kanıtın geçeceğini söylemez.
+- **`ykn verification graph [--dot]` (F3).** Yöntem, iddia, senaryo ve kayıt düğümleri. Kenar türleri: `asserts`, `targets`, `covers`, `contradicts`, `may_cover`, `supports_method`. Her kenar tek bir kayda aittir.
+- **Beyan edilen ve gözlenen kapsam.** pytest eklentisinin `observe(ad, değer)` işlevi testin gerçekten koştuğu değeri bildirir. Kayıt kapsamı gözlenen beyan değerlerine daraltılır, hiç gözlenmeyen boyut düşer, kapsam genişletilmez. Fark ham dosyada `scope_check` alanında durur.
+- **Mutasyonla test yeterliliği (F2).** Ayrı karar: [ADR-0016](ADR-0016-mutation-adequacy.md).
+
+## Uygulanmayanlar
+
+- **Gerçek bir projede ölçüm (F7).** Ölçüm protokolü ve kabul eşikleri sonuçlar görülmeden yazılmalı; ölçümü üreten ile değerlendiren ayrı olmalı (SSS-AGT-004).
+- **Bilgi kazancıyla plan sıralaması.** `plan`, maliyeti ve bilgi kazancını tahmin etmez; adımları türüne göre sıralar. `design plan` ile birleştirmek için kullanıcının olasılıkları gerekir.
 
 ## Kabul testi
 
@@ -71,4 +82,9 @@ Bu kalemlerin her biri ayrı karar ister. Ölçüm protokolü ve kabul eşikleri
 - sertifikalı sınır kendi aralığını kapsar;
 - noktalar aralığı kapsamaz;
 - başarısız, bayat ve boyutu eksik kayıtlar doğru durumu verir;
-- metin çıktısı yalnızca kapsanmayanları gösterir.
+- metin çıktısı yalnızca kapsanmayanları gösterir;
+- `explain` kaydı dışarıda bırakan boyutu söyler;
+- `plan` önce başarısızlığı, sonra eskimiş kaydı, sonra boyut eksiğini listeler ve noktaları genişletmeden birleştirir;
+- çizgede kayıt ve senaryo başına tek kenar vardır.
+
+`tests/unit/test_pytest_plugin.py`: kayıt yalnızca gözlenen beyan değerlerini tutar.

@@ -29,6 +29,7 @@ Condition logic keeps the explicit unknown (:mod:`ykn.contracts.logic`).
 
 from __future__ import annotations
 
+import itertools
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -408,7 +409,10 @@ def _shape(a: Sequence[str | int], b: Sequence[str | int]) -> tuple[str, dict[st
 
     A symbolic axis of the input takes whatever size the output has there
     (``pass``); the names of two methods' symbols mean nothing to each other.
-    A fixed input size against a symbolic output axis is ``unknown``.
+    A symbol repeated in the input (``[n, n]``, a square matrix) takes one
+    size: two different fixed sizes fail, two output axes that may differ are
+    ``unknown``. A fixed input size against a symbolic output axis is
+    ``unknown``.
     """
     if len(a) != len(b):
         return Check.FAIL.value, {}
@@ -416,8 +420,14 @@ def _shape(a: Sequence[str | int], b: Sequence[str | int]) -> tuple[str, dict[st
     bound: dict[str, str | int] = {}
     for x, y in zip(a, b, strict=True):
         if isinstance(y, str):
-            out.append(Check.PASS)
-            bound.setdefault(y, x if isinstance(x, int) else f"out:{x}")
+            size = x if isinstance(x, int) else f"out:{x}"
+            held = bound.setdefault(y, size)
+            if held == size:
+                out.append(Check.PASS)
+            elif isinstance(held, int) and isinstance(size, int):
+                out.append(Check.FAIL)
+            else:
+                out.append(Check.UNKNOWN)
         elif isinstance(x, int):
             out.append(Check.PASS if x == y else Check.FAIL)
         else:
@@ -440,6 +450,8 @@ def _pair(source: Port, target: Port) -> dict[str, Any]:
 
 
 _RANK: Final = {Check.PASS.value: 0, Check.UNKNOWN.value: 1, Check.FAIL.value: 2}
+#: Most assignments of outputs to inputs :func:`compose` tries (then: best match per input).
+MAX_ASSIGNMENTS: Final = 4096
 
 
 def _bind(chosen: Sequence[dict[str, Any]]) -> None:
@@ -459,6 +471,44 @@ def _bind(chosen: Sequence[dict[str, Any]]) -> None:
             pair["checks"]["shape"] = all_of([Check(pair["checks"]["shape"]), verdict]).value
             pair.setdefault("unbound", []).append(symbol)
         pair["status"] = all_of([Check(v) for v in pair["checks"].values()]).value
+
+
+def _assign(pairs: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], str]:
+    """The output each matched input takes, judged with the symbols bound jointly.
+
+    Every assignment (one candidate output per input) is tried, up to
+    :data:`MAX_ASSIGNMENTS`; the best has the fewest failing inputs, then the
+    fewest unsettled ones, then the smallest output names: never the order in
+    which the outputs were declared. Above the limit each input keeps its own
+    best match (``"per_input"``), which can miss a joint assignment that works.
+    """
+    candidates: dict[str, list[dict[str, Any]]] = {}
+    for pair in pairs:
+        candidates.setdefault(pair["input"], []).append(pair)
+    names = sorted(candidates)
+    for name in names:
+        candidates[name].sort(key=lambda p: (_RANK[p["status"]], p["output"]))
+    total = 1
+    for name in names:
+        total *= len(candidates[name])
+
+    def judged(choice: Sequence[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+        copies = [{**p, "checks": dict(p["checks"]), "_origin": p} for p in choice]
+        _bind(copies)
+        return {c["input"]: c for c in copies}
+
+    def score(found: dict[str, dict[str, Any]]) -> tuple[int, int, tuple[str, ...]]:
+        ranks = [_RANK[p["status"]] for p in found.values()]
+        return (ranks.count(2), ranks.count(1), tuple(found[n]["output"] for n in names))
+
+    if total > MAX_ASSIGNMENTS:
+        return judged([candidates[n][0] for n in names]), "per_input"
+    best = None
+    for choice in itertools.product(*(candidates[n] for n in names)):
+        found = judged(choice)
+        if best is None or score(found) < score(best):
+            best = found
+    return (best or {}), "exhaustive"
 
 
 def compose(
@@ -489,15 +539,14 @@ def compose(
     pairs = [
         _pair(out, inp) for inp in b.inputs for out in a.outputs if out.semantic == inp.semantic
     ]
-    best: dict[str, dict[str, Any]] = {}
-    for pair in pairs:
-        held = best.get(pair["input"])
-        if held is None or _RANK[pair["status"]] < _RANK[held["status"]]:
-            best[pair["input"]] = pair
-    _bind(list(best.values()))
+    best, searched = _assign(pairs)
     verdict = {name: pair["status"] for name, pair in best.items()}
+    chosen_ids = {id(p["_origin"]): p for p in best.values()}
+    pairs = [chosen_ids.get(id(p), p) for p in pairs]
     for pair in pairs:
-        del pair["_bound"]
+        pair["chosen"] = id(pair) in {id(c) for c in best.values()}
+        pair.pop("_bound", None)
+        pair.pop("_origin", None)
     fed = {i for i, v in verdict.items() if v == Check.PASS.value}
     maybe = {i for i, v in verdict.items() if v == Check.UNKNOWN.value}
     failed = {i for i, v in verdict.items() if v == Check.FAIL.value}
@@ -534,6 +583,8 @@ def compose(
         "inputs_unsettled": sorted(maybe),
         "inputs_failed": sorted(failed),
         "inputs_external": external,
+        "chosen": {name: pair["output"] for name, pair in sorted(best.items())},
+        "assignment_search": searched,
         "conditions": sorted(definitions),
         "condition_conflicts": conflicts,
         "constraints": quantitative,

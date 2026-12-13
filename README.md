@@ -243,6 +243,7 @@ The design documents are currently written in Turkish. Identifiers, field names,
 | [decisions/ADR-0013-condition-solver.md](decisions/ADR-0013-condition-solver.md) | Quantitative condition constraints and the optional z3 solver (accepted) |
 | [decisions/ADR-0014-quantity-identity.md](decisions/ADR-0014-quantity-identity.md) | Constraint variables are identified by their declared quantity, not their name (proposed, implemented on the branch) |
 | [decisions/ADR-0015-verification-coverage.md](decisions/ADR-0015-verification-coverage.md) | Scientific verification coverage: scenarios of a claim's target scope by evidence form, `ykn verification` (proposed, implemented on the branch) |
+| [decisions/ADR-0016-mutation-adequacy.md](decisions/ADR-0016-mutation-adequacy.md) | Test adequacy by mutating a method in a copy of the project, `ykn verification adequacy` (proposed, implemented on the branch) |
 | [standards/00_rule_index.md](standards/00_rule_index.md) | All SSS rules |
 | [standards/01_python.md](standards/01_python.md) | Code and API |
 | [standards/02_numerics.md](standards/02_numerics.md) | Numerical mathematics |
@@ -266,6 +267,8 @@ The design documents are currently written in Turkish. Identifiers, field names,
 | [adoption/01_migration.md](adoption/01_migration.md) | Migrating an existing library |
 | [adoption/02_case_studies.md](adoption/02_case_studies.md) | Four scientific case studies |
 | [adoption/uncertis_trace.md](adoption/uncertis_trace.md) | Trace and impact pilot on a real Uncertis computation |
+| [adoption/uncertis_verification_protocol.md](adoption/uncertis_verification_protocol.md) | Verification coverage and mutation pilot on Uncertis: protocol fixed before the results |
+| [adoption/uncertis_verification_results.md](adoption/uncertis_verification_results.md) | Results of that pilot (not independent) |
 | [templates/01_bootstrap.md](templates/01_bootstrap.md) | `pyproject.toml`, CI, first tests |
 | [templates/02_records.md](templates/02_records.md) | ADR, RFC, PR and delivery templates |
 | [templates/03_agent_prompts.md](templates/03_agent_prompts.md) | Six agent prompts |

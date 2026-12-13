@@ -2,6 +2,25 @@
 
 ## Yayımlanmamış
 
+### Dış inceleme düzeltmeleri (13 Aralık 2026, gece)
+
+Her biri karşı örnekle yeniden üretildi, sonra düzeltildi:
+
+- **Kare matris:** `compose` bir girdinin `[n, n]` şeklinde `n`'yi ilk eksende bağlayıp ikinciyi yok sayıyordu; `[2, 3]` çıktısı kare girdi için `compatible` çıkıyordu. Aynı simgenin iki ekseni artık bir boyut alır: iki farklı sayı `fail`, simgesel eksenler `unknown`.
+- **Sıraya bağlı karar:** `compose` her girdi için ilk en iyi çıktıyı seçip simgeleri sonra bağlıyordu; çıktıların bildirim sırası değişince karar `incompatible`'dan `compatible`'a dönüyordu. Artık atamaların hepsi (en çok 4096) birlikte denenir; seçim sıradan bağımsızdır.
+- **Sıfır ondalık sabit (F7 ölçümünün bulduğu):** `adequacy` `0.0`'ı `0.0 * (1 + 1e-3)` ile "değiştiriyor", kaynak aynı kalıyor ve hiçbir testin öldüremeyeceği bir mutant sayılıyordu. Sıfır artık `1e-3` olur; metni değiştirmeyen aday mutant sayılmaz. Uncertis sonuçları düzeltme öncesi araçla alındı ve öyle kaydedildi.
+- **Eskimiş kayıt yeni kanıt sanılıyordu (F7 ölçümünün bulduğu):** `verification plan`, Uncertis'te 11 adımın hepsine "NEW EVIDENCE" diyordu; oysa 10'unda gerekli türden bir kayıt vardı ve yalnızca kodun başka bir sürümüne karşı alınmıştı. Yeni `refresh_stale` adımı bu kayıtları adıyla listeler; yeni kanıt yalnız kaydı hiç olmayan senaryo için istenir.
+- **`adequacy` ilerleme satırı:** Uncertis'te yöntem başına 115–271 s süren koşu sessizdi. Artık her test koşusu standart hataya geçen süreyle bir satır yazar (`[ 12.3s] mutant 3/10 M002: killed (4.1s)`); JSON ve metin raporu değişmez. `compose` çıktısı seçilmeyen eşleşmeleri `not chosen` diye işaretler.
+- **Eksik tekrar kaydı:** `trace diff --repeat` tekrar koşusunda hiç bulunmayan bir çıktıyı `nondeterministic` sayıyordu; artık `undetermined` ("output missing from the repeat run").
+
+Dördüncü bulgu (eski `benchmarks/focused_replay.py`, bağlam betiğine bütçe argümanını vermiyor; 98a3b7f'den beri `IndexError`, çıkış 1) doğrulandı ama düzeltilmedi: düzeltme ya E1'in sabit bütçe yasağını (`test_focused_context_requires_the_budget_argument`) ya da kayıtlı bir çalışmanın sabitlediği betik özetini değiştirir; karar sahipte.
+
+### Test yeterliliği, plan ve çizge (ADR-0015 eki, ADR-0016, 13 Aralık 2026)
+
+- **`ykn verification adequacy --method ID -- KOMUT`:** yöntemin fonksiyonunda tek düğüm değiştirilir (aritmetik, karşılaştırma, %0,1 kaydırılmış katsayı, işaret) ve test komutu projenin geçici kopyasında koşar; proje dosyalarına yazılmaz. Taban koşu geçmezse `baseline_failed`, hata fırlatan kanarya mutantı testleri geçirirse `not_exercised` (çıkış 3). Sonuç `killed`/`survived`/`timeout` sayılarıdır; hayatta kalan mutant test boşluğu ya da eşdeğer mutanttır, ayrım yapılmaz.
+- **`ykn verification explain`, `plan`, `graph`:** bir senaryoyu kayıt kayıt ve boyut boyut açıklama; boşlukları kapatacak adımlar (önce başarısızlık, sonra eksik boyut, sonra en az kapsama birleştirilmiş yeni kanıt); yöntem–iddia–senaryo–kayıt çizgesi (`--dot`).
+- **Gözlenen kapsam:** pytest eklentisinde `observe(ad, değer)`; kayıt kapsamı testin gerçekten koştuğu beyan değerlerine daraltılır, hiç koşulmayan boyut düşer, kapsam genişletilmez; fark ham dosyada `scope_check`.
+
 ### Bilimsel doğrulama kapsamı (ADR-0015, 13 Aralık 2026)
 
 - **`ykn verification coverage|gaps|matrix`:** bir iddianın hedef kapsamı senaryolara bölünür (`set`/`points` değerleri tek tek, aralıklar bütün) ve her senaryo için onu tek başına kapsayan sayılan kayıt ile kanıt biçimi (`proof`, `certified_region`, `physical_validation`, `convergence`, `tested_points`) raporlanır. Kayıtlar birleştirilmez: 3 boyut/1σ ve 6 boyut/3σ testleri 3 boyut/3σ'yı kapsamaz. `gaps` yalnızca kanıt boşluklarını verir (eksik senaryo, belirsiz uygulanabilirlik, çelişen kanıt, hedef kapsamı ya da bölgesel kanıtı olmayan iddia). Tek yüzde üretilmez. `evidence audit` raporundaki kanıt satırları artık kaydın `scope` alanını taşır.

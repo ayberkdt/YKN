@@ -148,6 +148,13 @@ def test_two_tests_do_not_cover_the_scenarios_between_them(
         (6, 1): ("covered", ["certified_region"]),
         (3, 3): ("uncovered", []),  # never the combination of the two tests
     }
+    # the bound covers (6, 1), but the claim requires a code_test: covered, requirement not met
+    (claim,) = run(capsys, "coverage")["claims"]
+    assert claim["counts"]["requirement_unmet"] == 2
+    steps = run(capsys, "plan")["steps"]
+    assert sorted(json.dumps(s["scope"]) for s in steps) == sorted(
+        json.dumps(p) for p in (point(3, 3), point(6, 1))
+    )
     gaps = run(capsys, "gaps")["gaps"]
     assert [(g["gap"], g["scenario"]) for g in gaps] == [("missing_scenario", point(3, 3))]
     (row,) = run(capsys, "matrix")["rows"]
@@ -192,9 +199,95 @@ def test_the_text_output_lists_what_is_not_covered(
     assert main(["verification", "coverage"]) == ExitCode.OK
     out = capsys.readouterr().out
     # one point does not cover the target, so the audit says unsupported; coverage says where
-    assert f"{CLAIM} (audit: unsupported): 4 scenario(s): 1 covered, 3 uncovered\n" in out
+    header = "4 scenario(s): 1 covered, 3 uncovered; requirement not met at 3\n"
+    assert f"{CLAIM} (audit: unsupported): {header}" in out
     assert "  covered by: tested_points" in out
-    assert "UNCOVERED: dimension=3, sigma=3" in out
+    assert "UNCOVERED: dimension=3, sigma=3  (needs code_test)" in out
     assert "COVERED" not in out.replace("UNCOVERED", "")  # covered rows only with --all
     assert "records are never combined" in out
     assert main(["verification", "coverage", "--claim", "pkg.uq.none#x"]) != ExitCode.OK
+
+
+def test_explain_says_which_dimension_keeps_a_record_out(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _record(project, "code_test", point(3, 1))
+    _record(project, "code_test", {"dimension": {"points": [3]}})  # sigma not stated
+    doc = run(capsys, "explain", "--claim", CLAIM, "--at", "dimension=6", "--at", "sigma=1")
+    (item,) = doc["scenarios"]
+    assert item["requirement_met"] is False
+    assert item["missing"] == [["code_test"]]
+    # both records leave dimension 6 out; the second does not state sigma at all
+    assert sorted(
+        (r["contains"], r["dimensions"]["dimension"], r["dimensions"]["sigma"])
+        for r in item["records"]
+    ) == [("false", "false", "true"), ("false", "false", "unknown")]
+    doc = run(capsys, "explain", "--claim", CLAIM, "--at", "dimension=3", "--at", "sigma=3")
+    (item,) = doc["scenarios"]
+    unknown = [r for r in item["records"] if r["contains"] == "unknown"]
+    assert len(unknown) == 1
+    assert unknown[0]["dimensions"]["sigma"] == "unknown"
+    capsys.readouterr()
+    assert main(["verification", "explain", "--claim", CLAIM, "--at", "dimension=9"]) != 0
+
+
+def test_plan_orders_failures_first_and_merges_points_without_widening(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _record(project, "code_test", point(3, 1), outcome="fail")
+    _record(project, "code_test", {"dimension": {"points": [6]}})  # sigma not stated
+    steps = run(capsys, "plan")["steps"]
+    assert [s["action"] for s in steps] == ["investigate_failure", "state_scope", "new_evidence"]
+    assert steps[0]["scenarios"] == [point(3, 1)]
+    assert steps[1]["scenarios"] == [point(6, 1), point(6, 3)]
+    assert steps[2]["scope"] == point(3, 3)  # the only scenario no record may cover
+    # nothing at all recorded: the four scenarios merge into two scopes listing points
+    for path in (project / ".science").rglob("*"):
+        if path.is_file():
+            path.unlink()
+    steps = run(capsys, "plan")["steps"]
+    assert [s["action"] for s in steps] == ["new_evidence", "new_evidence"]
+    assert sum(s["scenarios"] for s in steps) == 4
+    for step in steps:
+        assert step["kinds"] == ["code_test"]
+        assert all(next(iter(c)) == "points" for c in step["scope"].values())
+
+
+def test_plan_asks_to_rerun_a_stale_record_before_asking_for_new_evidence(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # F7 on Uncertis: every gap was a stale record, and plan asked for new evidence
+    stale = _record(project, "code_test", point(3, 3), stale=True)
+    steps = run(capsys, "plan")["steps"]
+    refresh = [s for s in steps if s["action"] == "refresh_stale"]
+    assert refresh == [
+        {
+            "claim_id": CLAIM,
+            "action": "refresh_stale",
+            "evidence": [stale.evidence_id],
+            "scenarios": [point(3, 3)],
+        }
+    ]
+    # the scenario the stale record would cover asks for nothing new
+    assert all(s["scope"] != point(3, 3) for s in steps if s["action"] == "new_evidence")
+    capsys.readouterr()
+    assert main(["verification", "plan"]) == ExitCode.OK
+    out = capsys.readouterr().out
+    assert f"REFRESH STALE  {CLAIM}\n     {stale.evidence_id}\n" in out
+
+
+def test_the_graph_has_one_edge_per_record_and_scenario(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _record(project, "code_test", point(3, 1))
+    _record(project, "code_test", point(6, 3), outcome="fail")
+    doc = run(capsys, "graph")
+    relations = sorted(e["relation"] for e in doc["edges"])
+    assert relations == ["asserts", "contradicts", "covers", *["targets"] * 4]
+    kinds = sorted(n["kind"] for n in doc["nodes"])
+    assert kinds == ["claim", "evidence", "evidence", "method", *["scenario"] * 4]
+    capsys.readouterr()
+    assert main(["verification", "graph", "--dot"]) == ExitCode.OK
+    out = capsys.readouterr().out
+    assert out.startswith("digraph verification {")
+    assert "style=bold" in out

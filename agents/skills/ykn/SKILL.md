@@ -55,6 +55,9 @@ stated difference (assumption, precision, backend).
 | Do declared limits clash (`n >= 30` vs `n <= 10`)? | `ykn method assumptions ID...`; constraints over several variables need `pip install 'ykn[solver]'` |
 | Can I drop an assumption? | `ykn method alternatives METHOD_ID --without COND` (other routes, not equivalent ones) |
 | Which scenarios of a claim's target scope has some evidence covered, and how? | `ykn verification coverage [--claim ID] [--all]`; `ykn verification gaps` lists uncovered, unknown and contradicted scenarios; `ykn verification matrix` one row per claim (records are never combined; covered is not validated) |
+| Why does a record not cover a scenario, and what evidence would close the gaps? | `ykn verification explain --claim ID --at NAME=VALUE` (per record, per dimension); `ykn verification plan` (investigate failures, re-run stale records, state missing dimensions, then new evidence over merged point scopes) |
+| Would the tests notice a wrong formula? | `ykn verification adequacy --method ID -- python -m pytest -q tests/...` (runs in a copy; `not_exercised` means the tests never call the method; a survivor may be an equivalent mutant) |
+| Record what a test really ran | `from ykn.evidence.pytest_plugin import observe`; `observe("n", n)` inside the marked test narrows the record's scope to the declared values it ran |
 | Can one method feed another? | `ykn method compose A B` (semantic, unit, frame, dtype, shape as declared; one failing input makes it `incompatible`; `partial` when some inputs come from elsewhere; a condition id the two define differently needs review) |
 | What evidence would settle a claim? | `obligations` of each claim in `ykn evidence audit --json` |
 | Is this claim supported, and under which policy? | `ykn memory explain STORE CLAIM_ID --policy release` |

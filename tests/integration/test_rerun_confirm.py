@@ -8,6 +8,7 @@ tell); the re-run clears ``y`` and confirms ``z``.
 
 from __future__ import annotations
 
+import copy
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -394,3 +395,17 @@ def test_a_function_input_is_code_and_an_unreadable_data_input_is_unknown(
     found = compare_runs(opaque_a, opaque_b)
     assert found["conditions"]["after"]["inputs"] == "unknown"
     assert set(outcomes(found).values()) == {"undetermined"}
+
+
+def test_an_output_the_repeat_did_not_record_is_undetermined_not_nondeterministic(
+    runs: dict[str, dict[str, Any]],
+) -> None:
+    # external review, 13 Dec 2026: a missing repeat output was called nondeterministic
+    repeat = copy.deepcopy(runs["repeat"])
+    events = repeat["events"]
+    drop = next(i for i, e in enumerate(events) if e.get("kind") == "output" and e["name"] == "z")
+    del events[drop]
+    found = compare_runs(runs["before"], runs["after"], repeat)
+    rows = {r["output"]: (r["outcome"], r["reason"]) for r in found["outputs"]}
+    assert rows["z"] == ("undetermined", "output missing from the repeat run")
+    assert rows["y"][0] == "unchanged"

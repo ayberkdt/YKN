@@ -50,6 +50,22 @@ someone holding the key wrote the record; it does not show that the test is
 right, and it does not protect against a stolen key or a malicious CI job
 (provenance/04_evidence.md, "Güven düzeyleri").
 
+Declared and observed scope (ADR-0015). A marker's ``scope`` is what the test
+says it ran. A test may also report what it did run::
+
+    from ykn.evidence.pytest_plugin import observe
+
+    for n in (1, 10, 100):
+        observe("n", n)
+        ...
+
+A listed (``points`` or ``set``) dimension that the test observed is narrowed
+in the record to the declared values it observed; one with none observed is
+dropped, so the record says nothing (``unknown``) about it. A scope is never
+widened: an observed value that was not declared is only reported. The
+artifact keeps ``declared_scope``, ``observed`` and the differences.
+``observe`` does nothing when no record is being made.
+
 The plugin does not import pytest: it only defines hook functions, so the
 ``evidence`` layer stays standard-library only.
 """
@@ -84,7 +100,7 @@ from ykn.evidence.store import DEFAULT_EVIDENCE_DIR, EvidenceLog
 from ykn.evidence.subject import file_digests, static_index, subject_revision
 from ykn.evidence.worktree import work_tree_state
 
-__all__ = ["MARKER", "MarkerError", "Recorder", "parse_marker"]
+__all__ = ["MARKER", "MarkerError", "Recorder", "narrow_scope", "observe", "parse_marker"]
 
 #: The marker name.
 MARKER: Final = "ykn_claim"
@@ -176,6 +192,64 @@ class _Test:
     phases: dict[str, dict[str, Any]] = field(default_factory=dict)
     test_file: dict[str, str] | None = None
     test_file_problem: str | None = None
+    observed: dict[str, list[Any]] = field(default_factory=dict)
+
+
+#: The test being recorded, while its phases run (``observe`` writes to it).
+_RUNNING: list[_Test] = []
+_SCALARS: Final = (str, int, float, bool)
+
+
+def observe(name: str, value: Any) -> None:
+    """Report that the running test ran ``name`` at ``value`` (see the module docstring).
+
+    Values are JSON scalars. Does nothing when no evidence record is being made.
+    """
+    if not isinstance(name, str) or not name:
+        raise ValueError("observe: name must be a nonempty string")
+    if not isinstance(value, _SCALARS):
+        raise ValueError(f"observe: {name} must be a JSON scalar, not {type(value).__name__}")
+    if not _RUNNING:
+        return
+    seen = _RUNNING[-1].observed.setdefault(name, [])
+    if value not in seen:
+        seen.append(value)
+
+
+def narrow_scope(
+    declared: Mapping[str, Any], observed: Mapping[str, list[Any]]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """``(record scope, check)``: the declared scope narrowed to the observed values.
+
+    Only listed dimensions (``points``, ``set``) the test observed change. The
+    check lists declared values not observed, observed values not declared, and
+    observed dimensions the scope does not name. Nothing is ever added.
+    """
+    scope: dict[str, Any] = {}
+    not_observed: dict[str, list[Any]] = {}
+    not_declared: dict[str, list[Any]] = {}
+    for name, constraint in declared.items():
+        kind = next(iter(constraint)) if isinstance(constraint, Mapping) and constraint else None
+        if kind not in ("points", "set") or name not in observed:
+            scope[name] = constraint
+            continue
+        values = list(constraint[kind])
+        seen = observed[name]
+        kept = [v for v in values if v in seen]
+        missed = [v for v in values if v not in seen]
+        extra = [v for v in seen if v not in values]
+        if missed:
+            not_observed[name] = missed
+        if extra:
+            not_declared[name] = extra
+        if kept:
+            scope[name] = {kind: kept}
+    check = {
+        "not_observed": not_observed,
+        "not_declared": not_declared,
+        "undeclared_dimensions": sorted(set(observed) - set(declared)),
+    }
+    return scope, check
 
 
 def _test_file(root: Path, item: Any) -> tuple[dict[str, str] | None, str | None]:
@@ -206,6 +280,7 @@ class Recorder:
         self.written: list[str] = []
         self.skipped: list[str] = []
         self.failed: list[str] = []
+        self.narrowed: list[str] = []
         in_ci = environ.get("CI", "").strip().lower() in _TRUE
         key, no_key = key_from_environ(environ)
         self.key = key if in_ci else None
@@ -259,6 +334,9 @@ class Recorder:
 
     def pytest_runtest_setup(self, item: Any) -> None:
         test = self.tests.get(item.nodeid)
+        _RUNNING.clear()
+        if test is not None:
+            _RUNNING.append(test)
         if test is not None and test.error is not None:
             raise test.error  # a setup error of this test; nothing is recorded for it
 
@@ -271,6 +349,7 @@ class Recorder:
             phase["xfailed" if report.outcome == "skipped" else "xpassed"] = True
         test.phases[report.when] = phase
         if report.when == "teardown":
+            _RUNNING.clear()
             self._write(report.nodeid, test)
 
     def pytest_terminal_summary(self, terminalreporter: Any) -> None:
@@ -280,6 +359,8 @@ class Recorder:
             write(self.catalog_problem)
         where = self.log._relative(self.log.directory)
         write(f"{len(self.written)} evidence record(s) written to {where}")
+        for line in self.narrowed:
+            write(f"scope narrowed to the observed values: {line}")
         write(self.attestation_note)
         for line in self.skipped:
             write(f"not recorded: {line}")
@@ -308,12 +389,18 @@ class Recorder:
                 self.skipped.append(f"{nodeid} -> {mark.claim_id}: method {why}")
                 continue
             executed_at = _now()
+            scope = dict(mark.scope)
+            check: dict[str, Any] | None = None
+            if test.observed:
+                scope, check = narrow_scope(mark.scope, test.observed)
+                if scope != dict(mark.scope):
+                    self.narrowed.append(f"{nodeid} -> {mark.claim_id}")
             artifact = {
                 "schema": ARTIFACT_SCHEMA,
                 "nodeid": nodeid,
                 "claim_id": mark.claim_id,
                 "kind": mark.kind,
-                "scope": dict(mark.scope),
+                "scope": scope,
                 "oracle": dict(mark.oracle),
                 "phases": test.phases,
                 "outcome": outcome,
@@ -328,6 +415,10 @@ class Recorder:
                 },
                 "executed_at": executed_at,
             }
+            if check is not None:
+                artifact["declared_scope"] = dict(mark.scope)
+                artifact["observed"] = {k: list(v) for k, v in test.observed.items()}
+                artifact["scope_check"] = check
             try:
                 uri, digest = self.log.write_artifact(canonical_bytes(artifact))
                 fields: dict[str, Any] = {
@@ -335,7 +426,7 @@ class Recorder:
                     "kind": mark.kind,
                     "outcome": outcome,
                     "subject_revision": revision,
-                    "scope": dict(mark.scope),
+                    "scope": scope,
                     "oracle": dict(mark.oracle),
                     "artifact_uri": uri,
                     "artifact_digest": digest,

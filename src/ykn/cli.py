@@ -130,7 +130,7 @@ import re
 import sys
 import time
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from enum import IntEnum
@@ -145,6 +145,7 @@ from ykn._core.enums import Check
 from ykn._core.errors import SchemaError, StaleCatalog
 from ykn._core.identifiers import IdKind, is_valid
 from ykn.adapters.http import UrllibTransport
+from ykn.adapters.mutation import analyse as analyse_mutants
 from ykn.adapters.solver import z3_solver
 from ykn.catalog.build import (
     DEFAULT_CATALOG,
@@ -182,7 +183,9 @@ from ykn.citations.shim import classify_copy
 from ykn.citations.store import json_depth, load_references
 from ykn.citations.verify import DEFAULT_MAX_AGE_DAYS, Transport, verify_references
 from ykn.evidence.audit import AuditIncomplete, run_audit
-from ykn.evidence.coverage import STATUSES, coverage, gaps, matrix_rows
+from ykn.evidence.coverage import STATUSES, coverage, explain, gaps, graph, matrix_rows, plan
+from ykn.evidence.mutation import OPERATORS as MUTATION_OPERATORS
+from ykn.evidence.mutation import mutants as make_mutants
 from ykn.evidence.store import write_replace
 from ykn.memory import (
     DEFAULT_CANDIDATES,
@@ -1046,13 +1049,238 @@ def _scenario_text(scenario: Mapping[str, Any]) -> str:
     return ", ".join(parts)
 
 
-def _verification(args: argparse.Namespace) -> tuple[dict[str, Any], list[str], list[str]]:
+def _audit_claims(
+    args: argparse.Namespace,
+) -> tuple[list[dict[str, Any]], list[str], list[str]]:
     report, config = _audit(args)
     claims = [c for c in report.claims if args.claim is None or c["claim_id"] == args.claim]
     if args.claim is not None and not claims:
         raise _CommandError(f"no claim {args.claim!r} in the audit", kind="unknown_claim")
     errors = [str(d) for d in report.diagnostics if d.severity == "error"]
-    return coverage(claims), errors, list(config.warnings)
+    return claims, errors, list(config.warnings)
+
+
+def _verification(args: argparse.Namespace) -> tuple[dict[str, Any], list[str], list[str]]:
+    claims, errors, warnings = _audit_claims(args)
+    return coverage(claims), errors, warnings
+
+
+def _at(text: str) -> tuple[str, str]:
+    name, sep, value = text.partition("=")
+    if not sep or not name:
+        raise argparse.ArgumentTypeError(f"expected NAME=VALUE, got {text!r}")
+    return name, value
+
+
+def _matches(scenario: Mapping[str, Any], at: list[tuple[str, str]]) -> bool:
+    for name, value in at:
+        constraint = scenario.get(name)
+        if not isinstance(constraint, Mapping) or not constraint:
+            return False
+        listed = next(iter(constraint.values()))
+        if not isinstance(listed, list) or len(listed) != 1:
+            return False
+        if value not in (str(listed[0]), json.dumps(listed[0])):
+            return False
+    return True
+
+
+def _need(item: Mapping[str, Any]) -> str:
+    if item["requirement_met"]:
+        return "requirement met"
+    if item["missing"]:
+        return "requirement not met; needs " + " or ".join("+".join(a) for a in item["missing"])
+    return "requirement not readable"
+
+
+def _cmd_verification_explain(args: argparse.Namespace) -> _Reply:
+    claims, errors, warnings = _audit_claims(args)
+    claim = claims[0]
+    found = coverage([claim])["claims"][0]
+    if "error" in found:
+        raise _CommandError(found["error"], kind="target_too_large")
+    at = args.at or []
+    rows = [r for r in found["scenarios"] if _matches(r["scenario"], at)]
+    if not at:
+        rows = [r for r in rows if r["status"] != "covered"] or rows
+    if not rows:
+        raise _CommandError("no scenario of the claim matches --at", kind="unknown_scenario")
+    rows.sort(key=lambda r: STATUSES.index(r["status"]))
+    explained = [explain(claim, r["scenario"]) for r in rows[:_DIFF_LINES]]
+    lines: list[str] = []
+    for item, row in zip(explained, rows, strict=False):
+        lines.append(f"{_scenario_text(item['scenario'])}: {row['status'].upper()}, {_need(item)}")
+        for record in item["records"]:
+            if not record["counted"]:
+                why = f"not counted ({record['not_counted_because']})"
+            else:
+                why = {
+                    "true": "contains",
+                    "false": "does not contain",
+                    "unknown": "may contain",
+                }[record["contains"]]
+            dims = ", ".join(f"{n} {v}" for n, v in record["dimensions"].items() if v != "true")
+            lines.append(
+                f"  {record['evidence_id']} {record['kind']} {record['outcome']}: {why}"
+                + (f" ({dims})" if dims and record["counted"] else "")
+            )
+        if not item["records"]:
+            lines.append("  no record for this claim")
+    if len(rows) > _DIFF_LINES:
+        lines.append(f"... {len(rows) - _DIFF_LINES} more scenario(s) (--at picks one)")
+    payload = {
+        "command": "verification explain",
+        "audit_errors": errors,
+        "claim_id": claim["claim_id"],
+        "scenarios": explained,
+    }
+    return _Reply(ExitCode.OK, payload, lines, warnings)
+
+
+def _cmd_verification_plan(args: argparse.Namespace) -> _Reply:
+    found, errors, warnings = _verification(args)
+    steps = plan(found)
+    limit = _DIFF_LINES * 2
+    lines = [f"{len(steps)} step(s) to close the evidence gaps"]
+    for number, step in enumerate(steps[:limit], start=1):
+        # the claim on the step line, what to do under it: ids are long, keep lines short
+        lines.append(f"  {number}. {step['action'].replace('_', ' ').upper()}  {step['claim_id']}")
+        if step["action"] in ("investigate_failure", "refresh_stale", "state_scope"):
+            where = "; ".join(_scenario_text(s) for s in step["scenarios"][:3])
+            more = len(step["scenarios"]) - 3
+            lines.append(f"     {', '.join(step['evidence'])}")
+            lines.append(f"     at {where}" + (f" and {more} more" if more > 0 else ""))
+        elif step["action"] == "new_evidence":
+            lines.append(f"     {' + '.join(step['kinds'])} ({step['scenarios']} scenario(s))")
+            lines.append(f"     over {_scenario_text(step['scope'])}")
+        else:
+            lines.append(f"     {', '.join(step['kinds'])}")
+    if len(steps) > limit:
+        lines.append(f"  ... {len(steps) - limit} more (--json lists all)")
+    lines.append("a step says what evidence would close a gap, not that it would pass")
+    payload = {"command": "verification plan", "audit_errors": errors, "steps": steps}
+    return _Reply(ExitCode.OK, payload, lines, warnings)
+
+
+def _method_source(config: ProjectConfig, method_id: str) -> tuple[str, str]:
+    """``(file relative to the project, qualified function name)`` of a catalog method."""
+    try:
+        inputs = collect_inputs(config)
+    except ConfigError as exc:
+        raise _CommandError(str(exc), kind="bad_config", warnings=config.warnings) from None
+    built = build_catalog(inputs.sources, settings=inputs.settings)
+    if built.catalog is None:
+        raise _CommandError("the catalog cannot be built (ykn catalog build)", kind="bad_catalog")
+    entry = next((m for m in built.catalog["methods"] if m["method_id"] == method_id), None)
+    if entry is None:
+        raise _CommandError(f"no method {method_id!r} in the catalog", kind="unknown_method")
+    location = str(entry.get("location") or "")
+    path = location.rsplit(":", 1)[0]
+    symbol = str(entry.get("symbol") or "")
+    module = PurePosixPath(path).with_suffix("").parts
+    for root in config.roots:
+        prefix = PurePosixPath(root).parts
+        if module[: len(prefix)] == prefix:
+            module = module[len(prefix) :]
+            break
+    dotted = ".".join(p for p in module if p != "__init__")
+    if not path.endswith(".py") or not symbol.startswith(dotted + "."):
+        raise _CommandError(
+            f"method {method_id!r} is not a function in a Python file ({location})",
+            kind="not_a_function",
+        )
+    return path, symbol[len(dotted) + 1 :]
+
+
+def _cmd_verification_adequacy(args: argparse.Namespace) -> _Reply:
+    config = _config(args)
+    command = [c for c in args.test_command if c != "--"]
+    if not command:
+        raise _CommandError(
+            "give the test command after --, such as: -- python -m pytest -q tests/test_x.py",
+            kind="usage",
+            code=ExitCode.USAGE_ERROR,
+        )
+    path, qualname = _method_source(config, args.method)
+    try:
+        source = (config.root / path).read_text(encoding="utf-8")
+        operators = args.operators or MUTATION_OPERATORS
+        canary, found_mutants = make_mutants(source, qualname, operators)
+        found = analyse_mutants(
+            config.root,
+            path,
+            qualname,
+            command,
+            canary,
+            found_mutants,
+            roots=list(config.roots),
+            operators=operators,
+            max_mutants=args.max_mutants,
+            timeout=args.timeout,
+            progress=_elapsed_printer(),  # each run may take minutes: say what is running
+        )
+    except (ValueError, OSError, SyntaxError) as exc:
+        raise _CommandError(str(exc), kind="mutation_failed") from None
+    counts = found["counts"]
+    lines = [f"{args.method} ({path}, {qualname}): {found['status'].replace('_', ' ')}"]
+    if found["status"] == "baseline_failed":
+        lines.append(f"  the tests fail on the unchanged code: {found['baseline']['last_line']}")
+    elif found["status"] == "not_exercised":
+        lines.append(
+            "  the tests pass even when the function raises: they do not call it, "
+            "or another copy of the code ran"
+        )
+    else:
+        lines.append(
+            f"  {found['mutants_run']} of {found['mutants_found']} mutant(s) run: "
+            + ", ".join(f"{counts[k]} {k}" for k in ("survived", "killed", "timeout") if counts[k])
+        )
+        for mutant in [m for m in found["mutants"] if m["result"] == "survived"][:_DIFF_LINES]:
+            lines.append(
+                f"  SURVIVED {mutant['mutant_id']} line {mutant['line']}: "
+                f"{mutant['operator']} {mutant['description']}"
+            )
+    lines.append("a survivor is a test gap or an equivalent mutant; equivalence is not decided")
+    code = ExitCode.OK if found["status"] in ("complete", "partial") else ExitCode.INCOMPLETE
+    payload = {"command": "verification adequacy", "method_id": args.method, **found}
+    return _Reply(code, payload, lines, list(config.warnings))
+
+
+def _dot_id(text: str) -> str:
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+_DOT_STYLE: Final = {"covers": "solid", "contradicts": "bold", "may_cover": "dashed"}
+
+
+def _cmd_verification_graph(args: argparse.Namespace) -> _Reply:
+    claims, errors, warnings = _audit_claims(args)
+    found = graph(coverage(claims), claims)
+    if args.dot:
+        lines = ["digraph verification {"]
+        for node in found["nodes"]:
+            label = node["id"]
+            if node["kind"] == "scenario":
+                label = f"{_scenario_text(node['scope'])} ({node['status']})"
+            lines.append(f"  {_dot_id(node['id'])} [label={_dot_id(label)}];")
+        for edge in found["edges"]:
+            style = _DOT_STYLE.get(edge["relation"], "solid")
+            lines.append(
+                f"  {_dot_id(edge['from'])} -> {_dot_id(edge['to'])} "
+                f"[label={_dot_id(edge['relation'])}, style={style}];"
+            )
+        lines.append("}")
+    else:
+        relations: dict[str, int] = {}
+        for edge in found["edges"]:
+            relations[edge["relation"]] = relations.get(edge["relation"], 0) + 1
+        lines = [
+            f"{len(found['nodes'])} node(s), {len(found['edges'])} edge(s): "
+            + ", ".join(f"{n} {r}" for r, n in sorted(relations.items())),
+            "--dot prints Graphviz; --json lists nodes and edges",
+        ]
+    payload = {"command": "verification graph", "audit_errors": errors, **found}
+    return _Reply(ExitCode.OK, payload, lines, warnings)
 
 
 def _cmd_verification_coverage(args: argparse.Namespace) -> _Reply:
@@ -1067,23 +1295,32 @@ def _cmd_verification_coverage(args: argparse.Namespace) -> _Reply:
         shown_counts = ", ".join(
             f"{counts[s]} {s}" for s in ("covered", "uncovered", "unknown", "failed") if counts[s]
         )
+        unmet = counts["requirement_unmet"]
         lines.append(
             f"{claim['claim_id']} (audit: {claim['support']}): "
             f"{len(claim['scenarios'])} scenario(s): {shown_counts}"
+            + (f"; requirement not met at {unmet}" if unmet else "")
         )
         if forms:
             lines.append(f"  covered by: {', '.join(forms)}")
         if not claim["target_declared"]:
             lines.append("  no target scope declared: every record covers it trivially")
         shown = sorted(
-            (r for r in claim["scenarios"] if r["status"] != "covered" or args.all),
+            (
+                r
+                for r in claim["scenarios"]
+                if r["status"] != "covered" or r["requirement_met"] is False or args.all
+            ),
             key=lambda r: STATUSES.index(r["status"]),  # failed first, covered last
         )
         for row in shown[:_DIFF_LINES]:
             who = row["by"] or row["maybe"]
+            notes = [", ".join(row["forms"] or who)] if who else []
+            if row["requirement_met"] is False:
+                notes.append("needs " + " or ".join("+".join(a) for a in row["missing"]))
             lines.append(
                 f"  {row['status'].upper()}: {_scenario_text(row['scenario'])}"
-                + (f"  ({', '.join(row['forms'] or who)})" if who else "")
+                + (f"  ({'; '.join(notes)})" if notes else "")
             )
         if len(shown) > _DIFF_LINES:
             lines.append(f"  ... {len(shown) - _DIFF_LINES} more (--json lists all)")
@@ -1555,9 +1792,21 @@ def _cmd_method_compose(args: argparse.Namespace) -> _Reply:
     payload = {"command": "method compose", **found}
     scope = ", partial: some inputs come from elsewhere" if found["partial"] else ""
     lines = [f"{args.a} -> {args.b}: {found['status']} (as declared; nothing was run{scope})"]
-    for pair in found["pairs"]:
+    for pair in sorted(found["pairs"], key=lambda p: not p["chosen"]):
         checks = ", ".join(f"{k} {v}" for k, v in sorted(pair["checks"].items()))
-        lines.append(f"  [{pair['status']}] {pair['output']} -> {pair['input']}  ({checks})")
+        unused = "" if pair["chosen"] else "  not chosen"
+        lines.append(
+            f"  [{pair['status']}] {pair['output']} -> {pair['input']}  ({checks}){unused}"
+        )
+    if len(found["pairs"]) > len(found["chosen"]):
+        how = (
+            "every assignment tried"
+            if found["assignment_search"] == "exhaustive"
+            else "too many to try all: each input kept its own best match, "
+            "a joint assignment that works may exist"
+        )
+        chosen = ", ".join(f"{i} <- {o}" for i, o in found["chosen"].items())
+        lines.append(f"chosen: {chosen} ({how})")
     if found["inputs_failed"]:
         lines.append(f"inputs that cannot be fed: {', '.join(found['inputs_failed'])}")
     if found["inputs_external"]:
@@ -1883,17 +2132,22 @@ _IGNORED: Final = (".science/", ".ykn/")
 _DOCTOR_RANK: Final = {"ok": 0, "skipped": 0, "warn": 1, "fail": 2}
 
 
-def _cmd_scan(args: argparse.Namespace) -> _Reply:
-    """Survey a repository without configuration or decorators (``ykn.catalog.survey``)."""
-    root = Path(args.path)
-    if not root.is_dir():
-        raise _CommandError(f"not a directory: {root.as_posix()}", kind="bad_usage")
+def _elapsed_printer() -> Callable[[str], None]:
+    """A progress line on standard error, prefixed with the seconds since it was made."""
     start = time.monotonic()
 
     def progress(line: str) -> None:
         print(f"[{time.monotonic() - start:5.1f}s] {line}", file=sys.stderr, flush=True)
 
-    report = survey(root, progress=None if args.quiet else progress)
+    return progress
+
+
+def _cmd_scan(args: argparse.Namespace) -> _Reply:
+    """Survey a repository without configuration or decorators (``ykn.catalog.survey``)."""
+    root = Path(args.path)
+    if not root.is_dir():
+        raise _CommandError(f"not a directory: {root.as_posix()}", kind="bad_usage")
+    report = survey(root, progress=None if args.quiet else _elapsed_printer())
     if args.output is not None:
         target = Path(args.output)
         try:
@@ -2417,6 +2671,21 @@ def build_parser() -> argparse.ArgumentParser:
             "one row per claim: scenarios by status and covering forms",
             _cmd_verification_matrix,
         ),
+        (
+            "explain",
+            "why each record does or does not cover a scenario of one claim",
+            _cmd_verification_explain,
+        ),
+        (
+            "plan",
+            "steps that would close the evidence gaps, cheapest first",
+            _cmd_verification_plan,
+        ),
+        (
+            "graph",
+            "methods, claims, scenarios and records with typed edges",
+            _cmd_verification_graph,
+        ),
     ):
         sub = actions.add_parser(name, help=help_text, description=help_text)
         config_option(sub)
@@ -2426,10 +2695,48 @@ def build_parser() -> argparse.ArgumentParser:
             default=None,
             help="development or release (default: [tool.ykn] policy, else development)",
         )
-        sub.add_argument("--claim", default=None, metavar="ID", help="only this claim")
+        sub.add_argument(
+            "--claim",
+            default=None,
+            required=name == "explain",
+            metavar="ID",
+            help="this claim" if name == "explain" else "only this claim",
+        )
+        if name == "explain":
+            sub.add_argument(
+                "--at",
+                type=_at,
+                action="append",
+                metavar="NAME=VALUE",
+                help="the scenario with this value (repeatable; default: those not covered)",
+            )
+        if name == "graph":
+            sub.add_argument("--dot", action="store_true", help="print Graphviz DOT")
         if name == "coverage":
             sub.add_argument("--all", action="store_true", help="also list covered scenarios")
         plain(sub, f"verification {name}", handler)
+
+    text = "would the tests notice a wrong formula? mutate the method and run them (in a copy)"
+    sub = actions.add_parser("adequacy", help=text, description=text)
+    config_option(sub)
+    sub.add_argument("--method", required=True, metavar="ID", help="the catalog method to mutate")
+    sub.add_argument(
+        "--operators",
+        nargs="+",
+        choices=MUTATION_OPERATORS,
+        default=None,
+        help="mutation operators (default: all)",
+    )
+    sub.add_argument(
+        "--max-mutants", type=int, default=50, metavar="N", help="at most N mutants (default 50)"
+    )
+    sub.add_argument(
+        "--timeout", type=float, default=300.0, metavar="S", help="seconds per test run (300)"
+    )
+    sub.add_argument(
+        "test_command", nargs=argparse.REMAINDER, help="-- then the test command to run"
+    )
+    plain(sub, "verification adequacy", _cmd_verification_adequacy)
 
     text = "method discovery over the catalog (a match class is not evidence)"
     group = commands.add_parser("method", help=text, description=text)

@@ -46,10 +46,12 @@ reported.
 from __future__ import annotations
 
 import itertools
+import json
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Final
 
 from ykn.evidence.scope import contains
+from ykn.evidence.support import obligations
 
 __all__ = [
     "FORM_OF_KIND",
@@ -57,8 +59,11 @@ __all__ = [
     "STATUSES",
     "claim_coverage",
     "coverage",
+    "explain",
     "gaps",
+    "graph",
     "matrix_rows",
+    "plan",
     "scenarios",
 ]
 
@@ -109,15 +114,45 @@ def _contained(record: Mapping[str, Any], scenario: Mapping[str, Any]) -> str:
         return "unknown"
 
 
-def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
-    """The coverage of one audit claim row (``evidence audit``'s ``claims`` entry)."""
-    target = claim.get("scope") or {}
-    # a record the audit does not count, or one made against another revision, covers nothing
-    counted = [
+def _usable(claim: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """Counted, not stale: the records that can cover anything."""
+    return [
         e
         for e in claim.get("evidence", ())
         if e.get("counted") and e.get("applicability") != "stale"
     ]
+
+
+def _missing(
+    requirement: Any, records: Sequence[Mapping[str, Any]], scenario: Mapping[str, Any]
+) -> list[list[str]] | None:
+    """The smallest sets of evidence kinds still missing *at this scenario*.
+
+    A record applies to the scenario when its scope contains it; a review record
+    with an empty scope applies everywhere. ``[[]]`` when the requirement is met
+    there; ``None`` when the claim has no valid requirement.
+    """
+    items = [
+        {
+            "kind": e.get("kind"),
+            "outcome": e.get("outcome"),
+            "applicability": "applicable" if _contained(e, scenario) == "true" else "unknown",
+        }
+        for e in records
+    ]
+    try:
+        alternatives, _ = obligations(requirement, items)
+    except (ValueError, TypeError, KeyError):
+        return None
+    return alternatives
+
+
+def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
+    """The coverage of one audit claim row (``evidence audit``'s ``claims`` entry)."""
+    target = claim.get("scope") or {}
+    # a record the audit does not count, or one made against another revision, covers nothing
+    counted = _usable(claim)
+    requirement = claim.get("requirement")
     regional = [e for e in counted if e.get("kind") in FORM_OF_KIND]
     region_free = sorted({str(e.get("kind")) for e in counted if e.get("kind") not in FORM_OF_KIND})
     rows = []
@@ -134,16 +169,30 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
             status = "unknown"
         else:
             status = "uncovered"
+        missing = _missing(requirement, counted, scenario)
+        # stale records that would apply here: re-running them is cheaper than new evidence
+        stale = [
+            e
+            for e in claim.get("evidence", ())
+            if e.get("applicability") == "stale"
+            and (e.get("kind") not in FORM_OF_KIND or _contained(e, scenario) == "true")
+        ]
         rows.append(
             {
                 "scenario": scenario,
                 "status": status,
+                # whether the claim's own requirement is met here, and what would meet it
+                "requirement_met": None if missing is None else missing == [[]],
+                "missing": [] if missing is None or missing == [[]] else missing,
                 "forms": sorted({FORM_OF_KIND[str(e["kind"])] for e in passed}),
                 "by": sorted(str(e.get("evidence_id")) for e in passed + failed),
                 "maybe": sorted(str(e.get("evidence_id")) for e in maybe),
+                "stale": sorted(f"{e.get('kind')}:{e.get('evidence_id')}" for e in stale),
             }
         )
     counts = {s: sum(r["status"] == s for r in rows) for s in STATUSES}
+    # covered by some record, but not by the kinds the claim's requirement names
+    counts["requirement_unmet"] = sum(r["requirement_met"] is False for r in rows)
     return {
         "claim_id": claim.get("claim_id"),
         "method_id": claim.get("method_id"),
@@ -250,3 +299,250 @@ def matrix_rows(report: Mapping[str, Any]) -> Sequence[dict[str, Any]]:
             }
         )
     return rows
+
+
+def explain(claim: Mapping[str, Any], scenario: Mapping[str, Any]) -> dict[str, Any]:
+    """Why each record of a claim does or does not cover one scenario.
+
+    Per record: whether the audit counts it (and why not), and per dimension of
+    the scenario and the record whether the record's scope contains it
+    (``true``, ``false``, ``unknown``; a dimension the record does not state is
+    ``unknown``).
+    """
+    rows = []
+    for e in claim.get("evidence", ()):
+        scope = e.get("scope") or {}
+        dimensions = {}
+        for name in sorted(set(scope) | set(scenario)):
+            try:
+                dimensions[name] = contains(
+                    {name: scope[name]} if name in scope else {},
+                    {name: scenario[name]} if name in scenario else {},
+                )
+            except ValueError:
+                dimensions[name] = "unknown"
+        usable = bool(e.get("counted")) and e.get("applicability") != "stale"
+        verdict = _contained(e, scenario)
+        rows.append(
+            {
+                "evidence_id": e.get("evidence_id"),
+                "kind": e.get("kind"),
+                "form": FORM_OF_KIND.get(str(e.get("kind")), "region_free"),
+                "outcome": e.get("outcome"),
+                "counted": usable,
+                "not_counted_because": None
+                if usable
+                else (e.get("excluded") or e.get("applicability") or "not counted"),
+                "contains": verdict,
+                "dimensions": dimensions,
+            }
+        )
+    missing = _missing(claim.get("requirement"), _usable(claim), scenario)
+    return {
+        "claim_id": claim.get("claim_id"),
+        "scenario": dict(scenario),
+        "requirement": claim.get("requirement"),
+        "requirement_met": None if missing is None else missing == [[]],
+        "missing": [] if missing is None or missing == [[]] else missing,
+        "records": rows,
+    }
+
+
+def _merge(scenarios_: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Fewest scopes that together list exactly these scenarios.
+
+    Scenarios that agree on every dimension but one whose values are listed
+    (``set`` or ``points``) are joined into one scope listing those values: a
+    record whose scope lists several tested points contains each of them. The
+    dimension that gives the fewest scopes is chosen; nothing is widened to an
+    interval.
+    """
+    if len(scenarios_) <= 1:
+        return [dict(s) for s in scenarios_]
+    best: list[dict[str, Any]] | None = None
+    names = sorted({n for s in scenarios_ for n in s})
+    for name in names:
+        groups: dict[str, dict[str, Any]] = {}
+        ok = True
+        for s in scenarios_:
+            constraint = s.get(name)
+            if not isinstance(constraint, Mapping) or not constraint:
+                ok = False
+                break
+            kind = next(iter(constraint))
+            if kind not in _SPLIT:
+                ok = False
+                break
+            rest = json.dumps({k: v for k, v in s.items() if k != name}, sort_keys=True)
+            group = groups.setdefault(rest, {**s, name: {kind: []}})
+            if kind not in group[name]:
+                ok = False
+                break
+            for value in constraint[kind]:
+                if value not in group[name][kind]:
+                    group[name][kind].append(value)
+        if ok and (best is None or len(groups) < len(best)):
+            best = list(groups.values())
+    return best if best is not None else [dict(s) for s in scenarios_]
+
+
+#: Plan steps in the order they are listed: cheap and decisive first.
+PLAN_ACTIONS: Final = (
+    "investigate_failure",
+    "refresh_stale",
+    "state_scope",
+    "new_evidence",
+    "review",
+)
+
+
+def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Steps that would close the evidence gaps of a :func:`coverage` report.
+
+    ``investigate_failure``
+        a counted record failed at these scenarios: look at it before anything else.
+    ``refresh_stale``
+        a record of a missing kind exists and would apply here, but was made
+        against another revision of the code or its test changed: re-run it
+        (found on Uncertis, F7, where every gap was of this kind).
+    ``state_scope``
+        records may cover these scenarios but do not state every dimension:
+        re-record them with the dimension written down (no new run if the
+        artifact shows the value).
+    ``new_evidence``
+        no record covers these scenarios: one record of these kinds over this
+        scope (scenarios merged into the fewest scopes, never into a range).
+    ``review``
+        a region-free kind the requirement still needs (a review, a reference).
+
+    The kinds come from the claim's own requirement (its smallest missing
+    alternative). A step says what evidence would close a gap, not that the
+    evidence would pass.
+    """
+    steps: list[dict[str, Any]] = []
+    for claim in report.get("claims", ()):
+        if "error" in claim:
+            continue
+        cid = claim["claim_id"]
+        rows = claim["scenarios"]
+        failed = [r for r in rows if r["status"] == "failed"]
+        if failed:
+            steps.append(
+                {
+                    "claim_id": cid,
+                    "action": "investigate_failure",
+                    "evidence": sorted({e for r in failed for e in r["by"]}),
+                    "scenarios": [r["scenario"] for r in failed],
+                }
+            )
+        unknown = [r for r in rows if r["status"] == "unknown"]
+        if unknown:
+            steps.append(
+                {
+                    "claim_id": cid,
+                    "action": "state_scope",
+                    "evidence": sorted({e for r in unknown for e in r["maybe"]}),
+                    "scenarios": [r["scenario"] for r in unknown],
+                }
+            )
+        needs: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+        reviews: set[str] = set()
+        refresh: dict[str, list[dict[str, Any]]] = {}
+        for r in rows:
+            if r["status"] in ("failed", "unknown") or not r["missing"]:
+                continue
+            first = r["missing"][0]
+            stale: dict[str, list[str]] = {}
+            for item in r.get("stale", ()):
+                kind, _, evidence_id = item.partition(":")
+                stale.setdefault(kind, []).append(evidence_id)
+            for kind in first:
+                for evidence_id in stale.get(kind, ()):
+                    refresh.setdefault(evidence_id, []).append(r["scenario"])
+            first = [k for k in first if k not in stale]
+            regional = tuple(k for k in first if k in FORM_OF_KIND)
+            reviews.update(k for k in first if k not in FORM_OF_KIND)
+            if regional:
+                needs.setdefault(regional, []).append(r["scenario"])
+        for kinds, listed in sorted(needs.items()):
+            for scope in _merge(listed):
+                steps.append(
+                    {
+                        "claim_id": cid,
+                        "action": "new_evidence",
+                        "kinds": list(kinds),
+                        "scope": scope,
+                        "scenarios": len(scenarios(scope)),
+                    }
+                )
+        if refresh:
+            listed = [s for ids in refresh.values() for s in ids]
+            steps.append(
+                {
+                    "claim_id": cid,
+                    "action": "refresh_stale",
+                    "evidence": sorted(refresh),
+                    "scenarios": [s for i, s in enumerate(listed) if s not in listed[:i]],
+                }
+            )
+        if reviews:
+            steps.append({"claim_id": cid, "action": "review", "kinds": sorted(reviews)})
+    steps.sort(key=lambda s: PLAN_ACTIONS.index(s["action"]))
+    return steps
+
+
+def graph(report: Mapping[str, Any], claims: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
+    """The verification graph of a :func:`coverage` report: nodes and typed edges.
+
+    Nodes are ``method:``, ``claim:``, ``scenario:<claim>#<n>`` and ``evidence:``.
+    Edges: ``asserts`` (method to claim), ``targets`` (claim to scenario),
+    ``covers`` / ``contradicts`` / ``may_cover`` (evidence to scenario, from one
+    record's own scope), ``supports_method`` (a region-free record to its
+    claim). Records are never combined, so an edge never stands for two.
+    """
+    nodes: dict[str, dict[str, Any]] = {}
+    edges: list[dict[str, str]] = []
+    by_claim = {c.get("claim_id"): c for c in claims}
+    for claim in report.get("claims", ()):
+        if "error" in claim:
+            continue
+        cid = str(claim["claim_id"])
+        claim_node = f"claim:{cid}"
+        nodes[claim_node] = {"kind": "claim", "support": claim["support"]}
+        if claim.get("method_id"):
+            method_node = f"method:{claim['method_id']}"
+            nodes.setdefault(method_node, {"kind": "method"})
+            edges.append({"from": method_node, "to": claim_node, "relation": "asserts"})
+        for index, row in enumerate(claim["scenarios"]):
+            scenario_node = f"scenario:{cid}#{index}"
+            nodes[scenario_node] = {
+                "kind": "scenario",
+                "scope": row["scenario"],
+                "status": row["status"],
+            }
+            edges.append({"from": claim_node, "to": scenario_node, "relation": "targets"})
+            outcome = {}
+            source = by_claim.get(cid, {})
+            for e in source.get("evidence", ()):
+                outcome[str(e.get("evidence_id"))] = e.get("outcome")
+            for eid in row["by"]:
+                relation = "contradicts" if outcome.get(eid) == "fail" else "covers"
+                edges.append({"from": f"evidence:{eid}", "to": scenario_node, "relation": relation})
+            for eid in row["maybe"]:
+                edges.append(
+                    {"from": f"evidence:{eid}", "to": scenario_node, "relation": "may_cover"}
+                )
+        for e in _usable(by_claim.get(cid, {})):
+            eid = f"evidence:{e.get('evidence_id')}"
+            nodes[eid] = {
+                "kind": "evidence",
+                "evidence_kind": e.get("kind"),
+                "outcome": e.get("outcome"),
+                "form": FORM_OF_KIND.get(str(e.get("kind")), "region_free"),
+            }
+            if e.get("kind") not in FORM_OF_KIND:
+                edges.append({"from": eid, "to": claim_node, "relation": "supports_method"})
+    return {
+        "nodes": [{"id": k, **v} for k, v in sorted(nodes.items())],
+        "edges": edges,
+    }
