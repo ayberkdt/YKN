@@ -16,7 +16,7 @@ Paketteki bütün kimlik biçimleri, enum değerleri ve durum geçişleri bu bel
 | kural kimliği | `^SSS-[A-Z]{3}-[0-9]{3}$` | `SSS-PRV-004` |
 | tanı kodu | `^SE[1-6][0-9]{3}$` | `SE3002` |
 
-`method_id`nin ilk parçası ad alanıdır ve sahibini gösterir (`uncertis`, `kozmos`); `example` ad alanı yalnızca belgelerde ve test verisinde kullanılır. `C.` öneki çalıştırılabilir ön koşulu, `A.` öneki çalıştırılamayan varsayımı (analitik, ampirik, kullanım amacı) gösterir. `evidence_id`, kaydın `evidence_id` dışındaki alanlarının kanonik baytlarının SHA-256 özetinin ilk 16 onaltılık hanesidir; aynı kanıt iki kez kaydedilirse aynı kimliği alır.
+`method_id`nin ilk parçası ad alanıdır ve sahibini gösterir (`uncertis`, `kozmos`); `example` ad alanı yalnızca belgelerde ve test verisinde kullanılır. `C.` öneki çalıştırılabilir ön koşulu, `A.` öneki çalıştırılamayan varsayımı (analitik, ampirik, kullanım amacı) gösterir. `evidence_id`, kaydın `evidence_id` dışındaki alanlarının kanonik baytlarının SHA-256 özetinin ilk 16 onaltılık hanesidir; aynı kanıt iki kez kaydedilirse aynı kimliği alır. İsteğe bağlı `attestation` bloğu da bu alanlara dahildir; bloğun HMAC kodu ise `evidence_id` ve `attestation` dışındaki bütün alanları ve dosya özetini kapsar ([kanıt modeli](../provenance/04_evidence.md#güven-düzeyleri)).
 
 Bir yöntemin üç ayrı kimlik katmanı vardır. `method_id` kavramsal matematiksel işlemi adlandırır ve dosya taşınınca değişmez. Uygulama kimliği `method_id`, arka uç, içe aktarma simgesi ve kaynak özetinden oluşur; kod değişince değişir. Çalıştırma kimlikleri (koşu, işlem olayı, çıktı kapısı) her koşuda yeniden üretilir. `revision`, sözleşmenin anlamı değiştiğinde artan bir tamsayıdır; yazım düzeltmesi `revision`ı artırmaz.
 
@@ -138,6 +138,7 @@ stateDiagram-v2
 | `SE4009` | Bilinmeyen inceleyici: yapılandırılmış bağımsız inceleyici değil ya da kaydı üretenle aynı |
 | `SE4010` | Olumlu ve olumsuz kanıt çatışıyor (uygulanabilir `fail` ya da açık itiraz) |
 | `SE4011` | `release` politikasında çalışma ağacı temiz değil ya da temiz olduğu bilinmiyor |
+| `SE4012` | `ci_attested` kaydın HMAC tasdiki denetleyicinin anahtarıyla doğrulanmıyor; kayıt `self_declared` sayılır |
 | `SE5001` | İz eksik; soy kümesi alt sınır değil üst sınır olarak raporlandı |
 | `SE5002` | Değer tutamacı başka bir oturuma ait |
 | `SE6001` | Sertifika aritmetiği ya da yapısı geçersiz |

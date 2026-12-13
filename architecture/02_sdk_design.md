@@ -93,6 +93,7 @@ Ajan bütünleştirmesi bu CLI ile başlar. MCP sunucusu, CLI kararlı olduktan 
 | `review: pending` | Kabul | Sürüm iddia kümesindeki yöntemde hata |
 | Eksik ya da bayat gerekli kanıt | Uyarı | Hata |
 | `self_declared` kanıt | Kabul | Gereksinimi karşılamaz |
+| HMAC tasdiki doğrulanmayan `ci_attested` kanıt (`SE4012`) | Uyarı | Hata; kayıt `self_declared` sayılır |
 | Koşulu `unknown` yöntem | Kabul | Kabul; `supported` sayılmaz |
 | Kirli çalışma ağacı | Kabul | Hata |
 

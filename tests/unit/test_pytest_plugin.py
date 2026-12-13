@@ -18,14 +18,18 @@ import pytest
 
 from ykn._core.config import load_config
 from ykn.catalog.build import build_catalog, collect_inputs
+from ykn.evidence.attestation import ENV_KEY, ENV_KEY_ID, AttestationKey, verify
+from ykn.evidence.audit import run_audit
 from ykn.evidence.records import Evidence
 from ykn.evidence.runs import ARTIFACT_SCHEMA, mismatch
 from ykn.evidence.store import EvidenceLog, derive_states
 from ykn.evidence.subject import subject_revision
+from ykn.evidence.worktree import WorkTreeState
 
 pytest_plugins = ["pytester"]
 
 PLUGIN = ("-p", "ykn.evidence.pytest_plugin")
+CLEAN = WorkTreeState("clean", (), "0" * 40, None)
 
 METHOD = """
 from ykn import scientific_method
@@ -87,6 +91,8 @@ def test_unmarked():
 @pytest.fixture
 def project(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv(ENV_KEY, raising=False)
+    monkeypatch.delenv(ENV_KEY_ID, raising=False)
     root = pytester.path
     (root / "pyproject.toml").write_text('[tool.ykn]\nroots = ["src"]\n', encoding="utf-8")
     package = root / "src" / "pkg"
@@ -149,6 +155,11 @@ def test_records_follow_the_real_outcome_of_each_test(
     assert artifact["schema"] == ARTIFACT_SCHEMA
     assert artifact["phases"]["call"]["outcome"] == "failed"
     assert artifact["work_tree"]["status"] in ("clean", "dirty", "unknown")
+    test_bytes = (project / "test_claims.py").read_bytes()
+    assert artifact["test_file"] == {
+        "path": "test_claims.py",
+        "digest": "sha256:" + hashlib.sha256(test_bytes).hexdigest(),
+    }
     assert set(artifact["environment"]) == {"python", "implementation", "platform", "pytest"}
 
 
@@ -158,14 +169,78 @@ def test_nothing_is_recorded_without_the_option(project: Path, pytester: pytest.
     assert not (project / ".science").exists()
 
 
-def test_a_ci_run_is_ci_attested(
+KEY = "synthetic-test-attestation-key-0123456789"
+
+
+def test_a_ci_run_with_a_key_is_ci_attested_and_signed(
     project: Path, pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("CI", "true")
-    pytester.runpytest(*PLUGIN, "--ykn-evidence", "-k", "test_pass")
+    monkeypatch.setenv(ENV_KEY, KEY)
+    monkeypatch.setenv(ENV_KEY_ID, "ci-test")
+    result = pytester.runpytest(*PLUGIN, "--ykn-evidence", "-k", "test_pass")
+    result.stdout.fnmatch_lines(["*ci_attested and signed with HMAC-SHA256 (key id ci-test)*"])
     records = _records(project)
     assert list(records) == ["test_pass"]
-    assert records["test_pass"].trust == "ci_attested"
+    record = records["test_pass"]
+    assert record.trust == "ci_attested"
+    assert record.attestation is not None
+    assert record.attestation["key_id"] == "ci-test"
+    key = AttestationKey(KEY.encode(), "ci-test")
+    assert verify(record.to_dict(), key) is None
+    assert verify(record.to_dict(), AttestationKey(b"another key of thirty-two bytes!", None))
+    data = (project / str(record.artifact_uri)).read_bytes()
+    assert mismatch(record, data, strict=True) is None
+
+
+@pytest.mark.parametrize("ci", ["true", ""])
+def test_without_ci_or_without_a_key_the_record_is_self_declared(
+    project: Path, pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, ci: str
+) -> None:
+    """CI=true alone is a claim about the environment, not evidence: no key, no ci_attested."""
+    monkeypatch.setenv("CI", ci)
+    monkeypatch.delenv(ENV_KEY, raising=False)
+    if not ci:
+        monkeypatch.setenv(ENV_KEY, KEY)  # a key outside CI does not attest either
+    result = pytester.runpytest(*PLUGIN, "--ykn-evidence", "-k", "test_pass")
+    why = "CI is set but YKN_ATTESTATION_KEY is not set" if ci else "CI is not set"
+    result.stdout.fnmatch_lines([f"*records are self_declared: {why}*"])
+    record = _records(project)["test_pass"]
+    assert (record.trust, record.attestation) == ("self_declared", None)
+
+
+def test_a_short_key_does_not_attest(
+    project: Path, pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CI", "1")
+    monkeypatch.setenv(ENV_KEY, "short")
+    result = pytester.runpytest(*PLUGIN, "--ykn-evidence", "-k", "test_pass")
+    result.stdout.fnmatch_lines(["*self_declared: CI is set but*shorter than 32 bytes*"])
+    assert _records(project)["test_pass"].trust == "self_declared"
+
+
+def test_editing_the_test_makes_its_evidence_stale(
+    project: Path, pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The run artifact pins the test module; a changed test body is not the test that ran."""
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.setenv(ENV_KEY, KEY)
+    body = "import pytest\n\n@pytest.mark.ykn_claim('pkg.arith.double#exact')\ndef test_pass():\n"
+    test = project / "test_claims.py"
+    test.write_text(body + "    assert 2 * 2 == 4\n", encoding="utf-8")
+    pytester.runpytest(*PLUGIN, "--ykn-evidence")
+    config = load_config(cwd=project)
+    report = run_audit(config, policy="release", work_tree=CLEAN)
+    assert report.claims[0]["support"] == "supported", [str(d) for d in report.diagnostics]
+    test.write_text(body + "    assert True\n", encoding="utf-8")
+    report = run_audit(config, policy="release", work_tree=CLEAN)
+    assert report.claims[0]["support"] == "unsupported"
+    assert report.claims[0]["evidence"][0]["applicability"] == "stale"
+    codes = {d.code: d.message for d in report.diagnostics}
+    assert "test_claims.py changed since the run" in codes["SE4002"]
+    test.unlink()
+    report = run_audit(config, policy="release", work_tree=CLEAN)
+    assert "test_claims.py is missing" in {d.code: d.message for d in report.diagnostics}["SE4002"]
 
 
 def test_the_directory_can_be_given(project: Path, pytester: pytest.Pytester) -> None:

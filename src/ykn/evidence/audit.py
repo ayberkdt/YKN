@@ -20,6 +20,8 @@ oracle mismatch, revoked)
 method with an ``unknown`` condition               accepted     accepted; the method is
                                                                 not counted supported
 dirty work tree (``SE4011``)                       accepted     error
+``ci_attested`` whose attestation does not         warning      error; counted as
+verify (``SE4012``)                                             ``self_declared``
 =================================================  ===========  ======================
 
 Integrity findings are errors under both policies: a changed or missing
@@ -30,12 +32,19 @@ and negative evidence (``SE4010``) are warnings; under ``release`` they are
 errors.
 
 Trust under ``release`` (provenance/04_evidence.md, "Güven düzeyleri"):
-``ci_attested`` records satisfy the automatic kinds (:data:`AUTOMATIC_KINDS`);
-only ``independently_reviewed`` records, by a reviewer listed in
-``[tool.ykn] reviewers`` who is not the producer, satisfy the kinds that
-need a person (:data:`REVIEW_KINDS`). ``self_declared`` records satisfy
-nothing. Under ``development`` a positive formal proof still needs a reviewed
-mapping between the theorem and the claim.
+``ci_attested`` records satisfy the automatic kinds (:data:`AUTOMATIC_KINDS`)
+only when their HMAC attestation verifies with the key in the auditor's
+``YKN_ATTESTATION_KEY`` (:mod:`ykn.evidence.attestation`); an unverified one
+counts as ``self_declared`` and is reported as ``SE4012`` (a warning under
+``development``, where trust does not decide counting, and an error under
+``release``). A record that states ``ci_attested`` must point at a pytest run
+artifact that agrees with it field by field, under both policies (``SE4001``
+otherwise; :func:`ykn.evidence.runs.mismatch`). Only
+``independently_reviewed`` records, by a reviewer listed in ``[tool.ykn]
+reviewers`` who is not the producer, satisfy the kinds that need a person
+(:data:`REVIEW_KINDS`). ``self_declared`` records satisfy nothing. Under
+``development`` a positive formal proof still needs a reviewed mapping
+between the theorem and the claim.
 
 The release claim set is every claim the audit evaluates: the
 ``required_claims`` of the methods in the catalog and the claims of the claim
@@ -52,8 +61,10 @@ count, and only when their artifact files still have the recorded digest.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Final
 
 from ykn._core.canonical import digest, loads_strict
@@ -63,8 +74,9 @@ from ykn._core.errors import EvidenceMismatch, SchemaError
 from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.citations.check import MAX_SIDECAR_BYTES, expand_sidecars
 from ykn.citations.store import load_references, read_json_file
+from ykn.evidence.attestation import key_from_environ, verify
 from ykn.evidence.records import Claim, Evidence
-from ykn.evidence.runs import mismatch
+from ykn.evidence.runs import mismatch, run_test_file
 from ykn.evidence.scope import applicability
 from ykn.evidence.store import (
     DEFAULT_EVIDENCE_DIR,
@@ -73,7 +85,7 @@ from ykn.evidence.store import (
     artifact_problem,
     derive_states,
 )
-from ykn.evidence.subject import subject_revision
+from ykn.evidence.subject import file_digests, subject_revision
 from ykn.evidence.support import claim_status, satisfied
 from ykn.evidence.worktree import WorkTreeState, work_tree_state
 
@@ -125,6 +137,7 @@ _SEVERITY: Final[Mapping[str, tuple[str | None, str | None]]] = {
     "SE4009": ("warning", "error"),
     "SE4010": ("warning", "error"),
     "SE4011": (None, "error"),
+    "SE4012": ("warning", "error"),
 }
 
 #: The policy table of architecture/02_sdk_design.md as data: row, codes, development, release.
@@ -142,6 +155,7 @@ POLICY_TABLE: Final = (
     ("self_declared evidence", (), "accepted", "does not satisfy a requirement"),
     ("method with an unknown condition", (), "accepted", "accepted; not counted supported"),
     ("dirty work tree", ("SE4011",), "accepted", "error"),
+    ("ci_attested record whose attestation does not verify", ("SE4012",), "warning", "error"),
 )
 
 #: Codes that explain why one leaf of a requirement is unmet, most specific first.
@@ -372,6 +386,17 @@ class _Judged:
     applicability: str = "unknown"
     trust: str = "self_declared"  # effective trust after the reviewer check
     formal_review: bool = False
+    test_change: str | None = None  # why the test module of a run is not the one that ran
+
+
+def _test_change(root: Path, path: str, recorded: str) -> str | None:
+    """Why the test module named by a run artifact differs from the one that ran, or ``None``."""
+    current = file_digests(root, [path])
+    if current is None:
+        return f"its test file {path} is missing or not a plain project file"
+    if current[path] != recorded:
+        return f"its test file {path} changed since the run"
+    return None
 
 
 def _formal_review(config: ProjectConfig, claim: Claim, evidence: Evidence, data: bytes) -> bool:
@@ -440,14 +465,19 @@ def run_audit(
     *,
     policy: str | None = None,
     work_tree: WorkTreeState | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> AuditReport:
     """Audit the project of ``config`` under ``policy`` (default: the configured one).
 
     ``work_tree`` replaces the work tree check (tests); by default the ``.git``
-    directory above the project root is read. Raises :class:`ConfigError` for
+    directory above the project root is read. ``environ`` (default
+    :data:`os.environ`) is where the attestation key and the Git configuration
+    variables are read. Raises :class:`ConfigError` for
     a bad configuration and :class:`AuditIncomplete` when an input exists but
     cannot be read.
     """
+    environment = os.environ if environ is None else environ
+    attestation_key, _ = key_from_environ(environment)
     chosen = config.policy if policy is None else policy
     if chosen not in POLICIES:
         raise ConfigError(f"policy must be one of {list(POLICIES)}, not {chosen!r}")
@@ -590,7 +620,10 @@ def run_audit(
             problem = artifact_problem(config.root, evidence.artifact_uri, evidence.artifact_digest)
             if problem is None:
                 data = project_path(config.root, evidence.artifact_uri).read_bytes()
-                problem = mismatch(evidence, data)
+                problem = mismatch(evidence, data, strict=evidence.trust == "ci_attested")
+                ran = run_test_file(data) if problem is None else None
+                if ran is not None:
+                    judged.test_change = _test_change(config.root, *ran)
                 if (
                     problem is None
                     and evidence.kind == "formal_proof"
@@ -611,6 +644,19 @@ def run_audit(
                     f"{evidence_id}: {problem}",
                 )
                 continue
+        if evidence.trust == "ci_attested":
+            unverified = verify(evidence.to_dict(), attestation_key)
+            if unverified is not None:
+                judged.trust = "self_declared"
+                _report(
+                    found,
+                    chosen,
+                    "SE4012",
+                    judged.path,
+                    evidence.claim_id,
+                    f"{evidence_id}: ci_attested is not verified ({unverified}); "
+                    "counted as self_declared",
+                )
         if state.status == "revoked":
             judged.excluded, judged.code = "revoked: " + "; ".join(sorted(state.revoked)), "SE4007"
         elif state.status == "superseded":
@@ -650,6 +696,8 @@ def run_audit(
                 evidence_revision=evidence.subject_revision,
                 subject_revision=current,
             )
+            if judged.test_change is not None:
+                judged.applicability = "stale"  # the evidence revision includes the test file
             counts_by_trust = _trust_counts(evidence.kind, judged.trust, chosen)
             if (
                 judged.excluded is None
@@ -701,7 +749,10 @@ def run_audit(
                     if judged.code in ("SE4007", "SE4006"):
                         codes.setdefault(judged.code, []).append(judged.evidence.evidence_id)
                     elif judged.excluded is None and judged.applicability == "stale":
-                        codes.setdefault("SE4002", []).append(judged.evidence.evidence_id)
+                        codes.setdefault("SE4002", []).append(
+                            judged.evidence.evidence_id
+                            + (f" ({judged.test_change})" if judged.test_change else "")
+                        )
                     elif judged.excluded is None and judged.applicability in (
                         "out_of_scope",
                         "unknown",
@@ -724,8 +775,8 @@ def run_audit(
                 messages = {
                     "SE4007": "revoked",
                     "SE4006": "recorded against another oracle revision",
-                    "SE4002": "stale (recorded against another subject revision; "
-                    f"current {current})",
+                    "SE4002": "stale (recorded against another subject revision, or its "
+                    f"test file changed; current subject revision {current})",
                     "SE4003": "not applicable to the claim's scope (out of scope or unknown)",
                 }
                 for code in LEAF_CODES:
@@ -785,7 +836,7 @@ def run_audit(
             "is accepted but not counted as supported"
         )
 
-    tree = work_tree if work_tree is not None else work_tree_state(config.root)
+    tree = work_tree if work_tree is not None else work_tree_state(config.root, environ=environment)
     if tree.status != "clean":
         what = "dirty" if tree.status == "dirty" else "not known to be clean"
         shown = "; ".join(tree.reasons[:5]) + (" ..." if len(tree.reasons) > 5 else "")

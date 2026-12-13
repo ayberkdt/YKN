@@ -21,7 +21,9 @@ stricter:
 
 * ``evidence_id`` and ``event_id`` are derived from the content
   (architecture/03_data_model.md): the record's id must be the first 16
-  hexadecimal digits of the SHA-256 of the canonical bytes of every other field;
+  hexadecimal digits of the SHA-256 of the canonical bytes of every other field,
+  the optional ``attestation`` block included (its code covers every field but
+  ``evidence_id`` and itself, :mod:`ykn.evidence.attestation`);
 * a ``pass``, ``fail`` or ``inconclusive`` record names its artifact file:
   ``artifact_uri`` is a project-relative POSIX path that stays inside the
   project, and it comes with ``artifact_digest`` (a digest without a file to
@@ -60,6 +62,8 @@ from ykn.evidence.scope import UNIT_PATTERN, VERSION_PATTERN, parse_version
 from ykn.evidence.support import MAX_DEPTH
 
 __all__ = [
+    "ATTESTATION_FIELDS",
+    "ATTESTATION_SCHEME",
     "CLAIM_FIELDS",
     "CLAIM_REQUIRED",
     "EVENT_ACTIONS",
@@ -132,7 +136,11 @@ EVIDENCE_REQUIRED: Final = (
     "reviewer",
     "executed_at",
 )
-EVIDENCE_FIELDS: Final = (*EVIDENCE_REQUIRED, "limitations")
+EVIDENCE_FIELDS: Final = (*EVIDENCE_REQUIRED, "limitations", "attestation")
+#: Fields of an ``attestation`` block (``schemas/evidence.schema.json``).
+ATTESTATION_FIELDS: Final = ("scheme", "key_id", "mac")
+#: The only attestation scheme.
+ATTESTATION_SCHEME: Final = "hmac-sha256"
 CLAIM_REQUIRED: Final = (
     "schema_version",
     "claim_id",
@@ -506,7 +514,26 @@ def evidence_schema_problems(document: object, path: str = "$") -> list[RecordPr
         items = _array(out, f"{path}.limitations", doc["limitations"], max_items=32)
         for i, item in enumerate(items or ()):
             _string(out, f"{path}.limitations[{i}]", item, max_len=500)
-    # The two conditional blocks (allOf) of the schema.
+    if "attestation" in doc:
+        block = _object(
+            out, f"{path}.attestation", doc["attestation"], ATTESTATION_FIELDS, ATTESTATION_FIELDS
+        )
+        if block is not None:
+            if "scheme" in block and block["scheme"] != ATTESTATION_SCHEME:
+                out.append(
+                    RecordProblem(f"{path}.attestation.scheme", f"expected {ATTESTATION_SCHEME!r}")
+                )
+            if "key_id" in block:
+                _string(
+                    out, f"{path}.attestation.key_id", block["key_id"], max_len=120, nullable=True
+                )
+            if "mac" in block:
+                _string(out, f"{path}.attestation.mac", block["mac"], pattern=_DIGEST)
+        if "trust" in doc and doc["trust"] != "ci_attested":
+            out.append(
+                RecordProblem(f"{path}.attestation", "only a ci_attested record is attested")
+            )
+    # The conditional blocks (allOf) of the schema.
     if doc.get("outcome") in RAN:
         for key in ("subject_revision", "artifact_digest", "producer", "executed_at"):
             if key in doc and doc[key] is None:
@@ -787,6 +814,7 @@ class Evidence:
     reviewer: str | None
     executed_at: str | None
     limitations: tuple[str, ...] | None = None  # None: the field is absent
+    attestation: Mapping[str, Any] | None = None  # None: the field is absent
 
     @classmethod
     def from_dict(cls, document: object) -> Evidence:
@@ -815,6 +843,7 @@ class Evidence:
             reviewer=document["reviewer"],
             executed_at=document["executed_at"],
             limitations=None if "limitations" not in document else tuple(document["limitations"]),
+            attestation=None if "attestation" not in document else _freeze(document["attestation"]),
         )
 
     @classmethod
@@ -855,6 +884,8 @@ class Evidence:
         }
         if self.limitations is not None:
             out["limitations"] = list(self.limitations)
+        if self.attestation is not None:
+            out["attestation"] = _thaw(self.attestation)
         return out
 
 

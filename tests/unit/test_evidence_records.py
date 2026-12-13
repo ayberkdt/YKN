@@ -73,6 +73,7 @@ def _verdicts(kind: str, document: object) -> tuple[bool, bool]:
 VALID = [
     ("evidence", "evidence.not_run.example.json"),
     ("evidence", "evidence.pass.example.json"),
+    ("evidence", "evidence.ci_attested.example.json"),
     ("claim", "claim.example.json"),
     ("evidence_event", "evidence_event.created.example.json"),
     ("evidence_event", "evidence_event.revoked.example.json"),
@@ -80,6 +81,7 @@ VALID = [
 INVALID = [
     ("evidence", "evidence.pass_without_artifact.invalid.json"),
     ("evidence", "evidence.invalid_unit.invalid.json"),
+    ("evidence", "evidence.attestation_without_ci.invalid.json"),
     ("claim", "claim.empty_requirement.invalid.json"),
     ("evidence_event", "evidence_event.superseded_without_replacement.invalid.json"),
 ]
@@ -135,6 +137,8 @@ def _drop(path: str) -> Mutation:
     return apply
 
 
+ATTESTATION = {"scheme": "hmac-sha256", "key_id": "ci", "mac": "sha256:" + "a" * 64}
+
 EVIDENCE_MUTATIONS: list[tuple[str, Mutation]] = [
     ("extra field", _set("verified", True)),
     ("bad id", _set("evidence_id", "EV-XYZ")),
@@ -178,6 +182,17 @@ EVIDENCE_MUTATIONS: list[tuple[str, Mutation]] = [
     (
         "independent test may state an interval",
         _set("scope.dimension", {"interval": [1, 6]}),
+    ),
+    ("attestation", _set("attestation", dict(ATTESTATION))),
+    ("attestation without key id", _set("attestation", {**ATTESTATION, "key_id": None})),
+    ("attestation of another scheme", _set("attestation", {**ATTESTATION, "scheme": "rsa"})),
+    ("attestation without code", _set("attestation", {"scheme": "hmac-sha256", "key_id": None})),
+    ("attestation with a bad code", _set("attestation", {**ATTESTATION, "mac": "sha256:12"})),
+    ("attestation extra field", _set("attestation", {**ATTESTATION, "signer": "ci"})),
+    ("attestation not an object", _set("attestation", "signed")),
+    (
+        "attestation on a self-declared record",
+        lambda d: d.update(trust="self_declared", attestation=dict(ATTESTATION)),
     ),
 ]
 
@@ -373,3 +388,14 @@ def test_event_rules_the_schema_cannot_express() -> None:
     revoked = EvidenceEvent.create("revoked", "EV-0123456789abcdef", reason="r", source="s")
     assert revoked.event_id.startswith("EE-")
     assert EvidenceEvent.from_dict(revoked.to_dict()) == revoked
+
+
+def test_the_attestation_is_part_of_the_content_derived_id() -> None:
+    """``evidence_id`` covers every other field, the attestation block included."""
+    document = _load("evidence.ci_attested.example.json")
+    assert document["evidence_id"] == content_id("EV-", document, "evidence_id")
+    record = Evidence.from_dict(document)
+    assert record.to_dict() == document
+    bare = {k: v for k, v in document.items() if k != "attestation"}
+    assert content_id("EV-", bare, "evidence_id") != document["evidence_id"]
+    assert any(p.path == "$.evidence_id" for p in validate_evidence(bare))

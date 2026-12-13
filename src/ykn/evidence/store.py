@@ -303,10 +303,15 @@ class EvidenceLog:
         A hand-written record is not produced by a test runner from raw output
         (SSS-TST-008), whatever trust it states: a stated ``ci_attested`` or
         ``independently_reviewed`` is replaced, and the change is noted under
-        ``limitations``. The reviewer field is kept as written; it only matters
+        ``limitations``. An ``attestation`` block is dropped: only the pytest
+        plugin attests. The reviewer field is kept as written; it only matters
         for independently reviewed records.
         """
-        body = {k: v for k, v in document.items() if k not in {"evidence_id", "schema_version"}}
+        body = {
+            k: v
+            for k, v in document.items()
+            if k not in {"evidence_id", "schema_version", "attestation"}
+        }
         stated = body.get("trust")
         if stated != "self_declared":
             notes = list(body.get("limitations", []))
