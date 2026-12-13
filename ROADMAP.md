@@ -8,6 +8,29 @@ Kullanıcının seçtiği ilk pilot Uncertis. [Özgün iş paketleri ve güncel 
 WP00–WP15 numaralarını korur. Aşağıdaki P0–P8 numaraları Python SDK planına aittir.
 [Pilot raporunda](adoption/uncertis.md) P3.6 denetimleri, kalan kapsam ve tekrarlama adımları bulunur.
 
+## Dış değerlendirme (13 Aralık 2026)
+
+Bir dış değerlendirme F0 acil sorunlarını, P0–P6 geliştirmelerini ve ürünleştirme adımlarını önerdi; kod bulgularını kendisi yeniden üretmediğini yazıyordu. Sekiz F0 bulgusunun sekizi kaynakta doğrulandı. Durum sözcükleri [AGENTS.md](AGENTS.md) ile aynıdır.
+
+| Madde | Durum | Kanıt ya da açık koşul |
+|---|---|---|
+| F0-1 Rust `release` güveni | verified in scope | Çekirdek `trusted` listesini alır; HMAC `meta`, kanıt dosyası özeti ve bağlantıları kapsar (`native/tests/test_attestation.py`) |
+| F0-2 Bütçe aşımında karşılaştırmanın düşmesi | verified in scope | Sabit sırayla alan düşürme, `degraded` kaydı (`native/tests/test_linked.py`) |
+| F0-3 E1 bütçesi 3200 sabit | verified in scope | İki kola aynı bütçe (`tests/unit/test_e1_replay.py`); gerçek E1 koşusu yapılmadı |
+| F0-4 `no_signal` iki aralık koşulu | verified in scope | `decide()` iki aralığı ister; ön kayıt dosyası değişmedi |
+| F0-5 Statik bağımlılıkta yanlış alarm | not validated | Dinamik kayıt (`observe_code`) eklendi; Uncertis setinde düzenlenen 11 işlevin hepsi çalıştığından yanlış alarm düşmedi. Soy kapsamlı daraltma `functools.cache` yüzünden sağlam değil ([izleme](provenance/05_tracing.md)). ADR-0012 bağımsız ölçümü bekliyor |
+| F0-6 Notlar ve çalışma alanı eşitlemesi | verified in scope | `ykn memory sync`: yalnızca eksik sürümler kuyruğa, kabul kişide (ADR-0010) |
+| F0-7 Tek komutla kurulum | pending | Elle tetiklenen `wheels.yml` üç platform wheel'i üretir; PyPI yayımı sahibin adımı (ADR-0001) |
+| F0-8 Eski README durumları | verified in scope | CI çalıştırması 49124483154'e göre güncellendi |
+| P0 `ykn scan` | verified in scope | Uncertis ağacında yaklaşık 50 sn; her öğe `unreviewed` |
+| P1 Statik + dinamik etki | not validated | `change_effect` üç sonuç verir; kazanç ölçülmedi (yukarıda F0-5) |
+| P2 Koşul akıl yürütme motoru | pending | Başlanmadı; sınırlı bir koşul cebiri için tasarım ve karşı örnek araması gerekir |
+| P3 Boşluk ayrımı | implemented | `ykn scan` depo ve kaynakça boşluklarını ayırır; kanıt boşluğu `ykn evidence audit` ile, birleşik rapor yok |
+| P4 Deney planlama (bilgi kazancı / maliyet) | pending | Başlanmadı; P7 planlayıcısı maliyet kullanır, bilgi kazancı modeli yok |
+| P5 Ajan entegrasyonu | implemented | [Ajan becerisi](agents/skills/ykn/SKILL.md) var olan komutlarla döngüyü kurar ve yalnızca öneri yazar; MCP sunucusu MVP dışı (aşağıda) |
+| P6 Yayın yardımcısı | pending | `ykn export` BibTeX, RO-Crate ve Markdown denetim raporu üretir; denklem başına kaynakça, varsayım tablosu ve V&V matrisi yok |
+| İngilizce hızlı başlangıç, demo depo, Jupyter | pending | README hızlı başlangıcı İngilizce; demo depo ve Jupyter örneği yok |
+
 ## Fazlar
 
 | Faz | Teslim | Sürüm | Tür |

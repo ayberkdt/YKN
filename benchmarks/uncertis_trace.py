@@ -492,9 +492,16 @@ def _session_calls(fn: Callable[..., Any]) -> dict[str, int]:
 
 
 def usability() -> dict[str, Any]:
-    plain, traced = _code_lines(plain_workflow), _code_lines(traced_workflow)
+    """Plain against traced code; the traced workflow is the session shell and its body."""
+    parts = (traced_workflow, _workflow_operations)
+    plain = _code_lines(plain_workflow)
+    traced = [line for part in parts for line in _code_lines(part)]
     matcher = difflib.SequenceMatcher(None, plain, traced, autojunk=False)
     kept = sum(block.size for block in matcher.get_matching_blocks())
+    calls: dict[str, int] = {}
+    for part in parts:
+        for name, count in _session_calls(part).items():
+            calls[name] = calls.get(name, 0) + count
     return {
         "measure": "non-blank, non-comment physical lines after ruff format; difflib match",
         "plain_lines": len(plain),
@@ -503,11 +510,12 @@ def usability() -> dict[str, Any]:
         "traced_lines_new_or_changed": len(traced) - kept,
         "plain_lines_removed_or_changed": len(plain) - kept,
         "plain_statements": _statements(plain_workflow),
-        "traced_statements": _statements(traced_workflow),
-        "session_calls_in_source": _session_calls(traced_workflow),
+        "traced_statements": sum(_statements(part) for part in parts),
+        "session_calls_in_source": calls,
         "adapter_lambdas": sum(
             isinstance(n, ast.Lambda)
-            for n in ast.walk(ast.parse(inspect.getsource(traced_workflow)))
+            for part in parts
+            for n in ast.walk(ast.parse(inspect.getsource(part)))
         ),
     }
 
