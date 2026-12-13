@@ -122,6 +122,16 @@ fn dispatch(path: &Path, v: &Value) -> Result<Value> {
     if !matches!(policy, "release" | "development") {
         return invalid("policy");
     }
+    // Evidence keys the caller has verified (the Python API checks the
+    // attestation). The service never verifies trust itself; an absent field
+    // trusts nothing.
+    let trusted: BTreeSet<String> = match v.get("trusted") {
+        None | Some(Value::Null) => BTreeSet::new(),
+        Some(t) => serde_json::from_value::<Vec<String>>(t.clone())
+            .map_err(|_| Error::Invalid("trusted".into()))?
+            .into_iter()
+            .collect(),
+    };
     if op == "lookup" {
         return db.lookup(
             project,
@@ -204,7 +214,7 @@ fn dispatch(path: &Path, v: &Value) -> Result<Value> {
     let s = db.focus(&projects, &keys, seq, op != "explain")?;
     let graph = Graph::new(&s.rows, &s.current, &s.corrupt);
     let mut answer = match op {
-        "explain" => graph.explain(&keys[0], policy)?,
+        "explain" => graph.explain(&keys[0], policy, &trusted)?,
         "resume" | "ask" => {
             let budget = number(v, "max_tokens", 1800)?;
             if !(1..=1_000_000).contains(&budget) {
@@ -239,7 +249,7 @@ fn dispatch(path: &Path, v: &Value) -> Result<Value> {
                         .filter(|p| scheduled.insert(p.clone())),
                 );
                 if s.rows[&k].kind == "claim" {
-                    let report = graph.explain(&k, policy)?;
+                    let report = graph.explain(&k, policy, &trusted)?;
                     if report["decision"]["status"] != "supported" {
                         gaps.insert(format!(
                             "{}:{}",
@@ -266,7 +276,7 @@ fn dispatch(path: &Path, v: &Value) -> Result<Value> {
                 let Some(r) = s.rows.get(&pin) else { continue };
                 let mut entry = json!({"key":pin,"project":r.project,"links":r.links,"kind":r.kind,"text":r.text,"locator":r.locator,"artifact":r.artifact,"seq":s.order[&pin]});
                 if r.kind == "claim" {
-                    entry["decision"] = graph.explain(&pin, policy)?["decision"].clone();
+                    entry["decision"] = graph.explain(&pin, policy, &trusted)?["decision"].clone();
                     entry["scope"] = r.meta["scope"].clone();
                 }
                 if matches!(r.kind.as_str(), "evidence" | "attempt" | "run") {

@@ -7,7 +7,7 @@ import re
 import tempfile
 import unicodedata
 import zipfile
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self
@@ -461,13 +461,81 @@ class Workspace:
         as_of_seq: int | None = None,
         include_projects: Sequence[str] = (),
     ) -> Document:
-        return self._call(
-            "explain",
-            key=key,
-            policy=policy,
-            as_of_seq=as_of_seq,
-            include_projects=include_projects,
+        """Explain one record.
+
+        Under ``release`` a passing evidence counts only when it is attested
+        (``attest.verify_evidence``) with the key in ``YKN_ATTESTATION_KEY``;
+        every other one stays ``unverified_trust`` and carries a
+        ``trust_reason``. Without a key nothing is trusted. ``ask`` and
+        ``resume`` do not verify attestations and keep the conservative answer.
+        """
+        options: Document = {
+            "key": key,
+            "policy": policy,
+            "as_of_seq": as_of_seq,
+            "include_projects": include_projects,
+        }
+        report = self._call("explain", **options)
+        if policy != "release":
+            return report
+        pending = [
+            e for e in report.get("evidence", ()) if e.get("applicability") == "unverified_trust"
+        ]
+        if not pending:
+            return report
+        reasons, trusted = self._verify_evidence(
+            [e["id"] for e in pending], report["snapshot"], os.environ
         )
+        for entry in pending:
+            if entry["id"] not in trusted:
+                entry["trust_reason"] = reasons[entry["id"]]
+        if not trusted:
+            return report
+        # The same snapshot, so a commit between the two calls cannot matter.
+        options["as_of_seq"] = report["snapshot"]
+        report = self._call("explain", trusted=sorted(trusted), **options)
+        for entry in report["evidence"]:
+            if entry["applicability"] == "unverified_trust":
+                entry["trust_reason"] = reasons.get(entry["id"], "not verified")
+        return report
+
+    def _verify_evidence(
+        self, keys: Sequence[str], seq: int, environ: Mapping[str, str]
+    ) -> tuple[dict[str, str], set[str]]:
+        """``({key: reason it is not trusted}, {trusted keys})`` for evidence ``keys``."""
+        try:
+            from ykn.evidence.attestation import key_from_environ
+
+            from .attest import verify_evidence
+        except ModuleNotFoundError:
+            return {k: "attestation checks need the Python SDK (ykn)" for k in keys}, set()
+
+        attestation_key, why = key_from_environ(environ)
+        reasons: dict[str, str] = {}
+        trusted: set[str] = set()
+        found = self._call("lookup", keys=list(keys)[:512], as_of_seq=seq)["items"]
+        for key, item in zip(keys, found, strict=False):
+            if attestation_key is None:
+                reasons[key] = why or "no attestation key"
+                continue
+            if item is None:
+                # Not in this project (an included project's record): not verified.
+                reasons[key] = "the evidence record is not in this project"
+                continue
+            record = item["record"]
+            meta = record.get("meta")
+            if not isinstance(meta, dict):
+                reasons[key] = "the evidence has no meta"
+                continue
+            reason = verify_evidence(meta, record.get("artifact"), attestation_key)
+            if reason is None:
+                trusted.add(key)
+            else:
+                reasons[key] = reason
+        for key in keys:
+            if key not in trusted:
+                reasons.setdefault(key, "not verified")
+        return reasons, trusted
 
     def impact(
         self,
