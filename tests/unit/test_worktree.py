@@ -224,3 +224,220 @@ def test_the_reader_agrees_with_git_status_on_this_repository() -> None:
     state = work_tree_state(root)
     assert state.status in ("clean", "dirty")
     assert (state.status == "clean") == (porcelain.strip() == "")
+
+
+# --- line-end conversion (core.autocrlf, .gitattributes) ----------------------------------------
+#
+# Git for Windows sets core.autocrlf=true in its system configuration, so a clean checkout has
+# CRLF in the work tree and LF in the index. The fixtures below write a system configuration of
+# their own (GIT_CONFIG_SYSTEM) and give the reader the same environment as the git commands, so
+# that both see the same configuration; `git status` is the oracle.
+
+
+def _crlf_env(tmp_path: Path, system: str | None) -> dict[str, str]:
+    (tmp_path / "global.gitconfig").write_text("", encoding="utf-8")
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": str(tmp_path),
+        "GIT_CONFIG_GLOBAL": str(tmp_path / "global.gitconfig"),
+        "GIT_AUTHOR_NAME": "Fixture",
+        "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
+        "GIT_COMMITTER_NAME": "Fixture",
+        "GIT_COMMITTER_EMAIL": "fixture@example.invalid",
+    }
+    if system is None:
+        env["GIT_CONFIG_NOSYSTEM"] = "1"
+    else:
+        path = tmp_path / f"system-{abs(hash(system))}.gitconfig"
+        path.write_text(system, encoding="utf-8")
+        env["GIT_CONFIG_SYSTEM"] = str(path)
+    return env
+
+
+def _run(repo: Path, env: dict[str, str], *args: str) -> str:
+    assert GIT is not None
+    done = subprocess.run(
+        [GIT, *args], cwd=repo, env=env, check=True, capture_output=True, text=True
+    )
+    return done.stdout
+
+
+def _status(repo: Path, env: dict[str, str]) -> str:
+    """`git status` without refreshing the index, so the reader still has to hash."""
+    return _run(repo, env, "--no-optional-locks", "status", "--porcelain").strip()
+
+
+def _touch(repo: Path, *names: str) -> None:
+    """Move the modification time forward: the stat shortcut no longer applies."""
+    later = time.time() + 5
+    for name in names:
+        os.utime(repo / name, (later, later))
+
+
+FILES = {
+    "src/a.py": b"x = 1\ny = 2\n",
+    "README.md": b"# title\n\ntext\n",
+    "data.bin": b"\x00\x01\x02\nnot text\n",
+}
+
+AUTOCRLF = "[core]\n\tautocrlf = true\n"
+
+
+@pytest.fixture
+def crlf_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
+    """Committed with ``git -c core.autocrlf=true``, then checked out again: CRLF on disk."""
+    root = tmp_path / "crlf"
+    root.mkdir()
+    env = _crlf_env(tmp_path, AUTOCRLF)
+    _run(root, env, "init", "-q", "-b", "main")
+    for name, data in FILES.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_bytes(data)
+    _run(root, env, "-c", "core.autocrlf=true", "add", ".")
+    _run(root, env, "-c", "core.autocrlf=true", "commit", "-q", "-m", "init")
+    for name in FILES:
+        (root / name).unlink()
+    _run(root, env, "-c", "core.autocrlf=true", "checkout", "--", ".")
+    assert (root / "src" / "a.py").read_bytes() == b"x = 1\r\ny = 2\r\n"
+    assert (root / "data.bin").read_bytes() == FILES["data.bin"]  # binary: not converted
+    _touch(root, *FILES)
+    return root, env
+
+
+def test_an_autocrlf_checkout_is_clean(crlf_repo: tuple[Path, dict[str, str]]) -> None:
+    root, env = crlf_repo
+    state = work_tree_state(root, environ=env)
+    assert _status(root, env) == ""
+    assert state.status == "clean", state.reasons
+
+
+def test_an_autocrlf_checkout_read_without_autocrlf_is_dirty(
+    crlf_repo: tuple[Path, dict[str, str]], tmp_path: Path
+) -> None:
+    """The conservative direction: without the setting the CRLF files differ from the index."""
+    root, _ = crlf_repo
+    plain = _crlf_env(tmp_path, None)
+    state = work_tree_state(root, environ=plain)
+    assert state.status == "dirty"
+    assert "modified: src/a.py" in state.reasons
+    assert "src/a.py" in _status(root, plain)
+
+
+def test_an_edit_in_an_autocrlf_checkout_is_dirty(crlf_repo: tuple[Path, dict[str, str]]) -> None:
+    root, env = crlf_repo
+    (root / "src" / "a.py").write_bytes(b"x = 1\r\ny = 3\r\n")
+    state = work_tree_state(root, environ=env)
+    assert state.reasons == ("modified: src/a.py",)
+    assert _status(root, env) == "M src/a.py"
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "repository",  # git config core.autocrlf true
+        "environment",  # GIT_CONFIG_COUNT
+        "input",  # core.autocrlf=input converts on the way in as well
+    ],
+)
+def test_autocrlf_is_read_from_every_configuration_source(
+    crlf_repo: tuple[Path, dict[str, str]], tmp_path: Path, setting: str
+) -> None:
+    root, _ = crlf_repo
+    env = _crlf_env(tmp_path, None)
+    if setting == "repository":
+        _run(root, env, "config", "core.autocrlf", "true")
+    elif setting == "environment":
+        env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="core.autocrlf", GIT_CONFIG_VALUE_0="1")
+    else:
+        _run(root, env, "config", "core.autocrlf", "input")
+    assert _status(root, env) == ""
+    assert work_tree_state(root, environ=env).status == "clean"
+
+
+def test_an_include_makes_autocrlf_unknown_and_the_answer_conservative(
+    crlf_repo: tuple[Path, dict[str, str]], tmp_path: Path
+) -> None:
+    root, _ = crlf_repo
+    env = _crlf_env(tmp_path, AUTOCRLF + "[include]\n\tpath = elsewhere.gitconfig\n")
+    assert _status(root, env) == ""  # git follows the (missing) include and still converts
+    assert work_tree_state(root, environ=env).status == "dirty"  # the reader does not
+
+
+@pytest.fixture
+def lf_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
+    """Committed with LF and without core.autocrlf; attributes decide the conversion."""
+    root = tmp_path / "attrs"
+    root.mkdir()
+    env = _crlf_env(tmp_path, None)
+    _run(root, env, "init", "-q", "-b", "main")
+    (root / ".gitattributes").write_bytes(
+        b"* text=auto eol=lf\n*.dat -text\n*.raw binary\nkeep/*.txt text\n*.flt filter=demo\n"
+    )
+    for name in ("a.py", "b.dat", "c.raw", "keep/d.txt", "e.flt"):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_bytes(b"one\ntwo\n")
+    _run(root, env, "add", ".")
+    _run(root, env, "commit", "-q", "-m", "init")
+    return root, env
+
+
+def _crlf_and_add(root: Path, env: dict[str, str], name: str) -> None:
+    """Rewrite ``name`` with CRLF and stage it: the index keeps the converted blob (if any)
+
+    but records the CRLF size, as after a checkout that wrote CRLF. Git compares sizes
+    before content, so without the ``add`` both Git and the reader say modified.
+    """
+    (root / name).write_bytes(b"one\r\ntwo\r\n")
+    _run(root, env, "add", name)
+    _touch(root, name)
+
+
+@pytest.mark.parametrize(
+    ("name", "clean"),
+    [
+        ("a.py", True),  # text=auto: CRLF is normalised, as git add did
+        ("keep/d.txt", True),  # text (a later rule)
+        ("b.dat", False),  # -text: git add stages the CRLF bytes
+        ("c.raw", False),  # binary macro: -text
+    ],
+)
+def test_gitattributes_text_and_eol(
+    lf_repo: tuple[Path, dict[str, str]], name: str, clean: bool
+) -> None:
+    root, env = lf_repo
+    _crlf_and_add(root, env, name)
+    state = work_tree_state(root, environ=env)
+    porcelain = _status(root, env)
+    assert (porcelain == "") is clean, porcelain
+    assert (state.status == "clean") is clean, state.reasons
+
+
+def test_an_unapplied_filter_attribute_stays_conservative(
+    lf_repo: tuple[Path, dict[str, str]],
+) -> None:
+    root, env = lf_repo
+    _crlf_and_add(root, env, "e.flt")
+    assert _status(root, env) == ""  # git ignores a filter without a driver
+    state = work_tree_state(root, environ=env)
+    assert state.status == "dirty"
+    assert state.reasons == ("modified: e.flt (filter is not applied by this reader)",)
+
+
+def test_a_crlf_already_in_the_index_is_kept_with_autocrlf(tmp_path: Path) -> None:
+    """Git's "safer autocrlf": a blob committed with CRLF is compared without conversion."""
+    root = tmp_path / "kept"
+    root.mkdir()
+    plain = _crlf_env(tmp_path, None)
+    _run(root, plain, "init", "-q", "-b", "main")
+    (root / "w.txt").write_bytes(b"one\r\ntwo\r\n")
+    _run(root, plain, "add", ".")
+    _run(root, plain, "commit", "-q", "-m", "crlf")
+    _touch(root, "w.txt")
+    env = _crlf_env(tmp_path, AUTOCRLF)
+    assert _status(root, env) == ""
+    assert work_tree_state(root, environ=env).status == "clean"
+    # With the text attribute every CRLF is converted, so the committed CRLF blob differs.
+    (root / ".git" / "info").mkdir(exist_ok=True)
+    (root / ".git" / "info" / "attributes").write_bytes(b"*.txt text\n")
+    state = work_tree_state(root, environ=env)
+    assert (state.status == "dirty") is ("w.txt" in _status(root, env))

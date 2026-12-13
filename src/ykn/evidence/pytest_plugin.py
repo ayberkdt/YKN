@@ -9,7 +9,8 @@ Enable it with ``-p ykn.evidence.pytest_plugin`` (no installation needed when
       @pytest.mark.ykn_claim(
           "pkg.mod.method#claim",
           kind="code_test",                      # an evidence kind (default)
-          scope={"n": {"interval": [1, 100]}},   # the scope the test covers (default {})
+          scope={"n": {"points": [1, 10, 100]}},  # the values the test ran (default {});
+                                                 # a code_test or benchmark never states a range
           oracle={"kind": "hand_derivation", "revision": "notes-v2"},  # default kind none
       )
 
@@ -22,7 +23,9 @@ Enable it with ``-p ykn.evidence.pytest_plugin`` (no installation needed when
 
   1. a run artifact (:data:`ykn.evidence.runs.ARTIFACT_SCHEMA`): node id,
      claim, kind, scope, oracle, the raw outcome of each phase, the evidence
-     outcome derived from them, the subject revision, the Git commit and work
+     outcome derived from them, the subject revision, the test module (its
+     project-relative path and the SHA-256 of its bytes at collection, so
+     that editing the test makes the record stale), the Git commit and work
      tree state, the environment and the time; stored content-addressed, and
   2. a ``created`` event with the evidence record that points at the artifact
      by URI and SHA-256 digest.
@@ -36,10 +39,16 @@ method is not in the catalog, or has no subject revision (an implementation
 without a source digest), gets no record: such a record could never be
 applicable. The terminal summary lists what was written and what was not.
 
-Trust: a record is ``ci_attested`` when the environment variable ``CI`` is
-set to a true value (as CI services do) and ``self_declared`` otherwise.
-Records are not signed; ``ci_attested`` states where the run happened, it does
-not prove it (architecture/04_threat_model.md, T6 and its limits).
+Trust: a record is ``ci_attested`` only when the environment variable ``CI``
+is set to a true value (as CI services do) **and** an attestation key is
+available in ``YKN_ATTESTATION_KEY`` (optionally named by
+``YKN_ATTESTATION_KEY_ID``); the record then carries an HMAC-SHA256
+``attestation`` over its fields and its artifact digest
+(:mod:`ykn.evidence.attestation`). Without the key, or outside CI, the record
+is ``self_declared`` and the terminal summary says why. The code shows that
+someone holding the key wrote the record; it does not show that the test is
+right, and it does not protect against a stolen key or a malicious CI job
+(provenance/04_evidence.md, "Güven düzeyleri").
 
 The plugin does not import pytest: it only defines hook functions, so the
 ``evidence`` layer stays standard-library only.
@@ -61,11 +70,18 @@ from ykn._core.config import ConfigError, ProjectConfig, load_config
 from ykn._core.enums import EvidenceKind
 from ykn._core.errors import EvidenceMismatch, SchemaError
 from ykn.catalog.build import build_catalog, collect_inputs
-from ykn.evidence.records import ORACLE_KINDS, Evidence, validate_evidence
+from ykn.evidence.attestation import key_from_environ, sign
+from ykn.evidence.records import (
+    ORACLE_KINDS,
+    POINT_KINDS,
+    Evidence,
+    ranged_dimensions,
+    validate_evidence,
+)
 from ykn.evidence.runs import ARTIFACT_SCHEMA, map_outcome
 from ykn.evidence.scope import validate_scope
 from ykn.evidence.store import DEFAULT_EVIDENCE_DIR, EvidenceLog
-from ykn.evidence.subject import subject_revision
+from ykn.evidence.subject import file_digests, subject_revision
 from ykn.evidence.worktree import work_tree_state
 
 __all__ = ["MARKER", "MarkerError", "Recorder", "parse_marker"]
@@ -109,6 +125,13 @@ def parse_marker(args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> ClaimMark:
         validate_scope(scope)
     except ValueError as exc:
         raise MarkerError(f"{MARKER}: invalid scope: {exc}") from None
+    ranged = ranged_dimensions(scope)
+    if kind in POINT_KINDS and ranged:
+        raise MarkerError(
+            f"{MARKER}: a {kind} test covers the values it ran, not a range; "
+            f"scope {ranged} uses interval or quantity (write points or set; "
+            "provenance/04_evidence.md, SSS-PRV-006)"
+        )
     if not isinstance(oracle, Mapping) or set(oracle) - {"kind", "revision", "shared_dependencies"}:
         raise MarkerError(f"{MARKER}: oracle is a mapping with kind, revision, shared_dependencies")
     oracle = {"kind": oracle.get("kind"), "revision": oracle.get("revision"), **oracle}
@@ -151,6 +174,24 @@ class _Test:
     marks: list[ClaimMark]
     error: MarkerError | None = None
     phases: dict[str, dict[str, Any]] = field(default_factory=dict)
+    test_file: dict[str, str] | None = None
+    test_file_problem: str | None = None
+
+
+def _test_file(root: Path, item: Any) -> tuple[dict[str, str] | None, str | None]:
+    """The project-relative path and digest of the module of ``item``, or why not."""
+    where = getattr(item, "path", None) or getattr(item, "fspath", None)
+    if where is None:
+        return None, "the test has no file"
+    path = Path(str(where))
+    try:
+        relative = path.resolve().relative_to(root.resolve()).as_posix()
+    except (OSError, ValueError):
+        return None, f"the test file {path} is outside the project root"
+    digests = file_digests(root, [relative])
+    if digests is None:
+        return None, f"the test file {relative} cannot be read as a plain project file"
+    return {"path": relative, "digest": digests[relative]}, None
 
 
 class Recorder:
@@ -165,9 +206,17 @@ class Recorder:
         self.written: list[str] = []
         self.skipped: list[str] = []
         self.failed: list[str] = []
-        self.trust = (
-            "ci_attested" if environ.get("CI", "").strip().lower() in _TRUE else "self_declared"
-        )
+        in_ci = environ.get("CI", "").strip().lower() in _TRUE
+        key, no_key = key_from_environ(environ)
+        self.key = key if in_ci else None
+        self.trust = "ci_attested" if self.key is not None else "self_declared"
+        if not in_ci:
+            self.attestation_note = "records are self_declared: CI is not set"
+        elif key is None:
+            self.attestation_note = f"records are self_declared: CI is set but {no_key}"
+        else:
+            shown = f" (key id {key.key_id})" if key.key_id else ""
+            self.attestation_note = f"records are ci_attested and signed with HMAC-SHA256{shown}"
         self.producer = "ykn.evidence.pytest_plugin"
         self.revisions: dict[str, str | None] = {}
         self.catalog_problem: str | None = None
@@ -199,9 +248,11 @@ class Recorder:
         for item in items:
             if any(True for _ in item.iter_markers(name=MARKER)):
                 try:
-                    self.tests[item.nodeid] = _Test(_marks(item))
+                    test = _Test(_marks(item))
                 except MarkerError as exc:
-                    self.tests[item.nodeid] = _Test([], exc)
+                    test = _Test([], exc)
+                test.test_file, test.test_file_problem = _test_file(self.project.root, item)
+                self.tests[item.nodeid] = test
 
     def pytest_runtest_setup(self, item: Any) -> None:
         test = self.tests.get(item.nodeid)
@@ -226,6 +277,7 @@ class Recorder:
             write(self.catalog_problem)
         where = self.log._relative(self.log.directory)
         write(f"{len(self.written)} evidence record(s) written to {where}")
+        write(self.attestation_note)
         for line in self.skipped:
             write(f"not recorded: {line}")
         for line in self.failed:
@@ -237,6 +289,10 @@ class Recorder:
         if self.catalog_problem is not None:
             return
         outcome = map_outcome(test.phases)
+        if test.test_file is None:
+            for mark in test.marks:
+                self.skipped.append(f"{nodeid} -> {mark.claim_id}: {test.test_file_problem}")
+            return
         for mark in test.marks:
             method_id = mark.claim_id.partition("#")[0]
             revision = self.revisions.get(method_id)
@@ -259,6 +315,7 @@ class Recorder:
                 "phases": test.phases,
                 "outcome": outcome,
                 "subject_revision": revision,
+                "test_file": dict(test.test_file),
                 "work_tree": self.work_tree,
                 "environment": {
                     "python": platform.python_version(),
@@ -270,21 +327,25 @@ class Recorder:
             }
             try:
                 uri, digest = self.log.write_artifact(canonical_bytes(artifact))
-                evidence = Evidence.create(
-                    claim_id=mark.claim_id,
-                    kind=mark.kind,
-                    outcome=outcome,
-                    subject_revision=revision,
-                    scope=dict(mark.scope),
-                    oracle=dict(mark.oracle),
-                    artifact_uri=uri,
-                    artifact_digest=digest,
-                    trust=self.trust,
-                    producer=self.producer,
-                    reviewer=None,
-                    executed_at=executed_at,
-                    limitations=["produced by the ykn pytest plugin; the record is not signed"],
-                )
+                fields: dict[str, Any] = {
+                    "claim_id": mark.claim_id,
+                    "kind": mark.kind,
+                    "outcome": outcome,
+                    "subject_revision": revision,
+                    "scope": dict(mark.scope),
+                    "oracle": dict(mark.oracle),
+                    "artifact_uri": uri,
+                    "artifact_digest": digest,
+                    "trust": self.trust,
+                    "producer": self.producer,
+                    "reviewer": None,
+                    "executed_at": executed_at,
+                    "limitations": [f"produced by the ykn pytest plugin; {self.attestation_note}"],
+                }
+                evidence = Evidence.create(**fields)
+                if self.key is not None:
+                    attestation = sign(evidence.to_dict(), self.key)
+                    evidence = Evidence.create(**fields, attestation=attestation)
                 self.log.record(
                     evidence, reason=f"pytest run of {nodeid}", source=self.producer, at=executed_at
                 )

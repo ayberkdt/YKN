@@ -20,6 +20,10 @@ oracle mismatch, revoked)
 method with an ``unknown`` condition               accepted     accepted; the method is
                                                                 not counted supported
 dirty work tree (``SE4011``)                       accepted     error
+``ci_attested`` whose attestation does not         warning      error; counted as
+verify (``SE4012``)                                             ``self_declared``
+``independently_reviewed`` without a matching      warning      error; counted as
+review document (``SE4013``)                                    ``self_declared``
 =================================================  ===========  ======================
 
 Integrity findings are errors under both policies: a changed or missing
@@ -30,12 +34,23 @@ and negative evidence (``SE4010``) are warnings; under ``release`` they are
 errors.
 
 Trust under ``release`` (provenance/04_evidence.md, "Güven düzeyleri"):
-``ci_attested`` records satisfy the automatic kinds (:data:`AUTOMATIC_KINDS`);
-only ``independently_reviewed`` records, by a reviewer listed in
-``[tool.ykn] reviewers`` who is not the producer, satisfy the kinds that
-need a person (:data:`REVIEW_KINDS`). ``self_declared`` records satisfy
-nothing. Under ``development`` a positive formal proof still needs a reviewed
-mapping between the theorem and the claim.
+``ci_attested`` records satisfy the automatic kinds (:data:`AUTOMATIC_KINDS`)
+only when their HMAC attestation verifies with the key in the auditor's
+``YKN_ATTESTATION_KEY`` (:mod:`ykn.evidence.attestation`); an unverified one
+counts as ``self_declared`` and is reported as ``SE4012`` (a warning under
+``development``, where trust does not decide counting, and an error under
+``release``). A record that states ``ci_attested`` must point at a pytest run
+artifact that agrees with it field by field, under both policies (``SE4001``
+otherwise; :func:`ykn.evidence.runs.mismatch`). Only
+``independently_reviewed`` records, by a reviewer listed in ``[tool.ykn]
+reviewers`` who is not the producer, whose artifact is a review document by
+that reviewer for the same claim, kind, outcome and subject revision
+(:func:`_review_problem`), satisfy the kinds that need a person
+(:data:`REVIEW_KINDS`); an unknown reviewer is ``SE4009``, a missing or
+inconsistent review document ``SE4013``, and either way the record counts as
+``self_declared``. ``self_declared`` records satisfy nothing. Under
+``development`` a positive formal proof still needs a reviewed mapping
+between the theorem and the claim.
 
 The release claim set is every claim the audit evaluates: the
 ``required_claims`` of the methods in the catalog and the claims of the claim
@@ -52,8 +67,10 @@ count, and only when their artifact files still have the recorded digest.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Final
 
 from ykn._core.canonical import digest, loads_strict
@@ -63,8 +80,9 @@ from ykn._core.errors import EvidenceMismatch, SchemaError
 from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.citations.check import MAX_SIDECAR_BYTES, expand_sidecars
 from ykn.citations.store import load_references, read_json_file
+from ykn.evidence.attestation import key_from_environ, verify
 from ykn.evidence.records import Claim, Evidence
-from ykn.evidence.runs import mismatch
+from ykn.evidence.runs import mismatch, run_test_file
 from ykn.evidence.scope import applicability
 from ykn.evidence.store import (
     DEFAULT_EVIDENCE_DIR,
@@ -73,15 +91,17 @@ from ykn.evidence.store import (
     artifact_problem,
     derive_states,
 )
-from ykn.evidence.subject import subject_revision
+from ykn.evidence.subject import file_digests, subject_revision
 from ykn.evidence.support import claim_status, satisfied
 from ykn.evidence.worktree import WorkTreeState, work_tree_state
 
 __all__ = [
     "AUTOMATIC_KINDS",
+    "FORMAL_REVIEW_SCHEMA",
     "LEAF_CODES",
     "POLICY_TABLE",
     "REVIEW_KINDS",
+    "REVIEW_SCHEMA",
     "AuditIncomplete",
     "AuditReport",
     "run_audit",
@@ -125,6 +145,8 @@ _SEVERITY: Final[Mapping[str, tuple[str | None, str | None]]] = {
     "SE4009": ("warning", "error"),
     "SE4010": ("warning", "error"),
     "SE4011": (None, "error"),
+    "SE4012": ("warning", "error"),
+    "SE4013": ("warning", "error"),
 }
 
 #: The policy table of architecture/02_sdk_design.md as data: row, codes, development, release.
@@ -142,6 +164,13 @@ POLICY_TABLE: Final = (
     ("self_declared evidence", (), "accepted", "does not satisfy a requirement"),
     ("method with an unknown condition", (), "accepted", "accepted; not counted supported"),
     ("dirty work tree", ("SE4011",), "accepted", "error"),
+    ("ci_attested record whose attestation does not verify", ("SE4012",), "warning", "error"),
+    (
+        "independently_reviewed record without a matching review document",
+        ("SE4013",),
+        "warning",
+        "error",
+    ),
 )
 
 #: Codes that explain why one leaf of a requirement is unmet, most specific first.
@@ -372,37 +401,104 @@ class _Judged:
     applicability: str = "unknown"
     trust: str = "self_declared"  # effective trust after the reviewer check
     formal_review: bool = False
+    test_change: str | None = None  # why the test module of a run is not the one that ran
 
 
-def _formal_review(config: ProjectConfig, claim: Claim, evidence: Evidence, data: bytes) -> bool:
+def _test_change(root: Path, path: str, recorded: str) -> str | None:
+    """Why the test module named by a run artifact differs from the one that ran, or ``None``."""
+    current = file_digests(root, [path])
+    if current is None:
+        return f"its test file {path} is missing or not a plain project file"
+    if current[path] != recorded:
+        return f"its test file {path} changed since the run"
+    return None
+
+
+#: ``schema`` of the review document an ``independently_reviewed`` record points at.
+REVIEW_SCHEMA: Final = "ykn-review/1"
+#: ``schema`` of the review of a formal proof (the claim-to-theorem mapping).
+FORMAL_REVIEW_SCHEMA: Final = "ykn-formal-review/1"
+_FORMAL_FIELDS: Final = (
+    "theorem",
+    "assumptions",
+    "variables",
+    "units",
+    "frame",
+    "domain",
+    "conclusion",
+    "proof_uri",
+    "proof_digest",
+)
+
+
+def _formal_problem(
+    config: ProjectConfig, claim: Claim, evidence: Evidence, doc: Mapping[str, Any]
+) -> str | None:
     """A method-level interpretation must be reviewed separately from proof execution."""
+    if doc.get("claim_digest") != digest(claim.to_dict()):
+        return "the formal review names another claim (claim_digest)"
+    if doc.get("subject_revision") != evidence.subject_revision:
+        return "the formal review names another subject revision"
+    if doc.get("decision") != "aligned":
+        return f"the formal review decision is {doc.get('decision')!r}, not 'aligned'"
+    for key in _FORMAL_FIELDS:
+        if not isinstance(doc.get(key), str) or not doc[key].strip():
+            return f"the formal review does not state {key}"
+    problem = artifact_problem(config.root, doc["proof_uri"], doc["proof_digest"])
+    return None if problem is None else f"the reviewed proof: {problem}"
+
+
+def _review_problem(
+    config: ProjectConfig,
+    claim: Claim,
+    evidence: Evidence,
+    data: bytes | None,
+    states: Mapping[str, EvidenceState],
+) -> str | None:
+    """Why the artifact of an ``independently_reviewed`` record is not its review, or ``None``.
+
+    The record's artifact (bound by its digest) must be a JSON review document
+    by the record's reviewer: :data:`FORMAL_REVIEW_SCHEMA` for a formal proof
+    (:func:`_formal_problem`), :data:`REVIEW_SCHEMA` otherwise, which names the
+    ``claim_id``, the evidence ``kind``, the ``verdict`` (the recorded outcome)
+    and what was reviewed: the ``subject_revision`` of the record, or the
+    ``evidence_id`` of a record in the log about the same claim and subject
+    revision, or both (provenance/04_evidence.md, "Güven düzeyleri").
+    """
+    if data is None:
+        return "the record names no review document"
     try:
         doc = loads_strict(data)
     except (ValueError, RecursionError):
-        return False
-    if not isinstance(doc, dict) or doc.get("schema") != "ykn-formal-review/1":
-        return False
-    if (
-        doc.get("claim_digest") != digest(claim.to_dict())
-        or doc.get("subject_revision") != evidence.subject_revision
-        or doc.get("reviewer") != evidence.reviewer
-        or doc.get("decision") != "aligned"
-    ):
-        return False
-    for key in (
-        "theorem",
-        "assumptions",
-        "variables",
-        "units",
-        "frame",
-        "domain",
-        "conclusion",
-        "proof_uri",
-        "proof_digest",
-    ):
-        if not isinstance(doc.get(key), str) or not doc[key].strip():
-            return False
-    return artifact_problem(config.root, doc["proof_uri"], doc["proof_digest"]) is None
+        return "the artifact is not a JSON review document"
+    formal = evidence.kind == "formal_proof"
+    expected = FORMAL_REVIEW_SCHEMA if formal else REVIEW_SCHEMA
+    if not isinstance(doc, dict) or doc.get("schema") != expected:
+        return f"the artifact is not a {expected} review document"
+    if doc.get("reviewer") != evidence.reviewer:
+        return f"the review is by {doc.get('reviewer')!r}, the record names {evidence.reviewer!r}"
+    if formal:
+        return _formal_problem(config, claim, evidence, doc)
+    for name, wanted in (("claim_id", evidence.claim_id), ("kind", evidence.kind)):
+        if doc.get(name) != wanted:
+            return f"the review names {name} {doc.get(name)!r}, the record {wanted!r}"
+    if doc.get("verdict") != evidence.outcome:
+        return f"the review verdict {doc.get('verdict')!r} is not the outcome {evidence.outcome!r}"
+    reviewed, revision = doc.get("evidence_id"), doc.get("subject_revision")
+    if reviewed is None and revision is None:
+        return "the review names neither the reviewed evidence_id nor the subject revision"
+    if revision is not None and revision != evidence.subject_revision:
+        return "the review names another subject revision"
+    if reviewed is not None:
+        state = states.get(reviewed) if isinstance(reviewed, str) else None
+        if state is None or state.evidence is None:
+            return f"the reviewed record {reviewed!r} is not in the log"
+        if (
+            state.evidence.claim_id != evidence.claim_id
+            or state.evidence.subject_revision != evidence.subject_revision
+        ):
+            return f"the reviewed record {reviewed} is about another claim or subject revision"
+    return None
 
 
 def _effective_trust(evidence: Evidence, reviewers: frozenset[str]) -> tuple[str, str | None]:
@@ -440,14 +536,19 @@ def run_audit(
     *,
     policy: str | None = None,
     work_tree: WorkTreeState | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> AuditReport:
     """Audit the project of ``config`` under ``policy`` (default: the configured one).
 
     ``work_tree`` replaces the work tree check (tests); by default the ``.git``
-    directory above the project root is read. Raises :class:`ConfigError` for
+    directory above the project root is read. ``environ`` (default
+    :data:`os.environ`) is where the attestation key and the Git configuration
+    variables are read. Raises :class:`ConfigError` for
     a bad configuration and :class:`AuditIncomplete` when an input exists but
     cannot be read.
     """
+    environment = os.environ if environ is None else environ
+    attestation_key, _ = key_from_environ(environment)
     chosen = config.policy if policy is None else policy
     if chosen not in POLICIES:
         raise ConfigError(f"policy must be one of {list(POLICIES)}, not {chosen!r}")
@@ -586,20 +687,15 @@ def run_audit(
                 evidence.claim_id,
                 f"{evidence_id}: {reviewer_problem}",
             )
+        data: bytes | None = None
         if evidence.artifact_uri is not None and evidence.artifact_digest is not None:
             problem = artifact_problem(config.root, evidence.artifact_uri, evidence.artifact_digest)
             if problem is None:
                 data = project_path(config.root, evidence.artifact_uri).read_bytes()
-                problem = mismatch(evidence, data)
-                if (
-                    problem is None
-                    and evidence.kind == "formal_proof"
-                    and evidence.outcome == "pass"
-                    and trust == "independently_reviewed"
-                ):
-                    judged.formal_review = _formal_review(
-                        config, claims[evidence.claim_id].claim, evidence, data
-                    )
+                problem = mismatch(evidence, data, strict=evidence.trust == "ci_attested")
+                ran = run_test_file(data) if problem is None else None
+                if ran is not None:
+                    judged.test_change = _test_change(config.root, *ran)
             if problem is not None:
                 judged.excluded, judged.code = f"artifact: {problem}", "SE4001"
                 _report(
@@ -611,6 +707,35 @@ def run_audit(
                     f"{evidence_id}: {problem}",
                 )
                 continue
+        if evidence.trust == "ci_attested":
+            unverified = verify(evidence.to_dict(), attestation_key)
+            if unverified is not None:
+                judged.trust = "self_declared"
+                _report(
+                    found,
+                    chosen,
+                    "SE4012",
+                    judged.path,
+                    evidence.claim_id,
+                    f"{evidence_id}: ci_attested is not verified ({unverified}); "
+                    "counted as self_declared",
+                )
+        if judged.trust == "independently_reviewed":
+            unreviewed = _review_problem(
+                config, claims[evidence.claim_id].claim, evidence, data, states
+            )
+            if unreviewed is not None:
+                judged.trust = "self_declared"
+                _report(
+                    found,
+                    chosen,
+                    "SE4013",
+                    judged.path,
+                    evidence.claim_id,
+                    f"{evidence_id}: independently_reviewed without a matching review "
+                    f"document ({unreviewed}); counted as self_declared",
+                )
+            judged.formal_review = unreviewed is None and evidence.kind == "formal_proof"
         if state.status == "revoked":
             judged.excluded, judged.code = "revoked: " + "; ".join(sorted(state.revoked)), "SE4007"
         elif state.status == "superseded":
@@ -650,6 +775,8 @@ def run_audit(
                 evidence_revision=evidence.subject_revision,
                 subject_revision=current,
             )
+            if judged.test_change is not None:
+                judged.applicability = "stale"  # the evidence revision includes the test file
             counts_by_trust = _trust_counts(evidence.kind, judged.trust, chosen)
             if (
                 judged.excluded is None
@@ -701,7 +828,10 @@ def run_audit(
                     if judged.code in ("SE4007", "SE4006"):
                         codes.setdefault(judged.code, []).append(judged.evidence.evidence_id)
                     elif judged.excluded is None and judged.applicability == "stale":
-                        codes.setdefault("SE4002", []).append(judged.evidence.evidence_id)
+                        codes.setdefault("SE4002", []).append(
+                            judged.evidence.evidence_id
+                            + (f" ({judged.test_change})" if judged.test_change else "")
+                        )
                     elif judged.excluded is None and judged.applicability in (
                         "out_of_scope",
                         "unknown",
@@ -724,8 +854,8 @@ def run_audit(
                 messages = {
                     "SE4007": "revoked",
                     "SE4006": "recorded against another oracle revision",
-                    "SE4002": "stale (recorded against another subject revision; "
-                    f"current {current})",
+                    "SE4002": "stale (recorded against another subject revision, or its "
+                    f"test file changed; current subject revision {current})",
                     "SE4003": "not applicable to the claim's scope (out of scope or unknown)",
                 }
                 for code in LEAF_CODES:
@@ -785,7 +915,7 @@ def run_audit(
             "is accepted but not counted as supported"
         )
 
-    tree = work_tree if work_tree is not None else work_tree_state(config.root)
+    tree = work_tree if work_tree is not None else work_tree_state(config.root, environ=environment)
     if tree.status != "clean":
         what = "dirty" if tree.status == "dirty" else "not known to be clean"
         shown = "; ".join(tree.reasons[:5]) + (" ..." if len(tree.reasons) > 5 else "")

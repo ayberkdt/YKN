@@ -16,6 +16,14 @@ so both a version change (a new contract revision) and a digest change (edited
 code) turn earlier evidence stale. A method with an implementation whose
 source digest is unknown (a sidecar-only declaration) has no subject revision:
 its evidence can never be ``applicable``, only ``unknown``.
+
+The test that produced a record is not part of the method's subject revision
+(one method has many tests, and a record must not go stale when an unrelated
+test changes). It is part of the record's own revision instead: the pytest
+plugin writes the path and digest of the test module into the run artifact
+(:func:`ykn.evidence.runs.run_test_file`), and the audit compares them with
+the file as it is now, through :func:`file_digests`; a changed or missing test
+file makes the record ``stale`` (``SE4002``).
 """
 
 from __future__ import annotations
@@ -28,10 +36,16 @@ from typing import Any
 from ykn._core.canonical import digest
 from ykn._core.config import ConfigError, project_path
 
-__all__ = ["subject_revision"]
+__all__ = ["file_digests", "subject_revision"]
 
 
-def _dependencies(root: Path, files: list[str]) -> dict[str, str] | None:
+def file_digests(root: Path, files: list[str]) -> dict[str, str] | None:
+    """``{path: "sha256:..."}`` for project-relative POSIX ``files``, or ``None``.
+
+    ``None`` when a name is not a plain project-relative path, the file is
+    missing, a symbolic link or junction is on the way, or the files together
+    exceed 32 MiB.
+    """
     # Bound the total work requested by a single, possibly untrusted sidecar.
     remaining = 32 * 1024 * 1024
     result: dict[str, str] = {}
@@ -86,7 +100,7 @@ def subject_revision(entry: Mapping[str, Any], *, root: Path | None = None) -> s
     if not isinstance(files, list) or len(files) > 256:
         return None
     if files:
-        if root is None or (dependencies := _dependencies(root, files)) is None:
+        if root is None or (dependencies := file_digests(root, files)) is None:
             return None
         body["dependencies"] = dependencies
     return digest(body)

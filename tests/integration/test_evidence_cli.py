@@ -68,7 +68,9 @@ def _record(root: Path, outcome: str = "pass") -> Evidence:
         oracle={"kind": "none", "revision": None},
         artifact_uri=uri,
         artifact_digest=digest,
-        trust="ci_attested",
+        # A text artifact cannot back ci_attested (only a signed pytest run can, see
+        # test_evidence_forgery.py); development counts self_declared records.
+        trust="self_declared",
         producer="ci",
         reviewer=None,
         executed_at="2026-12-11T10:00:00Z",

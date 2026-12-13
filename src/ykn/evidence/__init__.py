@@ -10,6 +10,7 @@ Standard library only (architecture/01_repository.md). Modules:
 * :mod:`ykn.evidence.store`: the append-only event log and its derived index;
 * :mod:`ykn.evidence.subject`: the subject revision of a catalog method;
 * :mod:`ykn.evidence.runs`: pytest run artifacts and their agreement with records;
+* :mod:`ykn.evidence.attestation`: the HMAC attestation of ``ci_attested`` records;
 * :mod:`ykn.evidence.worktree`: whether the Git work tree is clean, read from ``.git``;
 * :mod:`ykn.evidence.audit`: ``ykn evidence audit`` under the two policies;
 * :mod:`ykn.evidence.pytest_plugin`: the pytest plugin (``-p ykn.evidence.pytest_plugin``).

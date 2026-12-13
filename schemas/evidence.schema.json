@@ -28,7 +28,17 @@
     "producer": {"type": ["string", "null"], "maxLength": 120},
     "reviewer": {"type": ["string", "null"], "maxLength": 120},
     "executed_at": {"type": ["string", "null"], "format": "date-time"},
-    "limitations": {"type": "array", "maxItems": 32, "items": {"type": "string", "maxLength": 500}}
+    "limitations": {"type": "array", "maxItems": 32, "items": {"type": "string", "maxLength": 500}},
+    "attestation": {
+      "$comment": "HMAC-SHA256 over every field but evidence_id and attestation, and the artifact digest (provenance/04_evidence.md).",
+      "type": "object", "additionalProperties": false,
+      "required": ["scheme", "key_id", "mac"],
+      "properties": {
+        "scheme": {"const": "hmac-sha256"},
+        "key_id": {"type": ["string", "null"], "maxLength": 120},
+        "mac": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+      }
+    }
   },
   "allOf": [
     {
@@ -45,6 +55,21 @@
     {
       "if": {"properties": {"trust": {"const": "independently_reviewed"}}},
       "then": {"properties": {"reviewer": {"type": "string"}}}
+    },
+    {
+      "if": {"required": ["attestation"]},
+      "then": {"properties": {"trust": {"const": "ci_attested"}}}
+    },
+    {
+      "$comment": "A code_test or benchmark record covers the values it ran: no interval or quantity range (SSS-PRV-006).",
+      "if": {"required": ["kind"], "properties": {"kind": {"enum": ["code_test", "benchmark"]}}},
+      "then": {
+        "properties": {
+          "scope": {
+            "additionalProperties": {"not": {"anyOf": [{"required": ["interval"]}, {"required": ["quantity"]}]}}
+          }
+        }
+      }
     }
   ],
   "$defs": {

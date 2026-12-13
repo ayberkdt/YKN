@@ -10,6 +10,7 @@ fixture repository.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -20,9 +21,13 @@ import pytest
 
 from ykn._core.canonical import evidence_id
 from ykn._core.config import load_config
+from ykn._core.errors import SchemaError
 from ykn.catalog.build import build_catalog, collect_inputs
-from ykn.evidence.audit import POLICY_TABLE, AuditReport, run_audit, severity
+from ykn.evidence.attestation import ENV_KEY, ENV_KEY_ID, AttestationKey
+from ykn.evidence.attestation import sign as attest
+from ykn.evidence.audit import POLICY_TABLE, REVIEW_SCHEMA, AuditReport, run_audit, severity
 from ykn.evidence.records import Evidence, content_id
+from ykn.evidence.runs import ARTIFACT_SCHEMA
 from ykn.evidence.store import EvidenceLog
 from ykn.evidence.subject import subject_revision
 from ykn.evidence.worktree import WorkTreeState
@@ -100,10 +105,70 @@ def _revision(root: Path) -> str:
     return revision
 
 
-def _record(root: Path, *, revision: str | None = None, tag: str = "", **fields: Any) -> Evidence:
+#: A synthetic attestation key, set for every test of this module (``_key`` below).
+KEY = "synthetic-test-attestation-key-0123456789"
+TEST_FILE = "tests/test_evidence_fixture.py"
+PHASES: dict[str, dict[str, dict[str, Any]]] = {
+    "pass": {"setup": {"outcome": "passed"}, "call": {"outcome": "passed"}},
+    "fail": {"setup": {"outcome": "passed"}, "call": {"outcome": "failed"}},
+    "inconclusive": {"setup": {"outcome": "failed"}},
+    "not_run": {"setup": {"outcome": "skipped"}},
+}
+
+
+@pytest.fixture(autouse=True)
+def _key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(ENV_KEY, KEY)
+    monkeypatch.delenv(ENV_KEY_ID, raising=False)
+
+
+def _run_artifact(root: Path, body: dict[str, Any], tag: str) -> bytes:
+    """A run artifact as the pytest plugin writes it (:mod:`ykn.evidence.pytest_plugin`)."""
+    test = root / TEST_FILE
+    if not test.exists():
+        test.parent.mkdir(parents=True, exist_ok=True)
+        test.write_bytes(b"def test_double():\n    assert 2 * 2 == 4\n")
+    artifact = {
+        "schema": ARTIFACT_SCHEMA,
+        "nodeid": f"{TEST_FILE}::test_double",
+        "tag": tag,
+        "phases": PHASES[body["outcome"]],
+        "test_file": {
+            "path": TEST_FILE,
+            "digest": "sha256:" + hashlib.sha256(test.read_bytes()).hexdigest(),
+        },
+        **{
+            k: body[k]
+            for k in ("claim_id", "kind", "outcome", "subject_revision", "scope", "oracle")
+        },
+        "executed_at": body["executed_at"],
+    }
+    return json.dumps(artifact, sort_keys=True).encode()
+
+
+def _review(body: dict[str, Any], tag: str = "") -> dict[str, Any]:
+    """The review document an independent reviewer writes (``ykn-review/1``)."""
+    return {
+        "schema": REVIEW_SCHEMA,
+        "claim_id": body["claim_id"],
+        "kind": body["kind"],
+        "subject_revision": body["subject_revision"],
+        "reviewer": body["reviewer"],
+        "verdict": body["outcome"],
+        "notes": tag or "read the equation and the code side by side",
+    }
+
+
+def _record(
+    root: Path, *, revision: str | None = None, tag: str = "", sign: bool = True, **fields: Any
+) -> Evidence:
+    """Write one record. A ``ci_attested`` one gets a run artifact and, with ``sign``,
+
+    the attestation the plugin would give it with :data:`KEY`; an
+    ``independently_reviewed`` one gets a review document; other records get a JSON
+    artifact. ``fields`` may name the artifact instead.
+    """
     log = EvidenceLog(root)
-    raw = json.dumps({"tag": tag, **fields}, sort_keys=True).encode()
-    uri, digest = log.write_artifact(raw, "json")
     body: dict[str, Any] = {
         "claim_id": CLAIM,
         "kind": "code_test",
@@ -111,15 +176,24 @@ def _record(root: Path, *, revision: str | None = None, tag: str = "", **fields:
         "subject_revision": revision if revision is not None else _revision(root),
         "scope": {},
         "oracle": {"kind": "none", "revision": None},
-        "artifact_uri": uri,
-        "artifact_digest": digest,
         "trust": "ci_attested",
         "producer": "ci",
         "reviewer": None,
         "executed_at": "2026-12-11T10:00:00Z",
     }
     body.update(fields)
+    if "artifact_uri" not in body:
+        if body["trust"] == "ci_attested":
+            raw = _run_artifact(root, body, tag)
+        elif body["trust"] == "independently_reviewed":
+            raw = json.dumps(_review(body, tag)).encode()
+        else:
+            raw = json.dumps({"tag": tag, **fields}, sort_keys=True).encode()
+        body["artifact_uri"], body["artifact_digest"] = log.write_artifact(raw, "json")
     evidence = Evidence.create(**body)
+    if sign and body["trust"] == "ci_attested":
+        key = AttestationKey(KEY.encode(), None)
+        evidence = Evidence.create(**body, attestation=attest(evidence.to_dict(), key))
     log.record(evidence, reason="test", source="test", at=None)
     return evidence
 
@@ -156,7 +230,7 @@ def test_a_ci_pass_supports_the_claim_under_both_policies(tmp_path: Path) -> Non
         ]
         body = report.to_dict()
         assert body["summary"]["support"] == {"supported": 1}
-        assert len(body["policy_table"]) == len(POLICY_TABLE) == 8
+        assert len(body["policy_table"]) == len(POLICY_TABLE) == 10
 
 
 def test_severity_table() -> None:
@@ -340,6 +414,168 @@ def test_review_kinds_need_an_independent_reviewer_under_release(tmp_path: Path)
     assert _support(_audit(root, "release")) == "supported"
 
 
+# --- ci_attested must be verifiable (SE4012) and point at a run artifact (SE4001) ------------
+
+
+def test_an_unsigned_ci_attested_record_counts_as_self_declared(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    _record(root, sign=False)
+    development = _audit(root, "development")
+    assert (_codes(development), _support(development)) == ({"SE4012": "warning"}, "supported")
+    release = _audit(root, "release")
+    assert _codes(release) == {"SE4012": "error", "SE4005": "error"}
+    assert _support(release) == "unsupported"
+    row = release.claims[0]["evidence"][0]
+    assert (row["trust"], row["effective_trust"], row["counted"]) == (
+        "ci_attested",
+        "self_declared",
+        False,
+    )
+
+
+@pytest.mark.parametrize("auditor", ["no key", "another key", "another key id"])
+def test_an_attestation_the_auditor_cannot_verify_does_not_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, auditor: str
+) -> None:
+    root = _project(tmp_path)
+    _record(root)
+    assert _support(_audit(root, "release")) == "supported"
+    if auditor == "no key":
+        monkeypatch.delenv(ENV_KEY)
+    elif auditor == "another key":
+        monkeypatch.setenv(ENV_KEY, "another-synthetic-key-of-enough-length-000")
+    else:
+        monkeypatch.setenv(ENV_KEY_ID, "rotated")
+    release = _audit(root, "release")
+    assert _codes(release) == {"SE4012": "error", "SE4005": "error"}
+    assert _support(release) == "unsupported"
+
+
+def test_a_ci_attested_record_must_point_at_a_run_artifact(tmp_path: Path) -> None:
+    """The forged record of the audit: "trust me, it passed" is not a run artifact."""
+    root = _project(tmp_path)
+    log = EvidenceLog(root)
+    uri, digest = log.write_artifact(b"trust me, it passed", "txt")
+    _record(root, artifact_uri=uri, artifact_digest=digest)  # signed, even: still refused
+    for policy in ("development", "release"):
+        report = _audit(root, policy)
+        assert _codes(report)["SE4001"] == "error"
+        assert _support(report) == "unsupported"
+        assert "run artifact" in report.claims[0]["evidence"][0]["excluded"]
+
+
+def test_a_run_artifact_must_name_its_test_file(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    body = {
+        "claim_id": CLAIM,
+        "kind": "code_test",
+        "outcome": "pass",
+        "subject_revision": _revision(root),
+        "scope": {},
+        "oracle": {"kind": "none", "revision": None},
+        "executed_at": "2026-12-11T10:00:00Z",
+    }
+    artifact = json.loads(_run_artifact(root, body, "no test file"))
+    del artifact["test_file"]
+    uri, digest = EvidenceLog(root).write_artifact(json.dumps(artifact).encode(), "json")
+    _record(root, artifact_uri=uri, artifact_digest=digest)
+    message = next(d.message for d in _audit(root, "release").diagnostics if d.code == "SE4001")
+    assert "does not name its test file" in message
+
+
+def test_a_run_artifact_must_agree_on_scope(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    body = {
+        "claim_id": CLAIM,
+        "kind": "code_test",
+        "outcome": "pass",
+        "subject_revision": _revision(root),
+        "scope": {"x": {"points": [1]}},
+        "oracle": {"kind": "none", "revision": None},
+        "executed_at": "2026-12-11T10:00:00Z",
+    }
+    uri, digest = EvidenceLog(root).write_artifact(_run_artifact(root, body, "narrow"), "json")
+    _record(root, artifact_uri=uri, artifact_digest=digest, scope={"x": {"points": [1, 2, 3]}})
+    message = next(d.message for d in _audit(root, "release").diagnostics if d.code == "SE4001")
+    assert "scope" in message
+
+
+def test_a_changed_test_file_makes_the_record_stale(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    _record(root)
+    (root / TEST_FILE).write_bytes(b"def test_double():\n    assert True\n")
+    assert _codes(_audit(root, "development")) == {"SE4002": "warning"}
+    report = _audit(root, "release")
+    assert _codes(report) == {"SE4002": "error"}
+    assert report.claims[0]["evidence"][0]["applicability"] == "stale"
+
+
+# --- independently_reviewed needs a review document by the reviewer (SE4013) ------------------
+
+REVIEW_MODULE = _module(requirement='{"kind": "equation_to_code_review"}')
+REVIEWED = {
+    "kind": "equation_to_code_review",
+    "trust": "independently_reviewed",
+    "reviewer": "alice",
+    "producer": "bob",
+}
+
+
+def _reviewed_with(root: Path, document: dict[str, Any] | bytes) -> Evidence:
+    data = document if isinstance(document, bytes) else json.dumps(document).encode()
+    uri, digest = EvidenceLog(root).write_artifact(data, "json")
+    return _record(root, artifact_uri=uri, artifact_digest=digest, **REVIEWED)
+
+
+def test_a_review_without_a_review_document_does_not_count(tmp_path: Path) -> None:
+    """The forged review of the audit: bob writes "alice says ok" and names alice."""
+    root = _project(tmp_path, REVIEW_MODULE, toml='reviewers = ["alice"]\n')
+    _reviewed_with(root, b"alice says ok (written by bob)")
+    development = _audit(root, "development")
+    assert (_codes(development), _support(development)) == ({"SE4013": "warning"}, "supported")
+    release = _audit(root, "release")
+    assert _codes(release) == {"SE4013": "error", "SE4005": "error"}
+    assert _support(release) == "unsupported"
+    row = release.claims[0]["evidence"][0]
+    assert (row["effective_trust"], row["counted"]) == ("self_declared", False)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"reviewer": "carol"}, "the review is by 'carol'"),
+        ({"verdict": "fail"}, "verdict 'fail'"),
+        ({"claim_id": f"{METHOD}#other"}, "claim_id"),
+        ({"kind": "source_text_review"}, "names kind"),
+        ({"subject_revision": "sha256:" + "0" * 64}, "another subject revision"),
+        ({"subject_revision": None}, "neither the reviewed evidence_id nor"),
+        ({"schema": "ykn-formal-review/1"}, "not a ykn-review/1"),
+        ({"evidence_id": "EV-0123456789abcdef"}, "not in the log"),
+    ],
+)
+def test_an_inconsistent_review_document_does_not_count(
+    tmp_path: Path, change: dict[str, Any], message: str
+) -> None:
+    root = _project(tmp_path, REVIEW_MODULE, toml='reviewers = ["alice"]\n')
+    body = {"claim_id": CLAIM, "outcome": "pass", "subject_revision": _revision(root), **REVIEWED}
+    document = {**_review(body), **change}
+    document = {k: v for k, v in document.items() if v is not None}
+    _reviewed_with(root, document)
+    release = _audit(root, "release")
+    assert _codes(release) == {"SE4013": "error", "SE4005": "error"}
+    assert message in next(d.message for d in release.diagnostics if d.code == "SE4013")
+
+
+def test_a_review_may_name_the_record_it_reviewed(tmp_path: Path) -> None:
+    root = _project(tmp_path, REVIEW_MODULE, toml='reviewers = ["alice"]\n')
+    tested = _record(root)  # the code_test the reviewer read alongside the equation
+    body = {"claim_id": CLAIM, "outcome": "pass", "subject_revision": None, **REVIEWED}
+    document = {k: v for k, v in _review(body).items() if v is not None}
+    _reviewed_with(root, {**document, "evidence_id": tested.evidence_id})
+    release = _audit(root, "release")
+    assert (_codes(release), _support(release)) == ({}, "supported")
+
+
 # --- row 7: method with an unknown condition -------------------------------------------------
 
 
@@ -427,7 +663,25 @@ def test_state_out_of_scope(tmp_path: Path) -> None:
     report = _audit(root, "release")
     assert _codes(report) == {"SE4003": "error"}
     assert report.claims[0]["origin"] == ["contract", "claim_file"]
-    _record(root, scope={"x": {"interval": [-5, 200]}})
+    # A code_test cannot state the interval either: the record is refused (SSS-PRV-006).
+    with pytest.raises(SchemaError, match="not a range"):
+        _record(root, scope={"x": {"interval": [-5, 200]}})
+    assert _codes(_audit(root, "release")) == {"SE4003": "error"}
+
+
+def test_tested_points_support_a_claim_about_those_points(tmp_path: Path) -> None:
+    root = _project(tmp_path, toml='claims = ["claims/*.json"]\n')
+    (root / "claims").mkdir()
+    claim = {
+        "schema_version": "1.0",
+        "claim_id": CLAIM,
+        "subject": {"kind": "method", "id": METHOD},
+        "proposition": "doubles exactly at the tested points",
+        "scope": {"x": {"points": [1, 2]}},
+        "requirement": {"kind": "code_test"},
+    }
+    (root / "claims" / "double.json").write_text(json.dumps(claim), encoding="utf-8")
+    _record(root, scope={"x": {"points": [1, 2, 3]}})
     assert _support(_audit(root, "release")) == "supported"
 
 

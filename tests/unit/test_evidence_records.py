@@ -73,6 +73,7 @@ def _verdicts(kind: str, document: object) -> tuple[bool, bool]:
 VALID = [
     ("evidence", "evidence.not_run.example.json"),
     ("evidence", "evidence.pass.example.json"),
+    ("evidence", "evidence.ci_attested.example.json"),
     ("claim", "claim.example.json"),
     ("evidence_event", "evidence_event.created.example.json"),
     ("evidence_event", "evidence_event.revoked.example.json"),
@@ -80,6 +81,7 @@ VALID = [
 INVALID = [
     ("evidence", "evidence.pass_without_artifact.invalid.json"),
     ("evidence", "evidence.invalid_unit.invalid.json"),
+    ("evidence", "evidence.attestation_without_ci.invalid.json"),
     ("claim", "claim.empty_requirement.invalid.json"),
     ("evidence_event", "evidence_event.superseded_without_replacement.invalid.json"),
 ]
@@ -135,6 +137,8 @@ def _drop(path: str) -> Mutation:
     return apply
 
 
+ATTESTATION = {"scheme": "hmac-sha256", "key_id": "ci", "mac": "sha256:" + "a" * 64}
+
 EVIDENCE_MUTATIONS: list[tuple[str, Mutation]] = [
     ("extra field", _set("verified", True)),
     ("bad id", _set("evidence_id", "EV-XYZ")),
@@ -163,6 +167,32 @@ EVIDENCE_MUTATIONS: list[tuple[str, Mutation]] = [
     (
         "not run is fine",
         lambda d: d.update(outcome="not_run", artifact_uri=None, artifact_digest=None),
+    ),
+    ("code test with points", lambda d: d.update(kind="code_test")),
+    (
+        "code test claiming an interval",
+        lambda d: d.update(kind="code_test", scope={"x": {"interval": [1, 1_000_000_000]}}),
+    ),
+    (
+        "benchmark claiming a quantity range",
+        lambda d: d.update(
+            kind="benchmark", scope={"g": {"quantity": {"interval": [9, 10], "unit": "m/s^2"}}}
+        ),
+    ),
+    (
+        "independent test may state an interval",
+        _set("scope.dimension", {"interval": [1, 6]}),
+    ),
+    ("attestation", _set("attestation", dict(ATTESTATION))),
+    ("attestation without key id", _set("attestation", {**ATTESTATION, "key_id": None})),
+    ("attestation of another scheme", _set("attestation", {**ATTESTATION, "scheme": "rsa"})),
+    ("attestation without code", _set("attestation", {"scheme": "hmac-sha256", "key_id": None})),
+    ("attestation with a bad code", _set("attestation", {**ATTESTATION, "mac": "sha256:12"})),
+    ("attestation extra field", _set("attestation", {**ATTESTATION, "signer": "ci"})),
+    ("attestation not an object", _set("attestation", "signed")),
+    (
+        "attestation on a self-declared record",
+        lambda d: d.update(trust="self_declared", attestation=dict(ATTESTATION)),
     ),
 ]
 
@@ -290,6 +320,28 @@ def test_ordered_bounds_and_nonempty_version_ranges() -> None:
     assert any(p.startswith("$.scope.numpy") for p in paths)
 
 
+@pytest.mark.parametrize("kind", ["code_test", "benchmark"])
+@pytest.mark.parametrize(
+    "constraint",
+    [{"interval": [1, 1_000_000_000]}, {"quantity": {"interval": [9, 10], "unit": "m/s^2"}}],
+)
+def test_point_evidence_cannot_claim_a_range(kind: str, constraint: dict[str, Any]) -> None:
+    """Tested points never cover an interval (SSS-PRV-006), so the record cannot say so."""
+    body = copy.deepcopy(_load("evidence.pass.example.json"))
+    body["kind"] = kind
+    body["scope"]["x"] = constraint
+    body["evidence_id"] = content_id("EV-", body, "evidence_id")
+    problems = validate_evidence(body)
+    assert [p.path for p in problems] == ["$.scope.x"]
+    assert "not a range" in problems[0].message
+    assert list(SCHEMAS["evidence"][0].iter_errors(body))  # the schema agrees
+    with pytest.raises(SchemaError, match="not a range"):
+        Evidence.from_dict(body)
+    body["scope"]["x"] = {"points": [1, 2, 3]}
+    body["evidence_id"] = content_id("EV-", body, "evidence_id")
+    assert validate_evidence(body) == []
+
+
 def test_an_invalid_unit_raises_se4008() -> None:
     with pytest.raises(EvidenceMismatch) as caught:
         Evidence.from_dict(_load("evidence.invalid_unit.invalid.json"))
@@ -336,3 +388,14 @@ def test_event_rules_the_schema_cannot_express() -> None:
     revoked = EvidenceEvent.create("revoked", "EV-0123456789abcdef", reason="r", source="s")
     assert revoked.event_id.startswith("EE-")
     assert EvidenceEvent.from_dict(revoked.to_dict()) == revoked
+
+
+def test_the_attestation_is_part_of_the_content_derived_id() -> None:
+    """``evidence_id`` covers every other field, the attestation block included."""
+    document = _load("evidence.ci_attested.example.json")
+    assert document["evidence_id"] == content_id("EV-", document, "evidence_id")
+    record = Evidence.from_dict(document)
+    assert record.to_dict() == document
+    bare = {k: v for k, v in document.items() if k != "attestation"}
+    assert content_id("EV-", bare, "evidence_id") != document["evidence_id"]
+    assert any(p.path == "$.evidence_id" for p in validate_evidence(bare))

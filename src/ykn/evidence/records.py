@@ -21,7 +21,9 @@ stricter:
 
 * ``evidence_id`` and ``event_id`` are derived from the content
   (architecture/03_data_model.md): the record's id must be the first 16
-  hexadecimal digits of the SHA-256 of the canonical bytes of every other field;
+  hexadecimal digits of the SHA-256 of the canonical bytes of every other field,
+  the optional ``attestation`` block included (its code covers every field but
+  ``evidence_id`` and itself, :mod:`ykn.evidence.attestation`);
 * a ``pass``, ``fail`` or ``inconclusive`` record names its artifact file:
   ``artifact_uri`` is a project-relative POSIX path that stays inside the
   project, and it comes with ``artifact_digest`` (a digest without a file to
@@ -60,6 +62,8 @@ from ykn.evidence.scope import UNIT_PATTERN, VERSION_PATTERN, parse_version
 from ykn.evidence.support import MAX_DEPTH
 
 __all__ = [
+    "ATTESTATION_FIELDS",
+    "ATTESTATION_SCHEME",
     "CLAIM_FIELDS",
     "CLAIM_REQUIRED",
     "EVENT_ACTIONS",
@@ -67,6 +71,7 @@ __all__ = [
     "EVIDENCE_FIELDS",
     "EVIDENCE_REQUIRED",
     "ORACLE_KINDS",
+    "POINT_KINDS",
     "RAN",
     "SCHEMA_VERSION",
     "SUBJECT_KINDS",
@@ -82,6 +87,7 @@ __all__ = [
     "event_schema_problems",
     "evidence_cross_problems",
     "evidence_schema_problems",
+    "ranged_dimensions",
     "validate_claim",
     "validate_event",
     "validate_evidence",
@@ -108,6 +114,11 @@ SUBJECT_KINDS: Final = ("method", "implementation", "output")
 #: Outcomes of a check that actually ran; the schema requires revision, digest,
 #: producer and time for them.
 RAN: Final = frozenset({"pass", "fail", "inconclusive"})
+#: Kinds whose record covers only the values it ran: their scope never holds a range
+#: (``interval`` or ``quantity``), because tested points do not cover an interval
+#: (provenance/04_evidence.md, SSS-PRV-006). The schema enforces it (``allOf``).
+POINT_KINDS: Final = frozenset({"code_test", "benchmark"})
+_RANGES: Final = frozenset({"interval", "quantity"})
 
 EVIDENCE_REQUIRED: Final = (
     "schema_version",
@@ -125,7 +136,11 @@ EVIDENCE_REQUIRED: Final = (
     "reviewer",
     "executed_at",
 )
-EVIDENCE_FIELDS: Final = (*EVIDENCE_REQUIRED, "limitations")
+EVIDENCE_FIELDS: Final = (*EVIDENCE_REQUIRED, "limitations", "attestation")
+#: Fields of an ``attestation`` block (``schemas/evidence.schema.json``).
+ATTESTATION_FIELDS: Final = ("scheme", "key_id", "mac")
+#: The only attestation scheme.
+ATTESTATION_SCHEME: Final = "hmac-sha256"
 CLAIM_REQUIRED: Final = (
     "schema_version",
     "claim_id",
@@ -362,6 +377,31 @@ def _scope_order(out: list[RecordProblem], path: str, scope: object) -> None:
                 out.append(RecordProblem(where, "the version range is empty"))
 
 
+def ranged_dimensions(scope: object) -> list[str]:
+    """The dimensions of ``scope`` constrained by a range (``interval`` or ``quantity``)."""
+    if not isinstance(scope, Mapping):
+        return []
+    return sorted(
+        str(name)
+        for name, constraint in scope.items()
+        if isinstance(constraint, Mapping) and _RANGES & set(constraint)
+    )
+
+
+def _point_scope(out: list[RecordProblem], path: str, kind: object, scope: object) -> None:
+    """A ``code_test`` or ``benchmark`` record states tested points, never a range."""
+    if kind not in POINT_KINDS:
+        return
+    for name in ranged_dimensions(scope):
+        out.append(
+            RecordProblem(
+                f"{path}.{name}",
+                f"a {kind} record covers the values it ran, not a range: "
+                "write points or set, not interval or quantity",
+            )
+        )
+
+
 def _requirement(out: list[RecordProblem], path: str, item: object, depth: int) -> None:
     if depth > MAX_DEPTH:
         out.append(RecordProblem(path, f"requirements nest deeper than {MAX_DEPTH} levels"))
@@ -436,6 +476,7 @@ def evidence_schema_problems(document: object, path: str = "$") -> list[RecordPr
             _string(out, f"{path}.{key}", doc[key], pattern=_DIGEST, nullable=True)
     if "scope" in doc:
         _scope(out, f"{path}.scope", doc["scope"])
+        _point_scope(out, f"{path}.scope", doc.get("kind"), doc["scope"])
     if "oracle" in doc:
         oracle = _object(
             out,
@@ -473,7 +514,26 @@ def evidence_schema_problems(document: object, path: str = "$") -> list[RecordPr
         items = _array(out, f"{path}.limitations", doc["limitations"], max_items=32)
         for i, item in enumerate(items or ()):
             _string(out, f"{path}.limitations[{i}]", item, max_len=500)
-    # The two conditional blocks (allOf) of the schema.
+    if "attestation" in doc:
+        block = _object(
+            out, f"{path}.attestation", doc["attestation"], ATTESTATION_FIELDS, ATTESTATION_FIELDS
+        )
+        if block is not None:
+            if "scheme" in block and block["scheme"] != ATTESTATION_SCHEME:
+                out.append(
+                    RecordProblem(f"{path}.attestation.scheme", f"expected {ATTESTATION_SCHEME!r}")
+                )
+            if "key_id" in block:
+                _string(
+                    out, f"{path}.attestation.key_id", block["key_id"], max_len=120, nullable=True
+                )
+            if "mac" in block:
+                _string(out, f"{path}.attestation.mac", block["mac"], pattern=_DIGEST)
+        if "trust" in doc and doc["trust"] != "ci_attested":
+            out.append(
+                RecordProblem(f"{path}.attestation", "only a ci_attested record is attested")
+            )
+    # The conditional blocks (allOf) of the schema.
     if doc.get("outcome") in RAN:
         for key in ("subject_revision", "artifact_digest", "producer", "executed_at"):
             if key in doc and doc[key] is None:
@@ -754,6 +814,7 @@ class Evidence:
     reviewer: str | None
     executed_at: str | None
     limitations: tuple[str, ...] | None = None  # None: the field is absent
+    attestation: Mapping[str, Any] | None = None  # None: the field is absent
 
     @classmethod
     def from_dict(cls, document: object) -> Evidence:
@@ -782,6 +843,7 @@ class Evidence:
             reviewer=document["reviewer"],
             executed_at=document["executed_at"],
             limitations=None if "limitations" not in document else tuple(document["limitations"]),
+            attestation=None if "attestation" not in document else _freeze(document["attestation"]),
         )
 
     @classmethod
@@ -822,6 +884,8 @@ class Evidence:
         }
         if self.limitations is not None:
             out["limitations"] = list(self.limitations)
+        if self.attestation is not None:
+            out["attestation"] = _thaw(self.attestation)
         return out
 
 
