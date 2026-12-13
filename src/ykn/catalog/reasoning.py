@@ -27,7 +27,9 @@ Condition logic keeps the explicit unknown (:mod:`ykn.contracts.logic`).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Final
 
 from ykn._core.enums import Check
@@ -39,12 +41,139 @@ from ykn.contracts.checkers import parse_assertion
 from ykn.contracts.logic import all_of
 from ykn.contracts.spec import MethodSpec, Port
 
-__all__ = ["MAX_METHODS", "alternatives", "assumptions", "compose"]
+__all__ = [
+    "MAX_METHODS",
+    "MAX_RULES",
+    "RULES_SCHEMA_VERSION",
+    "Rules",
+    "alternatives",
+    "assumptions",
+    "compose",
+    "parse_rules",
+    "propagate",
+]
 
 #: Most methods one :func:`assumptions` call takes.
 MAX_METHODS: Final = 256
 
 _PORT_FIELDS: Final = ("unit", "frame", "dtype")
+
+RULES_SCHEMA_VERSION: Final = "1"
+#: Most rules one rules document holds.
+MAX_RULES: Final = 512
+_COND: Final = re.compile(r"^[AC]\.[a-z][a-z0-9_]*$")
+
+
+@dataclass(frozen=True, slots=True)
+class Rules:
+    """Relations between conditions, as stated by a person (data, not evidence).
+
+    ``implies`` holds ``(a, b, reason)``: whenever ``a`` holds, ``b`` holds.
+    ``excludes`` holds ``(a, b, reason)``: ``a`` and ``b`` never hold together.
+    """
+
+    implies: tuple[tuple[str, str, str], ...] = ()
+    excludes: tuple[tuple[str, str, str], ...] = ()
+
+
+def parse_rules(document: object) -> Rules:
+    """A checked :class:`Rules`; raises :class:`QueryError` (``bad_rules``) with every problem.
+
+    Format: ``{"schema_version": "1", "rules": [{"kind": "implies", "if": A, "then": B,
+    "reason": TEXT}, {"kind": "excludes", "a": A, "b": B, "reason": TEXT}]}``.
+    """
+    problems: list[str] = []
+    implies: list[tuple[str, str, str]] = []
+    excludes: list[tuple[str, str, str]] = []
+    if not isinstance(document, Mapping) or set(document) != {"schema_version", "rules"}:
+        raise QueryError("a rules document has exactly schema_version and rules", kind="bad_rules")
+    if document["schema_version"] != RULES_SCHEMA_VERSION:
+        problems.append(f"schema_version must be {RULES_SCHEMA_VERSION!r}")
+    items = document["rules"]
+    if not isinstance(items, list) or len(items) > MAX_RULES:
+        raise QueryError(f"rules is a list of at most {MAX_RULES} rules", kind="bad_rules")
+    for i, item in enumerate(items):
+        fields = (
+            {"kind", "if", "then", "reason"}
+            if isinstance(item, Mapping) and item.get("kind") == "implies"
+            else {"kind", "a", "b", "reason"}
+        )
+        if not isinstance(item, Mapping) or set(item) != fields:
+            problems.append(
+                f"rules[{i}]: implies takes if, then, reason; excludes takes a, b, reason"
+            )
+            continue
+        ends = (item["if"], item["then"]) if item["kind"] == "implies" else (item["a"], item["b"])
+        if item["kind"] not in {"implies", "excludes"}:
+            problems.append(f"rules[{i}].kind: implies or excludes")
+        elif not all(isinstance(c, str) and _COND.fullmatch(c) for c in ends):
+            problems.append(f"rules[{i}]: condition ids such as A.gaussian")
+        elif ends[0] == ends[1]:
+            problems.append(f"rules[{i}]: a rule relates two different conditions")
+        elif not isinstance(item["reason"], str) or not 0 < len(item["reason"]) <= 500:
+            problems.append(f"rules[{i}].reason: 1 to 500 characters")
+        else:
+            target = implies if item["kind"] == "implies" else excludes
+            target.append((ends[0], ends[1], item["reason"]))
+    if problems:
+        raise QueryError("; ".join(problems)[:2000], kind="bad_rules")
+    return Rules(tuple(implies), tuple(excludes))
+
+
+def _implied(rules: Rules, start: Iterable[str]) -> dict[str, tuple[str, str]]:
+    """Every condition reached from ``start`` through ``implies``: id -> (source, reason)."""
+    found: dict[str, tuple[str, str]] = {}
+    queue = list(start)
+    seen = set(queue)
+    while queue:
+        current = queue.pop(0)
+        for a, b, reason in rules.implies:
+            if a == current and b not in seen:
+                seen.add(b)
+                found[b] = (current, reason)
+                queue.append(b)
+    return found
+
+
+def propagate(
+    rules: Rules, checks: Mapping[str, str]
+) -> tuple[dict[str, tuple[str, str]], list[dict[str, str]]]:
+    """Propagate ``pass``/``fail`` through the rules to a fixed point.
+
+    ``a implies b``: ``a`` pass gives ``b`` pass, ``b`` fail gives ``a`` fail.
+    ``a excludes b``: either pass gives the other fail. ``unknown`` and
+    ``not_applicable`` propagate nothing. Returns the derived checks (id ->
+    (check, reason)) and the inconsistencies: a condition that would be both
+    ``pass`` and ``fail``. Asserted checks are never overwritten.
+    """
+    state = {c: v for c, v in checks.items() if v in {"pass", "fail"}}
+    derived: dict[str, tuple[str, str]] = {}
+    clashes: dict[str, dict[str, str]] = {}
+
+    def settle(cid: str, value: str, why: str) -> bool:
+        current = state.get(cid)
+        if current is None:
+            state[cid] = value
+            derived[cid] = (value, why)
+            return True
+        if current != value and cid not in clashes:
+            clashes[cid] = {"condition_id": cid, "pass_and_fail": why}
+        return False
+
+    changed = True
+    while changed:
+        changed = False
+        for a, b, reason in rules.implies:
+            if state.get(a) == "pass":
+                changed |= settle(b, "pass", f"{a} implies {b}: {reason}")
+            if state.get(b) == "fail":
+                changed |= settle(a, "fail", f"{a} implies {b}, and {b} fails: {reason}")
+        for a, b, reason in rules.excludes:
+            if state.get(a) == "pass":
+                changed |= settle(b, "fail", f"{a} excludes {b}: {reason}")
+            if state.get(b) == "pass":
+                changed |= settle(a, "fail", f"{b} excludes {a}: {reason}")
+    return derived, sorted(clashes.values(), key=lambda c: c["condition_id"])
 
 
 def _entry(catalog: Catalog, method_id: str) -> Mapping[str, Any]:
@@ -71,10 +200,22 @@ def _check(condition_id: str, known: Mapping[str, Any]) -> tuple[str, str]:
 
 
 def assumptions(
-    catalog: Catalog, method_ids: Iterable[str], known: Mapping[str, Any] | None = None
+    catalog: Catalog,
+    method_ids: Iterable[str],
+    known: Mapping[str, Any] | None = None,
+    rules: Rules | None = None,
 ) -> dict[str, Any]:
-    """The conditions the given methods rest on, joined by condition id."""
+    """The conditions the given methods rest on, joined by condition id.
+
+    With ``rules``, conditions implied by those rested on are added under
+    ``implied`` (they must hold too), two rested-on or implied conditions that
+    exclude each other are listed under ``contradictions`` (the combination
+    cannot hold, so the status is ``fail``), and the ``known`` checks are
+    propagated through the rules; a check reached both ways is listed under
+    ``inconsistent`` and keeps the status from being ``pass``.
+    """
     known = dict(known or {})
+    rules = rules or Rules()
     wanted = sorted(set(method_ids))
     if len(wanted) > MAX_METHODS:
         raise QueryError(f"at most {MAX_METHODS} methods", kind="bad_arguments")
@@ -95,9 +236,20 @@ def assumptions(
             row["kinds"].add(condition.kind.value)
             row["methods"].append(method_id)
             row["descriptions"][method_id] = condition.description
+    implied = _implied(rules, joined)
+    asserted = {cid: _check(cid, known) for cid in [*joined, *implied]}
+    asserted.update({cid: _check(cid, known) for cid in known if cid not in asserted})
+    derived, inconsistent = propagate(rules, {c: v for c, (v, _) in asserted.items()})
+
+    def state(cid: str) -> tuple[str, str]:
+        check, reason = asserted[cid]
+        if check == Check.UNKNOWN.value and cid in derived:
+            return derived[cid]
+        return check, reason
+
     rows = []
     for cid, row in sorted(joined.items()):
-        check, reason = _check(cid, known)
+        check, reason = state(cid)
         kinds = sorted(row["kinds"])
         rows.append(
             {
@@ -111,15 +263,34 @@ def assumptions(
                 "conflict": len(kinds) > 1,
             }
         )
-    overall = all_of([Check(r["check"]) for r in rows]) if rows else Check.NOT_APPLICABLE
-    if undeclared and overall is not Check.FAIL:
+    implied_rows = []
+    for cid, (source, why) in sorted(implied.items()):
+        if cid in joined:
+            continue
+        check, reason = state(cid)
+        implied_rows.append(
+            {"condition_id": cid, "from": source, "rule": why, "check": check, "reason": reason}
+        )
+    held = set(joined) | set(implied)
+    contradictions = [
+        {"a": a, "b": b, "reason": why} for a, b, why in rules.excludes if a in held and b in held
+    ]
+    checks = [Check(r["check"]) for r in [*rows, *implied_rows]]
+    overall = all_of(checks) if checks else Check.NOT_APPLICABLE
+    if contradictions:
+        overall = Check.FAIL
+    elif (undeclared or inconsistent) and overall is not Check.FAIL:
         overall = Check.UNKNOWN
     return {
         "methods": wanted,
         "conditions": rows,
+        "implied": implied_rows,
+        "contradictions": contradictions,
+        "inconsistent": inconsistent,
         "undeclared": undeclared,
         "status": overall.value,
-        "note": "declared assumptions only; a pass here is an assertion, not evidence",
+        "note": "declared assumptions and stated rules only; a pass here is an assertion, "
+        "not evidence",
     }
 
 

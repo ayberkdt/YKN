@@ -15,7 +15,7 @@ import pytest
 
 from ykn.catalog.build import load_catalog
 from ykn.catalog.query import QueryError
-from ykn.catalog.reasoning import alternatives, assumptions, compose
+from ykn.catalog.reasoning import Rules, alternatives, assumptions, compose, parse_rules, propagate
 from ykn.cli import ENVELOPE_FIELDS, ExitCode, main
 from ykn.evidence.support import MAX_OBLIGATIONS, obligations
 from ykn.tracing import ScientificSession
@@ -143,6 +143,89 @@ def test_one_condition_id_with_two_kinds_is_a_conflict(catalog: Any) -> None:
     row = next(r for r in found["conditions"] if r["condition_id"] == "A.linear")
     assert row["conflict"] is True
     assert row["kinds"] == ["analytic", "intended_use"]
+
+
+# --- rules between conditions -------------------------------------------------------------
+
+
+def rules(*items: dict[str, str]) -> Rules:
+    return parse_rules({"schema_version": "1", "rules": list(items)})
+
+
+def implies(a: str, b: str) -> dict[str, str]:
+    return {"kind": "implies", "if": a, "then": b, "reason": f"{a} gives {b}"}
+
+
+def excludes(a: str, b: str) -> dict[str, str]:
+    return {"kind": "excludes", "a": a, "b": b, "reason": f"{a} rules out {b}"}
+
+
+def test_propagation_follows_implication_contrapositive_and_exclusion() -> None:
+    r = rules(implies("A.x", "A.y"), implies("A.y", "A.z"), excludes("A.z", "A.w"))
+    derived, clashes = propagate(r, {"A.x": "pass"})
+    assert {c: v for c, (v, _) in derived.items()} == {"A.y": "pass", "A.z": "pass", "A.w": "fail"}
+    assert clashes == []
+    derived, _ = propagate(r, {"A.z": "fail"})
+    assert {c: v for c, (v, _) in derived.items()} == {"A.y": "fail", "A.x": "fail"}
+    derived, _ = propagate(r, {"A.x": "unknown"})
+    assert derived == {}
+    _, clashes = propagate(r, {"A.x": "pass", "A.w": "pass"})
+    assert [c["condition_id"] for c in clashes] == ["A.w", "A.z"]  # both ends clash
+
+
+def test_implied_conditions_must_hold_too(catalog: Any) -> None:
+    r = rules(implies("A.gaussian", "A.finite_variance"))
+    found = assumptions(catalog, ["rs.m.ut"], {"A.gaussian": "pass", "A.smooth": "pass"}, r)
+    assert [i["condition_id"] for i in found["implied"]] == ["A.finite_variance"]
+    assert found["implied"][0]["check"] == "pass"  # follows from A.gaussian pass
+    assert found["status"] == "pass"
+    found = assumptions(catalog, ["rs.m.ut"], {"A.finite_variance": "fail"}, r)
+    gauss = next(c for c in found["conditions"] if c["condition_id"] == "A.gaussian")
+    assert gauss["check"] == "fail"  # contrapositive
+    assert "implies" in gauss["reason"]
+    assert found["status"] == "fail"
+
+
+def test_two_excluding_assumptions_are_a_contradiction(catalog: Any) -> None:
+    r = rules(excludes("A.linear", "A.smooth"))
+    found = assumptions(catalog, ["rs.m.lin", "rs.m.ut"], None, r)
+    assert found["contradictions"] == [
+        {"a": "A.linear", "b": "A.smooth", "reason": "A.linear rules out A.smooth"}
+    ]
+    assert found["status"] == "fail"
+    assert assumptions(catalog, ["rs.m.lin"], None, r)["contradictions"] == []
+
+
+def test_inconsistent_known_keeps_the_status_from_pass(catalog: Any) -> None:
+    r = rules(implies("A.linear", "A.gaussian"))
+    known = {"A.linear": "pass", "A.gaussian": "pass"}
+    assert assumptions(catalog, ["rs.m.lin"], known, r)["status"] == "pass"
+    r = rules(excludes("A.linear", "A.gaussian"))
+    found = assumptions(catalog, ["rs.m.lin"], known, r)
+    assert found["inconsistent"] != []
+    assert found["status"] == "fail"  # and the two also contradict each other
+
+
+@pytest.mark.parametrize(
+    ("document", "message"),
+    [
+        ({"rules": []}, "exactly schema_version and rules"),
+        ({"schema_version": "2", "rules": []}, "schema_version"),
+        ({"schema_version": "1", "rules": [implies("A.x", "A.x")]}, "two different"),
+        ({"schema_version": "1", "rules": [implies("x", "A.y")]}, "condition ids"),
+        ({"schema_version": "1", "rules": [{"kind": "implies", "if": "A.x"}]}, "takes if"),
+        (
+            {
+                "schema_version": "1",
+                "rules": [{"kind": "or", "a": "A.x", "b": "A.y", "reason": "r"}],
+            },
+            "implies or excludes",
+        ),
+    ],
+)
+def test_bad_rules(document: dict[str, Any], message: str) -> None:
+    with pytest.raises(QueryError, match=message):
+        parse_rules(document)
 
 
 # --- alternatives ---------------------------------------------------------------------
@@ -277,6 +360,23 @@ def test_method_reasoning_commands(project: Path, capsys: pytest.CaptureFixture[
     assert main(["method", "compose", "rs.m.lin", "rs.m.ut"]) == ExitCode.OK
     text = capsys.readouterr().out
     assert "rs.m.lin -> rs.m.ut: conditional" in text
+
+
+def test_rules_on_the_command_line(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = project / "rules.json"
+    path.write_text(
+        json.dumps({"schema_version": "1", "rules": [excludes("A.linear", "A.smooth")]}),
+        encoding="utf-8",
+    )
+    code, doc = _json(capsys, "method", "assumptions", "rs.m.lin", "rs.m.ut", "--rules", str(path))
+    assert code == ExitCode.OK
+    assert doc["status"] == "fail"
+    capsys.readouterr()
+    main(["method", "assumptions", "rs.m.lin", "rs.m.ut", "--rules", str(path)])
+    assert "CONTRADICTION: A.linear excludes A.smooth" in capsys.readouterr().out
+    path.write_text("{}", encoding="utf-8")
+    code, doc = _json(capsys, "method", "assumptions", "rs.m.lin", "--rules", str(path))
+    assert code != ExitCode.OK
 
 
 def test_trace_assumptions_follow_the_lineage(

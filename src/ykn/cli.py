@@ -168,7 +168,7 @@ from ykn.catalog.query import (
     show_method,
 )
 from ykn.catalog.questions import DEFAULT_QUESTION_LIMIT, generate_questions, parse_known
-from ykn.catalog.reasoning import alternatives, assumptions, compose
+from ykn.catalog.reasoning import Rules, alternatives, assumptions, compose, parse_rules
 from ykn.catalog.survey import render_text, survey
 from ykn.catalog.workflows import (
     DEFAULT_CANDIDATES_PER_STEP,
@@ -1320,6 +1320,16 @@ def _assumption_lines(found: Mapping[str, Any], head: str) -> list[str]:
             f"  [{row['check']}] {row['condition_id']} ({'/'.join(row['assessment'])})"
             f"  by {', '.join(row['methods'])}{flag}"
         )
+    lines.extend(
+        f"  [{r['check']}] {r['condition_id']} implied by {r['from']}" for r in found["implied"]
+    )
+    lines.extend(
+        f"  CONTRADICTION: {c['a']} excludes {c['b']} ({c['reason']})"
+        for c in found["contradictions"]
+    )
+    lines.extend(
+        f"  inconsistent: {c['condition_id']} would be pass and fail" for c in found["inconsistent"]
+    )
     lines.extend(f"  undeclared: {u['method_id']} ({u['reason']})" for u in found["undeclared"])
     return lines
 
@@ -1328,7 +1338,7 @@ def _cmd_method_assumptions(args: argparse.Namespace) -> _Reply:
     known = _read_known(args.known)
     catalog, warnings = _open_catalog(args)
     try:
-        found = assumptions(catalog, args.ids, known)
+        found = assumptions(catalog, args.ids, known, _read_rules(args.rules))
     except QueryError as exc:
         raise _CommandError(exc.message, kind=exc.kind, warnings=warnings) from None
     payload = {"command": "method assumptions", **found}
@@ -1393,7 +1403,7 @@ def _cmd_trace_assumptions(args: argparse.Namespace) -> _Reply:
     catalog, more = _open_catalog(args)
     methods = list(report["methods"]) + list(report["possible_methods"])
     try:
-        found = assumptions(catalog, methods, known)
+        found = assumptions(catalog, methods, known, _read_rules(args.rules))
     except QueryError as exc:
         raise _CommandError(exc.message, kind=exc.kind, warnings=warnings + more) from None
     complete = bool(report["trace_complete"])
@@ -1528,6 +1538,28 @@ def _read_known(path: str | None) -> dict[str, Any]:
         raise _CommandError(f"{path} is nested too deeply", kind="bad_known")
     try:
         return parse_known(document)
+    except QueryError as exc:
+        raise _CommandError(exc.message, kind=exc.kind) from None
+
+
+def _read_rules(path: str | None) -> Rules | None:
+    if path is None:
+        return None
+    file = Path(path)
+    try:
+        if file.stat().st_size > _MAX_KNOWN_BYTES:
+            raise _CommandError(f"{path} is larger than {_MAX_KNOWN_BYTES} bytes", kind="bad_rules")
+        document = loads_strict(file.read_bytes().decode("utf-8"))
+    except FileNotFoundError:
+        raise _CommandError(f"no rules file at {path}", kind="bad_rules") from None
+    except OSError as exc:
+        raise _CommandError(
+            f"the rules file could not be read: {exc}", kind="bad_rules", code=ExitCode.INCOMPLETE
+        ) from None
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise _CommandError(f"{path} is not JSON: {exc}", kind="bad_rules") from None
+    try:
+        return parse_rules(document)
     except QueryError as exc:
         raise _CommandError(exc.message, kind=exc.kind) from None
 
@@ -2283,6 +2315,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub = actions.add_parser("assumptions", help=text, description=text)
     sub.add_argument("ids", metavar="METHOD_ID", nargs="+")
     known_option(sub)
+    sub.add_argument(
+        "--rules",
+        default=None,
+        metavar="FILE",
+        help="JSON rules between conditions (implies, excludes); stated, not evidence",
+    )
     catalog_option(sub, "catalog file")
     config_option(sub)
     rebuild_option(sub)
@@ -2415,6 +2453,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument(
         "--known", default=None, metavar="FILE", help="JSON object of known conditions"
     )
+    sub.add_argument("--rules", default=None, metavar="FILE", help="JSON rules between conditions")
     sub.add_argument("--catalog", default=None, metavar="FILE", help="catalog file")
     sub.add_argument("--no-rebuild-check", action="store_true", help="skip the rebuild comparison")
     plain(sub, "trace assumptions", _cmd_trace_assumptions)

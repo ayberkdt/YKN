@@ -38,7 +38,7 @@ import itertools
 import math
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final
 
 __all__ = [
@@ -50,6 +50,7 @@ __all__ = [
     "mutual_information",
     "parse_design",
     "plan_experiments",
+    "sensitivity",
 ]
 
 DESIGN_SCHEMA_VERSION: Final = "1"
@@ -363,4 +364,81 @@ def plan_experiments(design: Design, budget: float | None = None) -> dict[str, A
         "not claimed optimal",
         "note": "priors and error rates are the user's numbers; an information gain is not "
         "evidence",
+    }
+
+
+#: Most parameters :func:`sensitivity` perturbs (priors first, then the error
+#: rates of the experiments the plan or the top of the ranking uses).
+MAX_SENSITIVITY_PARAMETERS: Final = 64
+
+
+def _perturbed(design: Design, delta: float) -> list[tuple[str, str, Design]]:
+    out: list[tuple[str, str, Design]] = []
+    for hid, prior in design.priors.items():
+        for sign, value in (("-", prior - delta), ("+", prior + delta)):
+            clipped = min(1.0, max(0.0, value))
+            if clipped != prior:
+                priors = {**design.priors, hid: clipped}
+                out.append((f"prior {hid}", sign, replace(design, priors=priors)))
+    return out
+
+
+def _rate_changes(
+    design: Design, ids: Sequence[str], delta: float
+) -> list[tuple[str, str, Design]]:
+    out: list[tuple[str, str, Design]] = []
+    for index, experiment in enumerate(design.experiments):
+        if experiment.experiment_id not in ids:
+            continue
+        for j, test in enumerate(experiment.tests):
+            for field in ("p_pass_if_true", "p_pass_if_false"):
+                base = getattr(test, field)
+                for sign, value in (("-", base - delta), ("+", base + delta)):
+                    clipped = min(1.0, max(0.0, value))
+                    if clipped == base:
+                        continue
+                    tests = list(experiment.tests)
+                    tests[j] = replace(test, **{field: clipped})
+                    experiments = list(design.experiments)
+                    experiments[index] = replace(experiment, tests=tuple(tests))
+                    name = f"{field} {experiment.experiment_id}/{test.hypothesis}"
+                    out.append((name, sign, replace(design, experiments=tuple(experiments))))
+    return out
+
+
+def sensitivity(design: Design, budget: float | None = None, delta: float = 0.1) -> dict[str, Any]:
+    """Does the plan change when one prior or one error rate moves by ``delta``?
+
+    One parameter at a time, both directions, clipped to ``[0, 1]``. A change
+    is reported when the chosen set of experiments or its first step differs
+    from the unperturbed plan. The plan's total gain over all perturbations is
+    given as a range. Priors come first, then the error rates of the
+    experiments in the plan and in the top five of the ranking, at most
+    :data:`MAX_SENSITIVITY_PARAMETERS` perturbed designs.
+    """
+    if not 0.0 < delta <= 0.5:
+        raise ValueError("delta must be in (0, 0.5]")
+    base = plan_experiments(design, budget)
+    chosen = [s["experiment_id"] for s in base["plan"]]
+    watched = list(dict.fromkeys([*chosen, *(r["experiment_id"] for r in base["ranking"][:5])]))
+    variants = [*_perturbed(design, delta), *_rate_changes(design, watched, delta)]
+    cut = len(variants) > MAX_SENSITIVITY_PARAMETERS
+    changes: list[dict[str, Any]] = []
+    gains = [float(base["plan_gain_bits"])]
+    for name, sign, variant in variants[:MAX_SENSITIVITY_PARAMETERS]:
+        plan = plan_experiments(variant, budget)
+        steps = [s["experiment_id"] for s in plan["plan"]]
+        gains.append(float(plan["plan_gain_bits"]))
+        if set(steps) != set(chosen) or steps[:1] != chosen[:1]:
+            changes.append(
+                {"parameter": name, "direction": sign, "first": steps[:1], "plan": steps}
+            )
+    return {
+        "delta": delta,
+        "parameters_checked": min(len(variants), MAX_SENSITIVITY_PARAMETERS),
+        "truncated": cut,
+        "stable": not changes,
+        "changes": changes,
+        "plan_gain_bits_range": [_bits(min(gains)), _bits(max(gains))],
+        "note": "one parameter at a time; joint changes are not explored",
     }

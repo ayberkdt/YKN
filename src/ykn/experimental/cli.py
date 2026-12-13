@@ -47,7 +47,7 @@ from typing import Any, Final
 from ykn._core.canonical import loads_strict
 from ykn._core.enums import Outcome, PlanStrategy, RevalidationVerdict
 from ykn._core.errors import YknError
-from ykn.experimental.design import parse_design, plan_experiments
+from ykn.experimental.design import parse_design, plan_experiments, sensitivity
 from ykn.experimental.events import parse_events
 from ykn.experimental.graph import load_graph
 from ykn.experimental.impact import analyze_impact, needs_revalidation
@@ -202,6 +202,9 @@ def _cmd_design(args: argparse.Namespace) -> tuple[int, dict[str, Any], list[str
     except ValueError as exc:
         raise _Failure(str(exc), kind="schema_error", code=_USAGE) from None
     plan = plan_experiments(design, args.budget)
+    if not 0.0 < args.sensitivity <= 0.5:
+        raise _Failure("--sensitivity must be in (0, 0.5]", kind="bad_arguments", code=_USAGE)
+    plan["sensitivity"] = sensitivity(design, args.budget, args.sensitivity)
     unit = plan["unit"]
     lines = [
         f"prior uncertainty {plan['prior_entropy_bits']:.3f} bits over "
@@ -220,6 +223,17 @@ def _cmd_design(args: argparse.Namespace) -> tuple[int, dict[str, Any], list[str
     ]
     if plan["left_out"]:
         lines.append(f"left out: {', '.join(plan['left_out'])}")
+    sens = plan["sensitivity"]
+    if sens["stable"]:
+        lines.append(
+            f"stable: no single prior or error rate moved by {sens['delta']:g} changes the plan"
+        )
+    else:
+        lines.append(f"sensitive to {len(sens['changes'])} change(s) of {sens['delta']:g}:")
+        lines += [
+            f"  {c['parameter']} {c['direction']}: plan {', '.join(c['plan']) or '(empty)'}"
+            for c in sens["changes"][:10]
+        ]
     lines.append("priors and error rates are your numbers; a gain is not evidence")
     return _OK, {"command": "design plan", "plan": plan}, lines, []
 
@@ -285,6 +299,13 @@ def build_parser() -> argparse.ArgumentParser:
     sub = design_actions.add_parser("plan", help="rank experiments and choose a greedy plan")
     sub.add_argument("design", metavar="DESIGN", help="design JSON (ykn.experimental.design)")
     sub.add_argument("--budget", type=float, default=None, help="overrides the design's budget")
+    sub.add_argument(
+        "--sensitivity",
+        type=float,
+        default=0.1,
+        metavar="DELTA",
+        help="move each prior and error rate by this much (default 0.1)",
+    )
     sub.add_argument("--json", action="store_true", help="print one JSON response")
     sub.set_defaults(handler=_cmd_design, name="design plan")
 

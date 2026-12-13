@@ -22,6 +22,7 @@ from ykn.experimental.design import (
     mutual_information,
     parse_design,
     plan_experiments,
+    sensitivity,
 )
 
 
@@ -153,6 +154,36 @@ def test_design_problems(change: dict[str, Any], message: str) -> None:
         parse_design(design(**change))
 
 
+def two(a: tuple[float, float], b: tuple[float, float]) -> dict[str, Any]:
+    return {
+        "schema_version": "1",
+        "budget": 1,
+        "hypotheses": [{"id": "H1", "prior": 0.5}, {"id": "H2", "prior": 0.5}],
+        "experiments": [
+            {"id": "A", "cost": 1, "tests": [_t("H1", *a)]},
+            {"id": "B", "cost": 1, "tests": [_t("H2", *b)]},
+        ],
+    }
+
+
+def test_a_clear_choice_is_stable() -> None:
+    result = sensitivity(parse_design(two((1.0, 0.0), (0.6, 0.4))))
+    assert result["stable"] is True
+    assert result["changes"] == []
+    low, high = result["plan_gain_bits_range"]
+    assert low < 1.0 == high  # a noisier A gains less, never more than one bit
+
+
+def test_a_near_tie_is_reported_with_the_parameter_that_flips_it() -> None:
+    # A: 1 - h(0.9) = 0.531 bits; B: 1 - h(0.88) = 0.471 bits. A at 0.8/0.1 gives 0.397.
+    result = sensitivity(parse_design(two((0.9, 0.1), (0.88, 0.12))))
+    assert result["stable"] is False
+    flips = {(c["parameter"], c["direction"]): c["plan"] for c in result["changes"]}
+    assert flips[("p_pass_if_true A/H1", "-")] == ["B"]
+    with pytest.raises(ValueError, match="delta"):
+        sensitivity(parse_design(two((0.9, 0.1), (0.88, 0.12))), delta=0.0)
+
+
 def test_cli_design_plan(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path = tmp_path / "design.json"
     path.write_text(json.dumps(design(budget=2)), encoding="utf-8")
@@ -163,7 +194,10 @@ def test_cli_design_plan(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     assert main(["design", "plan", str(path), "--budget", "100"]) == 0
     text = capsys.readouterr().out
     assert "plan 3: costly" in text  # greedy: the cheap ones first
-    assert text.rstrip().endswith("a gain is not evidence")
+    assert "a gain is not evidence" in text
+    assert "stable:" in text or "sensitive to" in text
     path.write_text(json.dumps(design(schema_version="9")), encoding="utf-8")
     assert main(["design", "plan", str(path)]) == 2
     assert main(["design", "plan", str(path), "--budget", "0"]) == 2
+    path.write_text(json.dumps(design()), encoding="utf-8")
+    assert main(["design", "plan", str(path), "--sensitivity", "0.9"]) == 2
