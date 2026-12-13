@@ -14,7 +14,17 @@ intended use) are never run: without an assertion they are ``unknown``.
 
 The two built-in checkers are deliberately small and use the standard library
 only. ``covariance.psd`` is a floating-point test within a tolerance, not a
-proof of positive semidefiniteness.
+proof of positive semidefiniteness. Its tolerance ``tol`` is relative to the
+matrix scale ``s`` (the largest absolute entry): asymmetry up to ``tol * s``
+and a pivot down to ``-tol * s`` are accepted. A caller may give ``tol``
+(default ``1e-12``) up to :data:`MAX_PSD_TOLERANCE` (``1e-6``); a larger,
+negative or non-numeric tolerance is refused and the condition is
+``unknown`` with the reason, since with a tolerance near 1 a negative
+definite matrix would pass.
+
+A malformed input summary (not a mapping) leaves a condition ``unknown``;
+an exception of any kind inside a checker does too. Assessment never raises
+on bad input data.
 """
 
 from __future__ import annotations
@@ -32,7 +42,9 @@ from ykn.contracts.spec import Condition, MethodSpec
 
 __all__ = [
     "COSTS",
+    "DEFAULT_PSD_TOLERANCE",
     "DEFAULT_REGISTRY",
+    "MAX_PSD_TOLERANCE",
     "MODES",
     "Checker",
     "CheckerNotAllowed",
@@ -48,6 +60,10 @@ MODES: Final = ("off", "boundary", "audit")
 COSTS: Final = ("cheap", "expensive")
 #: Largest matrix the built-in ``covariance.psd`` checker accepts.
 MAX_MATRIX: Final = 512
+#: Default tolerance of ``covariance.psd``, relative to the largest absolute entry.
+DEFAULT_PSD_TOLERANCE: Final = 1e-12
+#: Largest relative tolerance ``covariance.psd`` accepts from a caller.
+MAX_PSD_TOLERANCE: Final = 1e-6
 
 _CHECKER_ID: Final = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+")
 
@@ -120,10 +136,15 @@ def _shape_compatible(
     spec: MethodSpec, condition: Condition, inputs: Mapping[str, Mapping[str, Any]]
 ) -> Outcome:
     """Concrete input shapes bind the declared axes consistently."""
+    if not isinstance(inputs, Mapping):
+        return Check.UNKNOWN, "the input summaries are not a mapping", None
     bound: dict[str, int] = {}
     unknown: list[str] = []
     for port in spec.inputs:
-        given = inputs.get(port.name, {}).get("shape")
+        summary = inputs.get(port.name, {})
+        if not isinstance(summary, Mapping):
+            return Check.UNKNOWN, f"{port.name}: the input summary is not a mapping", None
+        given = summary.get("shape")
         if given is None:
             unknown.append(port.name)
             continue
@@ -156,35 +177,60 @@ def _shape_compatible(
 def _number(value: object) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float | str):
         raise TypeError(f"not a number: {value!r}")
-    number = float(value)
+    try:
+        number = float(value)
+    except OverflowError:
+        raise ValueError(f"not a finite number: {value!r}") from None
     if not math.isfinite(number):
         raise ValueError(f"not a finite number: {value!r}")
     return number
 
 
-def _psd(matrix: Sequence[Sequence[float]], tol: float) -> tuple[bool, str]:
+def _tolerance(value: object) -> tuple[float | None, str]:
+    """The relative tolerance a caller gave, or ``None`` and why it is refused."""
+    try:
+        tol = _number(value)
+    except (TypeError, ValueError) as exc:
+        return None, f"tolerance refused: {exc}"
+    if tol < 0:
+        return None, f"tolerance refused: {value!r} is negative"
+    if tol > MAX_PSD_TOLERANCE:
+        return None, (
+            f"tolerance refused: {value!r} exceeds {MAX_PSD_TOLERANCE!r} of the matrix scale; "
+            "a larger one would let a matrix with a negative eigenvalue pass"
+        )
+    return tol, ""
+
+
+def _psd(matrix: Sequence[Sequence[float]], tol: float) -> tuple[Check, str]:
+    """Symmetric positive semidefinite within ``tol`` times the largest absolute entry."""
     n = len(matrix)
     work = [list(row) for row in matrix]
-    scale = max([1.0, *(abs(x) for row in work for x in row)])
+    scale = max(abs(x) for row in work for x in row)
     limit = tol * scale
     for i in range(n):
         for j in range(i + 1, n):
             if abs(work[i][j] - work[j][i]) > limit:
-                return False, f"not symmetric at ({i}, {j})"
+                return Check.FAIL, f"not symmetric at ({i}, {j})"
             work[i][j] = work[j][i] = (work[i][j] + work[j][i]) / 2
     for k in range(n):
         pivot = work[k][k]
+        if not math.isfinite(pivot):
+            return Check.UNKNOWN, f"elimination overflowed at pivot {k}"
         if pivot < -limit:
-            return False, f"negative pivot {pivot!r} at {k}"
+            return Check.FAIL, f"negative pivot {pivot!r} at {k}"
         if pivot <= limit:
             if any(abs(work[i][k]) > limit for i in range(k + 1, n)):
-                return False, f"zero pivot with a nonzero column at {k}"
+                return Check.FAIL, f"zero pivot with a nonzero column at {k}"
             continue
         for i in range(k + 1, n):
             factor = work[i][k] / pivot
             for j in range(k + 1, n):
                 work[i][j] -= factor * work[k][j]
-    return True, f"symmetric and positive semidefinite within tolerance {tol!r}"
+    return (
+        Check.PASS,
+        f"symmetric and positive semidefinite within tolerance {tol!r} of the matrix scale",
+    )
 
 
 def _covariance_psd(
@@ -194,19 +240,27 @@ def _covariance_psd(
     ports = [p for p in spec.inputs if p.semantic.split(".")[0] == "covariance"]
     if not ports:
         return Check.UNKNOWN, "the contract declares no covariance input", None
+    if not isinstance(inputs, Mapping):
+        return Check.UNKNOWN, "the input summaries are not a mapping", None
     results: list[Check] = []
     reasons: list[str] = []
     for port in ports:
         summary = inputs.get(port.name, {})
+        if not isinstance(summary, Mapping):
+            results.append(Check.UNKNOWN)
+            reasons.append(f"{port.name}: the input summary is not a mapping")
+            continue
         value = summary.get("value")
         if value is None:
             results.append(Check.UNKNOWN)
             reasons.append(f"{port.name}: no value given")
             continue
+        tol, refused = _tolerance(summary.get("tolerance", DEFAULT_PSD_TOLERANCE))
+        if tol is None:
+            results.append(Check.UNKNOWN)
+            reasons.append(f"{port.name}: {refused}")
+            continue
         try:
-            tol = _number(summary.get("tolerance", "1e-12"))
-            if tol < 0:
-                raise ValueError("negative tolerance")
             if not isinstance(value, list | tuple) or not 0 < len(value) <= MAX_MATRIX:
                 raise ValueError(f"expected a square matrix of at most {MAX_MATRIX} rows")
             rows = [[_number(x) for x in row] for row in value]
@@ -216,8 +270,8 @@ def _covariance_psd(
             results.append(Check.FAIL)
             reasons.append(f"{port.name}: {exc}")
             continue
-        ok, why = _psd(rows, tol)
-        results.append(Check.PASS if ok else Check.FAIL)
+        check, why = _psd(rows, tol)
+        results.append(check)
         reasons.append(f"{port.name}: {why}")
     return all_of(results), "; ".join(reasons), None
 
@@ -337,8 +391,12 @@ def _run(
         )
     try:
         check, reason, observed = checker.run(spec, condition, data)
-    except (TypeError, ValueError, ArithmeticError) as exc:
-        return ConditionResult(condition.id, Check.UNKNOWN, f"{checker.checker_id} failed: {exc}")
+    except Exception as exc:  # any failure of a checker leaves the condition undecided
+        return ConditionResult(
+            condition.id,
+            Check.UNKNOWN,
+            f"{checker.checker_id} failed: {type(exc).__name__}: {exc}"[:500],
+        )
     if check is Check.NOT_APPLICABLE and not reason.strip():
         return ConditionResult(condition.id, Check.UNKNOWN, "not_applicable without a reason")
     return ConditionResult(condition.id, check, reason, observed)
