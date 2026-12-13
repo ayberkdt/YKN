@@ -31,7 +31,8 @@ HEAVY = {"numpy", "scipy", "requests", "urllib3", "pandas", "jsonschema", "pytes
 WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
 BLOCKED_PREFIXES = ("socket.", "subprocess.", "os.exec", "os.spawn", "os.posix_spawn",
                     "os.fork", "os.system", "urllib.", "http.", "ftplib.", "smtplib.",
-                    "shutil.", "tempfile.")
+                    "shutil.", "tempfile.", "sqlite3.connect", "ctypes.dlopen",
+                    "ctypes.call_function")
 MUTATIONS = {"os.mkdir", "os.remove", "os.rename", "os.rmdir", "os.symlink", "os.link",
              "os.truncate", "os.chmod", "os.chown", "os.utime", "os.chdir", "os.putenv",
              "os.unsetenv", "os.kill", "os.startfile", "sys.setprofile", "sys.settrace"}
@@ -122,6 +123,14 @@ BAD_MODULES = {
     "resolves": "import socket\nsocket.getaddrinfo('localhost', 80)\n",
     "makes_dir": "import os\nos.mkdir(__file__ + '.d')\n",
     "spawns": "import subprocess\nsubprocess.run(['true'])\n",
+    "sqlite": "import sqlite3\nsqlite3.connect(__file__ + '.out')\n",
+    "ctypes_mkdir": (
+        "import ctypes, os\n"
+        "if os.name == 'nt':\n"
+        "    ctypes.windll.kernel32.CreateDirectoryW(__file__ + '.d', None)\n"
+        "else:\n"
+        "    ctypes.CDLL(None).mkdir((__file__ + '.d').encode(), 0o755)\n"
+    ),
     "swallows": "try:\n    open(__file__ + '.out', 'a')\nexcept OSError:\n    pass\n",
 }
 
@@ -136,3 +145,4 @@ def test_harness_catches_each_side_effect(tmp_path: Path, name: str) -> None:
     assert report["side_effects"], report
     assert not list(pkg.glob("*.out"))
     assert not list(pkg.glob("*.d"))
+    assert not list(pkg.glob("*.out.*"))
