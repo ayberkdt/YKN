@@ -115,6 +115,13 @@
 
 ### Changed
 
+- Rust çekirdeğinin kapsam içermesi ve destek kararı Python başvurusuyla aynı
+  ortak tabloya bağlandı (`native/tests/parity`, ADR-0009 fark testi). Kapsam
+  içerme üç değerli (`true`/`false`/`unknown`), `version_range` ve `quantity`
+  destekleniyor, bozuk kapsam hata veriyor. `explain` kapsam dışı kanıtı
+  `out_of_scope` olarak gösteriyor; `decide` ve `evaluate` çıktısına Python'un
+  sıralı açıklamalarıyla `reasons` alanı eklendi, `missing` alanı korunuyor.
+
 - `tests/architecture/test_layers.py`: `experimental` artık `_core`, `evidence`, `tracing` ve `memory` katmanlarını içe aktarabilir; `bounds` ve `certificate` yalnızca `_core`a dayanır ve P7 modülleri onları içe aktarmaz (yeni testler). `architecture/01_repository.md`, `02_sdk_design.md`, `03_data_model.md`, `provenance/07_revalidation.md` (uygulama bölümü) ve `README.md` P7'ye göre güncellendi.
 
 - `pyproject.toml` `testpaths` artık yalnızca `tests`; `tools/check_blueprint.py` yalnızca paket ve şemalarla karşılaştırır. `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/PULL_REQUEST_TEMPLATE.md`, `standards/01_python.md`, `templates/03_agent_prompts.md`, `architecture/01_repository.md`, `02_sdk_design.md`, `03_data_model.md` ve `provenance/06_quantitative.md` P6.2'ye ve `prototypes/` dizininin kaldırılmasına göre güncellendi.

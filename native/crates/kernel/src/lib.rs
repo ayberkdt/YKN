@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 pub mod discovery;
+pub mod scope;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use ykn_domain::{digest, invalid, Error, Record, Result};
@@ -192,12 +193,24 @@ impl<'a> Graph<'a> {
                     "stale"
                 } else if ev.meta["applicability"] != "applicable" {
                     "unknown"
-                } else if !covers(&ev.meta["scope"], &row.meta["scope"]) {
-                    "scope_unknown"
-                } else if policy == "release" && ev.meta["outcome"] == "pass" {
-                    "unverified_trust"
                 } else {
-                    "applicable"
+                    // The reference applicability. A missing claim revision was
+                    // already `stale` above (stricter than Python's `unknown`).
+                    match scope::applicability(
+                        &ev.meta["scope"],
+                        &row.meta["scope"],
+                        ev.meta["subject_revision"].as_str(),
+                        row.meta["subject_revision"].as_str(),
+                    ) {
+                        Ok("applicable") if policy == "release" && ev.meta["outcome"] == "pass" => {
+                            "unverified_trust"
+                        }
+                        Ok("applicable") => "applicable",
+                        Ok("out_of_scope") => "out_of_scope",
+                        Ok("stale") => "stale",
+                        // `unknown` coverage and a malformed scope never apply.
+                        _ => "scope_unknown",
+                    }
                 };
                 candidates.push(json!({"id":edge,"kind":ev.meta["kind"],"outcome":ev.meta["outcome"],"applicability":status,"disputed":ev.meta["disputed"]==true}));
             }
@@ -216,123 +229,231 @@ impl<'a> Graph<'a> {
     }
 }
 
-// This local policy supports exact finite sets and integer enclosures.
-// Unsupported dimensions are never interpreted as universal coverage.
-fn covers(ev: &Value, request: &Value) -> bool {
-    let (Some(a), Some(b)) = (ev.as_object(), request.as_object()) else {
-        return false;
+/// Deepest requirement nesting accepted; the root is level 1, as in
+/// `ykn.evidence.support.MAX_DEPTH`.
+pub const MAX_DEPTH: usize = 32;
+
+fn validate_requirement(req: &Value, depth: usize) -> Result<()> {
+    if depth > MAX_DEPTH {
+        return invalid("requirements nest too deeply");
+    }
+    let Some(map) = req.as_object().filter(|m| m.len() == 1) else {
+        return invalid("one requirement form required");
     };
-    !b.is_empty()
-        && a.len() == b.len()
-        && b.iter().all(|(key, v)| {
-            let Some(e) = a.get(key) else { return false };
-            if e.as_object().map(|x| x.len()) != Some(1)
-                || v.as_object().map(|x| x.len()) != Some(1)
-            {
-                return false;
-            }
-            let discrete = |x: &Value| x.is_i64() || x.is_string() || x.is_boolean();
-            let interval = |x: &Value| -> Option<(i64, i64)> {
-                let [lo, hi] = x["interval"].as_array()?.as_slice() else {
-                    return None;
-                };
-                let p = (lo.as_i64()?, hi.as_i64()?);
-                (p.0 <= p.1).then_some(p)
+    if let Some(kind) = map.get("kind") {
+        return match kind.as_str() {
+            Some(k) if !k.is_empty() => Ok(()),
+            _ => invalid("requirement kind is a nonempty string"),
+        };
+    }
+    for op in ["all_of", "any_of"] {
+        if let Some(parts) = map.get(op) {
+            let Some(parts) = parts.as_array().filter(|a| !a.is_empty()) else {
+                return invalid("invalid or empty requirement");
             };
-            if let Some(want) = v["set"].as_array().or_else(|| v["points"].as_array()) {
-                if want.is_empty() || !want.iter().all(discrete) {
-                    return false;
-                }
-                if let Some(given) = e["set"].as_array().or_else(|| e["points"].as_array()) {
-                    return given.iter().all(discrete) && want.iter().all(|w| given.contains(w));
-                }
-                if let Some((l, h)) = interval(e) {
-                    return want
-                        .iter()
-                        .all(|x| x.as_i64().is_some_and(|i| l <= i && i <= h));
-                }
-                return e["any"] == true;
+            for part in parts {
+                validate_requirement(part, depth + 1)?;
             }
-            if let Some((u, w)) = interval(v) {
-                return e["any"] == true || interval(e).is_some_and(|(l, h)| l <= u && w <= h);
-            }
-            e["any"] == true && v["any"] == true
-        })
+            return Ok(());
+        }
+    }
+    invalid("unknown requirement form")
 }
 
-fn satisfies(req: &Value, passed: &Pins, depth: usize) -> Result<Pins> {
-    if depth > 32 || req.as_object().map(|m| m.len()) != Some(1) {
-        return invalid("one requirement form required");
-    }
-    if let Some(kind) = req["kind"].as_str().filter(|k| !k.is_empty()) {
-        return Ok(if passed.contains(kind) {
+fn parts(req: &Value) -> &[Value] {
+    req["all_of"]
+        .as_array()
+        .or_else(|| req["any_of"].as_array())
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+}
+
+// The kinds of the unmet leaves (the `missing` field of the native API).
+fn unmet(req: &Value, passed: &Pins) -> Pins {
+    if let Some(kind) = req["kind"].as_str() {
+        return if passed.contains(kind) {
             Pins::new()
         } else {
             Pins::from([kind.into()])
-        });
-    }
-    for op in ["all_of", "any_of"] {
-        if let Some(parts) = req[op].as_array().filter(|a| !a.is_empty()) {
-            let mut unmet = Pins::new();
-            let mut any = false;
-            for part in parts {
-                let miss = satisfies(part, passed, depth + 1)?;
-                any |= miss.is_empty();
-                unmet.extend(miss);
-            }
-            if op == "any_of" && any {
-                unmet.clear();
-            }
-            return Ok(unmet);
-        }
-    }
-    invalid("invalid or empty requirement")
-}
-pub fn decide(req: &Value, evidence: &[Value]) -> Result<Value> {
-    let mut passed = Pins::new();
-    let mut negative = false;
-    let mut disputed = false;
-    for item in evidence {
-        if item["applicability"] != "applicable" {
-            continue;
-        }
-        let Some(k) = item["kind"].as_str().filter(|s| !s.is_empty()) else {
-            return invalid("evidence kind");
         };
-        match item["outcome"].as_str() {
-            Some("fail") => negative = true,
-            Some("pass") => {
-                passed.insert(k.to_string());
-                disputed |= item["disputed"] == true;
-            }
-            Some("inconclusive" | "not_run") => {}
-            _ => return invalid("evidence outcome"),
+    }
+    let mut out = Pins::new();
+    let mut met = false;
+    for part in parts(req) {
+        let miss = unmet(part, passed);
+        met |= miss.is_empty();
+        out.extend(miss);
+    }
+    if req.get("any_of").is_some() && met {
+        out.clear();
+    }
+    out
+}
+
+fn applicable(item: &Value) -> bool {
+    item["applicability"] == "applicable"
+}
+
+// Python's str() for the values a reason quotes. Floats and containers keep
+// their JSON text, which differs from Python's repr.
+fn py_str(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Null => "None".into(),
+        Value::Bool(true) => "True".into(),
+        Value::Bool(false) => "False".into(),
+        other => other.to_string(),
+    }
+}
+
+// Python truthiness of an optional JSON value.
+fn truthy(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Array(a)) => !a.is_empty(),
+        Some(Value::Object(o)) => !o.is_empty(),
+    }
+}
+
+// Port of `ykn.evidence.support._satisfied`: every branch is evaluated.
+fn satisfied(req: &Value, evidence: &[Value]) -> Result<(bool, Vec<String>)> {
+    if let Some(kind) = req["kind"].as_str() {
+        let same: Vec<&Value> = evidence.iter().filter(|e| e["kind"] == kind).collect();
+        if same.iter().any(|e| applicable(e) && e["outcome"] == "pass") {
+            return Ok((true, Vec::new()));
+        }
+        if same.is_empty() {
+            return Ok((false, vec![format!("{kind}: missing")]));
+        }
+        let mut states = BTreeSet::new();
+        for e in same {
+            let Some(outcome) = e.get("outcome") else {
+                return invalid("evidence outcome missing");
+            };
+            states.insert(format!(
+                "{}/{}",
+                py_str(outcome),
+                py_str(&e["applicability"])
+            ));
+        }
+        let states: Vec<String> = states.into_iter().collect();
+        return Ok((false, vec![format!("{kind}: {}", states.join(", "))]));
+    }
+    let mut all = true;
+    let mut any = false;
+    let mut missing = Vec::new();
+    for part in parts(req) {
+        let (ok, miss) = satisfied(part, evidence)?;
+        all &= ok;
+        any |= ok;
+        missing.extend(miss);
+    }
+    let ok = if req.get("any_of").is_some() {
+        any
+    } else {
+        all
+    };
+    if ok {
+        missing.clear();
+    }
+    Ok((ok, missing))
+}
+
+/// Derive `support` as `ykn.evidence.support.claim_status` does.
+///
+/// Returns `status`, `reasons` (the descriptions of the reference, in its
+/// order) and `missing` (the kinds of the unmet leaves, kept for the native
+/// API). A record is an object with `kind` and `applicability`; an applicable
+/// one also needs a nonempty string `kind` (stricter than the reference) and
+/// an `outcome`. An outcome other than `pass` or `fail` counts as neither.
+pub fn decide(req: &Value, evidence: &[Value]) -> Result<Value> {
+    validate_requirement(req, 1)?;
+    for item in evidence {
+        let Some(map) = item.as_object() else {
+            return invalid("evidence record is an object");
+        };
+        if !map.contains_key("kind") || !map.contains_key("applicability") {
+            return invalid("evidence kind or applicability missing");
+        }
+        if applicable(item)
+            && (item["kind"].as_str().is_none_or(str::is_empty) || !map.contains_key("outcome"))
+        {
+            return invalid("evidence kind or outcome");
         }
     }
-    let missing = satisfies(req, &passed, 0)?;
-    let status = match (missing.is_empty(), negative, disputed) {
-        (true, true, _) | (true, _, true) => "review_required",
-        (false, true, _) => "contradicted",
-        (true, _, _) => "supported",
-        _ => "unsupported",
+    let (ok, missing) = satisfied(req, evidence)?;
+    let kinds = |outcome: &str, only_disputed: bool| -> Vec<String> {
+        let mut out: Vec<String> = evidence
+            .iter()
+            .filter(|e| applicable(e) && e["outcome"] == outcome)
+            .filter(|e| !only_disputed || truthy(e.get("disputed")))
+            .filter_map(|e| e["kind"].as_str().map(String::from))
+            .collect();
+        out.sort();
+        out
     };
-    Ok(json!({"status":status,"missing":missing}))
+    let said = |kinds: Vec<String>, what: &str| -> Vec<String> {
+        kinds.into_iter().map(|k| format!("{k}: {what}")).collect()
+    };
+    let refuted = kinds("fail", false);
+    let disputed = kinds("pass", true);
+    let (status, reasons) = if !refuted.is_empty() && ok {
+        ("review_required", said(refuted, "applicable fail"))
+    } else if !refuted.is_empty() {
+        let mut reasons = said(refuted, "applicable fail");
+        reasons.extend(missing);
+        ("contradicted", reasons)
+    } else if ok && !disputed.is_empty() {
+        ("review_required", said(disputed, "disputed pass"))
+    } else if ok {
+        ("supported", Vec::new())
+    } else {
+        ("unsupported", missing)
+    };
+    let passed: Pins = evidence
+        .iter()
+        .filter(|e| applicable(e) && e["outcome"] == "pass")
+        .filter_map(|e| e["kind"].as_str().map(String::from))
+        .collect();
+    Ok(json!({"status":status,"missing":unmet(req, &passed),"reasons":reasons}))
 }
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    use scope::{contains, Coverage, ScopeError};
+
+    fn cover(ev: Value, req: Value) -> Coverage {
+        contains(&ev, &req).expect("well-formed scopes")
+    }
+
     #[test]
     fn incomplete_scope_is_not_universal() {
         let scope = json!({"n":{"interval":[2,4]}});
-        assert!(covers(&scope, &json!({"n":{"points":[2,4]}})));
-        assert!(!covers(&scope, &json!({"n":{"points":[1,4]}})));
-        assert!(!covers(&scope, &json!({"n":{"set":[]}})));
-        assert!(!covers(&scope, &json!({"n":{"interval":[4,2]}})));
-        assert!(!covers(&scope, &json!({})));
-        assert!(!covers(&json!({}), &json!({})));
-        assert!(!covers(&scope, &json!({"n":{"any":true}})));
-        assert!(!covers(&scope, &json!({"m":{"set":[2]}})));
+        assert_eq!(
+            cover(scope.clone(), json!({"n":{"points":[2,4]}})),
+            Coverage::True
+        );
+        assert_eq!(
+            cover(scope.clone(), json!({"n":{"points":[1,4]}})),
+            Coverage::False
+        );
+        assert_eq!(cover(scope.clone(), json!({})), Coverage::Unknown);
+        assert_eq!(
+            cover(scope.clone(), json!({"n":{"any":true}})),
+            Coverage::False
+        );
+        assert_eq!(
+            cover(scope.clone(), json!({"m":{"set":[2]}})),
+            Coverage::Unknown
+        );
+        assert!(contains(&scope, &json!({"n":{"set":[]}})).is_err());
+        assert!(contains(&scope, &json!({"n":{"interval":[4,2]}})).is_err());
+        // Only `True` is coverage.
+        assert!(!Coverage::Unknown.covered() && !Coverage::False.covered());
     }
 
     #[test]
@@ -352,80 +473,129 @@ mod tests {
         Ok(())
     }
 
-    // The tests below pin the CURRENT Rust behaviour. Where it differs from
-    // src/ykn/evidence/scope.py or support.py, the test says so; the Python
-    // side answers "true"/"false"/"unknown" and raises ValueError on malformed
-    // input, the Rust side answers a plain bool and never raises.
+    // The shared table in native/tests/parity (tests/parity.rs) is the full
+    // comparison with src/ykn/evidence/scope.py; these are the short cases.
 
     #[test]
     fn set_and_points_cover_by_exact_membership() {
         let have = json!({"t":{"set":["a","b",3]}});
-        assert!(covers(&have, &json!({"t":{"points":["a"]}})));
-        assert!(covers(&have, &json!({"t":{"set":["b",3]}})));
-        assert!(!covers(&have, &json!({"t":{"set":["a","c"]}})));
+        assert_eq!(
+            cover(have.clone(), json!({"t":{"points":["a"]}})),
+            Coverage::True
+        );
+        assert_eq!(
+            cover(have.clone(), json!({"t":{"set":["b",3.0]}})),
+            Coverage::True
+        );
+        assert_eq!(
+            cover(have.clone(), json!({"t":{"set":["a","c"]}})),
+            Coverage::False
+        );
         // A string never equals a number.
-        assert!(!covers(&have, &json!({"t":{"set":["3"]}})));
-        // Only integers, strings and booleans are discrete; floats are not covered.
+        assert_eq!(cover(have, json!({"t":{"set":["3"]}})), Coverage::False);
         let floats = json!({"t":{"set":[1.5]}});
-        assert!(!covers(&floats, &floats));
-        // Python raises ValueError for a boolean member; Rust accepts it.
+        assert_eq!(cover(floats.clone(), floats), Coverage::True);
+        // A boolean is not a number (Python's True == 1 is excluded).
         let flags = json!({"t":{"set":[true]}});
-        assert!(covers(&flags, &flags));
+        assert!(contains(&flags, &flags).is_err());
     }
 
     #[test]
-    fn interval_evidence_covers_integer_points_and_enclosed_intervals() {
+    fn interval_evidence_covers_points_and_enclosed_intervals() {
         let have = json!({"n":{"interval":[0,10]}});
-        assert!(covers(&have, &json!({"n":{"interval":[2,4]}})));
-        assert!(covers(&have, &json!({"n":{"interval":[0,10]}})));
-        assert!(!covers(&have, &json!({"n":{"interval":[2,11]}})));
-        assert!(covers(&have, &json!({"n":{"set":[0,5,10]}})));
-        assert!(!covers(&have, &json!({"n":{"set":[11]}})));
-        assert!(!covers(&have, &json!({"n":{"set":["5"]}})));
-        // Python accepts float bounds; Rust reads integer bounds only.
-        assert!(!covers(&have, &json!({"n":{"interval":[0.5,1.5]}})));
+        assert_eq!(
+            cover(have.clone(), json!({"n":{"interval":[2,4]}})),
+            Coverage::True
+        );
+        assert_eq!(
+            cover(have.clone(), json!({"n":{"interval":[2,11]}})),
+            Coverage::False
+        );
+        assert_eq!(
+            cover(have.clone(), json!({"n":{"set":[0,5,10]}})),
+            Coverage::True
+        );
+        assert_eq!(
+            cover(have.clone(), json!({"n":{"set":[11]}})),
+            Coverage::False
+        );
+        assert_eq!(
+            cover(have.clone(), json!({"n":{"set":["5"]}})),
+            Coverage::Unknown
+        );
+        assert_eq!(
+            cover(have, json!({"n":{"interval":[0.5,1.5]}})),
+            Coverage::True
+        );
+        // Tested points never cover a continuous interval, but a point does.
+        let points = json!({"n":{"points":[2,3,6]}});
+        assert_eq!(
+            cover(points.clone(), json!({"n":{"interval":[2,6]}})),
+            Coverage::False
+        );
+        assert_eq!(
+            cover(points, json!({"n":{"interval":[3,3]}})),
+            Coverage::True
+        );
     }
 
     #[test]
     fn any_covers_everything_but_is_never_covered_by_less() {
         let all = json!({"n":{"any":true}});
-        assert!(covers(&all, &json!({"n":{"set":[1]}})));
-        assert!(covers(&all, &json!({"n":{"interval":[1,2]}})));
-        assert!(covers(&all, &all));
-        assert!(!covers(&json!({"n":{"set":[1]}}), &all));
-        assert!(!covers(&json!({"n":{"interval":[1,2]}}), &all));
+        assert_eq!(cover(all.clone(), json!({"n":{"set":[1]}})), Coverage::True);
+        assert_eq!(cover(all.clone(), json!({})), Coverage::True);
+        assert_eq!(cover(all.clone(), all.clone()), Coverage::True);
+        assert_eq!(cover(json!({"n":{"set":[1]}}), all), Coverage::False);
+        assert_eq!(
+            cover(json!({}), json!({"n":{"set":[1]}})),
+            Coverage::Unknown
+        );
     }
 
     #[test]
-    fn malformed_constraints_are_not_covered() {
+    fn malformed_constraints_are_errors() {
         let have = json!({"n":{"set":[1]}});
-        assert!(!covers(&have, &json!({"n":{"set":[1],"points":[1]}})));
-        assert!(!covers(&json!({"n":{"set":[1],"points":[1]}}), &have));
-        assert!(!covers(&have, &json!({"n":[1]})));
-        assert!(!covers(&json!([1]), &json!({"n":{"set":[1]}})));
-        assert!(!covers(&have, &json!({"n":{"set":[1,[2]]}})));
-        assert!(!covers(&have, &json!({"n":{"interval":[1]}})));
+        for bad in [
+            json!({"n":{"set":[1],"points":[1]}}),
+            json!({"n":[1]}),
+            json!([1]),
+            json!({"n":{"set":[1,[2]]}}),
+            json!({"n":{"interval":[1]}}),
+            json!({"n":{"any":false}}),
+            json!({"":{"any":true}}),
+        ] {
+            assert!(
+                matches!(contains(&have, &bad), Err(ScopeError::Invalid(_))),
+                "{bad}"
+            );
+            assert!(
+                matches!(contains(&bad, &have), Err(ScopeError::Invalid(_))),
+                "{bad}"
+            );
+        }
+        let unit = json!({"q":{"quantity":{"interval":[0,1],"unit":"m s"}}});
+        assert!(matches!(
+            contains(&unit, &unit),
+            Err(ScopeError::InvalidUnit(_))
+        ));
     }
 
     #[test]
-    fn covers_differs_from_python_scope_contains() {
-        // Python: "true" (evidence 'any' covers a request that is silent).
-        assert!(!covers(&json!({"n":{"any":true}}), &json!({})));
-        // Python: "true" (two dimension sets need not be equal; a missing
-        // request dimension is "unknown" and an extra one "false"). Rust
-        // requires the same dimension names on both sides.
-        let have = json!({"n":{"set":[1]},"m":{"set":[2]}});
-        assert!(!covers(&have, &json!({"n":{"set":[1]}})));
-        // Python: "true" (a degenerate interval [3, 3] is a point).
-        assert!(!covers(
-            &json!({"n":{"set":[3]}}),
-            &json!({"n":{"interval":[3,3]}})
-        ));
-        // Python supports version_range and quantity constraints; Rust covers none.
+    fn versions_and_quantities_follow_the_reference() {
         let versions = json!({"v":{"version_range":["1.0","2.0"]}});
-        assert!(!covers(&versions, &versions));
-        let quantity = json!({"q":{"quantity":{"interval":[0,1],"unit":"m"}}});
-        assert!(!covers(&quantity, &quantity));
+        assert_eq!(cover(versions.clone(), versions.clone()), Coverage::True);
+        assert_eq!(
+            cover(versions.clone(), json!({"v":{"set":["2"]}})),
+            Coverage::False
+        );
+        assert_eq!(
+            cover(versions, json!({"v":{"set":["1.5rc1"]}})),
+            Coverage::Unknown
+        );
+        let metres = json!({"q":{"quantity":{"interval":[0,1],"unit":"m"}}});
+        let km = json!({"q":{"quantity":{"interval":[0,1],"unit":"km"}}});
+        assert_eq!(cover(metres.clone(), metres.clone()), Coverage::True);
+        assert_eq!(cover(km, metres), Coverage::Unknown);
     }
 
     fn passed(kind: &str) -> Value {
@@ -438,6 +608,7 @@ mod tests {
         let out = decide(&req, &[])?;
         assert_eq!(out["status"], "unsupported");
         assert_eq!(out["missing"], json!(["a"]));
+        assert_eq!(out["reasons"], json!(["a: missing"]));
         let out = decide(&req, &[passed("a")])?;
         assert_eq!(out["status"], "supported");
         assert_eq!(out["missing"], json!([]));
@@ -446,10 +617,11 @@ mod tests {
             decide(&req, std::slice::from_ref(&fail))?["status"],
             "contradicted"
         );
-        assert_eq!(
-            decide(&req, &[passed("a"), fail])?["status"],
-            "review_required"
-        );
+        let out = decide(&req, &[passed("a"), fail])?;
+        assert_eq!(out["status"], "review_required");
+        // `missing` keeps the unmet kinds; `reasons` names the applicable fail.
+        assert_eq!(out["missing"], json!([]));
+        assert_eq!(out["reasons"], json!(["b: applicable fail"]));
         Ok(())
     }
 
@@ -462,18 +634,19 @@ mod tests {
             let item = json!({"kind":"a","outcome":"fail","applicability":applicability});
             assert_eq!(decide(&req, &[item])?["status"], "unsupported");
         }
-        // Not applicable: even an invalid outcome is skipped before validation
-        // (Python's claim_status reads the outcome of every record it keeps).
-        let odd = json!({"kind":"a","outcome":"bogus","applicability":"stale"});
-        assert_eq!(decide(&req, &[odd])?["status"], "unsupported");
-        for outcome in ["inconclusive", "not_run"] {
+        // An outcome other than pass or fail counts as neither, as in
+        // support.py; it is reported, not rejected.
+        for outcome in ["inconclusive", "not_run", "bogus"] {
             let item = json!({"kind":"a","outcome":outcome,"applicability":"applicable"});
-            assert_eq!(decide(&req, &[item])?["status"], "unsupported");
+            let out = decide(&req, &[item])?;
+            assert_eq!(out["status"], "unsupported");
+            assert_eq!(out["reasons"], json!([format!("a: {outcome}/applicable")]));
         }
-        let bogus = json!({"kind":"a","outcome":"bogus","applicability":"applicable"});
-        assert!(decide(&req, &[bogus]).is_err());
+        // Stricter than the reference: an applicable record names a kind.
         let nameless = json!({"kind":"","outcome":"pass","applicability":"applicable"});
         assert!(decide(&req, &[nameless]).is_err());
+        let unlabelled = json!({"kind":"a","outcome":"pass"});
+        assert!(decide(&req, &[unlabelled]).is_err());
         Ok(())
     }
 
@@ -509,15 +682,14 @@ mod tests {
     }
 
     #[test]
-    fn requirement_depth_limit_differs_from_python_by_one_level() {
+    fn requirement_depth_limit_matches_python() {
         let nested = |wrappers: usize| {
             (0..wrappers).fold(json!({"kind":"a"}), |inner, _| json!({"all_of":[inner]}))
         };
         let item = [passed("a")];
-        // Rust counts depth from 0 and rejects beyond 32, so 32 wrappers pass.
-        // Python's validate_requirement counts from 1: 31 wrappers pass, 32 fail.
-        assert!(decide(&nested(32), &item).is_ok());
-        assert!(decide(&nested(33), &item).is_err());
+        // The root is level 1 and MAX_DEPTH = 32 levels: 31 wrappers pass.
+        assert!(decide(&nested(MAX_DEPTH - 1), &item).is_ok());
+        assert!(decide(&nested(MAX_DEPTH), &item).is_err());
     }
 
     fn record(id: &str, rev: u32, kind: &str, links: Value) -> Record {
