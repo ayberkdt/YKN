@@ -301,11 +301,19 @@ def lineage_report(
 
     citations: dict[tuple[str, str, str | None], None] = {}
     known_sources: set[str] = set()
+    observed: set[str] = set()
     for op in ops:
         for cite in op["citations"]:
             known_sources.add(cite["reference_id"])
             citations[(cite["reference_id"], op["method_id"], cite["locator"])] = None
-    methods = {op["method_id"] for op in ops}
+        # Methods seen running inside the operation (observe_calls): call-level
+        # dependencies of its outputs, with their own citations.
+        for seen in op.get("observed", ()):
+            observed.add(seen["method_id"])
+            for cite in seen["citations"]:
+                known_sources.add(cite["reference_id"])
+                citations[(cite["reference_id"], seen["method_id"], cite["locator"])] = None
+    methods = {op["method_id"] for op in ops} | observed
     possible = [graph.by_id[e] for e in possible_ops]
     possible_methods = {op["method_id"] for op in possible} - methods
     possible_sources = {

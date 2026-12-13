@@ -130,6 +130,17 @@
         },
         "opaque": {"type": "boolean"},
         "unknown_dependencies": {"type": "array", "maxItems": 32, "items": {"type": "string", "minLength": 1, "maxLength": 200}},
+        "observed": {
+          "description": "Catalog methods whose implementation ran inside this operation without being recorded through the session; written only with observe_calls, current thread only.",
+          "type": "array", "maxItems": 64,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["method_id", "citations"],
+            "properties": {
+              "method_id": {"type": "string", "minLength": 1, "maxLength": 200},
+              "citations": {"type": "array", "maxItems": 64, "items": {"type": "object", "additionalProperties": false, "required": ["reference_id", "locator"], "properties": {"reference_id": {"type": "string", "pattern": "^REF-[A-Z0-9]+(-[A-Z0-9]+)*$", "maxLength": 120}, "locator": {"type": ["string", "null"], "maxLength": 200}}}}
+            }
+          }
+        },
         "outputs": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/output_value"}},
         "error": {
           "oneOf": [

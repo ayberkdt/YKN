@@ -1,0 +1,259 @@
+{
+  "bit_identical": true,
+  "catalog_digest": "sha256:e710cf065c9e9bba6faf15875f2aa7ccbe7b41ef3f7c0878f7f97216a7d468bc",
+  "command": "python benchmarks/uncertis_observe.py --catalog full --repeats 21",
+  "hidden_calls": {
+    "uncertis.directional_cubature_transform": [
+      "uncertis.directional_gaussian_rule",
+      "uncertis.positive_gaussian_rule"
+    ],
+    "uncertis.orbital_cubature_transform": [
+      "uncertis.directional_cubature_transform",
+      "uncertis.directional_gaussian_rule",
+      "uncertis.positive_gaussian_rule",
+      "uncertis.semi_major_axis_gradient"
+    ],
+    "uncertis.positive_cubature_transform": [
+      "uncertis.positive_gaussian_rule"
+    ],
+    "uncertis.semi_major_axis_gradient": []
+  },
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 158 Stepping 10, GenuineIntel",
+  "python": "3.12.1",
+  "schema": "ykn-uncertis-observe/1",
+  "sessions": {
+    "default": {
+      "known_sources": {
+        "directional": [
+          "REF-ADURTHI-2018"
+        ],
+        "error_directional": [
+          "REF-ADURTHI-2018"
+        ],
+        "error_isotropic": [],
+        "error_larger": [],
+        "isotropic": [],
+        "larger": [],
+        "reference": []
+      },
+      "methods": {
+        "directional": [
+          "pilot.orbit.nominal_state",
+          "uncertis.orbital_cubature_transform"
+        ],
+        "error_directional": [
+          "pilot.linalg.cholesky_semidefinite",
+          "pilot.metric.mahalanobis",
+          "pilot.orbit.nominal_state",
+          "uncertis.directional_cubature_transform",
+          "uncertis.orbital_cubature_transform",
+          "uncertis.semi_major_axis_gradient"
+        ],
+        "error_isotropic": [
+          "pilot.linalg.cholesky_semidefinite",
+          "pilot.metric.mahalanobis",
+          "pilot.orbit.nominal_state",
+          "uncertis.directional_cubature_transform",
+          "uncertis.positive_cubature_transform",
+          "uncertis.semi_major_axis_gradient"
+        ],
+        "error_larger": [
+          "pilot.linalg.cholesky_semidefinite",
+          "pilot.metric.mahalanobis",
+          "pilot.orbit.nominal_state",
+          "uncertis.directional_cubature_transform",
+          "uncertis.semi_major_axis_gradient"
+        ],
+        "isotropic": [
+          "pilot.orbit.nominal_state",
+          "uncertis.positive_cubature_transform"
+        ],
+        "larger": [
+          "pilot.orbit.nominal_state",
+          "uncertis.directional_cubature_transform",
+          "uncertis.semi_major_axis_gradient"
+        ],
+        "reference": [
+          "pilot.orbit.nominal_state",
+          "uncertis.directional_cubature_transform",
+          "uncertis.semi_major_axis_gradient"
+        ]
+      },
+      "missed_methods": {
+        "directional": [
+          "uncertis.directional_gaussian_rule",
+          "uncertis.positive_gaussian_rule"
+        ],
+        "error_directional": [
+          "uncertis.directional_gaussian_rule",
+          "uncertis.positive_gaussian_rule"
+        ],
+        "error_isotropic": [
+          "uncertis.directional_gaussian_rule",
+          "uncertis.positive_gaussian_rule"
+        ],
+        "error_larger": [
+          "uncertis.directional_gaussian_rule",
+          "uncertis.positive_gaussian_rule"
+        ],
+        "executed": [
+          "uncertis.directional_gaussian_rule",
+          "uncertis.positive_gaussian_rule"
+        ],
+        "isotropic": [
+          "uncertis.positive_gaussian_rule"
+        ],
+        "larger": [
+          "uncertis.directional_gaussian_rule",
+          "uncertis.positive_gaussian_rule"
+        ],
+        "reference": [
+          "uncertis.directional_gaussian_rule",
+          "uncertis.positive_gaussian_rule"
+        ]
+      },
+      "outputs_missing_a_method": 7,
+      "trace_complete": {
+        "directional": false,
+        "error_directional": false,
+        "error_isotropic": false,
+        "error_larger": false,
+        "isotropic": false,
+        "larger": false,
+        "reference": false
+      }
+    },
+    "observe_calls": {
+      "known_sources": {
+        "directional": [
+          "REF-ADURTHI-2018",
+          "REF-GOLUB-WELSCH-1969",
+          "REF-KUPERBERG-2006",
+          "REF-VICTOIR-2004"
+        ],
+        "error_directional": [
+          "REF-ADURTHI-2018",
+          "REF-GOLUB-WELSCH-1969",
+          "REF-KUPERBERG-2006",
+          "REF-VICTOIR-2004"
+        ],
+        "error_isotropic": [
+          "REF-GOLUB-WELSCH-1969",
+          "REF-KUPERBERG-2006",
+          "REF-VICTOIR-2004"
+        ],
+        "error_larger": [
+          "REF-GOLUB-WELSCH-1969",
+          "REF-KUPERBERG-2006",
+          "REF-VICTOIR-2004"
+        ],
+        "isotropic": [
+          "REF-KUPERBERG-2006",
+          "REF-VICTOIR-2004"
+        ],
+        "larger": [
+          "REF-GOLUB-WELSCH-1969",
+          "REF-KUPERBERG-2006",
+          "REF-VICTOIR-2004"
+        ],
+        "reference": [
+          "REF-GOLUB-WELSCH-1969",
+          "REF-KUPERBERG-2006",
+          "REF-VICTOIR-2004"
+        ]
+      },
+      "methods": {
+        "directional": [
+          "pilot.orbit.nominal_state",
+          "uncertis.directional_cubature_transform",
+          "uncertis.directional_gaussian_rule",
+          "uncertis.orbital_cubature_transform",
+          "uncertis.positive_gaussian_rule",
+          "uncertis.semi_major_axis_gradient"
+        ],
+        "error_directional": [
+          "pilot.linalg.cholesky_semidefinite",
+          "pilot.metric.mahalanobis",
+          "pilot.orbit.nominal_state",
+          "uncertis.directional_cubature_transform",
+          "uncertis.directional_gaussian_rule",
+          "uncertis.orbital_cubature_transform",
+          "uncertis.positive_gaussian_rule",
+          "uncertis.semi_major_axis_gradient"
+        ],
+        "error_isotropic": [
+          "pilot.linalg.cholesky_semidefinite",
+          "pilot.metric.mahalanobis",
+          "pilot.orbit.nominal_state",
+          "uncertis.directional_cubature_transform",
+          "uncertis.directional_gaussian_rule",
+          "uncertis.positive_cubature_transform",
+          "uncertis.positive_gaussian_rule",
+          "uncertis.semi_major_axis_gradient"
+        ],
+        "error_larger": [
+          "pilot.linalg.cholesky_semidefinite",
+          "pilot.metric.mahalanobis",
+          "pilot.orbit.nominal_state",
+          "uncertis.directional_cubature_transform",
+          "uncertis.directional_gaussian_rule",
+          "uncertis.positive_gaussian_rule",
+          "uncertis.semi_major_axis_gradient"
+        ],
+        "isotropic": [
+          "pilot.orbit.nominal_state",
+          "uncertis.positive_cubature_transform",
+          "uncertis.positive_gaussian_rule"
+        ],
+        "larger": [
+          "pilot.orbit.nominal_state",
+          "uncertis.directional_cubature_transform",
+          "uncertis.directional_gaussian_rule",
+          "uncertis.positive_gaussian_rule",
+          "uncertis.semi_major_axis_gradient"
+        ],
+        "reference": [
+          "pilot.orbit.nominal_state",
+          "uncertis.directional_cubature_transform",
+          "uncertis.directional_gaussian_rule",
+          "uncertis.positive_gaussian_rule",
+          "uncertis.semi_major_axis_gradient"
+        ]
+      },
+      "missed_methods": {
+        "directional": [],
+        "error_directional": [],
+        "error_isotropic": [],
+        "error_larger": [],
+        "executed": [],
+        "isotropic": [],
+        "larger": [],
+        "reference": []
+      },
+      "outputs_missing_a_method": 0,
+      "trace_complete": {
+        "directional": false,
+        "error_directional": false,
+        "error_isotropic": false,
+        "error_larger": false,
+        "isotropic": false,
+        "larger": false,
+        "reference": false
+      }
+    }
+  },
+  "timing": {
+    "default": {
+      "median_s": 0.297707,
+      "min_s": 0.222733
+    },
+    "median_overhead_pct": -9.818,
+    "observe_calls": {
+      "median_s": 0.268478,
+      "min_s": 0.219226
+    },
+    "order": "default, observe_calls per repeat",
+    "repeats": 21
+  }
+}

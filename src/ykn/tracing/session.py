@@ -1,9 +1,9 @@
 """Opt-in scientific session: explicit operations over immutable value handles (P4.1).
 
 Specification: provenance/05_tracing.md. Tracing is off unless a session is
-opened; nothing here hooks the interpreter, wraps functions or records
-ordinary Python. A computation is recorded only as far as it is written
-through the session::
+opened; nothing here wraps functions or records ordinary Python, and the
+interpreter is hooked only with ``observe_calls=True`` (below). A
+computation is recorded only as far as it is written through the session::
 
     with ScientificSession(catalog) as s:
         x0 = s.input(initial_state, semantic="orbit.state.eci")
@@ -57,6 +57,14 @@ Rules the session keeps:
 * Events are numbered in the order they end; an operation's nested events
   (recursive or re-entrant calls) come before it and name it as ``parent``.
   Every call is its own event, so the graph stays acyclic.
+* ``observe_calls=True`` (needs a catalog) installs a profile hook on the
+  current thread while each operation runs and records, as the operation's
+  ``observed`` list, every catalog method whose implementation symbol
+  (``module.qualname``) was called inside it without going through the
+  session, with that method's citations. The lineage report counts them as
+  methods and known sources of the operation's outputs. Calls in other
+  threads, in C code or through native callbacks are not seen; observation
+  does not make a trace complete, it only names the hidden library calls.
 * A run that ends with an exception or an interrupt is recorded with that
   status; one that reaches ``max_events`` is marked ``truncated`` and stops
   recording (an output declared after that raises ``SE5001``).
@@ -68,6 +76,7 @@ import json
 import math
 import re
 import secrets
+import sys
 import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
@@ -123,7 +132,7 @@ class TraceStateError(RuntimeError):
 class _Frame:
     """A running operation: what its body may read and the events nested in it."""
 
-    __slots__ = ("children", "declared", "implicit", "session_id")
+    __slots__ = ("children", "declared", "implicit", "observed", "session_id")
 
     def __init__(self, session_id: str, declared: set[str]) -> None:
         self.session_id = session_id
@@ -131,6 +140,8 @@ class _Frame:
         self.implicit: list[str] = []
         # Nested events and whether each also names this operation (a boundary).
         self.children: list[tuple[dict[str, Any], bool]] = []
+        # Catalog methods whose implementation ran inside (observe_calls only).
+        self.observed: dict[str, None] = {}
 
 
 _SESSION: ContextVar[ScientificSession | None] = ContextVar("ykn_trace_session", default=None)
@@ -272,6 +283,7 @@ class ScientificSession:
         max_events: int = DEFAULT_MAX_EVENTS,
         check_mutation: bool = True,
         store_raw: bool = False,
+        observe_calls: bool = False,
     ) -> None:
         if catalog is not None and not isinstance(catalog, Catalog):
             raise TypeError("catalog must be a ykn.catalog.build.Catalog or None")
@@ -291,6 +303,20 @@ class ScientificSession:
         self._max_events = max_events
         self._check_mutation = bool(check_mutation)
         self._store_raw = bool(store_raw)
+        self._observe: dict[str, str] = {}
+        self._observe_names: frozenset[str] = frozenset()
+        self._monitor: int | None = None
+        if observe_calls:
+            if catalog is None:
+                raise ValueError("observe_calls needs a catalog to recognise methods")
+            for entry in catalog.methods():
+                found = entry.get("spec")
+                spec: Mapping[str, Any] = found if isinstance(found, Mapping) else {}
+                for item in spec.get("implementations") or []:
+                    symbol = item.get("symbol") if isinstance(item, Mapping) else None
+                    if isinstance(symbol, str):
+                        self._observe.setdefault(symbol, str(entry.get("method_id")))
+            self._observe_names = frozenset(s.rpartition(".")[2] for s in self._observe)
         self._lock = threading.RLock()
         self._events: list[dict[str, Any]] = []
         self._open_ops = 0
@@ -328,6 +354,7 @@ class ScientificSession:
             else:
                 self._status = "interrupted"
             self._ended_at = self._clock()
+        self._release_monitor()
         if self._token is not None:
             # Exited from another context: leave that context alone.
             with suppress(ValueError):
@@ -549,13 +576,21 @@ class ScientificSession:
         frame = _Frame(self.run_id, {h.value_id for h in handles} | set(own_control))
         started = self._clock()
         token = _FRAMES.set((*_FRAMES.get(), frame))
+        hooked = bool(self._observe) and not self._monitoring()
+        previous = sys.getprofile() if hooked else None
+        if hooked:
+            sys.setprofile(self._profiler(frame, previous))
         try:
             result = fn(*[h._value for h in handles], **kwargs)
         except BaseException as exc:
+            if hooked:
+                sys.setprofile(previous)
             _FRAMES.reset(token)
             status = "error" if isinstance(exc, Exception) else "interrupted"
             self._finish(plan, frame, admitted, status, type(exc).__qualname__, started, [], [])
             raise
+        if hooked:
+            sys.setprofile(previous)
         _FRAMES.reset(token)
         names: list[str | None] = list(plan["outputs"]) if plan["outputs"] is not None else [None]
         if plan["outputs"] is not None:
@@ -769,7 +804,95 @@ class ScientificSession:
             "unknown": unknown,
         }
 
-    def _catalog_link(self, method_id: str, fn: Callable[..., Any]) -> dict[str, Any]:
+    def _monitoring(self) -> bool:
+        """Observe through ``sys.monitoring`` (Python 3.12+); ``False`` to use a profile hook.
+
+        A ``PY_START`` callback names the started function; a code object that
+        is not a catalog implementation is disabled at its first call, so the
+        steady cost is one callback per call of a catalogued function. The
+        tool id is held from the first operation until the session ends.
+        """
+        if self._monitor is not None:
+            return True
+        monitoring = getattr(sys, "monitoring", None)
+        if monitoring is None:
+            return False
+        for tool in (3, 4):
+            try:
+                monitoring.use_tool_id(tool, "ykn-observe")
+            except ValueError:
+                continue
+            break
+        else:
+            return False  # both free ids taken: fall back to a profile hook
+        symbols, names, run_id = self._observe, self._observe_names, self.run_id
+        disable = monitoring.DISABLE
+
+        def started(code: Any, offset: int) -> Any:
+            if code.co_name not in names:
+                return disable
+            module = sys._getframe(1).f_globals.get("__name__", "")
+            method = symbols.get(f"{module}.{code.co_qualname}")
+            if method is None:
+                return disable
+            for running in _FRAMES.get():
+                if running.session_id == run_id:
+                    running.observed.setdefault(method, None)
+            return None
+
+        monitoring.restart_events()  # code disabled by an earlier session is seen again
+        monitoring.register_callback(tool, monitoring.events.PY_START, started)
+        monitoring.set_events(tool, monitoring.events.PY_START)
+        self._monitor = tool
+        return True
+
+    def _release_monitor(self) -> None:
+        monitoring = getattr(sys, "monitoring", None)
+        if self._monitor is None or monitoring is None:
+            return
+        monitoring.set_events(self._monitor, 0)
+        monitoring.register_callback(self._monitor, monitoring.events.PY_START, None)
+        monitoring.free_tool_id(self._monitor)
+        self._monitor = None
+
+    def _profiler(self, frame: _Frame, previous: Any) -> Callable[[Any, str, Any], None]:
+        """A profile hook that notes catalog implementations called inside one operation.
+
+        Only Python functions on the current thread are seen; a call made in
+        another thread, in C code or through a native callback is not.
+        """
+        symbols = self._observe
+        seen = frame.observed
+
+        def hook(py_frame: Any, event: str, arg: Any) -> None:
+            if event == "call":
+                code = py_frame.f_code
+                name = getattr(code, "co_qualname", code.co_name)
+                method = symbols.get(f"{py_frame.f_globals.get('__name__', '')}.{name}")
+                if method is not None:
+                    seen.setdefault(method, None)
+            if previous is not None:
+                previous(py_frame, event, arg)
+
+        return hook
+
+    def _observed(self, method_id: str, frame: _Frame) -> list[dict[str, Any]]:
+        recorded = {
+            child.get("method_id") for child, _ in frame.children if child["kind"] == "operation"
+        }
+        out: list[dict[str, Any]] = []
+        for other in sorted(frame.observed):
+            if other == method_id or other in recorded or len(out) == 64:
+                continue
+            out.append(
+                {
+                    "method_id": other[:200],
+                    "citations": self._catalog_link(other, None)["citations"],
+                }
+            )
+        return out
+
+    def _catalog_link(self, method_id: str, fn: Callable[..., Any] | None) -> dict[str, Any]:
         if self._catalog is None:
             return {"catalog_status": "no_catalog", "implementation": None, "citations": []}
         entry = self._catalog.method(method_id)
@@ -844,6 +967,7 @@ class ScientificSession:
             "opaque": bool(plan["unknown"]) or bool(plan.get("opaque")),
             "unknown_dependencies": list(plan["unknown"]),
             "outputs": records,
+            **({"observed": self._observed(plan["method_id"], frame)} if self._observe else {}),
             "error": None if error is None else {"type": error[:200]},
             "started_at": started,
             "ended_at": self._clock(),

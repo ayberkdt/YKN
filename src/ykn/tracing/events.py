@@ -118,6 +118,9 @@ _FIELDS: Final[Mapping[str, tuple[str, ...]]] = {
     "boundary": (*_COMMON, "boundary", "values", "operation", "detail"),
     "output": (*_COMMON, "name", "value_id"),
 }
+#: Fields an event may omit: ``observed`` is written only by a session opened with
+#: ``observe_calls=True``, so runs recorded without it stay valid.
+_OPTIONAL: Final[Mapping[str, tuple[str, ...]]] = {"operation": ("observed",)}
 _RUN_FIELDS: Final = (
     "schema_version",
     "run_id",
@@ -178,13 +181,17 @@ class TraceProblem:
 
 
 def _object(
-    out: list[TraceProblem], path: str, value: object, fields: Sequence[str]
+    out: list[TraceProblem],
+    path: str,
+    value: object,
+    fields: Sequence[str],
+    optional: Sequence[str] = (),
 ) -> dict[str, Any] | None:
     if not isinstance(value, dict):
         out.append(TraceProblem(path, "expected an object"))
         return None
     for key in value:
-        if key not in fields:
+        if key not in fields and key not in optional:
             out.append(TraceProblem(f"{path}.{key}", "unexpected field"))
     for key in fields:
         if key not in value:
@@ -346,7 +353,7 @@ def event_schema_problems(document: object, path: str = "$") -> list[TraceProble
     kind = document.get("kind")
     if kind not in EVENT_KINDS:
         return [TraceProblem(f"{path}.kind", f"{kind!r} is not one of {list(EVENT_KINDS)}")]
-    doc = _object(out, path, document, _FIELDS[kind])
+    doc = _object(out, path, document, _FIELDS[kind], _OPTIONAL.get(kind, ()))
     assert doc is not None
     if "schema_version" in doc and doc["schema_version"] != SCHEMA_VERSION:
         out.append(TraceProblem(f"{path}.schema_version", f"expected {SCHEMA_VERSION!r}"))
@@ -424,6 +431,36 @@ def _operation(out: list[TraceProblem], path: str, doc: dict[str, Any]) -> None:
                 )
             if "locator" in cite:
                 _string(out, f"{where}.locator", cite["locator"], max_len=200, nullable=True)
+    if "observed" in doc:
+        items = _array(out, f"{path}.observed", doc["observed"], max_items=64)
+        for i, item in enumerate(items or ()):
+            where = f"{path}.observed[{i}]"
+            seen = _object(out, where, item, ("method_id", "citations"))
+            if seen is None:
+                continue
+            if "method_id" in seen:
+                _string(out, f"{where}.method_id", seen["method_id"], min_len=1, max_len=200)
+            cites = _array(out, f"{where}.citations", seen.get("citations"), max_items=64)
+            for j, cite in enumerate(cites or ()):
+                c = _object(out, f"{where}.citations[{j}]", cite, ("reference_id", "locator"))
+                if c is None:
+                    continue
+                if "reference_id" in c:
+                    _string(
+                        out,
+                        f"{where}.citations[{j}].reference_id",
+                        c["reference_id"],
+                        pattern=_REFERENCE_ID,
+                        max_len=120,
+                    )
+                if "locator" in c:
+                    _string(
+                        out,
+                        f"{where}.citations[{j}].locator",
+                        c["locator"],
+                        max_len=200,
+                        nullable=True,
+                    )
     if "status" in doc:
         _enum(out, f"{path}.status", doc["status"], OPERATION_STATUSES)
     if "inputs" in doc:

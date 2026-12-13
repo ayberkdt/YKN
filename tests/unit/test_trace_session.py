@@ -1028,3 +1028,152 @@ def test_argument_validation_happens_before_the_call() -> None:
 def test_value_handle_type_is_exported() -> None:
     with session() as s:
         assert isinstance(s.input(1), ValueHandle)
+
+
+# --- observe_calls: hidden catalog calls inside an operation are named ------------
+
+MOD = __name__
+
+
+def helper_rule(x: float) -> float:
+    return 2 * x
+
+
+def helper_unlisted(x: float) -> float:
+    return x + 1
+
+
+class Scaler:
+    def scale(self, x: float) -> float:
+        return helper_rule(x)
+
+
+def outer(x: float) -> float:
+    return helper_unlisted(helper_rule(x))
+
+
+def outer_method(x: float) -> float:
+    return Scaler().scale(x)
+
+
+def outer_thread(x: float) -> float:
+    out: list[float] = []
+    worker = threading.Thread(target=lambda: out.append(helper_rule(x)))
+    worker.start()
+    worker.join()
+    return out[0]
+
+
+def observed_entry(method_id: str, symbol: str, ref: str) -> dict[str, Any]:
+    return {
+        "method_id": method_id,
+        "spec": {
+            "capabilities": {"pure": True},
+            "citations": [{"reference_id": ref, "locator": "eq. 3"}],
+            "implementations": [{"symbol": symbol, "backend": "python", "source_digest": None}],
+        },
+    }
+
+
+CAT: Catalog = catalog(
+    observed_entry("t.obs.outer", f"{MOD}.outer", "REF-OUTER"),
+    observed_entry("t.obs.rule", f"{MOD}.helper_rule", "REF-RULE"),
+    observed_entry("t.obs.box", f"{MOD}.Scaler.scale", "REF-BOX"),
+    observed_entry("t.obs.method", f"{MOD}.outer_method", "REF-METHOD"),
+    observed_entry("t.obs.thread", f"{MOD}.outer_thread", "REF-THREAD"),
+)
+
+
+def observed_run(fn: Any, method_id: str, observe: bool = True) -> tuple[dict[str, Any], Any]:
+    with ScientificSession(CAT, run_id=RUN_A, clock=lambda: None, observe_calls=observe) as s:
+        x = s.input(3.0)
+        y = s.apply(method_id, fn, inputs=(x,))
+        s.output("y", y)
+    return checked(s.document()), report(s, "y")
+
+
+def test_a_hidden_catalog_call_is_named_with_its_citations() -> None:
+    doc, found = observed_run(outer, "t.obs.outer")
+    op = next(e for e in doc["events"] if e["kind"] == "operation")
+    assert op["observed"] == [
+        {"method_id": "t.obs.rule", "citations": [{"reference_id": "REF-RULE", "locator": "eq. 3"}]}
+    ]
+    assert found["methods"] == ["t.obs.outer", "t.obs.rule"]
+    assert found["known_sources"] == ["REF-OUTER", "REF-RULE"]
+    assert ["REF-RULE", "t.obs.rule", "eq. 3"] in [
+        [c["reference_id"], c["method_id"], c["locator"]] for c in found["citations"]
+    ]
+
+
+def test_without_observation_nothing_changes() -> None:
+    doc, found = observed_run(outer, "t.obs.outer", observe=False)
+    op = next(e for e in doc["events"] if e["kind"] == "operation")
+    assert "observed" not in op
+    assert found["methods"] == ["t.obs.outer"]
+
+
+def test_methods_are_matched_by_qualname_and_nested_calls_are_followed() -> None:
+    _, found = observed_run(outer_method, "t.obs.method")
+    assert found["methods"] == ["t.obs.box", "t.obs.method", "t.obs.rule"]
+
+
+def test_other_threads_are_not_observed() -> None:
+    _, found = observed_run(outer_thread, "t.obs.thread")
+    assert found["methods"] == ["t.obs.thread"]
+
+
+def test_a_method_recorded_through_the_session_is_not_also_observed() -> None:
+    with ScientificSession(CAT, run_id=RUN_A, clock=lambda: None, observe_calls=True) as s:
+        x = s.input(3.0)
+
+        def body(v: float) -> float:
+            return s.apply("t.obs.rule", helper_rule, inputs=(s.input(v),)).value
+
+        y = s.apply("t.obs.outer", body, inputs=(x,))
+        s.output("y", y)
+    doc = checked(s.document())
+    outer_op = next(e for e in doc["events"] if e.get("method_id") == "t.obs.outer")
+    assert outer_op["observed"] == []
+
+
+def test_the_previous_profiler_is_restored_and_still_called() -> None:
+    calls: list[str] = []
+
+    def mine(frame: Any, event: str, arg: Any) -> None:
+        if event == "call" and frame.f_code.co_name == "helper_unlisted":
+            calls.append(event)
+
+    sys.setprofile(mine)
+    try:
+        observed_run(outer, "t.obs.outer")
+        assert sys.getprofile() is mine
+    finally:
+        sys.setprofile(None)
+    assert calls == ["call"]
+
+
+def test_observation_needs_a_catalog() -> None:
+    with pytest.raises(ValueError, match="catalog"):
+        ScientificSession(None, observe_calls=True)
+
+
+def test_the_profile_hook_fallback_gives_the_same_methods(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delattr(sys, "monitoring", raising=False)
+    _, found = observed_run(outer_method, "t.obs.method")
+    assert found["methods"] == ["t.obs.box", "t.obs.method", "t.obs.rule"]
+
+
+@pytest.mark.skipif(not hasattr(sys, "monitoring"), reason="sys.monitoring is Python 3.12+")
+def test_taken_monitoring_ids_fall_back_and_ids_are_released() -> None:
+    monitoring = sys.monitoring
+    free = [tool for tool in (3, 4) if monitoring.get_tool(tool) is None]
+    for tool in free:
+        monitoring.use_tool_id(tool, "someone else")
+    try:
+        _, found = observed_run(outer, "t.obs.outer")
+        assert found["methods"] == ["t.obs.outer", "t.obs.rule"]
+    finally:
+        for tool in free:
+            monitoring.free_tool_id(tool)
+    observed_run(outer, "t.obs.outer")
+    assert all(monitoring.get_tool(tool) is None for tool in free)

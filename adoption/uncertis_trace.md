@@ -158,3 +158,15 @@ yazılmalıdır.
   saflık bildirimine bağlıdır. Etki çözümlemesinde kaçırmayı önleyen, el ile
   yazılmış bağımlılık dosyası listeleriydi; yalnızca düzenlenen işlevi
   adlandıran olaylar 17 etkilenmenin 15'ini kaçırdı.
+
+## Sonradan: gizli çağrıların adlandırılması (13 Aralık 2026)
+
+Yukarıdaki ölçümde yedi çıktının hepsinin raporunda `positive_gaussian_rule` (ve altısında `directional_gaussian_rule`) eksikti, çünkü bu yöntemler başka bir yöntemin içinden çağrılıyordu. `ScientificSession(observe_calls=True)` ile aynı iş akışı `benchmarks/uncertis_observe.py --catalog full --repeats 21` komutuyla yeniden koşuldu (çıkış 0; [ham çıktı](../benchmarks/uncertis_observe_20261213.json)):
+
+| Oturum | Eksik yöntemi olan çıktı | Çıktılar bit düzeyinde aynı | Medyan süre |
+|---|---|---|---|
+| Varsayılan | 7 / 7 | evet | 0,298 s |
+| `observe_calls` | 0 / 7 | evet | 0,268 s |
+
+Fark (−%9,8) bu makinede gürültüden ayrılmıyor. Eksiklik ölçütü, pilotun kendi `sys.setprofile` ölçümüdür (`hidden_calls`); YKN'nin gözlemi bu ölçümden ayrı bir yoldan (`sys.monitoring`) yapılır. `trace_complete` değişmedi: `opaque_call` ve saflık bildirimi eksikliği nedenleri sürüyor; gözlem yalnızca hangi yöntemlerin çalıştığını söyler, veri akışını söylemez.
+
