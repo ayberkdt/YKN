@@ -244,6 +244,7 @@ The design documents are currently written in Turkish. Identifiers, field names,
 | [research/03_paper.md](research/03_paper.md) | Publication targets and claim register |
 | [adoption/01_migration.md](adoption/01_migration.md) | Migrating an existing library |
 | [adoption/02_case_studies.md](adoption/02_case_studies.md) | Four scientific case studies |
+| [adoption/uncertis_trace.md](adoption/uncertis_trace.md) | Trace and impact pilot on a real Uncertis computation |
 | [templates/01_bootstrap.md](templates/01_bootstrap.md) | `pyproject.toml`, CI, first tests |
 | [templates/02_records.md](templates/02_records.md) | ADR, RFC, PR and delivery templates |
 | [templates/03_agent_prompts.md](templates/03_agent_prompts.md) | Six agent prompts |

@@ -1,0 +1,1060 @@
+"""Uncertis pilot of the execution trace (ROADMAP P4.2, G4) and impact analysis (P7.1).
+
+    python benchmarks/uncertis_trace.py [--uncertis PATH] [--work DIR] [--catalog full|subset]
+                                        [--repeats K] [--edits all|none] [--output FILE]
+
+The workflow is Uncertis's own accuracy check of the orbital cubature
+(``tests/test_aerospace_orbit_uncertainty.py``,
+``test_mean_error_after_long_propagation``): nominal state, gradient of the
+semi-major axis, a 41-line-point directional reference, its Cholesky factor,
+the 150-point orbital rule, the 137-point positive degree-seven rule, a
+61-line-point check of the reference and three Mahalanobis errors. It runs
+twice, plainly (:func:`plain_workflow`) and with every step written through
+``ScientificSession`` (:func:`traced_workflow`); the outputs must agree bit
+for bit, or the script exits with 1.
+
+The Uncertis tree is only read: it is copied to WORK (a new temporary
+directory unless given) and everything runs on the copy. ``--catalog full``
+builds the catalog with ``ykn.catalog.build`` over every source root;
+``subset`` builds it from the three source files of the Uncertis manifest
+only (fast, for tests).
+
+Impact pilot (``--edits all``): the single-function edits of :data:`EDITS`
+are applied one at a time to a second copy. Ground truth comes from
+re-execution, never from the detector: the workflow is rerun in a fresh
+interpreter (an output is affected when any bit changed) and the registered
+tests of the claims (``science/ykn/cases.json``) are rerun (a claim is
+affected when its test outcome changed). YKN's verdict is
+``analyze_impact`` on a graph built from the catalog, the evidence log and
+the traced run, for change events derived two ways:
+
+``revision``
+    every method whose subject revision changed (the stale-evidence rule);
+``symbol``
+    one ``code_changed`` event naming the edited function, with its old and
+    new AST digest (a comment-only edit is then not effective).
+
+A result is *flagged* when its status needs revalidation (not ``unaffected``
+or ``supported``) and *reached* when some event reaches it over graph edges.
+Timings depend on the machine; report them with the machine and Python
+version, never as general claims.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import dataclasses
+import difflib
+import hashlib
+import importlib.util
+import inspect
+import json
+import math
+import os
+import platform
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+import tomllib
+import xml.etree.ElementTree as ET
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+sys.dont_write_bytecode = True
+
+from ykn._core.config import load_config  # noqa: E402
+from ykn.catalog.build import Catalog, SourceFile, build_catalog, collect_inputs  # noqa: E402
+from ykn.catalog.scan import ast_digest  # noqa: E402
+from ykn.evidence.store import EvidenceLog, derive_states  # noqa: E402
+from ykn.evidence.subject import subject_revision  # noqa: E402
+from ykn.experimental.events import ChangeEvent  # noqa: E402
+from ykn.experimental.graph import GraphBuilder  # noqa: E402
+from ykn.experimental.impact import analyze_impact, needs_revalidation  # noqa: E402
+from ykn.tracing import ScientificSession, structure  # noqa: E402
+
+RUN_ID = "RUN-0000000000000a11"
+ORACLE = "tests/test_aerospace_orbit_uncertainty.py"
+ORBIT = "src/uncertis/engineering/aerospace/orbit_uncertainty.py"
+DIRECTIONAL = "src/uncertis/measurement/estimation/directional_cubature.py"
+POSITIVE = "src/uncertis/measurement/estimation/positive_cubature.py"
+SMOOTHER = "src/uncertis/measurement/estimation/unscented_smoother.py"
+DENSE = "src/uncertis/numerics/linalg/dense.py"
+COPY_DIRS = ("src", "tests", "science", "formal", "docs", ".science")
+COPY_FILES = ("pyproject.toml", "LICENSE")
+EVIDENCE_DIR = ".science/uncertis-pilot/evidence"
+PILOT_METHODS = (
+    "pilot.orbit.nominal_state",
+    "pilot.linalg.cholesky_semidefinite",
+    "pilot.metric.mahalanobis",
+)
+
+
+@dataclass(frozen=True)
+class Edit:
+    """One single-function edit of the Uncertis copy (``old`` must occur exactly once)."""
+
+    edit_id: str
+    path: str
+    symbol: str
+    old: str
+    new: str
+    note: str
+
+
+EDITS: tuple[Edit, ...] = (
+    Edit(
+        "E01",
+        ORBIT,
+        "uncertis.engineering.aerospace.orbit_uncertainty.semi_major_axis_gradient",
+        "speed2 = math.fsum(c * c for c in v_vec)",
+        "speed2 = sum(c * c for c in v_vec)",
+        "refactor: plain sum instead of compensated summation of v.v",
+    ),
+    Edit(
+        "E02",
+        ORBIT,
+        "uncertis.engineering.aerospace.orbit_uncertainty.orbital_cubature_transform",
+        "line_points: int = 15,",
+        "line_points: int = 17,",
+        "tuning: default Gauss-Hermite line points 15 -> 17",
+    ),
+    Edit(
+        "E03",
+        DIRECTIONAL,
+        "uncertis.measurement.estimation.directional_cubature._gauss_hermite",
+        "if abs(step) < 1e-14 * max(1.0, abs(z)):",
+        "if abs(step) < 1e-12 * max(1.0, abs(z)):",
+        "tolerance: looser Newton stop for Gauss-Hermite nodes (private helper)",
+    ),
+    Edit(
+        "E04",
+        DIRECTIONAL,
+        "uncertis.measurement.estimation.directional_cubature._complement_basis",
+        "sign = -1.0 if u[0] < 0.0 else 1.0",
+        "sign = 1.0 if u[0] > 0.0 else -1.0",
+        "convention: sign of a zero first entry in the Householder basis (private helper)",
+    ),
+    Edit(
+        "E05",
+        DIRECTIONAL,
+        "uncertis.measurement.estimation.directional_cubature._place",
+        "mean[i] + math.fsum(factor[i][j] * xi[j] for j in range(i + 1))",
+        "mean[i] + sum(factor[i][j] * xi[j] for j in range(i + 1))",
+        "refactor: plain sum when placing directional points (private helper)",
+    ),
+    Edit(
+        "E06",
+        POSITIVE,
+        "uncertis.measurement.estimation.positive_cubature._rule7_stored",
+        "weights.append(total / len(unit))",
+        "weights.append(total * (1.0 / len(unit)))",
+        "refactor: multiply by a reciprocal in the stored degree-seven rule (private helper)",
+    ),
+    Edit(
+        "E07",
+        POSITIVE,
+        "uncertis.measurement.estimation.positive_cubature.positive_cubature_transform",
+        "Propagate ``N(mean, covariance)`` through ``f`` with a positive rule.",
+        "Propagate ``N(mean, covariance)`` through ``f`` with a positive-weight rule.",
+        "docstring only: wording of the summary line",
+    ),
+    Edit(
+        "E08",
+        SMOOTHER,
+        "uncertis.measurement.estimation.unscented_smoother._moments",
+        "cov[i][j] += w * dy[i] * dy[j]",
+        "cov[i][j] += w * (dy[i] * dy[j])",
+        "refactor: reassociate the covariance outer-product update (shared helper)",
+    ),
+    Edit(
+        "E09",
+        DENSE,
+        "uncertis.numerics.linalg.dense.cholesky_semidefinite",
+        "                current.append(remainder / other[column])\n"
+        "            elif abs(remainder) > threshold:",
+        "                current.append(remainder * (1.0 / other[column]))\n"
+        "            elif abs(remainder) > threshold:",
+        "optimisation: multiply by the reciprocal pivot in the Cholesky factor",
+    ),
+    Edit(
+        "E10",
+        ORACLE,
+        "tests.test_aerospace_orbit_uncertainty.kepler_propagate",
+        "if abs(step) < 1e-15 * max(1.0, abs(e_diff)):",
+        "if abs(step) < 1e-12 * max(1.0, abs(e_diff)):",
+        "tolerance: looser Kepler-equation stop in the propagator the workflow uses",
+    ),
+    Edit(
+        "E11",
+        ORBIT,
+        "uncertis.engineering.aerospace.orbit_uncertainty.semi_major_axis_gradient",
+        "    a = 1.0 / inverse_a\n",
+        "    # vis-viva: a = 1 / (2 / r - v.v / mu)\n    a = 1.0 / inverse_a\n",
+        "comment only (control: nothing should change)",
+    ),
+)
+
+
+# --- the workflow ---------------------------------------------------------------------
+
+
+def load_uncertis(root: Path) -> SimpleNamespace:
+    """The Uncertis functions and the oracle helpers of its orbit test, from ``root``."""
+    sys.path.insert(0, str(root / "src"))
+    from uncertis.engineering.aerospace import (
+        orbital_cubature_transform,
+        semi_major_axis_gradient,
+    )
+    from uncertis.measurement import (
+        directional_cubature_transform,
+        positive_cubature_transform,
+    )
+    from uncertis.numerics.linalg import cholesky_semidefinite
+
+    spec = importlib.util.spec_from_file_location("uncertis_pilot_oracle", root / ORACLE)
+    assert spec is not None
+    assert spec.loader is not None
+    oracle = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(oracle)
+    return SimpleNamespace(
+        orbital_cubature_transform=orbital_cubature_transform,
+        semi_major_axis_gradient=semi_major_axis_gradient,
+        directional_cubature_transform=directional_cubature_transform,
+        positive_cubature_transform=positive_cubature_transform,
+        cholesky_semidefinite=cholesky_semidefinite,
+        nominal_state=oracle.nominal_state,
+        kepler_propagate=oracle.kepler_propagate,
+        PERIOD=oracle.PERIOD,
+    )
+
+
+def mahalanobis(moments: Any, reference: Any, factor: Any) -> float:
+    """``sqrt(d' S^-1 d)`` with ``d`` the mean gap and ``S = L L'`` (as in the Uncertis test)."""
+    d = [a - b for a, b in zip(moments.mean, reference.mean, strict=True)]
+    z: list[float] = []
+    for i in range(len(d)):
+        z.append((d[i] - sum(factor[i][j] * z[j] for j in range(i))) / factor[i][i])
+    return math.sqrt(sum(c * c for c in z))
+
+
+# The two workflows below are compared line by line (usability cost); keep
+# them free of docstrings and comments so the diff counts code only.
+def plain_workflow(u: SimpleNamespace) -> dict[str, Any]:
+    state = u.nominal_state()
+    cov = [[0.0] * 6 for _ in range(6)]
+    for i in range(3):
+        cov[i][i] = 1.0
+        cov[i + 3][i + 3] = 1e-6
+
+    def propagate(x: Any) -> Any:
+        return u.kepler_propagate(x, 100.0 * u.PERIOD)
+
+    gradient = u.semi_major_axis_gradient(state[:3], state[3:])
+    reference = u.directional_cubature_transform(propagate, state, cov, gradient, 41, 5)
+    factor = u.cholesky_semidefinite(reference.covariance)
+    directional = u.orbital_cubature_transform(propagate, state, cov)
+    isotropic = u.positive_cubature_transform(propagate, state, cov, 7)
+    larger = u.directional_cubature_transform(propagate, state, cov, gradient, 61, 7)
+    results = {
+        "directional": directional,
+        "isotropic": isotropic,
+        "reference": reference,
+        "larger": larger,
+    }
+    for name, moments in (
+        ("error_directional", directional),
+        ("error_isotropic", isotropic),
+        ("error_larger", larger),
+    ):
+        results[name] = mahalanobis(moments, reference, factor)
+    return results
+
+
+def traced_workflow(
+    u: SimpleNamespace, catalog: Catalog
+) -> tuple[ScientificSession, dict[str, Any]]:
+    with ScientificSession(catalog, run_id=RUN_ID, clock=lambda: None) as s:
+        state = s.apply("pilot.orbit.nominal_state", u.nominal_state)
+        cov = [[0.0] * 6 for _ in range(6)]
+        for i in range(3):
+            cov[i][i] = 1.0
+            cov[i + 3][i + 3] = 1e-6
+        cov = s.input(cov, semantic="orbit.cartesian.covariance")
+
+        def propagate(x: Any) -> Any:
+            return u.kepler_propagate(x, 100.0 * u.PERIOD)
+
+        prop = s.input(propagate, semantic="orbit.state_map")
+        gradient = s.apply(
+            "uncertis.semi_major_axis_gradient",
+            lambda x: u.semi_major_axis_gradient(x[:3], x[3:]),
+            inputs=(state,),
+        )
+        reference = s.apply(
+            "uncertis.directional_cubature_transform",
+            u.directional_cubature_transform,
+            inputs=(prop, state, cov, gradient),
+            params={"line_points": 41, "complement_degree": 5},
+        )
+        factor = s.apply(
+            "pilot.linalg.cholesky_semidefinite",
+            lambda r: u.cholesky_semidefinite(r.covariance),
+            inputs=(reference,),
+        )
+        directional = s.apply(
+            "uncertis.orbital_cubature_transform",
+            u.orbital_cubature_transform,
+            inputs=(prop, state, cov),
+        )
+        isotropic = s.apply(
+            "uncertis.positive_cubature_transform",
+            u.positive_cubature_transform,
+            inputs=(prop, state, cov),
+            params={"degree": 7},
+        )
+        larger = s.apply(
+            "uncertis.directional_cubature_transform",
+            u.directional_cubature_transform,
+            inputs=(prop, state, cov, gradient),
+            params={"line_points": 61, "complement_degree": 7},
+        )
+        results = {
+            "directional": directional,
+            "isotropic": isotropic,
+            "reference": reference,
+            "larger": larger,
+        }
+        for name, moments in (
+            ("error_directional", directional),
+            ("error_isotropic", isotropic),
+            ("error_larger", larger),
+        ):
+            results[name] = s.apply(
+                "pilot.metric.mahalanobis", mahalanobis, inputs=(moments, reference, factor)
+            )
+        for name, handle in results.items():
+            s.output(name, handle)
+    return s, {name: handle.value for name, handle in results.items()}
+
+
+# --- encoding and comparison --------------------------------------------------------------
+
+
+def encode(value: Any) -> Any:
+    """JSON form keeping every bit: floats as ``float.hex``."""
+    if isinstance(value, float):
+        return value.hex()
+    if value is None or isinstance(value, bool | int | str):
+        return value
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return {f.name: encode(getattr(value, f.name)) for f in dataclasses.fields(value)}
+    if isinstance(value, list | tuple):
+        return [encode(item) for item in value]
+    raise TypeError(f"cannot encode {type(value).__name__}")
+
+
+def _floats(value: Any) -> list[float]:
+    if isinstance(value, str):
+        return [float.fromhex(value)]
+    if isinstance(value, dict):
+        return [x for key in sorted(value) for x in _floats(value[key])]
+    if isinstance(value, list):
+        return [x for item in value for x in _floats(item)]
+    return []
+
+
+def largest_relative_change(old: Any, new: Any) -> float | None:
+    """Largest ``|new - old| / max(|old|, 1e-300)`` over the floats, or None if shapes differ."""
+    a, b = _floats(old), _floats(new)
+    if len(a) != len(b):
+        return None
+    return max((abs(y - x) / max(abs(x), 1e-300) for x, y in zip(a, b, strict=True)), default=0.0)
+
+
+def text_digest(value: Any) -> str:
+    return "sha256:" + hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+# --- usability cost -------------------------------------------------------------------
+
+
+def _code_lines(fn: Callable[..., Any]) -> list[str]:
+    lines = inspect.getsource(fn).splitlines()
+    return [ln.strip() for ln in lines if ln.strip() and not ln.strip().startswith("#")]
+
+
+def _statements(fn: Callable[..., Any]) -> int:
+    tree = ast.parse(inspect.getsource(fn))
+    return sum(isinstance(node, ast.stmt) for node in ast.walk(tree)) - 1  # minus the def
+
+
+def _session_calls(fn: Callable[..., Any]) -> dict[str, int]:
+    tree = ast.parse(inspect.getsource(fn))
+    counts = {"apply": 0, "input": 0, "output": 0}
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "s"
+            and node.func.attr in counts
+        ):
+            counts[node.func.attr] += 1
+    return counts
+
+
+def usability() -> dict[str, Any]:
+    plain, traced = _code_lines(plain_workflow), _code_lines(traced_workflow)
+    matcher = difflib.SequenceMatcher(None, plain, traced, autojunk=False)
+    kept = sum(block.size for block in matcher.get_matching_blocks())
+    return {
+        "measure": "non-blank, non-comment physical lines after ruff format; difflib match",
+        "plain_lines": len(plain),
+        "traced_lines": len(traced),
+        "lines_kept": kept,
+        "traced_lines_new_or_changed": len(traced) - kept,
+        "plain_lines_removed_or_changed": len(plain) - kept,
+        "plain_statements": _statements(plain_workflow),
+        "traced_statements": _statements(traced_workflow),
+        "session_calls_in_source": _session_calls(traced_workflow),
+        "adapter_lambdas": sum(
+            isinstance(n, ast.Lambda)
+            for n in ast.walk(ast.parse(inspect.getsource(traced_workflow)))
+        ),
+    }
+
+
+# --- staging and catalogs ---------------------------------------------------------------
+
+
+def find_uncertis(explicit: str | None) -> Path | None:
+    """The Uncertis tree: explicit, ``YKN_UNCERTIS_ROOT``, or ``.venv/uncertis`` of the repo."""
+    candidates = [explicit, os.environ.get("YKN_UNCERTIS_ROOT"), str(ROOT / ".venv" / "uncertis")]
+    if ROOT.parent.name == "worktrees" and ROOT.parent.parent.name == ".claude":
+        candidates.append(str(ROOT.parents[2] / ".venv" / "uncertis"))
+    for item in candidates:
+        if item and (Path(item) / ORBIT).is_file() and (Path(item) / ORACLE).is_file():
+            return Path(item).resolve()
+    return None
+
+
+def stage(source: Path, dest: Path) -> None:
+    """Copy what the pilot reads; bytecode, caches and the stored catalog stay behind."""
+    ignore = shutil.ignore_patterns("__pycache__", ".pytest_cache", "catalog.json")
+    for name in COPY_DIRS:
+        if (source / name).is_dir():
+            shutil.copytree(source / name, dest / name, ignore=ignore)
+    for name in COPY_FILES:
+        shutil.copy2(source / name, dest / name)
+
+
+def file_digest(path: Path) -> str:
+    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def full_catalog(root: Path) -> dict[str, Any]:
+    config = load_config(cwd=root)
+    inputs = collect_inputs(config)
+    if inputs.io_failed:
+        raise RuntimeError("some Uncertis sources could not be read")
+    result = build_catalog(
+        inputs.sources,
+        settings=inputs.settings,
+        sidecars=inputs.sidecars,
+        references=inputs.references,
+        reference_digests=inputs.reference_digests,
+        diagnostics=inputs.diagnostics,
+    )
+    if result.catalog is None:
+        raise RuntimeError(f"{len(result.conflicts)} conflicting declarations")
+    return result.catalog
+
+
+def subset_catalog(root: Path) -> dict[str, Any]:
+    """The catalog of the manifest's source files only (sidecars and settings as configured)."""
+    manifest = json.loads((root / "science/ykn/manifest.json").read_text(encoding="utf-8"))
+    config = load_config(cwd=root)
+    inputs = collect_inputs(config, roots=["science"])  # sidecars; its sources are discarded
+    sources = [
+        SourceFile(rel, "src", (root / rel).read_bytes(), (root / rel).stat().st_size)
+        for rel in manifest["source_files"]
+    ]
+    result = build_catalog(
+        sources,
+        settings=inputs.settings,
+        sidecars=inputs.sidecars,
+        references=inputs.references,
+        reference_digests=inputs.reference_digests,
+    )
+    if result.catalog is None:
+        raise RuntimeError(f"{len(result.conflicts)} conflicting declarations")
+    return result.catalog
+
+
+def revisions_of(catalog: Mapping[str, Any], root: Path) -> dict[str, str | None]:
+    return {m["method_id"]: subject_revision(m, root=root) for m in catalog["methods"]}
+
+
+def annotated(catalog: Mapping[str, Any]) -> Catalog:
+    """A hypothetical catalog: every method declared pure, the pilot helpers added."""
+    document = json.loads(json.dumps(catalog))
+    for entry in document["methods"]:
+        entry["spec"]["capabilities"] = {**entry["spec"].get("capabilities", {}), "pure": True}
+    for method_id in PILOT_METHODS:
+        document["methods"].append(
+            {
+                "method_id": method_id,
+                "spec": {"capabilities": {"pure": True}, "citations": [], "implementations": []},
+            }
+        )
+    return Catalog(document, "<annotated in memory>")
+
+
+# --- trace and lineage ---------------------------------------------------------------------
+
+
+def hidden_calls(u: SimpleNamespace, catalog: Mapping[str, Any]) -> dict[str, list[str]]:
+    """Catalogued methods each catalogued method calls inside itself during the plain workflow.
+
+    Measured with ``sys.setprofile`` (only here, never by YKN): a call to a
+    catalogued implementation is attributed to the outermost catalogued
+    frame below it. Top-level steps map to their nested methods.
+    """
+    codes: dict[Any, str] = {}
+    for entry in catalog["methods"]:
+        for item in entry["spec"].get("implementations") or []:
+            module_name, _, name = item["symbol"].rpartition(".")
+            fn = inspect.unwrap(getattr(importlib.import_module(module_name), name))
+            codes[fn.__code__] = entry["method_id"]
+    nested: dict[str, set[str]] = {}
+
+    def profile(frame: Any, event: str, arg: Any) -> None:
+        if event != "call" or frame.f_code not in codes:
+            return
+        method = codes[frame.f_code]
+        outer = None
+        back = frame.f_back
+        while back is not None:
+            outer = codes.get(back.f_code, outer)
+            back = back.f_back
+        if outer is None or outer == method:
+            nested.setdefault(method, set())
+        else:
+            nested.setdefault(outer, set()).add(method)
+
+    sys.setprofile(profile)
+    try:
+        plain_workflow(u)
+    finally:
+        sys.setprofile(None)
+    return {k: sorted(v) for k, v in sorted(nested.items())}
+
+
+def missed_methods(
+    lineage: Mapping[str, Any], calls: Mapping[str, list[str]]
+) -> dict[str, list[str]]:
+    """Per output: catalogued methods that ran inside its operations but are not in the report."""
+    out = {}
+    for name, row in lineage.items():
+        if not isinstance(row, Mapping):
+            continue
+        listed = set(row["methods"]) | set(row["possible_methods"])
+        ran = {m for method in row["methods"] for m in calls.get(method, [])}
+        out[name] = sorted(ran - listed)
+    return out
+
+
+def lineage_summary(session: ScientificSession, outputs: Iterable[str]) -> dict[str, Any]:
+    document = session.document()
+    summary: dict[str, Any] = {}
+    for name in [*outputs, None]:
+        report = session.report(name) if name is not None else session.report(scope="executed")
+        summary[name or "executed"] = {
+            "trace_complete": report["trace_complete"],
+            "reasons": report["reasons"],
+            "methods": report["methods"],
+            "known_sources": report["known_sources"],
+            "possible_methods": report["possible_methods"],
+            "possible_sources": report["possible_sources"],
+            "operations": len(report["operations"]),
+            "structure": structure(document, name),
+        }
+    return summary
+
+
+def trace_facts(session: ScientificSession) -> dict[str, Any]:
+    events = session.document()["events"]
+    kinds: dict[str, int] = {}
+    for event in events:
+        kinds[event["kind"]] = kinds.get(event["kind"], 0) + 1
+    ops = [e for e in events if e["kind"] == "operation"]
+    status: dict[str, int] = {}
+    for op in ops:
+        status[op["catalog_status"]] = status.get(op["catalog_status"], 0) + 1
+    return {
+        "run_id": session.run_id,
+        "events_by_kind": dict(sorted(kinds.items())),
+        "operations": len(ops),
+        "distinct_methods": len({op["method_id"] for op in ops}),
+        "implementation_links": sum(op["implementation"] is not None for op in ops),
+        "catalog_status_counts": dict(sorted(status.items())),
+        "boundaries": [
+            {"boundary": e["boundary"], "detail": e["detail"]}
+            for e in events
+            if e["kind"] == "boundary"
+        ],
+        "output_digests_recorded": sum(
+            item["digest"] is not None for op in ops for item in op["outputs"]
+        ),
+    }
+
+
+def overhead(u: SimpleNamespace, catalog: Catalog, repeats: int) -> dict[str, Any]:
+    names = list(plain_workflow(u))
+    traced_workflow(u, catalog)  # warm both (Uncertis caches its rules)
+    times: dict[str, list[float]] = {"plain": [], "traced": [], "traced_with_lineage": []}
+    for _ in range(repeats):
+        begin = time.perf_counter()
+        plain_workflow(u)
+        times["plain"].append(time.perf_counter() - begin)
+        begin = time.perf_counter()
+        traced_workflow(u, catalog)
+        times["traced"].append(time.perf_counter() - begin)
+        begin = time.perf_counter()
+        session, _ = traced_workflow(u, catalog)
+        for name in names:
+            session.report(name)
+        session.report(scope="executed")
+        times["traced_with_lineage"].append(time.perf_counter() - begin)
+    out: dict[str, Any] = {"repeats": repeats, "order": "plain, traced, traced+lineage per repeat"}
+    for mode, values in times.items():
+        out[mode] = {
+            "median_s": round(statistics.median(values), 6),
+            "min_s": round(min(values), 6),
+            "max_s": round(max(values), 6),
+        }
+    base = statistics.median(times["plain"])
+    for mode in ("traced", "traced_with_lineage"):
+        extra = statistics.median(times[mode]) - base
+        out[mode]["median_overhead_s"] = round(extra, 6)
+        out[mode]["median_overhead_pct"] = round(100.0 * extra / base, 3)
+    return out
+
+
+# --- ground truth by re-execution ------------------------------------------------------------
+
+
+def _env(root: Path) -> dict[str, str]:
+    env = dict(os.environ)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["PYTHONPATH"] = os.pathsep.join([str(root / "src"), str(root)])
+    return env
+
+
+def run_plain(root: Path) -> dict[str, Any]:
+    """The encoded outputs of the plain workflow on ``root``, in a fresh interpreter."""
+    done = subprocess.run(
+        [sys.executable, "-B", str(Path(__file__).resolve()), "--plain-only", str(root)],
+        capture_output=True,
+        text=True,
+        env=_env(root),
+        check=False,
+        timeout=900,
+    )
+    if done.returncode != 0:
+        return {"error": (done.stderr or done.stdout).strip().splitlines()[-1:]}
+    return {"outputs": json.loads(done.stdout)}
+
+
+def _case_path(root: Path, case: str) -> str:
+    classname, _, test = case.partition("::")
+    parts = classname.split(".")
+    for size in range(len(parts), 0, -1):
+        filename = "/".join(parts[:size]) + ".py"
+        if (root / filename).is_file():
+            return "::".join((filename, *parts[size:], test))
+    raise ValueError(f"no test file for {case}")
+
+
+def claim_cases(root: Path) -> dict[str, list[str]]:
+    records = json.loads((root / "science/ykn/cases.json").read_text(encoding="utf-8"))
+    return {r["claim_id"]: list(r["cases"]) for r in records}
+
+
+def run_cases(root: Path, cases: list[str], junit: Path) -> dict[str, Any]:
+    """Outcome of each registered case (``passed``, ``failed``, ``skipped``, ``not_run``)."""
+    command = [
+        sys.executable,
+        "-B",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "-p",
+        "no:randomly",
+        "-o",
+        "addopts=",
+        "--rootdir",
+        str(root),
+        "-c",
+        str(root / "pyproject.toml"),
+        "--junitxml",
+        str(junit),
+        *[_case_path(root, c) for c in cases],
+    ]
+    done = subprocess.run(
+        command, cwd=root, capture_output=True, text=True, env=_env(root), check=False, timeout=1800
+    )
+    outcomes = dict.fromkeys(cases, "not_run")
+    if junit.is_file():
+        for case in ET.parse(junit).getroot().iter("testcase"):
+            key = f"{case.get('classname')}::{case.get('name')}"
+            if key not in outcomes:
+                continue
+            tags = {child.tag for child in case}
+            if tags & {"failure", "error"}:
+                outcomes[key] = "failed"
+            elif "skipped" in tags:
+                outcomes[key] = "skipped"
+            else:
+                outcomes[key] = "passed"
+        junit.unlink()
+    return {"exit_code": done.returncode, "outcomes": outcomes}
+
+
+# --- impact -----------------------------------------------------------------------------------
+
+
+def function_digest(path: Path, qualified: str) -> str | None:
+    """AST digest of a top-level function as the scanner records it (decorators removed)."""
+    name = qualified.rsplit(".", 1)[-1]
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.FunctionDef) and node.name == name:
+            bare = ast.FunctionDef(
+                name=node.name,
+                args=node.args,
+                body=node.body,
+                decorator_list=[],
+                returns=node.returns,
+            )
+            return ast_digest(bare)
+    return None
+
+
+def apply_edit(root: Path, edit: Edit) -> bytes:
+    """Apply ``edit`` in place; return the original bytes for the restore."""
+    path = root / edit.path
+    original = path.read_bytes()
+    old, new = edit.old.encode("utf-8"), edit.new.encode("utf-8")
+    if b"\r\n" in original:  # some Uncertis files use CRLF line ends
+        old, new = old.replace(b"\n", b"\r\n"), new.replace(b"\n", b"\r\n")
+    if original.count(old) != 1:
+        raise ValueError(f"{edit.edit_id}: the old text occurs {original.count(old)} times")
+    path.write_bytes(original.replace(old, new))
+    return original
+
+
+def score(flags: Mapping[str, bool], truth: Mapping[str, bool | None]) -> dict[str, Any]:
+    out: dict[str, Any] = {"tp": 0, "fn": 0, "fp": 0, "tn": 0}
+    out.update({"misses": [], "false_alarms": [], "no_ground_truth": []})
+    for node, flagged in sorted(flags.items()):
+        actual = truth.get(node)
+        if actual is None:
+            out["no_ground_truth"].append(node)
+        elif actual and flagged:
+            out["tp"] += 1
+        elif actual:
+            out["fn"] += 1
+            out["misses"].append(node)
+        elif flagged:
+            out["fp"] += 1
+            out["false_alarms"].append(node)
+        else:
+            out["tn"] += 1
+    return out
+
+
+def impact_pilot(
+    source: Path,
+    base: Path,
+    work: Path,
+    catalog: Mapping[str, Any],
+    document: Mapping[str, Any],
+    in_process: Mapping[str, Any],
+) -> dict[str, Any]:
+    started = time.perf_counter()
+    for edit in EDITS:  # fail before minutes of re-execution, not in the middle
+        (base / edit.path).write_bytes(apply_edit(base, edit))
+    builder = GraphBuilder()
+    revisions = builder.add_catalog(catalog["methods"], root=base)
+    contents = EvidenceLog(base, EVIDENCE_DIR).read()
+    states, problems = derive_states(contents.events)
+    records = [s.evidence for s in states.values() if s.status == "active" and s.evidence]
+    builder.add_evidence(records, revisions)
+    output_nodes = builder.add_run(document)
+    graph = builder.build()
+    applicability: dict[str, int] = {}
+    for node in graph.nodes.values():
+        if node["kind"] == "evidence":
+            key = str(node["applicability"])
+            applicability[key] = applicability.get(key, 0) + 1
+    subset_base = revisions_of(subset_catalog(base), base)
+    cases = claim_cases(base)
+    all_cases = sorted({c for listed in cases.values() for c in listed})
+    baseline_plain = run_plain(base)
+    baseline_cases = run_cases(base, all_cases, work / "junit-base.xml")
+    claims = [n for n in graph.results() if graph.kind(n) == "claim"]
+    edited_root = work / "edited"
+    stage(source, edited_root)
+    rows = []
+    for edit in EDITS:
+        before = function_digest(edited_root / edit.path, edit.symbol)
+        original = apply_edit(edited_root, edit)
+        try:
+            after = function_digest(edited_root / edit.path, edit.symbol)
+            plain = run_plain(edited_root)
+            outcome = run_cases(edited_root, all_cases, work / f"junit-{edit.edit_id}.xml")
+            now = revisions_of(subset_catalog(edited_root), edited_root)
+        finally:
+            (edited_root / edit.path).write_bytes(original)
+        truth: dict[str, bool | None] = {}
+        magnitude: dict[str, float | None] = {}
+        for node in output_nodes:
+            name = node.rsplit("/", 1)[-1]
+            if "outputs" not in plain:
+                truth[node], magnitude[node] = True, None
+                continue
+            old, new = baseline_plain["outputs"][name], plain["outputs"][name]
+            truth[node] = old != new
+            magnitude[node] = largest_relative_change(old, new)
+        for claim in claims:
+            listed = cases.get(claim.split(":", 1)[1], [])
+            pairs = [(baseline_cases["outcomes"][c], outcome["outcomes"][c]) for c in listed]
+            if not pairs or any("skipped" in p or "not_run" in p for p in pairs):
+                truth[claim] = None
+            else:
+                truth[claim] = any(a != b for a, b in pairs)
+        events = {
+            "revision": [
+                ChangeEvent(
+                    "code_changed",
+                    f"method:{method_id}",
+                    subset_base[method_id],
+                    now[method_id],
+                    f"{edit.edit_id}: subject revision changed",
+                )
+                for method_id in sorted(now)
+                if now[method_id] != subset_base[method_id]
+            ],
+            "symbol": [
+                ChangeEvent(
+                    "code_changed",
+                    f"implementation:{edit.symbol}",
+                    before,
+                    after,
+                    f"{edit.edit_id}: {edit.note}",
+                )
+            ],
+        }
+        verdicts = {}
+        for variant, listed_events in events.items():
+            report = analyze_impact(graph, listed_events)
+            results = {r["node"]: r for r in report["results"]}
+            flagged = {n: needs_revalidation(r) for n, r in results.items()}
+            reached = {n: bool(r["events"]) for n, r in results.items()}
+            verdicts[variant] = {
+                "events": [{"target": e.target, "effective": e.effective} for e in listed_events],
+                "target_in_graph": [e.target in graph.nodes for e in listed_events],
+                "status": {n: r["status"] for n, r in sorted(results.items())},
+                "flagged": {
+                    "outputs": score({n: flagged[n] for n in output_nodes}, truth),
+                    "claims": score({n: flagged[n] for n in claims}, truth),
+                },
+                "reached": {
+                    "outputs": score({n: reached[n] for n in output_nodes}, truth),
+                    "claims": score({n: reached[n] for n in claims}, truth),
+                },
+            }
+        rows.append(
+            {
+                "edit": dataclasses.asdict(edit),
+                "function_ast_changed": before != after,
+                "rerun_error": plain.get("error"),
+                "pytest_exit_code": outcome["exit_code"],
+                "case_outcomes": outcome["outcomes"],
+                "outputs_changed": sorted(n for n in output_nodes if truth[n]),
+                "largest_relative_change": magnitude,
+                "claims_outcome_changed": sorted(c for c in claims if truth.get(c)),
+                "claims_without_ground_truth": sorted(c for c in claims if truth.get(c) is None),
+                "variants": verdicts,
+            }
+        )
+    totals: dict[str, Any] = {}
+    for variant in ("revision", "symbol"):
+        for mode in ("flagged", "reached"):
+            for kind in ("outputs", "claims"):
+                agg = {"tp": 0, "fn": 0, "fp": 0, "tn": 0}
+                for row in rows:
+                    cell = row["variants"][variant][mode][kind]
+                    for key in agg:
+                        agg[key] += cell[key]
+                totals[f"{variant}.{mode}.{kind}"] = agg
+    return {
+        "graph": {
+            "nodes": len(graph.nodes),
+            "edges": len(graph.document["edges"]),
+            "graph_complete": graph.complete,
+            "results": len(graph.results()),
+            "outputs": output_nodes,
+            "claims": claims,
+            "evidence_records": len(records),
+            "evidence_log_problems": len(problems) + len(contents.diagnostics),
+            "evidence_applicability": dict(sorted(applicability.items())),
+            "incomplete_nodes": sum(not n["dependencies_complete"] for n in graph.nodes.values()),
+        },
+        "subset_revisions_match_graph": subset_base == revisions,
+        "baseline": {
+            "plain_rerun_ok": "outputs" in baseline_plain,
+            "plain_rerun_equals_in_process": baseline_plain.get("outputs") == in_process,
+            "pytest_exit_code": baseline_cases["exit_code"],
+            "case_outcomes": baseline_cases["outcomes"],
+        },
+        "ground_truth": {
+            "outputs": "changed when any bit of the re-executed output differs",
+            "claims": "changed when a registered test outcome differs; skipped -> none",
+        },
+        "edits": rows,
+        "totals": totals,
+        "wall_s": round(time.perf_counter() - started, 3),
+    }
+
+
+# --- main -------------------------------------------------------------------------------------
+
+
+def plain_only(root: Path) -> int:
+    u = load_uncertis(root)
+    print(json.dumps({k: encode(v) for k, v in plain_workflow(u).items()}, sort_keys=True))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--uncertis", help="Uncertis tree (read only)")
+    parser.add_argument("--work", help="empty or missing directory for the copies")
+    parser.add_argument("--catalog", choices=("full", "subset"), default="full")
+    parser.add_argument("--repeats", type=int, default=21)
+    parser.add_argument("--edits", choices=("all", "none"), default="all")
+    parser.add_argument("--output", help="also write the JSON report here")
+    parser.add_argument("--plain-only", help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+    if args.plain_only:
+        return plain_only(Path(args.plain_only))
+    if args.repeats < 1:
+        parser.error("--repeats must be at least 1")
+    source = find_uncertis(args.uncertis)
+    if source is None:
+        print("Uncertis tree not found (--uncertis or YKN_UNCERTIS_ROOT)", file=sys.stderr)
+        return 2
+    work = Path(args.work) if args.work else Path(tempfile.mkdtemp(prefix="ykn-uncertis-trace-"))
+    if work.exists() and any(work.iterdir()):
+        parser.error(f"--work must be empty or missing: {work}")
+    base = work / "base"
+    stage(source, base)
+    pyproject = tomllib.loads((base / "pyproject.toml").read_text(encoding="utf-8"))
+    begin = time.perf_counter()
+    document = full_catalog(base) if args.catalog == "full" else subset_catalog(base)
+    build_s = time.perf_counter() - begin
+    stored = source / ".science/uncertis-pilot/catalog.json"
+    stored_digest = (
+        json.loads(stored.read_text(encoding="utf-8"))["digest"] if stored.is_file() else None
+    )
+    catalog = Catalog(document, "<built from the Uncertis copy>")
+
+    u = load_uncertis(base)
+    plain = {k: encode(v) for k, v in plain_workflow(u).items()}
+    session, values = traced_workflow(u, catalog)
+    traced = {k: encode(v) for k, v in values.items()}
+    identical = {name: plain[name] == traced[name] for name in plain}
+    annotated_session, _ = traced_workflow(u, annotated(document))
+    names = list(plain)
+    report: dict[str, Any] = {
+        "schema": "ykn-uncertis-trace-pilot/1",
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "command": (
+            f"python benchmarks/uncertis_trace.py --catalog {args.catalog} "
+            f"--repeats {args.repeats} --edits {args.edits}"
+        ),
+        "python": sys.version.split()[0],
+        "platform": platform.platform(),
+        "machine": platform.machine(),
+        "processor": platform.processor(),
+        "cpu_count": os.cpu_count(),
+        "uncertis": {
+            "version": pyproject["project"]["version"],
+            "file_digests": {
+                rel: file_digest(source / rel)
+                for rel in sorted({e.path for e in EDITS} | {"science/ykn/contracts.json"})
+            },
+            "catalog": {
+                "mode": args.catalog,
+                "builder": "ykn.catalog.build.build_catalog",
+                "digest": document["digest"],
+                "methods": [m["method_id"] for m in document["methods"]],
+                "build_s": round(build_s, 3),
+                "same_digest_as_stored_catalog": document["digest"] == stored_digest,
+            },
+        },
+        "workflow": {
+            "source": f"{ORACLE}::OrbitalCubatureTests::test_mean_error_after_long_propagation",
+            "outputs": names,
+        },
+        "bit_identity": {
+            "identical": all(identical.values()),
+            "outputs": identical,
+            "plain_digest": text_digest(plain),
+            "traced_digest": text_digest(traced),
+        },
+        "usability": usability(),
+        "trace": trace_facts(session),
+        "lineage": {
+            "recorded_catalog": lineage_summary(session, names),
+            "annotated_catalog": {
+                "note": "hypothetical: every method declared pure, pilot helpers catalogued",
+                **lineage_summary(annotated_session, names),
+            },
+        },
+        "overhead": overhead(u, catalog, args.repeats),
+        "impact": None,
+    }
+    calls = hidden_calls(u, document)
+    report["hidden_calls"] = {
+        "measure": "sys.setprofile over one plain run; catalogued callee per catalogued caller",
+        "calls": calls,
+        "missing_from_lineage": {
+            "recorded_catalog": missed_methods(report["lineage"]["recorded_catalog"], calls),
+            "annotated_catalog": missed_methods(report["lineage"]["annotated_catalog"], calls),
+        },
+    }
+    if args.edits == "all":
+        report["impact"] = impact_pilot(source, base, work, document, session.document(), plain)
+    text = json.dumps(report, indent=1, sort_keys=False)
+    print(text)
+    if args.output:
+        Path(args.output).write_text(text + "\n", encoding="utf-8")
+    return 0 if report["bit_identity"]["identical"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
