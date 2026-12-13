@@ -14,7 +14,9 @@ v0.1 şablonu `setuptools>=77` kullanıyor, geliştirme araçlarını `[project.
 
 ## Karar
 
-Derleme arka ucu setuptools'tur ve alt sınır `77.0.3`tür. Geliştirme bağımlılıkları şimdilik `dev` ekstrası olarak kalır.
+Derleme arka ucu setuptools'tur ve alt sınır `77.0.3`tür. Geliştirme bağımlılıkları yayımlanan üstveriye girmeyen `[dependency-groups] dev` grubundadır. `--group` seçeneğini tanımayan pip sürümleri için aynı liste `requirements-dev.txt` dosyasında tutulur ve CI oradan kurar; `tests/unit/test_packaging.py` iki listenin aynı kaldığını denetler.
+
+Bu karar, ilk taslaktaki "şimdilik `dev` ekstrası" seçeneğinin yerini almıştır: P0 iskeletinde grup ile metin dosyası birlikte kullanıldığı için aşağıdaki geçiş koşulunu beklemek gerekmedi.
 
 Ekstra, yayımlanan üstverinin parçasıdır ve geliştirme araçlarını paketin kullanıcılarına da görünür kılar; bağımlılık grupları (`[dependency-groups]`) bu sızıntıyı önler. Geçiş, desteklenen bütün ortamlardaki pip sürümü `--group` seçeneğini tanıdığında yapılır; bu koşulu CI'daki en eski pip belirler.
 

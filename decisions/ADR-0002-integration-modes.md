@@ -19,7 +19,9 @@ v0.1 iki şeyi birlikte istiyordu: standardı benimsemek için SDK'ya çalışma
 | Kayma riski | Yüksek: kod taşınınca bildirim eskir | Düşük | Düşük |
 | Uygun olduğu durum | Kodu değiştirilemeyen ya da dış paket | Bağımlılıksız kalmak isteyen kütüphane | Uygulama ve izleme kullanan proje |
 
-M1'de proje `src/ykn/citations/scimeta.py` dosyasını `_scimeta.py` adıyla kendi paketine kopyalar (P1'e kadar `prototypes/scimeta_shim.py` idi). Dosya standart kütüphane dışında ve `ykn` içinden bir şey içe aktarmaz (testle korunur), destek matrisiyle birlikte boş satırlar dışında 223 satırdır ve `PROTOCOL_VERSION` taşır. Tarayıcı dekoratörleri modül adından tanır (`[tool.scievidence] decorator-modules`).
+M1'de proje `src/ykn/citations/scimeta.py` dosyasını `_scimeta.py` adıyla kendi paketine kopyalar (P1'e kadar `prototypes/scimeta_shim.py` idi). Dosya standart kütüphane dışında ve `ykn` içinden bir şey içe aktarmaz (testle korunur), destek matrisiyle birlikte boş satırlar dışında 245 satırdır ve `PROTOCOL_VERSION` taşır. Bu sayıyı `tools/check_blueprint.py` dosyanın kendisinden sayar; dosya değişip bu satır güncellenmezse denetim kusur verir. Tarayıcı dekoratörleri modül adından tanır (`[tool.ykn] decorator-modules`; eski `[tool.scievidence]` tablosu okunmaz, yalnızca uyarı verir).
+
+`PROTOCOL_VERSION` iliştirilen üstveri kaydının biçimini sürümler, dekoratörün doğrulama katılığını değil. ab5cb47'deki değişiklik (kimliklerin tam eşleşmeyle denetlenmesi, örneklerin sınıf üstverisini devralmaması) kayıt biçimini değiştirmediği için sürüm "1" kalmıştır. Aynı protokol sürümündeki iki kopyanın davranışı bu yüzden farklı olabilir; kopya kaymasını protokol sürümü değil, aşağıdaki içerik denetimi yakalar.
 
 ## Sonuçlar
 

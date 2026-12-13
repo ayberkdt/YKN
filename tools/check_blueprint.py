@@ -180,9 +180,33 @@ def check_enums(defects: list[str]) -> None:
             defects.append(f"enum {name}: duplicate value")
 
 
+def check_decision_facts(defects: list[str]) -> None:
+    """Numbers an ADR states about a file must match the file itself."""
+    adr = ROOT / "decisions" / "ADR-0002-integration-modes.md"
+    shim = ROOT / "src" / "ykn" / "citations" / "scimeta.py"
+    if not adr.is_file() or not shim.is_file():
+        return
+    stated = re.search(r"boş satırlar dışında (\d+) satırdır", adr.read_text(encoding="utf-8"))
+    actual = sum(1 for line in shim.read_text(encoding="utf-8").splitlines() if line.strip())
+    if stated is None:
+        defects.append(f"{adr.relative_to(ROOT)}: shim line count sentence not found")
+    elif int(stated.group(1)) != actual:
+        defects.append(
+            f"{adr.relative_to(ROOT)}: states {stated.group(1)} non-blank shim lines, "
+            f"{shim.relative_to(ROOT)} has {actual}"
+        )
+
+
 def main() -> int:
     defects: list[str] = []
-    for check in (check_links, check_readme_index, check_rules, check_json_blocks, check_enums):
+    for check in (
+        check_links,
+        check_readme_index,
+        check_rules,
+        check_json_blocks,
+        check_enums,
+        check_decision_facts,
+    ):
         check(defects)
     for line in defects:
         print(line)

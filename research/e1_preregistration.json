@@ -1,0 +1,50 @@
+{
+  "schema": "ykn-e1-preregistration/1",
+  "status": "proposed",
+  "approved_by": null,
+  "approved_at": null,
+  "note": "Proposed by the implementing agent on 2026-12-13. The thresholds below are scientific choices that belong to the repository owner (AGENTS.md SSS-AGT-006). benchmarks/e1_replay.py refuses to register or run until status is 'approved' and approved_by names a person. Editing any field after approval changes the digest the run records.",
+  "question": "Does a tool-less model answer Uncertis research questions better or more cheaply with YKN records (arm D) than with ordinary repository search over the same checkout (arm A), at the same context budget?",
+  "arms": {
+    "A_repository": "benchmarks/repository_context.py: BM25 over source, tests, docs and proofs of the snapshot; query = question + operation + facet names",
+    "D_ykn": "benchmarks/focused_context.py: YKN workspace research pack for the operation and facets"
+  },
+  "context_budget_tokens": 3200,
+  "token_estimator": "ceil(utf8_bytes / 3), identical for both arms",
+  "populations": {
+    "regression": {"count": 24, "known_during_development": true, "role": "secondary"},
+    "transfer": {"count": 12, "known_during_development": false, "role": "primary", "author_requirement": "written with answer keys by someone who did not implement YKN or the context selectors"}
+  },
+  "question_files_sha256": {"public": null, "transfer": null},
+  "replications": 3,
+  "seeds": [20261215, 20261216, 20261217],
+  "candidate_model": "gpt-6-luna",
+  "judge": {
+    "model": "gpt-6.2-sol",
+    "path_requirement": "outside the repository tree; the runner invokes it but never reads it",
+    "human_check": "an expert grades a random 25% of blind answers; agreement with the judge is reported as Cohen's kappa"
+  },
+  "primary_outcomes": [
+    {
+      "id": "accuracy",
+      "definition": "per question, fully correct in a majority of replications; paired by question",
+      "test": "exact two-sided McNemar on per-question majority outcomes",
+      "estimate": "mean per-question difference in fraction correct (D minus A), question-level bootstrap 95% interval, 10000 draws, seed 20261215"
+    },
+    {
+      "id": "answer_tokens",
+      "definition": "provider-reported input plus output tokens of the answering call, mean over replications per question",
+      "estimate": "mean per-question relative change (D minus A over A), question-level bootstrap 95% interval"
+    }
+  ],
+  "multiplicity": "Holm over the two primary outcomes, family-wise alpha 0.05",
+  "decision_rule": {
+    "non_inferiority_margin_accuracy": -0.05,
+    "token_reduction_required": -0.10,
+    "signal": "accuracy interval lower bound >= margin AND token change interval upper bound <= required reduction; OR Holm-adjusted McNemar p < 0.05 with D better",
+    "no_signal": "accuracy interval upper bound < 0, OR both intervals contain zero with half-width below 0.10",
+    "inconclusive": "anything else; the next step is a power calculation, not more tuning on the same questions"
+  },
+  "exclusions": "none; a failed call after two attempts counts as incorrect with unknown tokens and is reported",
+  "stopping_rule": "ROADMAP.md: no signal on the transfer population narrows scope before further investment in P4-P7 and the native workspace"
+}

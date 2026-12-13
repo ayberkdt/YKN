@@ -39,6 +39,17 @@ Belirteç tüketimi yalnızca başarılı görevler üzerinden değil, hem koşu
 
 **Pilot (P2.7).** 8–12 görev, yalnızca A ve D kolları. Amaç etki büyüklüğünü kestirmek, değerlendirme ölçeğini sınamak ve yöntem başına açıklama süresini ölçmektir. Pilot görevleri tam deneyin kilitli kümesine girmez. Pilotun durdurma ölçütü [ROADMAP.md](../ROADMAP.md) içindedir.
 
+**Ön kayıtlı koşucu.** [research/e1_preregistration.json](e1_preregistration.json)
+kolları, nüfusları, üç tekrarı, iki birincil ölçütü, Holm düzeltmesini ve karar
+kuralını sabitler. Dosya `proposed` durumundadır: eşikler depo sahibinin
+kararıdır ve [benchmarks/e1_replay.py](../benchmarks/e1_replay.py) dosya
+`approved` olmadan ve soru dosyalarının özetleri sabitlenmeden kayıt ya da koşu
+başlatmaz. A kolu [benchmarks/repository_context.py](../benchmarks/repository_context.py)
+ile aynı bağlam bütçesinde düz depo araması yapar; `.ykn` ve `.science`
+dizinlerini aramaz. Hakem betiği depo dışında olmalıdır ve koşucu onu yalnızca
+çalıştırır. Birincil nüfus, uygulayıcının görmediği 12 aktarım sorusudur;
+geliştirme sırasında bilinen 24 soru ikincil sonuç olarak raporlanır.
+
 ## E2: atıf ve soy (H3)
 
 Açık bir çizge üzerinde beş durum: kullanılmayan çağrı, ortak bağımlılık, çok çıktı, denetim dalı, opak yerel çağrı. Altın soy elle hesaplanır ve bağımsız olarak denetlenir.
@@ -149,7 +160,9 @@ yeni sürüm önce çalıştı. En fazla üç soru eşzamanlı işlendi. Aynı
 sorunun kolları art arda koştu. Her yanıt için ayrı ve araçsız bir
 `gpt-6-luna` oturumu, 220 kelimelik ortak yanıt talimatı ve düşük
 akıl yürütme ayarı kullanıldı. Modelin kendi başına depo taraması
-sınanmadı. Kaynak seçimi otomatikti.
+sınanmadı. Her sorunun işlemi ve konu alanları soru dosyasında elle
+verildi; kaynaklar bu rotadan otomatik seçildi. Rota seçimi de ölçülen
+işin parçası sayılırsa bu düzen YKN koluna yardım eder.
 
 Ayrı bir süreçte `gpt-6.2-sol` her yanıtı sürüm bilgisi olmadan önceden
 hazırlanmış ölçütlerle karşılaştırdı. Tam doğru yanıt tüm zorunlu
