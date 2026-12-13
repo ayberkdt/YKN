@@ -309,6 +309,49 @@ class Workspace:
             self.put(data)
         return self.stage(records, dry_run=False)
 
+    def drift(self, paths: Sequence[str | Path]) -> Document:
+        """Compare note files with the accepted notes; read-only (ADR-0010 authority rule).
+
+        Note files are authoritative. ``missing`` lists file revisions the workspace
+        has not ingested, ``conflicting`` revisions whose headers differ, and
+        ``workspace_only`` revisions with no file, which an export or a new note
+        file must account for. Source documents and manifests are not compared.
+        """
+        files: dict[tuple[str, int], Document] = {}
+        sdk = _memory()
+        for source in paths:
+            root = Path(source)
+            for path in _files(root):
+                if path.suffix.lower() != ".md":
+                    continue
+                data = path.read_bytes()
+                if len(data) > MAX_FILE:
+                    raise WorkspaceError(2, "note file size limit")
+                body = unicodedata.normalize("NFC", data.decode("utf8").replace("\r\n", "\n"))
+                if not body.startswith("---\n"):
+                    continue
+                parsed, defects = sdk.parse_note(body, path.relative_to(root.parent).as_posix())
+                if defects:
+                    raise WorkspaceError(2, str(defects[0]))
+                header = parsed.header
+                files[(header["id"], header["rev"])] = header
+        stored = {(n["id"], n["rev"]): n for n in self._call("notes")["items"]}
+
+        def pin(key: tuple[str, int]) -> str:
+            return f"{key[0]}@{key[1]}"
+
+        missing = sorted(pin(k) for k in files.keys() - stored.keys())
+        conflicting = sorted(pin(k) for k in files.keys() & stored.keys() if files[k] != stored[k])
+        workspace_only = sorted(pin(k) for k in stored.keys() - files.keys())
+        return {
+            "in_sync": not (missing or conflicting or workspace_only),
+            "files": len(files),
+            "workspace": len(stored),
+            "missing": missing,
+            "conflicting": conflicting,
+            "workspace_only": workspace_only,
+        }
+
     def note_store(self, *, as_of_seq: int | None = None) -> NoteStore:
         """Use the SDK's validation, standing, footprint and attempts on accepted headers."""
         store: NoteStore = _memory().NoteStore(self._call("notes", as_of_seq=as_of_seq)["items"])

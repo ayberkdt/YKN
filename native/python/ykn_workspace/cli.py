@@ -36,6 +36,8 @@ def _execute(a: argparse.Namespace) -> Any:
         return db.doctor()
     if op == "reindex":
         return db.reindex()
+    if op == "drift":
+        return db.drift(a.files)
     if op == "ingest":
         return db.ingest(a.files, dry_run=not a.stage)
     if op == "ingest-git":
@@ -115,6 +117,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "restore",
         "import",
         "reindex",
+        "drift",
     ]:
         p = commands.add_parser(name)
         p.add_argument("store")
@@ -129,6 +132,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if name == "ingest-git":
             p.add_argument("repo")
             p.add_argument("commit")
+        if name == "drift":
+            p.add_argument("files", nargs="+")
         if name in {"ingest", "ingest-git"}:
             p.add_argument("files", nargs="+")
             group = p.add_mutually_exclusive_group()

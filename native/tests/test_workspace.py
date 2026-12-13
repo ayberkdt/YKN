@@ -406,6 +406,7 @@ def test_python_api_surface() -> None:
         "ask",
         "resume",
         "doctor",
+        "drift",
         "reindex",
         "export",
         "restore",

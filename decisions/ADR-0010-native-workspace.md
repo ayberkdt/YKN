@@ -46,5 +46,7 @@ kaynağıdır; aktarım tek yönlüdür. Aynı not iki tarafta düzenlenirse han
 geçerli olduğu kararı bu ADR'de verilmemiştir. Bugünkü davranış: dosya aynı
 sürüm numarasıyla değiştirilirse çalışma alanı yeniden içe aktarılana kadar eski
 kaydı kullanır; yeniden içe aktarımda `conflicting note revision` hatası verilir
-(`native/python/ykn_workspace/api.py`). Bu ayrışmayı içe aktarım beklemeden
-raporlayan bir `doctor` denetimi açık iştir.
+(`native/python/ykn_workspace/api.py`). `ykn memory drift STORE NOTLAR...`
+bu ayrışmayı içe aktarım beklemeden ve hiçbir şey yazmadan raporlar: içe
+aktarılmamış (`missing`), başlığı farklı (`conflicting`) ve dosyası olmayan
+(`workspace_only`) sürümler (`native/tests/test_drift.py`).
