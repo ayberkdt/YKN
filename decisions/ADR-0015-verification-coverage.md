@@ -69,6 +69,14 @@ Eksik olan, hedef kapsamı senaryolara bölüp her senaryoyu hangi kaydın, hang
 - **Beyan edilen ve gözlenen kapsam.** pytest eklentisinin `observe(ad, değer)` işlevi testin gerçekten koştuğu değeri bildirir. Kayıt kapsamı gözlenen beyan değerlerine daraltılır, hiç gözlenmeyen boyut düşer, kapsam genişletilmez. Fark ham dosyada `scope_check` alanında durur.
 - **Birlikte gözlenen senaryolar (14 Aralık 2026, dış inceleme).** `observe` boyutları tek tek kaydettiği için (3, 1) ve (6, 3) senaryolarını koşan bir döngü dört senaryoyu kapsıyor ve iddiayı `supported` yapıyordu; aynı senaryoları koşan parametrik test ise iki senaryo kapsıyor ve `unsupported` kalıyordu. Artık birden çok değer alan iki boyutun eşleşmesi bilinmiyorsa bu boyutlar kayıttan düşer (`unpaired`). `observe_scenario(**değerler)` birlikte koşan değerleri bildirir; kombinasyonlar tam çarpım değilse her biri ayrı kayıt olur.
 - **Mutasyonla test yeterliliği (F2).** Ayrı karar: [ADR-0016](ADR-0016-mutation-adequacy.md).
+- **Yanıt öncesi kapı (14 Aralık 2026): `ykn verification assertable --claim ID [--at AD=DEĞER]`.** Bir ajan ya da kişi iddiayı kesin dille söylemeden önce sorar. Kararlar:
+  - `established`: söz konusu her senaryo kapsanmış ve denetim `supported` diyor;
+  - `established_here`: `--at` noktasındaki senaryolar kapsanmış ama iddia bütünüyle desteklenmiyor; yalnızca daraltılmış cümle söylenebilir;
+  - `contradicted`: senaryolardan birinde sayılan bir kayıt başarısız;
+  - `outside_target`: nokta hedef kapsamın dışında. Bu bir boşluk değil, dış değerdir (extrapolation); iddia orada bir şey söylemez;
+  - `not_established`: geri kalan her durum (kapsanmamış, bilinmiyor, bayat, gereksinim eksik, hedefin anmadığı boyut).
+
+  Çıkış kodu ilk ikisinde 0, ötekilerde 1'dir; bu yüzden betik ve ajan döngülerinde kapı olarak kullanılır. `say` alanı kararın izin verdiğinden fazlasını söylemeyen bir cümledir. Kapı yeni bir kanıt ölçütü getirmez: `coverage` ve `evidence audit` kararlarını yanıt diline çevirir. Hedef dışı durumu, doğrulama alanı (validation domain) dışındaki tahminin ayrı ele alınması önerisinden alındı ([literatür notu](../research/04_literature_2026-12.md)).
 
 ## Uygulanmayanlar
 

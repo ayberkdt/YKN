@@ -1,0 +1,95 @@
+# Literatür ve araç taraması, Aralık 2026
+
+Bu not 14 Aralık 2026 gecesi yapılan üç kollu taramanın sonucudur. Kollar: köken ve tekrar üretilebilirlik araçları, bilimsel yazılımın doğrulanması, bilimsel kod yazan yapay zekâ ajanları. Not, her önerinin kaynağını ve bu depoda ne yapıldığını yan yana koyar. Sistematik tarama değildir; [ilgili çalışmalar](01_related_work.md) haritasını tamamlar, yerine geçmez.
+
+## Kaynakların durumu
+
+Taramayı üç alt ajan yaptı. Sayfaları onlar açtı, bu notu yazan değil. Etiketler şöyle:
+
+- **[doğrulandı]**: özet sayfası ayrı bir dördüncü taramada yeniden açıldı ve iddia özette birebir görüldü.
+- **[açıldı]**: tarayan ajan sayfayı açtı ve iddiayı orada okuduğunu bildirdi; yeniden denetlenmedi.
+- **[özet]**: yalnızca arama sonucu özeti görüldü. Bu etiketli bir sayı ya da iddia kaynak gösterilerek kullanılmaz (SSS-AGT-001).
+
+Tam metin okunmadı. Sayılar özetlerdendir.
+
+## Neyin işe yaradığı, neyin çıkmaz olduğu
+
+### Bağlam vermek kendiliğinden yardım etmiyor
+
+Gloaguen ve ark. ([arXiv 2602.11988](https://arxiv.org/abs/2602.11988), Şubat 2026) **[doğrulandı]**: depo düzeyinde bağlam dosyaları (AGENTS.md) kodlama ajanlarının görev başarısını genel olarak artırmıyor, çıkarım maliyetini ise ortalama %20'den fazla yükseltiyor. Özetin cümlesi: "providing context files does not generally improve task success rates".
+
+Bu bulgu YKN'nin bağlam paketlerine doğrudan dokunuyor. Paket vermek tek başına kazanç sayılamaz. Bu yüzden:
+
+- bağlam paketi bütçe aşımında bilimsel içeriği en son atar ve kaybı adıyla bildirir (`loss`); geri getirme isteği verir (`expand`);
+- kazanç iddiası ancak eşleştirilmiş, kör bir deneyle yapılır ([geniş kör deney protokolü](05_blind_experiment_protocol.md)).
+
+Çıkmaz sokak: "daha çok bağlam daha iyi" varsayımı. Otomatik üretilmiş bağlam dosyalarının başarıyı biraz düşürdüğü de aynı çalışmanın özetinde geçiyor **[açıldı]**.
+
+### Ajanlar bilimsel kodda hâlâ zayıf
+
+- SciCode ([arXiv 2407.13168](https://arxiv.org/abs/2407.13168)) **[açıldı]**: 80 ana problem; en iyi model en gerçekçi ayarda ana problemlerin %4,6'sını çözüyor. Alt problem başarısı ana problem başarısından çok yüksek. Ders: yalnızca alt problem sonucu raporlamak yeteneği abartır.
+- ScienceAgentBench ([arXiv 2410.05080](https://arxiv.org/abs/2410.05080)) **[açıldı]**: 44 yayından 102 görev; en iyi ajan uzman bilgisi olmadan %32,4. Ders: sonuç yürütülerek puanlanır, maliyet doğrulukla birlikte raporlanır.
+- DiscoveryBench ([arXiv 2407.01725](https://arxiv.org/abs/2407.01725)) **[açıldı]**: puanlama dil modeli yargıcıyla yapılıyor. Ders: YKN kendi doğruluk kararlarında dil modeli yargıcı kullanmaz.
+
+### Uydurma atıf istemle ortaya çıkıyor
+
+Naser ([arXiv 2603.03299](https://arxiv.org/abs/2603.03299), Şubat 2026) **[doğrulandı]**: 10 dil modeli, 69.557 atıf örneği; özetin deyişiyle hallüsinasyon oranları %11,4 ile %56,8 arasında. Tarayan ajan, atıf istenmediğinde uydurma görülmediğini de bildirdi **[açıldı]**.
+
+Ders: kaynak bağlantısı okunmadıysa `pending` kalır (SSS-AGT-001). Bu kural ajanın en sık hatasını hedefliyor. Atıfları CrossRef ya da OpenAlex ile denetleyen bir adım henüz yok. Ağ gerektirdiği için ayrı bir karar konusu.
+
+### Kâhin sorunu ve metamorfik test
+
+Kanewala ve Bieman ([arXiv 1804.01954](https://ar5iv.labs.arxiv.org/html/1804.01954)) **[doğrulandı, kısmen]**: bilimsel yazılım testinin zorlukları arasında kâhin (oracle) sorunu sayılıyor. Özette "yaygın" sözcüğü ve bir sıklık ölçüsü görülmedi. Bağımsız yazılmış ikinci bir programın (sözde kâhin) uyuşmazlıkta hangisinin hatalı olduğunu söyleyemediği iddiası tarayan ajanın raporunda var, ama yeniden açılan metinde birebir bulunamadı **[açıldı]**.
+
+YKN'ye etkisi: tek bir kayıt asla iki kaydı birleştirmez ve bir uyuşmazlık `failed` ya da `review_required` olur, "doğru olan şu" denmez. Metamorfik ilişki ve sözde kâhin için ayrı kanıt biçimleri henüz yok (aşağıda "yapılmayanlar").
+
+### Mutasyon testi sayısal kodda tolerans istiyor
+
+Hook ve Kelly (2009) ile Wu ve Mitchell (NSV@CAV 2019) **[özet]**: sayısal kodda mutantın sonucu bir toleransla karşılaştırılmalı; tolerans içindeki fark "fark edilmedi" ile aynı şey değil. Eşdeğer mutant sorunu genel olarak karar verilemez **[özet]**.
+
+YKN'de: `adequacy` eşdeğerliğe karar vermez ve hayatta kalanı "test boşluğu ya da eşdeğer" diye bildirir. Demo bunu gösteriyor: `0.5 → 0.5005` mutantı, sınırın bıraktığı paydan küçük bir değişiklik. Tolerans bandı eklemek, kaynağı tam metinden okunana kadar ertelendi.
+
+### Doğrulama alanı dışı ayrı bir durum
+
+ASME V&V 40, NASA-STD-7009 ve Sandia PCMM üzerine bulunanların hepsi **[özet]**. Ortak fikir: doğrulama alanı dışındaki tahmin (extrapolation) ayrı ele alınır ve olgunluk görünümü doğruluk anlamına gelmez.
+
+YKN'de: `verification assertable` hedef kapsam dışındaki bir noktaya `outside_target` der; bu bir boşluk değil, iddianın orada bir şey söylemediği anlamına gelir. Karar sözcükleri zaten "covered is not validated" der.
+
+### Köken araçları: ne yaşadı, ne öldü
+
+- Sumatra **[açıldı]**: PyPI'da hâlâ "4 - Beta", tek bakımcı. Tasarım belgesinin uyarısı: araç çok kolay olmazsa yalnızca çok titiz kişiler kullanır. YKN'nin `scan` ve `init --dry-run` yolu bu yüzden yapılandırma istemez.
+- noWorkflow **[açıldı]**: bakımı sürüyor; tanım, dağıtım ve yürütme kökenini değiştirilmemiş Python betiklerinden toplar. Öneri: her ize ortam özeti (yorumlayıcı, işletim sistemi, kütüphane sürümleri). YKN izlerinin `environment` alanı Python sürümünü, uygulamayı, platformu ve makineyi tutuyor (`src/ykn/tracing/session.py`, `_environment`), kütüphane sürümlerini tutmuyor. İki koşu arasında NumPy sürümü değişirse `trace diff` ortamı `same` görür. Eklemek iz şemasını değiştirir; bekleyen iş.
+- ReproZip **[açıldı]**: paketleme yalnızca Linux'ta. Ders: platforma bağlı yakalama yapılmaz.
+- Workflow Run RO-Crate ([arXiv 2312.07852](https://arxiv.org/abs/2312.07852)) **[doğrulandı]**: model W3C PROV ile hizalı, altı iş akışı sisteminde uygulanmış. YKN'nin RO-Crate dışa aktarımı `partial` etiketli; Workflow Run profiline yükseltme bekleyen iş.
+- FAIR4RS **[açıldı]**: R1.2 "ayrıntılı köken", F1.2 "farklı sürümlere farklı kimlik". YKN kanıt kaydını içerik özetiyle kod revizyonuna bağlıyor; SWHID kullanımı bekleyen iş.
+
+### Arama ve depo haritası
+
+Aider'ın depo haritası (sembol referansları üzerinde PageRank benzeri sıralama, belirteç bütçesine sığdırma) **[özet]** ve SWE-agent'ın ajan-bilgisayar arayüzünün sonucu etkilediği bulgusu **[özet]**. Ayrıca bir API kötüye kullanım çalışması "var olmayan API" ile "var olan ama yanlış API" hatalarını ayırıyor **[özet]**.
+
+YKN'de: `ykn method search` katalog kayıtlarını ve katalogda olmayan fonksiyonları kelimelerle birlikte sıralıyor. Hiç eşleşme yoksa bu "yöntem yok" işaretidir, başka bir işlemin altında eşleşme çıkarsa "yanlış yöntem" riskidir. Referans çizgesiyle sıralama eklenmedi; sözcük eşleşmesi yeterli mi, ölçülmedi.
+
+### Sözleşme kütüphaneleri
+
+CrossHair **[açıldı]**: icontract ve deal sözleşmelerini sembolik olarak denetler; yan etkili koda uygulanmamalı. jaxtyping ve pint **[özet]**. YKN koşulları z3 ile denetliyor; icontract veya deal dekoratörlerini okumak birlikte çalışabilirlik için aday, yeni bağımlılık olduğu için ADR ister.
+
+## Kullanıcının istediği altı geliştirme
+
+| Geliştirme | Durum | Nerede |
+|---|---|---|
+| Adaptif bağlam genişletme | implemented | `research()` çıktısında `expand`: kesilen içeriği aynı anlık görüntüden yöntem başına geri getiren istekler (`native/python/ykn_workspace/research.py`) |
+| Bilimsel bilgi kaybı denetimi | implemented | `loss`: düşen koşul, sınırlama, denklem kimliği ve iddia adıyla; korunmuş sayılmak için metnin gönderilen `prompt` içinde geçmesi gerekir |
+| Hibrit kaynak araması | implemented | `ykn method search` (`src/ykn/catalog/search.py`) |
+| Yanıt öncesi kanıt yeterliliği | implemented | `ykn verification assertable` (`src/ykn/evidence/coverage.py`, `assertion`) |
+| Artımlı katalog güncelleme | ayrı kayıt | [CHANGELOG](../CHANGELOG.md) |
+| En az 100 soru ve tekrarlı kör deney | protokol | [05_blind_experiment_protocol.md](05_blind_experiment_protocol.md); koşu bağımsız taraf ister |
+
+Dördü de `not validated`: bir ajanın bu araçlarla daha az hata yaptığı ölçülmedi. Gloaguen ve ark. bulgusu yüzünden bu ölçüm atlanamaz.
+
+## Yapılmayanlar ve nedenleri
+
+- **Metamorfik ilişki ve sözde kâhin kanıt biçimleri.** Kanıt türü listesini değiştirir; ADR ister. Kâhin sorununun kaynağı kısmen doğrulandı.
+- **Mutasyonda tolerans bandı.** Kaynaklar yalnızca özetten görüldü.
+- **Karar etkisi ve sonuç ağırlığına göre plan sıralaması (V&V 40).** Kaynak özetten; ağırlıklar kullanıcının kararı.
+- **Atıfların ağdan denetlenmesi.** Ağ erişimi ve gizlilik kararı ister.
+- **Çiftli (pairwise) senaryo üretici.** Hedef kapsam bugün tam çarpımdır; çiftli kapsamı "kapsandı" saymak kapsam iddiasını değiştirir.

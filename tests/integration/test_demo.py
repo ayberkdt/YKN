@@ -115,3 +115,18 @@ def test_search_finds_the_catalogued_method_and_code_that_is_not(
     found = _json(capsys, "method", "search", "composite", "integration")
     origins = {hit["id"]: hit["origin"] for hit in found["hits"]}
     assert origins == {"quad.rules.trapezoid": "catalog", "quad.extra.simpson": "code"}
+
+
+def test_the_answer_gate_allows_only_what_the_records_show(
+    demo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["catalog", "build"]) == ExitCode.OK
+    assert _pytest(demo, "--ykn-evidence").returncode == 0
+    gate = ["verification", "assertable", "--claim", CLAIM]
+    capsys.readouterr()
+    assert main([*gate, "--at", "integrand=sin", "--at", "n=8"]) == ExitCode.OK
+    assert "[established here]" in capsys.readouterr().out
+    assert main([*gate, "--at", "integrand=exp", "--at", "n=64"]) == ExitCode.POLICY_VIOLATION
+    assert main([*gate, "--at", "n=128"]) == ExitCode.POLICY_VIOLATION
+    assert "[outside target]" in capsys.readouterr().out
+    assert main(gate) == ExitCode.POLICY_VIOLATION

@@ -54,9 +54,11 @@ from ykn.evidence.scope import contains
 from ykn.evidence.support import obligations
 
 __all__ = [
+    "ASSERTION_VERDICTS",
     "FORM_OF_KIND",
     "MAX_SCENARIOS",
     "STATUSES",
+    "assertion",
     "claim_coverage",
     "coverage",
     "explain",
@@ -545,4 +547,135 @@ def graph(report: Mapping[str, Any], claims: Iterable[Mapping[str, Any]]) -> dic
     return {
         "nodes": [{"id": k, **v} for k, v in sorted(nodes.items())],
         "edges": edges,
+    }
+
+
+#: Verdicts of :func:`assertion`, from "may be stated" to "must not be stated".
+ASSERTION_VERDICTS: Final = (
+    "established",
+    "established_here",
+    "not_established",
+    "contradicted",
+    "outside_target",
+)
+
+
+def _point(target: Mapping[str, Any], name: str, value: Any) -> dict[str, Any] | None:
+    """The one-value request for ``name=value``, in the form of the target's dimension."""
+    constraint = target.get(name)
+    kind = next(iter(constraint)) if isinstance(constraint, Mapping) and constraint else None
+    if kind == "set":
+        return {"set": [value]}
+    if (
+        kind in ("points", "interval")
+        and isinstance(value, int | float)
+        and not isinstance(value, bool)
+    ):
+        return {"points": [value]}
+    return None  # any, version_range, quantity or a value of the wrong type: not decided here
+
+
+def assertion(row: Mapping[str, Any], at: Mapping[str, Any]) -> dict[str, Any]:
+    """May the claim of a coverage ``row`` be stated as established, here or at all?
+
+    ``at`` fixes some dimensions to one value each (empty: the whole target). The verdict is
+
+    - ``established``: every scenario in question is covered and the audit says
+      ``supported``;
+    - ``established_here``: every scenario at ``at`` is covered, but the claim as a whole
+      is not supported; only the restricted statement may be made;
+    - ``contradicted``: a counted record failed at one of the scenarios;
+    - ``outside_target``: ``at`` lies outside the claim's target scope, which says nothing
+      there (an extrapolation, not a gap);
+    - ``not_established``: anything else (uncovered, unknown, stale, a requirement not met,
+      a dimension the target does not mention).
+
+    ``say`` is a sentence that states no more than the verdict allows.
+    """
+    claim_id = row["claim_id"]
+    target = row.get("target") or {}
+    support = row.get("support")
+    reasons: list[str] = []
+    silent = sorted(n for n in at if n not in target)
+    request: dict[str, Any] = {}
+    for name in sorted(set(at) - set(silent)):
+        wanted = _point(target, name, at[name])
+        if wanted is None:
+            reasons.append(f"{name}={at[name]!r} cannot be placed in the target's {name}")
+        else:
+            request[name] = wanted
+    where = ", ".join(f"{n}={at[n]}" for n in sorted(at)) or "its whole target"
+    inside: list[Mapping[str, Any]] = []
+    maybe = bool(reasons)
+    for item in row.get("scenarios", []):
+        if not request:
+            inside.append(item)
+            continue
+        restricted = {n: item["scenario"][n] for n in request if n in item["scenario"]}
+        verdict = contains(restricted, request) if len(restricted) == len(request) else "unknown"
+        if verdict == "true":
+            inside.append(item)
+        elif verdict == "unknown":
+            maybe = True
+    if silent:
+        reasons.append("the target scope does not mention " + ", ".join(silent))
+    statuses = [s["status"] for s in inside]
+    stale = sorted({e for s in inside for e in s.get("stale", [])})
+    if not inside and not maybe and not silent:
+        verdict = "outside_target"
+        reasons.append(
+            f"no scenario of the target {json.dumps(target, sort_keys=True)} is at {where}"
+        )
+    elif "failed" in statuses:
+        verdict = "contradicted"
+        reasons.append(f"{statuses.count('failed')} scenario(s) have a failing counted record")
+    elif (
+        silent
+        or maybe
+        or not inside
+        or any(s["status"] != "covered" or not s.get("requirement_met") for s in inside)
+    ):
+        verdict = "not_established"
+        open_ = [s for s in inside if s["status"] != "covered" or not s.get("requirement_met")]
+        if open_:
+            counts = {k: sum(1 for s in open_ if s["status"] == k) for k in STATUSES}
+            reasons.append(
+                "not covered: "
+                + ", ".join(f"{v} {k}" for k, v in counts.items() if v)
+                + f" of {len(inside)} scenario(s)"
+            )
+        if stale:
+            reasons.append("stale record(s) would apply after a re-run: " + ", ".join(stale))
+    elif support == "supported":
+        verdict = "established"
+    elif at:
+        verdict = "established_here"
+        reasons.append(f"the claim as a whole is {support}")
+    else:
+        verdict = "not_established"
+        reasons.append(f"every scenario is covered, but the audit says {support}")
+    forms = sorted({f for s in inside for f in s.get("forms", [])})
+    say = {
+        "established": f"{claim_id} is supported at {where} ({', '.join(forms)}).",
+        "established_here": (
+            f"{claim_id} holds at {where} by {', '.join(forms)}; "
+            f"it is not established for its whole target ({support})."
+        ),
+        "not_established": f"Not established: {claim_id} at {where} ({'; '.join(reasons)}).",
+        "contradicted": f"Contradicted: {claim_id} has failing evidence at {where}.",
+        "outside_target": (
+            f"{claim_id} says nothing about {where}: it lies outside the claim's target scope."
+        ),
+    }[verdict]
+    return {
+        "claim_id": claim_id,
+        "at": dict(at),
+        "verdict": verdict,
+        "may_assert": verdict in ("established", "established_here"),
+        "support": support,
+        "scenarios": len(inside),
+        "statuses": {k: statuses.count(k) for k in STATUSES if statuses.count(k)},
+        "forms": forms,
+        "reasons": reasons,
+        "say": say,
     }

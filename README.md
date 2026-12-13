@@ -264,6 +264,8 @@ The design documents are currently written in Turkish. Identifiers, field names,
 | [research/01_related_work.md](research/01_related_work.md) | Related work, hypotheses, search protocol |
 | [research/02_experiments.md](research/02_experiments.md) | Experiments E1–E5 |
 | [research/03_paper.md](research/03_paper.md) | Publication targets and claim register |
+| [research/04_literature_2026-12.md](research/04_literature_2026-12.md) | December 2026 survey: what worked and what did not in provenance, verification and agent tools; what YKN took from it |
+| [research/05_blind_experiment_protocol.md](research/05_blind_experiment_protocol.md) | Protocol for a paired, repeated, blind study with at least 100 new questions (not run) |
 | [adoption/01_migration.md](adoption/01_migration.md) | Migrating an existing library |
 | [adoption/02_case_studies.md](adoption/02_case_studies.md) | Four scientific case studies |
 | [adoption/uncertis_trace.md](adoption/uncertis_trace.md) | Trace and impact pilot on a real Uncertis computation |

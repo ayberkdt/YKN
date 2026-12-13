@@ -48,6 +48,7 @@ Bir dış değerlendirme F0 acil sorunlarını, P0–P6 geliştirmelerini ve ür
 | F4 Boşluk keşfi | implemented | Kısmen: `ykn verification gaps` kanıt boşlukları (eksik senaryo, belirsiz uygulanabilirlik, çelişen kanıt, hedef kapsamı yok); `ykn scan` depo ve kaynakça boşluğu; literatür boşluğu iddia edilmez |
 | F5 Akıllı test planlama | implemented | `ykn verification plan`: boşluktan adıma (başarısızlığı incele, kapsamı yaz, yeni kanıt, inceleme); senaryolar en az kapsama birleştirilir, aralığa genişletilmez. `design plan` (bilgi kazancı/maliyet) ayrı; ikisi bağlanmadı, sonsal güncelleme yok |
 | F6 `ykn verification ...` arayüzü | implemented | `coverage`, `gaps`, `matrix`, `explain`, `plan`, `graph`, `adequacy`; hepsi `--json` |
+| E1-G Geniş kör deney | pending | [Protokol](research/05_blind_experiment_protocol.md) sonuçlardan önce yazıldı: en az 100 yeni soru, 3 tekrar, rol ayrımı; [çözümleyici](benchmarks/blind_analysis.py) sınandı. Soruları ve anahtarları sahip ya da bağımsız biri yazar |
 | F7 Gerçek deney (Uncertis, Toporlogy) | pending | Uncertis: protokol sonuçlardan önce sabitlendi (8fdb700), [sonuçlar](adoption/uncertis_verification_results.md): araç çalıştı, `src/` değişmedi; 11 iddianın hepsi `unsupported` (kanıt `stale`), bu yüzden bilgi kuralı uygulanamadı; 10 hayatta kalan mutant sahibin incelemesinde; ölçüm sıfır ondalık sabitte araç kusuru buldu, düzeltildi. Bağımsız değil. Toporlogy kaynağı bu makinede yok |
 
 İkinci dış inceleme (13 Aralık 2026 gece, fe0639d üzerinde):

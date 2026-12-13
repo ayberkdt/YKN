@@ -1,0 +1,83 @@
+"""The answer gate: may a claim be stated as established (``coverage.assertion``)?"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from ykn.evidence.coverage import ASSERTION_VERDICTS, assertion
+
+TARGET = {"integrand": {"set": ["sin", "exp"]}, "n": {"points": [8, 64]}, "a": {"interval": [0, 1]}}
+
+
+def _row(statuses: dict[tuple[str, int], str], support: str = "unsupported") -> dict[str, Any]:
+    scenarios = []
+    for (name, n), status in statuses.items():
+        scenarios.append(
+            {
+                "scenario": {
+                    "integrand": {"set": [name]},
+                    "n": {"points": [n]},
+                    "a": {"interval": [0, 1]},
+                },
+                "status": status,
+                "requirement_met": status == "covered",
+                "forms": ["tested_points"] if status == "covered" else [],
+                "stale": ["code_test:EV-1"] if status == "uncovered" else [],
+            }
+        )
+    return {"claim_id": "q.t#bound", "target": TARGET, "support": support, "scenarios": scenarios}
+
+
+THREE = {("sin", 8): "covered", ("sin", 64): "covered", ("exp", 8): "covered"}
+ROW = _row({**THREE, ("exp", 64): "uncovered"})
+
+
+def test_a_covered_case_may_be_stated_only_as_a_restricted_statement() -> None:
+    answer = assertion(ROW, {"integrand": "sin", "n": 8})
+    assert answer["verdict"] == "established_here"
+    assert answer["may_assert"] is True
+    assert "not established for its whole target" in answer["say"]
+
+
+def test_an_uncovered_case_and_the_whole_target_may_not_be_stated() -> None:
+    here = assertion(ROW, {"integrand": "exp", "n": 64})
+    assert here["verdict"] == "not_established"
+    assert here["may_assert"] is False
+    assert any("stale" in r for r in here["reasons"])
+    whole = assertion(ROW, {})
+    assert whole["verdict"] == "not_established"
+    assert whole["statuses"] == {"uncovered": 1, "covered": 3}
+
+
+def test_a_case_outside_the_target_is_an_extrapolation_not_a_gap() -> None:
+    assert assertion(ROW, {"n": 128})["verdict"] == "outside_target"
+    assert assertion(ROW, {"integrand": "tan"})["verdict"] == "outside_target"
+    # a point inside an interval dimension is inside the target
+    assert assertion(ROW, {"integrand": "sin", "n": 8, "a": 0.5})["verdict"] == "established_here"
+    assert assertion(ROW, {"a": 2})["verdict"] == "outside_target"
+
+
+def test_a_dimension_the_target_does_not_mention_is_not_established() -> None:
+    answer = assertion(_row(THREE, support="supported"), {"tol": 1e-3})
+    assert answer["verdict"] == "not_established"
+    assert "does not mention tol" in "; ".join(answer["reasons"])
+
+
+def test_a_failure_contradicts_and_full_support_establishes() -> None:
+    failed = _row({**THREE, ("exp", 64): "failed"})
+    assert assertion(failed, {})["verdict"] == "contradicted"
+    assert assertion(failed, {"integrand": "sin"})["verdict"] == "established_here"
+    full = _row({**THREE, ("exp", 64): "covered"}, support="supported")
+    assert assertion(full, {})["verdict"] == "established"
+    covered_but_unsupported = _row({**THREE, ("exp", 64): "covered"}, support="unsupported")
+    assert assertion(covered_but_unsupported, {})["verdict"] == "not_established"
+
+
+@pytest.mark.parametrize("at", [{}, {"n": 8}, {"n": 128}, {"integrand": "exp"}, {"x": 1}])
+def test_every_verdict_is_listed_and_say_never_overstates(at: dict[str, Any]) -> None:
+    answer = assertion(ROW, at)
+    assert answer["verdict"] in ASSERTION_VERDICTS
+    if not answer["may_assert"]:
+        assert not answer["say"].startswith("q.t#bound is supported")

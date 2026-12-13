@@ -38,6 +38,14 @@ quad.rules.trapezoid#error_bound (audit: unsupported): 4 scenario(s): 3 covered,
 
 The claim stays `unsupported`: three of four is not the target. `ykn verification plan` names the one record that would close the gap, and `ykn verification explain --claim quad.rules.trapezoid#error_bound --at integrand=exp --at n=64` shows why no record applies there. Had the test been tagged with the whole target and no `observe_scenario` call, the claim would have looked fully covered.
 
+**What may be said, and where.** Before stating the bound as established, ask:
+
+```sh
+ykn verification assertable --claim quad.rules.trapezoid#error_bound --at integrand=exp --at n=64
+```
+
+At `(sin, 8)` the answer is `established_here`, with exit code 0 and a sentence restricted to that case. At `(exp, 64)` it is `not_established`, exit code 1. At `n = 128` it is `outside_target`: the claim says nothing there. Without `--at` the whole claim is `not_established`.
+
 **Formula changes the test does not notice.** `adequacy` mutates the function in a copy and reruns the tests:
 
 ```text

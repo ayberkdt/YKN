@@ -186,7 +186,16 @@ from ykn.citations.shim import classify_copy
 from ykn.citations.store import json_depth, load_references
 from ykn.citations.verify import DEFAULT_MAX_AGE_DAYS, Transport, verify_references
 from ykn.evidence.audit import AuditIncomplete, run_audit
-from ykn.evidence.coverage import STATUSES, coverage, explain, gaps, graph, matrix_rows, plan
+from ykn.evidence.coverage import (
+    STATUSES,
+    assertion,
+    coverage,
+    explain,
+    gaps,
+    graph,
+    matrix_rows,
+    plan,
+)
 from ykn.evidence.mutation import OPERATORS as MUTATION_OPERATORS
 from ykn.evidence.mutation import mutants as make_mutants
 from ykn.evidence.store import write_replace
@@ -1138,6 +1147,47 @@ def _cmd_verification_explain(args: argparse.Namespace) -> _Reply:
         "scenarios": explained,
     }
     return _Reply(ExitCode.OK, payload, lines, warnings)
+
+
+def _value(text: str) -> Any:
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text
+
+
+def _cmd_verification_assertable(args: argparse.Namespace) -> _Reply:
+    report, config = _audit(args)
+    wanted = list(dict.fromkeys(args.claim))
+    claims = {c["claim_id"]: c for c in report.claims}
+    unknown = [c for c in wanted if c not in claims]
+    if unknown:
+        raise _CommandError(f"no claim {unknown[0]!r} in the audit", kind="unknown_claim")
+    errors = [str(d) for d in report.diagnostics if d.severity == "error"]
+    at = {name: _value(value) for name, value in (args.at or [])}
+    found = coverage([claims[c] for c in wanted])
+    answers = []
+    for row in found["claims"]:
+        if "error" in row:
+            raise _CommandError(row["error"], kind="target_too_large")
+        answers.append(assertion(row, at))
+    allowed = all(a["may_assert"] for a in answers)
+    lines = []
+    for answer in answers:
+        lines.append(f"[{answer['verdict'].replace('_', ' ')}] {answer['say']}")
+    lines.append(
+        "state no more than the line above says"
+        if allowed
+        else "do not state these claims as established; use the wording above"
+    )
+    payload = {
+        "command": "verification assertable",
+        "audit_errors": errors,
+        "may_assert": allowed,
+        "answers": answers,
+    }
+    code = ExitCode.OK if allowed else ExitCode.POLICY_VIOLATION
+    return _Reply(code, payload, lines, list(config.warnings))
 
 
 def _cmd_verification_plan(args: argparse.Namespace) -> _Reply:
@@ -2771,6 +2821,28 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "coverage":
             sub.add_argument("--all", action="store_true", help="also list covered scenarios")
         plain(sub, f"verification {name}", handler)
+
+    text = (
+        "may these claims be stated as established, here or at all? "
+        "exit 0 if yes, 1 if not (a gate before an answer)"
+    )
+    sub = actions.add_parser("assertable", help=text, description=text)
+    config_option(sub)
+    sub.add_argument(
+        "--policy",
+        choices=POLICIES,
+        default=None,
+        help="development or release (default: [tool.ykn] policy, else development)",
+    )
+    sub.add_argument("--claim", required=True, action="append", metavar="ID", help="repeatable")
+    sub.add_argument(
+        "--at",
+        type=_at,
+        action="append",
+        metavar="NAME=VALUE",
+        help="the case the answer is about (repeatable; default: the whole target)",
+    )
+    plain(sub, "verification assertable", _cmd_verification_assertable)
 
     text = "would the tests notice a wrong formula? mutate the method and run them (in a copy)"
     sub = actions.add_parser("adequacy", help=text, description=text)
