@@ -117,7 +117,7 @@ The Python note commands keep version-controlled files and rebuildable indexes (
 
 ## Quick start
 
-Requires Python 3.11 or newer.
+Requires Python 3.11 or newer. To see what YKN finds before setting it up on your own code, run [the demo](examples/demo/README.md): a trapezoid rule whose thorough-looking test leaves one target scenario unrun and misses a sign change in the step size ([notebook](examples/demo/walkthrough.ipynb)).
 
 ```sh
 git clone https://github.com/ayberkdt/YKN.git
@@ -199,7 +199,7 @@ YKN/
 ├── tests/          unit, integration and architecture tests of the package
 ├── formal/         Lean recurrence theorem and axiom checks (run `lake build` here)
 ├── benchmarks/     catalog scale, decorator overhead, tracing and revalidation
-├── examples/       a small synthetic note store (examples/notes/)
+├── examples/       a ten-minute demo project (examples/demo/) and a small note store (examples/notes/)
 └── tools/          consistency checker
 ```
 

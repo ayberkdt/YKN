@@ -29,7 +29,7 @@ Bir dış değerlendirme F0 acil sorunlarını, P0–P6 geliştirmelerini ve ür
 | P4 Deney planlama (bilgi kazancı / maliyet) | implemented | Deneysel: `python -m ykn.experimental design plan`, ikili hipotezlerde tam karşılıklı bilgi, açgözlü plan, gereksiz tekrar ([yeniden doğrulama](provenance/07_revalidation.md)); tek ve iki değişkenli duyarlılık analizi var (üç ve üstü yok); önseller kullanıcının, ilişkili hipotez yok; gerçek bir araştırmada kullanılmadı |
 | P5 Ajan entegrasyonu | implemented | [Ajan becerisi](agents/skills/ykn/SKILL.md) var olan komutlarla döngüyü kurar ve yalnızca öneri yazar; MCP sunucusu MVP dışı (aşağıda) |
 | P6 Yayın yardımcısı | implemented | `ykn export --format paper` → `paper.md`: sonuç başına dayanak, varsayım tablosu, V&V matrisi, gönderim öncesi eksikler ([birlikte çalışabilirlik](provenance/08_interop.md)); LaTeX çıktısı yok |
-| İngilizce hızlı başlangıç, demo depo, Jupyter | pending | README hızlı başlangıcı İngilizce; demo depo ve Jupyter örneği yok |
+| İngilizce hızlı başlangıç, demo depo, Jupyter | implemented | README hızlı başlangıcı İngilizce; [`examples/demo`](examples/demo/README.md): tek yöntemli kuadratür kütüphanesi, iddia, etiketli test ve [defter](examples/demo/walkthrough.ipynb); dört senaryonun birini koşmayan testi ve dört hayatta kalan mutantı gösterir; `tests/integration/test_demo.py` her değişiklikte koşar. Yeni kullanıcıyla denenmedi |
 
 ## Doğrulama kapsamı değerlendirmesi (13 Aralık 2026, gece)
 

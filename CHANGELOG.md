@@ -2,6 +2,12 @@
 
 ## Yayımlanmamış
 
+### Demo proje ve defter (14 Aralık 2026)
+
+- **[`examples/demo`](examples/demo/README.md).** Tek yöntemli kuadratür kütüphanesi, bir iddia ve etiketli bir test. Akış: katalog, `pytest --ykn-evidence`, `verification coverage`, `plan`, `explain`, `adequacy`. Test dört hedef senaryodan birini koşmuyor; dört mutant hayatta kalıyor, biri (`b - a` yerine `b + a`) her testin `[0, 1]` üzerinde koşmasından. [`walkthrough.ipynb`](examples/demo/walkthrough.ipynb) aynı adımları bir kopyada koşar. `tests/integration/test_demo.py` README'deki çıktıları denetler.
+- **`--ykn-evidence tests` kayıtları `tests/` içine yazıyordu.** Seçenek değer alır; arkasındaki test yolu kanıt dizini sayılıyordu. Python kodu içeren bir dizin artık kanıt dizini olarak reddedilir ve kullanım hatası döner (demo yazılırken bulundu).
+- **`adequacy` başlayamayan test komutunun nedenini gizliyordu.** Taban koşusu kullanım hatasıyla düşünce son satır (`rootdir: ...`) gösteriliyordu. Artık son hata ya da özet satırı gösterilir.
+
 ### Üçüncü dış inceleme (14 Aralık 2026)
 
 Her bulgu önce karşı örnekle yeniden üretildi:

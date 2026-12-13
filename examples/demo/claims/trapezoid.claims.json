@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0",
+  "claim_id": "quad.rules.trapezoid#error_bound",
+  "subject": {"kind": "method", "id": "quad.rules.trapezoid"},
+  "proposition": "|error| <= (b - a)^3 / (12 n^2) max |f''| on the target scenarios",
+  "scope": {"integrand": {"set": ["sin", "exp"]}, "n": {"points": [8, 64]}},
+  "requirement": {"kind": "code_test"}
+}

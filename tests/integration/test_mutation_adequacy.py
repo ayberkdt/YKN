@@ -203,3 +203,18 @@ def test_a_canary_that_times_out_measures_nothing(
     assert doc["status"] == "canary_inconclusive"
     assert doc["mutants"] == []
     assert code == ExitCode.INCOMPLETE
+
+
+def test_a_test_command_that_cannot_start_says_why() -> None:
+    from ykn.adapters.mutation import _last
+
+    usage = [
+        "ERROR: usage: pytest [options]",
+        "pytest: error: unrecognized arguments: --json",
+        "  inifile: None",
+        "  rootdir: /tmp/x",
+    ]
+    assert _last(usage) == "pytest: error: unrecognized arguments: --json"
+    assert _last(["...", "2 passed in 0.1s"]) == "2 passed in 0.1s"
+    assert _last(["something else"]) == "something else"
+    assert _last([]) == ""

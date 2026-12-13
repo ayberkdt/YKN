@@ -249,6 +249,18 @@ def test_the_directory_can_be_given(project: Path, pytester: pytest.Pytester) ->
     assert not (project / ".science").exists()
 
 
+def test_a_test_path_is_not_taken_for_the_evidence_directory(
+    project: Path, pytester: pytest.Pytester
+) -> None:
+    # found writing the demo: "--ykn-evidence tests" wrote the records into tests/
+    (project / "tests").mkdir()
+    (project / "tests" / "test_more.py").write_text("def test_ok():\n    pass\n", "utf-8")
+    result = pytester.runpytest(*PLUGIN, "--ykn-evidence", "tests")
+    assert result.ret == pytest.ExitCode.USAGE_ERROR
+    result.stderr.fnmatch_lines(["*would write records into tests, which holds Python code*"])
+    assert not list((project / "tests").glob("*.json*"))
+
+
 @pytest.mark.parametrize(
     "marker",
     [

@@ -604,6 +604,15 @@ def pytest_configure(config: Any) -> None:
     except (ConfigError, OSError) as exc:
         raise _usage_error(f"ykn: {exc}") from None
     chosen = directory or project.evidence or DEFAULT_EVIDENCE_DIR
+    if directory:
+        target = Path(directory) if Path(directory).is_absolute() else project.root / directory
+        if target.is_file() or (target.is_dir() and any(target.rglob("*.py"))):
+            # "--ykn-evidence tests" takes "tests" as the evidence directory, not a test path
+            raise _usage_error(
+                f"ykn: --ykn-evidence would write records into {directory}, which holds "
+                "Python code; put the option after the test paths, or use "
+                "--ykn-evidence=DIR with an evidence directory"
+            )
     try:
         recorder = Recorder(project, chosen, environ=os.environ)
     except ConfigError as exc:

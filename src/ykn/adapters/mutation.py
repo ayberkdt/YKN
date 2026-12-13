@@ -69,6 +69,15 @@ def _run(
 
 
 def _last(lines: list[str]) -> str:
+    """The line that says what happened: the last error or test summary, else the last line.
+
+    A usage error prints its message and then context lines (pytest's ``rootdir:``); the last
+    line alone would hide why the run failed.
+    """
+    for line in reversed(lines):
+        low = line.lower()
+        if "error" in low or " failed" in low or " passed" in low:
+            return line.strip()
     return lines[-1] if lines else ""
 
 
