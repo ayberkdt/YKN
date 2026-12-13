@@ -107,3 +107,23 @@ def test_catalog_build_reports_reuse(
     assert (second["scan_cache"]["reused"], second["scan_cache"]["scanned"]) == (1, 0)
     assert second["scan_cache"]["directory"] == (tmp_path / "cache").as_posix()
     assert not list((tmp_path / "proj").rglob("*scan-cache*"))
+
+
+def test_a_large_tree_says_that_the_rebuild_check_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    package = tmp_path / "proj" / "src" / "pkg"
+    package.mkdir(parents=True)
+    (package / "arith.py").write_bytes(MODULE)
+    (tmp_path / "proj" / "pyproject.toml").write_text('[tool.ykn]\nroots = ["src"]\n', "utf-8")
+    monkeypatch.chdir(tmp_path / "proj")
+    assert main(["catalog", "build"]) == ExitCode.OK
+    capsys.readouterr()
+    assert main(["method", "search", "double"]) == ExitCode.OK
+    assert "checking the catalog" not in capsys.readouterr().err  # small: nothing to announce
+    for number in range(200):
+        (package / f"m{number}.py").write_text("def f(x):\n    return x\n", "utf-8")
+    assert main(["catalog", "build"]) == ExitCode.OK
+    capsys.readouterr()
+    assert main(["method", "search", "double"]) == ExitCode.OK
+    assert "checking the catalog against 201 source file(s)" in capsys.readouterr().err

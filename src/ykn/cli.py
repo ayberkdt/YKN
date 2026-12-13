@@ -1523,6 +1523,13 @@ def _open_catalog_and_inputs(args: argparse.Namespace) -> tuple[Catalog, list[st
         elif not getattr(args, "no_rebuild_check", False):
             # Equal input digests do not show that the methods in the file came from
             # those inputs: a hand-edited catalog can carry a recomputed digest.
+            if len(inputs.sources) >= _LARGE_TREE:
+                print(
+                    f"checking the catalog against {len(inputs.sources)} source file(s) "
+                    "(--no-rebuild-check skips this)",
+                    file=sys.stderr,
+                    flush=True,
+                )
             warnings.extend(_rebuild_warnings(catalog, inputs))
     return catalog, [_clip(w) for w in warnings], inputs
 
@@ -1607,6 +1614,7 @@ def _cmd_method_find(args: argparse.Namespace) -> _Reply:
 
 
 def _cmd_method_search(args: argparse.Namespace) -> _Reply:
+    started = time.monotonic()
     catalog, warnings, inputs = _open_catalog_and_inputs(args)
     query = " ".join(args.query)
     try:
@@ -1622,6 +1630,13 @@ def _cmd_method_search(args: argparse.Namespace) -> _Reply:
             for s in inputs.sources
             if s.data is not None
         ]
+    if time.monotonic() - started > _SLOW_SECONDS:  # a large tree: say what is still to come
+        print(
+            f"catalog checked ({time.monotonic() - started:.1f}s); "
+            f"searching {len(sources)} source file(s)",
+            file=sys.stderr,
+            flush=True,
+        )
     found = search_code_and_catalog(
         catalog.document, sources, query, limit=args.limit, cache=_scan_cache()
     )
@@ -2276,6 +2291,12 @@ def _template_limit(text: str) -> int:
 
 _IGNORED: Final = (".science/", ".ykn/")
 _DOCTOR_RANK: Final = {"ok": 0, "skipped": 0, "warn": 1, "fail": 2}
+
+
+#: From this many source files the rebuild check says on standard error that it runs.
+_LARGE_TREE: Final = 200
+#: Past this many seconds a command says on standard error what it is still doing.
+_SLOW_SECONDS: Final = 0.4
 
 
 def _elapsed_printer() -> Callable[[str], None]:
