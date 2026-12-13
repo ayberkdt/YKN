@@ -82,6 +82,126 @@ Dondurulmuş test takımı ve mutasyon olayları. Taban çizgileri: zorunlu tam 
 
 Bildirim şunları içerir: protokol özeti, açık ve gizli bölme kimlikleri, depo ve katalog özetleri, kıyaslama kodu, sürümler ve model kimlikleri, ortam, tohumlar, araç izinleri, izin verilen ham kayıtlar, anonimleştirilmiş görev kimlikleri, ölçütler, çözümleme betiği ve tablolar. Veri lisansları ve gizlilik belirtilir. Sürümlü sonuçlar başarısız koşular ve bağımsız inceleme notlarıyla arşivlenir. Ajan istemleri ve araç açıklamaları sabittir. Gizli altın yanıtlar kıyaslamanın yayımlanma kararına kadar açıklanmaz; olanak varsa yeniden üretilebilir açık bir değerlendirme bölmesi yayımlanır.
 
+## Uncertis sürüm karşılaştırması
+
+13 Aralık 2026 · [Önceki sürüm](https://github.com/ayberkdt/YKN/commit/86a7c06795567ea081fb2bd7394b09f8272636b4)
+ve [yeni sürüm](https://github.com/ayberkdt/YKN/commit/89d2aabb0e4d49d4976bcfe6202bcf971f951a89).
+
+### Sonuçlar
+
+**Yeni sürümde belirteç tasarrufu gözlenmedi.** [Toplu sayaçlara](../benchmarks/uncertis_replay_20261213.json)
+göre 6.227 ek belirteç kullanıldı ve bir ek yanıt tam doğru sayıldı.
+Süre ve doğruluk farkları bu deneyde belirsiz kaldı. 48 yanıt ve 48 kör
+puanlama ilk çağrıda tamamlandı. Eksik sayaç veya dışlanan soru yok.
+
+| Ölçüm | Önceki YKN | Yeni YKN | Yeni eksi önceki |
+|---|---:|---:|---:|
+| Tam doğru yanıt | 11/24 (%45,83) | 12/24 (%50,00) | +4,17 yüzde puanı |
+| Yanıt ajanı belirteçleri | 334.189 | 340.416 | +6.227 (%1,86) |
+| Puanlama dahil tüm belirteçler | 683.195 | 689.288 | +6.093 (%0,89) |
+| Ortalama kaynak getirme | 0,470 s | 0,477 s | +0,008 s |
+| Ortalama yanıta kadar süre | 10,204 s | 10,381 s | +0,178 s |
+| Ortalama kör puanlama | 6,809 s | 7,280 s | +0,472 s |
+| Ortalama uçtan uca görev süresi | 17,012 s | 17,662 s | +0,649 s (%3,82) |
+| Medyan uçtan uca görev süresi | 16,626 s | 16,860 s | +0,234 s |
+
+**Bilimsel yanıt doğruluğu.** İki sürüm 10 soruda birlikte tam doğru,
+11 soruda birlikte eksik veya hatalıydı. Yalnız yeni sürüm iki, yalnız
+önceki sürüm bir soruda tam doğru yanıt verdi. Eşlenmiş farkın %95
+aralığı −8,33 ile +16,67 yüzde puanı arasında. Kesin McNemar p değeri 1,00.
+Bir soruluk kazanç genel bir iyileşme göstermek için yetersiz.
+
+**Belirteç maliyeti.** Soru başına ortalama 259,5 ek belirteç kullanıldı.
+%95 aralık +192,9 ile +326,2 arasında. Artışın 6.060 belirteci girdiden,
+167 belirteci çıktıdan geldi. İlişki adaylarını yalnızca gereken sorularda
+getirmek ayrı bir deneyde sınanabilir.
+
+**Süre.** Soru başına uçtan uca ortalama farkın %95 aralığı −1,345 ile
++2,822 saniye arasında. Gözlenen artışın yaklaşık 0,472 saniyesi puanlama
+aşamasındaydı. Hazır katalogdan tek seferlik çalışma alanına aktarım
+eskide 53,05 s ve yenide 32,05 s sürdü. Önce eski sürüm çalıştırıldı.
+Önbellek etkisi ayrılmadığı için bu iki gözlemden kurulum hızlanması
+sonucu çıkarılmamalıdır.
+
+Buradaki iki kol YKN sürümleridir. Aşağıdaki daha eski depo karşılaştırmalarında
+istemler, bağlam ve puanlama koşulları farklıdır. Bu koşuların doğru
+sayılarını bir sürüm eğrisi olarak yorumlamayın.
+
+### Deney düzeni
+
+İki sürüm aynı [Uncertis kopyasını](../adoption/uncertis.md) ve aynı
+24 açık regresyon sorusunu kullandı. Her sürüm kendi Python ve Rust
+paketleriyle 47 kayıtlık bir çalışma alanı oluşturdu. Geliştirme
+politikasında eski sürüm 10/11, yenisi 9/11 iddiayı destekledi.
+Fark yarı büyük eksen gradyanında zorunlu hale gelen eşleme incelemesidir.
+Bu sayılar yöntem denetimine aittir. Ajanların yanıt doğruluğu ayrıca ölçüldü.
+
+[Kaynak seçici](../benchmarks/uncertis_context.py) açık soru rotasındaki
+işlem ve konu alanlarını kullanarak sözleşme, kaynak imzası, açıklama,
+denklem konumu, not ve kanıt kararlarını getirir. Yeni sürümde
+`discover` adayları da incelenmemiş olarak eklenir. İki sürümün
+özellikleri birlikte karşılaştırıldı. Tek bir değişikliğin nedensel
+etkisi bu deneyle ayrıştırılamaz.
+
+[Koşucu](../benchmarks/uncertis_replay.py) soru sırasını ve kolların
+sırasını 20261213 tohumuyla belirledi. On iki soruda eski, on ikisinde
+yeni sürüm önce çalıştı. En fazla üç soru eşzamanlı işlendi. Aynı
+sorunun kolları art arda koştu. Her yanıt için ayrı ve araçsız bir
+`gpt-6-luna` oturumu, 220 kelimelik ortak yanıt talimatı ve düşük
+akıl yürütme ayarı kullanıldı. Modelin kendi başına depo taraması
+sınanmadı. Kaynak seçimi otomatikti.
+
+Ayrı bir süreçte `gpt-6.2-sol` her yanıtı sürüm bilgisi olmadan önceden
+hazırlanmış ölçütlerle karşılaştırdı. Tam doğru yanıt tüm zorunlu
+olguları kapsamalı ve maddi hata içermemeliydi. Soru kimlikleri ve
+anahtar dosyasının özeti doğrulandı. Anahtarda soru metinlerinin
+ayrı özeti bulunmadığından metinlerin geçmiş sürümle bire bir
+eşleşmesi doğrulanamadı. Aynı model ailesi ortak hata riski taşır.
+Bağımsız uzman incelemesi ve yeni, gizli sorulara genelleme `pending`.
+
+### Ölçüm sınırları
+
+* **Ajan belirteçleri** sağlayıcının bildirdiği girdi ve çıktı toplamıdır.
+  Önbellekten gelen girdi bir kez sayılır. Sistem istemi dahildir.
+  Değerlendirme belirteçleri ayrıca verilir. Bunlar ücret ölçümü değildir.
+* **Yanıta kadar süre** hazır çalışma alanını açmayı, kayıt ve kaynak
+  getirmeyi, istemi hazırlamayı, Codex başlangıcını, model yanıtını ve
+  anonim yanıtı yazmayı içerir.
+* **Uçtan uca görev süresi** yanıta kadar geçen süreye kör puanlama
+  sürecinin bitimine kadar geçen süreyi ekler. Monotonik saat kullanıldı.
+  Bir defalık içe aktarım, görev kuyruğunda bekleme, paket derleme ve
+  insan incelemesi hariçtir. Görev sürelerinin toplamı paralel koşunun
+  duvar saati süresi olarak yorumlanmamalıdır.
+* [Hesaplayıcı](../benchmarks/uncertis_metrics.py) önce soru çiftlerini
+  eşler. Ortalama fark için 10.000 kez soru çifti örnekleyerek yüzde
+  birliklere dayalı %95 aralık üretir. İkili doğruluk için iki yönlü
+  kesin McNemar testi kullanır. Tek koşudaki aralıklar modelin yeniden
+  çalıştırma değişkenliğini kapsamaz.
+
+### Yeniden üretim
+
+Önce iki commit'in Python ve Rust paketlerini ayrı dizinlerde hazırlayın.
+Koşucu eski bağlayıcıyı `.ykn/ab-old/lib`, yenisini
+`.venv/binding/Lib/site-packages` altında arar. Her sürüm için
+`python -B adoption/uncertis_workspace.py SNAPSHOT .ykn/ab-db-ARM`
+komutunun JSON çıktısını `.ykn/ab-import-ARM.json`, saniye cinsinden
+süresini `.ykn/ab-import-ARM.sec` olarak kaydedin. `ARM` değeri
+`old` veya `new` olmalıdır.
+
+Yalnızca gözden geçirilmiş açık soru modülünü çalıştırın.
+`--run` gerçek Codex oturumları açar. Ayrı değerlendirici
+`.ykn/ab-evaluator/judge.py` tek anonim dosya alır ve
+`id`, `correct`, `input_tokens`, `cached_input_tokens`,
+`output_tokens` döndürür. Gizli anahtar ve değerlendirme uygulaması
+yayımlanmaz. Tam puanlama için değerlendirme sorumlusunun erişimi gerekir.
+Yeni bir koşu için boş bir deney dizini kullanın.
+
+```shell
+python -B benchmarks/uncertis_replay.py PUBLIC_QUESTIONS.py SNAPSHOT
+python -B benchmarks/uncertis_replay.py PUBLIC_QUESTIONS.py SNAPSHOT --run
+python benchmarks/uncertis_metrics.py .ykn new-report.json
+```
+
 ## Uncertis ajan deneyleri
 
 **Durum** `verified in scope` yalnızca aşağıdaki [toplu ölçümlerin](../benchmarks/uncertis_agent_aggregates.json)

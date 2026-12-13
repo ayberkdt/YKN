@@ -39,11 +39,13 @@ contracts. Add `--stage` to queue conjectures for review. The
 of the recurrence. Applying a theorem to a scientific method requires a
 [separate review](provenance/04_evidence.md).
 
-In two earlier [Uncertis agent experiments](research/02_experiments.md#uncertis-ajan-deneyleri),
-the three-way run's current arm saved 3.33% of tokens with 20/24 fully
-correct answers in both arms. The expanded run saved 7.21% and lost four
-fully correct answers. Both measured turn duration. End-to-end research
-time remains open.
+In the [paired Uncertis replay](research/02_experiments.md#uncertis-sürüm-karşılaştırması),
+the blind model grader marked 12/24 answers fully correct for `89d2aab`
+and 11/24 for `86a7c06`. The newer version used 1.86% more agent tokens.
+Mean time from retrieval through grading was 17.66 s versus 17.01 s.
+This small run leaves the timing and accuracy differences uncertain.
+The [aggregate report](benchmarks/uncertis_replay_20261213.json) separates
+answer costs, grading costs and one-time preparation.
 
 [Linked project queries](decisions/ADR-0011-linked-workspaces.md) follow explicitly
 pinned dependencies. The workspace reads SDK note headers, shows typed links in

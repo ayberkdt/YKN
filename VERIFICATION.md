@@ -469,6 +469,61 @@ Değişen dosyalar `native/crates/{domain,kernel,service,storage}/src/lib.rs`,
 `README.md`, `native/README.md`, `CHANGELOG.md`, `adoption/uncertis.md`,
 `provenance/04_evidence.md`, `research/02_experiments.md` ve bu defter.
 
+#### V-116 · Uncertis üzerinde iki sürümle gerçek ajan deneyi · `verified in scope`
+
+13 Aralık 2026, Windows x64, Python 3.12.1, Codex CLI 0.177.4.
+[Deney ve sınırları](research/02_experiments.md#uncertis-sürüm-karşılaştırması)
+ile [sayısal sonuçlar](benchmarks/uncertis_replay_20261213.json) birlikte okunmalıdır.
+
+* Başlangıçta `python -m pytest -q tests/unit/test_agent_comparison.py --tb=short`
+  çıkış 0 verdi. 2 geçti, 0 başarısız, 0 atlandı. Kopyada
+  `python -B -m ykn method find --operation orbit.state.moments --include-conditional --json`
+  ve `python -B -m ykn method show uncertis.orbital_cubature_transform --json`
+  çıkış 0 verdi.
+* `git archive` ile önceki commit'ten alınan `native` altında
+  `maturin build --release --locked --offline -i python` ve ayrı dizine
+  `python -m pip install --no-index --target TARGET WHEEL` çıkış 0 verdi.
+  Yeni sürüm V-115'te kurulan bağlayıcıyı kullandı. İki ayrı
+  `python -B adoption/uncertis_workspace.py SNAPSHOT STORE` çıkış 0 verdi.
+  Bu kod aktarımı doğrular. Pilotun yayın politikası `not validated`.
+* Deneme isteminde `codex exec -m gpt-5.4-mini` çıkış 1 verdi.
+  Hesapta desteklenmediği için kayıt öncesinde aday modeli
+  `gpt-6-luna` olarak sabitledik. Aday ve hakem için ayrı READY
+  oturumları çıkış 0 verdi. Kaynak seçimi ön denetiminde
+  `python -B benchmarks/uncertis_context.py SNAPSHOT STORE OP FACETS`
+  iki sürümde 24'er rota için çıkış 0 verdi.
+* `python -B benchmarks/uncertis_replay.py PUBLIC_QUESTIONS.py SNAPSHOT`
+  çıkış 0 verdi. Koşudan önce kaydedilen yerel tasarımın SHA-256 özeti
+  `6e94c7b0523749ea3f2cc6a322593c5241138e991edf474a86c21d1893996d01`.
+  Dosya ve istem özetleri sonuç belgesinde yer alır.
+* Aynı komut `--run` ile çıkış 0 verdi. 48/48 yanıt ve 48/48 kör
+  değerlendirme tamamlandı. 0 başarısız çağrı, 0 atlanan görev.
+  `python benchmarks/uncertis_metrics.py .ykn benchmarks/uncertis_replay_20261213.json`
+  çıkış 0 verdi. 24 soru çifti, eski sürümde 334.189, yeni sürümde
+  340.416 aday belirteci. Yerel JSONL sayaçlarından ikinci bir
+  `python -B -` hesabı çıkış 0 verdi. Eşlenmiş doğruluk sayıları, toplam
+  belirteçler, süre toplamları, medyanlar ve kayıt özeti eşleşti.
+* `python -m pytest -q tests/unit/test_uncertis_metrics.py tests/unit/test_agent_comparison.py --tb=short`
+  çıkış 0, 7 geçti, 0 başarısız, 0 atlandı. `python tools/check_blueprint.py`
+  çıkış 0, 55 belgede 0 hata. `git diff --check` çıkış 0.
+* `python -m ruff check` ve `python -m ruff format --check` çıkış 0.
+  `python -m mypy --strict --no-incremental` SDK, Rust bağlantısı
+  ve üç deney betiğinde çıkış 0 verdi. 78 dosya incelendi.
+  `python -m pytest -q tests/architecture --tb=short` çıkış 0,
+  49 geçti, 0 başarısız, 0 atlandı.
+* `python -m pytest -q --tb=short` çıkış 0 verdi. 1.716 geçti,
+  0 başarısız, 8 atlandı. Windows'ta altı test sembolik bağlantı
+  izni, iki test çalıştırma biti gerektiriyor. Hedefli sayılar bu
+  toplamın içindedir. `python -m build` çıkış 0 verdi.
+  `python tools/check_install.py` çıkış 0 verdi. Kaynak paketi ve
+  wheel için temiz kurulum katalogları aynıydı (160.136 bayt).
+
+Değişen dosyalar `benchmarks/uncertis_{context,replay,metrics}.py`,
+`benchmarks/uncertis_replay_20261213.json`, `tests/unit/test_uncertis_metrics.py`,
+`research/02_experiments.md`, `README.md` ve bu defterdir.
+Yeni bağımlılık ve paket API değişikliği yoktur. Anahtar, soru bazında
+notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
