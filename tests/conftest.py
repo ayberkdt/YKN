@@ -1,8 +1,10 @@
 """Shared platform checks for filesystem tests."""
 
 import os
+import platform
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -43,3 +45,33 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
         f"title={_escape(report.nodeid, prop=True)[:200]}::"
         f"{_escape(chr(10).join(message))[:3000]}\n"
     )
+
+
+def pytest_terminal_summary(terminalreporter: Any, exitstatus: int) -> None:
+    """On GitHub Actions, say why a run failed when no test report did.
+
+    Collection errors, session hooks and plugins can fail a run without a
+    failing test; this writes the exit status, the interpreter and the
+    outcome counts, and one annotation per collection or session error.
+    """
+    if os.environ.get("GITHUB_ACTIONS") != "true" or exitstatus == 0:
+        return
+    stats = terminalreporter.stats
+    counts = ", ".join(f"{key}={len(value)}" for key, value in sorted(stats.items()) if key)
+    sys.__stdout__.write(
+        f"::error title=pytest exit {exitstatus}::"
+        f"{_escape(sys.version)} {platform.platform()}; {_escape(counts)}\n"
+    )
+    for report in stats.get("error", []):
+        text = getattr(report, "longreprtext", "") or str(getattr(report, "longrepr", ""))
+        name = getattr(report, "nodeid", "") or "session"
+        lines = text.strip().splitlines()[-15:]
+        sys.__stdout__.write(
+            f"::error title={_escape(name, prop=True)[:200]}::"
+            f"{_escape(chr(10).join(lines))[:3000]}\n"
+        )
+    for warning in stats.get("warnings", [])[-5:]:
+        sys.__stdout__.write(
+            f"::warning title=pytest warning::{_escape(str(warning.message))[:1000]}\n"
+        )
+    sys.__stdout__.flush()
