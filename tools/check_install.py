@@ -41,6 +41,8 @@ def check_install(archive: Path, directory: Path) -> bytes:
     env = os.environ.copy()
     env.pop("PYTHONPATH", None)
     env.pop("PYTHONHOME", None)
+    # the rebuild compared with the shipped catalog is a fresh scan, not a cache read
+    env["YKN_SCAN_CACHE"] = "off"
 
     def run(*args: str | Path, cwd: Path = directory, capture: bool = False) -> str:
         result = subprocess.run(
