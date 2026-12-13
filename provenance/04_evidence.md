@@ -117,9 +117,9 @@ Lean kanıtı için şunlar kaydedilir: teoremin tam nitelikli adı, önerme met
 |---|---|---|
 | `self_declared` | Geliştirici ya da ajan, elle; CI dışında ya da tasdik anahtarı olmadan çalışan pytest eklentisi | Gereksinimi karşılamaz |
 | `ci_attested` | CI'da tasdik anahtarıyla çalışan pytest eklentisi, ham çıktıdan | HMAC tasdiki denetçinin anahtarıyla doğrulanırsa otomatik kanıt türlerini karşılar |
-| `independently_reviewed` | Üretenden ayrı inceleyici | İnceleme gerektiren türleri karşılar |
+| `independently_reviewed` | Üretenden ayrı inceleyici | İnceleme belgesi kayıtla uyuşuyorsa inceleme gerektiren türleri karşılar |
 
-Kanıt dizini ham çıktıdan kurulur; elle düzenlenebilen bir `pass` dosyasından kurulmaz. Özet içerik özdeşliğini, HMAC kodu kaydın anahtarı tutan bir süreçten geldiğini gösterir; ikisi de matematiksel doğruluğu göstermez.
+Kanıt dizini ham çıktıdan kurulur; elle düzenlenebilen bir `pass` dosyasından kurulmaz. Özet içerik özdeşliğini, HMAC kodu kaydın anahtarı tutan bir süreçten geldiğini gösterir; ikisi de matematiksel doğruluğu göstermez. CI çıktıları ve günlükleri süreyle silinebilir; sürüm için gerekli kanıt kararlı adres ve özetle arşivlenir. Yerel saat inceleme tarihinin kanıtı değildir; zaman sıralaması yalnızca güvenilir bir zaman kaynağı varsa iddia edilir. Test verisindeki sahte kanıt açıkça sentetik olarak işaretlenir. Sahte kanıt tehdidi [tehdit modelinde](../architecture/04_threat_model.md) ele alınır.
 
 ### CI tasdiki
 
@@ -132,11 +132,19 @@ HMAC'in korumadıkları:
 - Anahtar paylaşılan bir sırdır, imza değildir: doğrulayabilen herkes imzalayabilir. Anahtarı ele geçiren (sızmış CI sırrı, sırra erişen geliştirici, sırrı okuyabilen başka bir dal ya da çatal işi) istediği kaydı imzalar.
 - Kötü niyetli ya da ele geçirilmiş bir CI işi koştuğu her şeyi imzalar; hiçbir şey sınamayan bir test de imzalı bir `pass` üretir.
 - Kod testin ya da yöntemin doğruluğu hakkında bir şey söylemez; yalnızca kaydın bu alanlarla ve bu dosya özetiyle, anahtarı tutan bir süreç tarafından yazıldığını gösterir.
-- Anahtar döndürme ve iptal yapılandırma işidir (`key_id`); SDK anahtar saklamaz, dağıtmaz ve anahtarın gizliliğini denetlemez. CI çıktıları ve günlükleri süreyle silinebilir; sürüm için gerekli kanıt kararlı adres ve özetle arşivlenir. Yerel saat inceleme tarihinin kanıtı değildir; zaman sıralaması yalnızca güvenilir bir zaman kaynağı varsa iddia edilir. Test verisindeki sahte kanıt açıkça sentetik olarak işaretlenir. Sahte kanıt tehdidi [tehdit modelinde](../architecture/04_threat_model.md) ele alınır.
+- Anahtar döndürme ve iptal yapılandırma işidir (`key_id`); SDK anahtar saklamaz, dağıtmaz ve anahtarın gizliliğini denetlemez.
+
+### Bağımsız inceleme
+
+`independently_reviewed` kaydın dosyası, inceleyenin yazdığı bir JSON inceleme belgesidir; kayıt belgeyi adres ve SHA-256 özetiyle gösterir. Belge `schema="ykn-review/1"`, `claim_id`, `kind` (incelenen kanıt türü, kayıttakiyle aynı), `reviewer` ve `verdict` (kaydın sonucu: `pass`, `fail` ya da `inconclusive`) alanlarını taşır ve neyin incelendiğini söyler: kaydın `subject_revision` değerini, günlükte aynı iddia ve aynı konu sürümü için bulunan bir kaydın `evidence_id` değerini ya da ikisini. Kayıt kendi dosyasının özetini taşıdığından belge kaydın kendi `evidence_id` değerini adlandıramaz. Biçimsel ispatın inceleme belgesi `ykn-formal-review/1`dir (yukarıda, "İspatın iddiayla eşleşmesi").
+
+Kaydın `reviewer` değeri `[tool.ykn] reviewers` listesinde olmalı, üretenden (`producer`) farklı olmalı ve belgedeki inceleyenle aynı olmalıdır. Liste dışı ya da üretenle aynı inceleyen `SE4009`, eksik ya da uyuşmayan belge `SE4013` verir; iki durumda da kayıt `self_declared` sayılır ve tanı `development` politikasında uyarı, `release` politikasında hatadır.
+
+Belge imzalanmaz. Denetim, belgeyi adı geçen inceleyenin yazdığını doğrulamaz: üreten, inceleyenin adını taşıyan bir belgeyi kendisi de yazabilir. Bu kural sahte incelemeyi engellemez; onu açık, sürüme ve özete bağlı bir iddia hâline getirir. Kimliğin doğrulanması depo erişim denetiminin ve kod incelemesinin işidir.
 
 ## P3 kabul testleri
 
-Şu durumların her biri ayrı bir tanı üretir: eksik kanıt (`SE4005`), başarısız test (`SE4004`), bayat kanıt (`SE4002`), kapsam dışı kanıt (`SE4003`), değiştirilmiş dosya (`SE4001`), uyuşmayan oracle sürümü (`SE4006`), iptal edilmiş ispat (`SE4007`), geçersiz birim (`SE4008`), bilinmeyen inceleyici (`SE4009`), olumlu ve olumsuz kanıt çatışması (`SE4010`). Her biri `tests/unit/test_evidence_audit.py` içinde ayrı bir testle sınanır. Hem kod özeti hem sözleşme `revision` değişikliği kanıtı `stale` yapar; bir test dosyasının varlığı kanıt sayılmaz, yalnızca günlükteki ve dosya özeti tutan kayıtlar sayılır. Rapor, bir iddianın neden desteklenmediğini ve hangi kanıtın gerektiğini söyler. Bu test takımı kanıt ayrıştırmasını ve çizge mantığını doğrular; bilimsel yöntemlerin kendisini doğrulamaz.
+Şu durumların her biri ayrı bir tanı üretir: eksik kanıt (`SE4005`), başarısız test (`SE4004`), bayat kanıt (`SE4002`), kapsam dışı kanıt (`SE4003`), değiştirilmiş dosya (`SE4001`), uyuşmayan oracle sürümü (`SE4006`), iptal edilmiş ispat (`SE4007`), geçersiz birim (`SE4008`), bilinmeyen inceleyici (`SE4009`), olumlu ve olumsuz kanıt çatışması (`SE4010`), doğrulanmayan CI tasdiki (`SE4012`), inceleme belgesi olmayan ya da uyuşmayan bağımsız inceleme (`SE4013`). Her biri `tests/unit/test_evidence_audit.py` içinde ayrı bir testle sınanır; elle yazılmış sahte kayıtlar `tests/integration/test_evidence_forgery.py` içinde uçtan uca sınanır. Hem kod özeti hem sözleşme `revision` değişikliği kanıtı `stale` yapar; bir test dosyasının varlığı kanıt sayılmaz, yalnızca günlükteki ve dosya özeti tutan kayıtlar sayılır. Rapor, bir iddianın neden desteklenmediğini ve hangi kanıtın gerektiğini söyler. Bu test takımı kanıt ayrıştırmasını ve çizge mantığını doğrular; bilimsel yöntemlerin kendisini doğrulamaz.
 
 ## Kanıtın üretimi ve denetimi (P3)
 

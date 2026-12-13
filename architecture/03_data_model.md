@@ -139,6 +139,7 @@ stateDiagram-v2
 | `SE4010` | Olumlu ve olumsuz kanıt çatışıyor (uygulanabilir `fail` ya da açık itiraz) |
 | `SE4011` | `release` politikasında çalışma ağacı temiz değil ya da temiz olduğu bilinmiyor |
 | `SE4012` | `ci_attested` kaydın HMAC tasdiki denetleyicinin anahtarıyla doğrulanmıyor; kayıt `self_declared` sayılır |
+| `SE4013` | `independently_reviewed` kaydın inceleme belgesi yok ya da uyuşmuyor (inceleyen, iddia, tür, sonuç ya da sürüm farklı); kayıt `self_declared` sayılır |
 | `SE5001` | İz eksik; soy kümesi alt sınır değil üst sınır olarak raporlandı |
 | `SE5002` | Değer tutamacı başka bir oturuma ait |
 | `SE6001` | Sertifika aritmetiği ya da yapısı geçersiz |

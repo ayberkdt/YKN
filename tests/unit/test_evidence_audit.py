@@ -25,7 +25,7 @@ from ykn._core.errors import SchemaError
 from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.evidence.attestation import ENV_KEY, ENV_KEY_ID, AttestationKey
 from ykn.evidence.attestation import sign as attest
-from ykn.evidence.audit import POLICY_TABLE, AuditReport, run_audit, severity
+from ykn.evidence.audit import POLICY_TABLE, REVIEW_SCHEMA, AuditReport, run_audit, severity
 from ykn.evidence.records import Evidence, content_id
 from ykn.evidence.runs import ARTIFACT_SCHEMA
 from ykn.evidence.store import EvidenceLog
@@ -146,13 +146,27 @@ def _run_artifact(root: Path, body: dict[str, Any], tag: str) -> bytes:
     return json.dumps(artifact, sort_keys=True).encode()
 
 
+def _review(body: dict[str, Any], tag: str = "") -> dict[str, Any]:
+    """The review document an independent reviewer writes (``ykn-review/1``)."""
+    return {
+        "schema": REVIEW_SCHEMA,
+        "claim_id": body["claim_id"],
+        "kind": body["kind"],
+        "subject_revision": body["subject_revision"],
+        "reviewer": body["reviewer"],
+        "verdict": body["outcome"],
+        "notes": tag or "read the equation and the code side by side",
+    }
+
+
 def _record(
     root: Path, *, revision: str | None = None, tag: str = "", sign: bool = True, **fields: Any
 ) -> Evidence:
     """Write one record. A ``ci_attested`` one gets a run artifact and, with ``sign``,
 
-    the attestation the plugin would give it with :data:`KEY`; other records get a
-    JSON artifact unless ``fields`` names one.
+    the attestation the plugin would give it with :data:`KEY`; an
+    ``independently_reviewed`` one gets a review document; other records get a JSON
+    artifact. ``fields`` may name the artifact instead.
     """
     log = EvidenceLog(root)
     body: dict[str, Any] = {
@@ -171,6 +185,8 @@ def _record(
     if "artifact_uri" not in body:
         if body["trust"] == "ci_attested":
             raw = _run_artifact(root, body, tag)
+        elif body["trust"] == "independently_reviewed":
+            raw = json.dumps(_review(body, tag)).encode()
         else:
             raw = json.dumps({"tag": tag, **fields}, sort_keys=True).encode()
         body["artifact_uri"], body["artifact_digest"] = log.write_artifact(raw, "json")
@@ -214,7 +230,7 @@ def test_a_ci_pass_supports_the_claim_under_both_policies(tmp_path: Path) -> Non
         ]
         body = report.to_dict()
         assert body["summary"]["support"] == {"supported": 1}
-        assert len(body["policy_table"]) == len(POLICY_TABLE) == 9
+        assert len(body["policy_table"]) == len(POLICY_TABLE) == 10
 
 
 def test_severity_table() -> None:
@@ -492,6 +508,72 @@ def test_a_changed_test_file_makes_the_record_stale(tmp_path: Path) -> None:
     report = _audit(root, "release")
     assert _codes(report) == {"SE4002": "error"}
     assert report.claims[0]["evidence"][0]["applicability"] == "stale"
+
+
+# --- independently_reviewed needs a review document by the reviewer (SE4013) ------------------
+
+REVIEW_MODULE = _module(requirement='{"kind": "equation_to_code_review"}')
+REVIEWED = {
+    "kind": "equation_to_code_review",
+    "trust": "independently_reviewed",
+    "reviewer": "alice",
+    "producer": "bob",
+}
+
+
+def _reviewed_with(root: Path, document: dict[str, Any] | bytes) -> Evidence:
+    data = document if isinstance(document, bytes) else json.dumps(document).encode()
+    uri, digest = EvidenceLog(root).write_artifact(data, "json")
+    return _record(root, artifact_uri=uri, artifact_digest=digest, **REVIEWED)
+
+
+def test_a_review_without_a_review_document_does_not_count(tmp_path: Path) -> None:
+    """The forged review of the audit: bob writes "alice says ok" and names alice."""
+    root = _project(tmp_path, REVIEW_MODULE, toml='reviewers = ["alice"]\n')
+    _reviewed_with(root, b"alice says ok (written by bob)")
+    development = _audit(root, "development")
+    assert (_codes(development), _support(development)) == ({"SE4013": "warning"}, "supported")
+    release = _audit(root, "release")
+    assert _codes(release) == {"SE4013": "error", "SE4005": "error"}
+    assert _support(release) == "unsupported"
+    row = release.claims[0]["evidence"][0]
+    assert (row["effective_trust"], row["counted"]) == ("self_declared", False)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"reviewer": "carol"}, "the review is by 'carol'"),
+        ({"verdict": "fail"}, "verdict 'fail'"),
+        ({"claim_id": f"{METHOD}#other"}, "claim_id"),
+        ({"kind": "source_text_review"}, "names kind"),
+        ({"subject_revision": "sha256:" + "0" * 64}, "another subject revision"),
+        ({"subject_revision": None}, "neither the reviewed evidence_id nor"),
+        ({"schema": "ykn-formal-review/1"}, "not a ykn-review/1"),
+        ({"evidence_id": "EV-0123456789abcdef"}, "not in the log"),
+    ],
+)
+def test_an_inconsistent_review_document_does_not_count(
+    tmp_path: Path, change: dict[str, Any], message: str
+) -> None:
+    root = _project(tmp_path, REVIEW_MODULE, toml='reviewers = ["alice"]\n')
+    body = {"claim_id": CLAIM, "outcome": "pass", "subject_revision": _revision(root), **REVIEWED}
+    document = {**_review(body), **change}
+    document = {k: v for k, v in document.items() if v is not None}
+    _reviewed_with(root, document)
+    release = _audit(root, "release")
+    assert _codes(release) == {"SE4013": "error", "SE4005": "error"}
+    assert message in next(d.message for d in release.diagnostics if d.code == "SE4013")
+
+
+def test_a_review_may_name_the_record_it_reviewed(tmp_path: Path) -> None:
+    root = _project(tmp_path, REVIEW_MODULE, toml='reviewers = ["alice"]\n')
+    tested = _record(root)  # the code_test the reviewer read alongside the equation
+    body = {"claim_id": CLAIM, "outcome": "pass", "subject_revision": None, **REVIEWED}
+    document = {k: v for k, v in _review(body).items() if v is not None}
+    _reviewed_with(root, {**document, "evidence_id": tested.evidence_id})
+    release = _audit(root, "release")
+    assert (_codes(release), _support(release)) == ({}, "supported")
 
 
 # --- row 7: method with an unknown condition -------------------------------------------------

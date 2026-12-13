@@ -55,6 +55,9 @@ DIAGNOSTIC_CODES: Final = MappingProxyType(
         "SE4011": "work tree is not clean (or not known to be clean) under the release policy",
         "SE4012": "ci_attested record whose HMAC attestation does not verify with the "
         "auditor's key; counted as self_declared",
+        "SE4013": "independently_reviewed record without a matching review document (missing, "
+        "not by the record's reviewer, or about another claim, kind, outcome or revision); "
+        "counted as self_declared",
         "SE5001": "trace incomplete; lineage set reported as an upper bound, not a lower bound",
         "SE5002": "value handle belongs to another session",
         "SE6001": "certificate arithmetic or structure is invalid",

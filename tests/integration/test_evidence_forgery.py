@@ -234,3 +234,60 @@ def test_a_record_signed_with_the_auditors_key_passes_release(
     code, document = _commit_and_audit(workdir, capsys, "release")
     assert (code, document["diagnostics"]) == (ExitCode.OK, [])
     assert document["claims"][0]["support"] == "supported"
+
+
+def _review_fields(revision: str, uri: str, digest: str) -> dict[str, Any]:
+    return _fields(
+        revision,
+        kind="equation_to_code_review",
+        trust="independently_reviewed",
+        reviewer="alice",
+        producer="bob",
+        artifact_uri=uri,
+        artifact_digest=digest,
+    )
+
+
+def test_a_forged_independent_review_fails_release(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """attack_review.py: bob writes a review record in alice's name with no review document."""
+    revision = _project(workdir, "equation_to_code_review", 'reviewers = ["alice"]\n')
+    log = EvidenceLog(workdir)
+    uri, digest = log.write_artifact(b"alice says ok (written by bob)", "txt")
+    log.record(
+        Evidence.create(**_review_fields(revision, uri, digest)),
+        reason="forged",
+        source="me",
+        at=None,
+    )
+    code, document = _commit_and_audit(workdir, capsys, "release")
+    assert document["work_tree"]["status"] == "clean", document["work_tree"]
+    assert code == ExitCode.POLICY_VIOLATION
+    assert document["claims"][0]["support"] == "unsupported"
+    assert _codes(document) == {"SE4005": "error", "SE4013": "error"}
+
+
+def test_a_review_with_its_review_document_passes_release(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Positive control. The document is not signed: see provenance/04_evidence.md."""
+    revision = _project(workdir, "equation_to_code_review", 'reviewers = ["alice"]\n')
+    log = EvidenceLog(workdir)
+    review = {
+        "schema": "ykn-review/1",
+        "claim_id": CLAIM,
+        "kind": "equation_to_code_review",
+        "subject_revision": revision,
+        "reviewer": "alice",
+        "verdict": "pass",
+    }
+    uri, digest = log.write_artifact(json.dumps(review).encode())
+    log.record(
+        Evidence.create(**_review_fields(revision, uri, digest)),
+        reason="reviewed",
+        source="alice",
+        at=None,
+    )
+    code, document = _commit_and_audit(workdir, capsys, "release")
+    assert (code, document["diagnostics"]) == (ExitCode.OK, [])
