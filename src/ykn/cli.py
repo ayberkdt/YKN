@@ -1987,7 +1987,7 @@ def use_utf8_streams() -> None:
     """Write stdout and stderr as UTF-8, whatever the console code page is.
 
     Agents read the output through pipes, where Windows defaults to the ANSI
-    code page (cp1254 for Turkish) and a note holding ``σ`` would crash
+    code page (cp1254 for Turkish) and a note holding a Greek letter would crash
     ``--json``. Streams that already are UTF-8, or that cannot be
     reconfigured (a test capture object), are left alone.
     """
