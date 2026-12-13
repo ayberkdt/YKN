@@ -9,7 +9,8 @@ Enable it with ``-p ykn.evidence.pytest_plugin`` (no installation needed when
       @pytest.mark.ykn_claim(
           "pkg.mod.method#claim",
           kind="code_test",                      # an evidence kind (default)
-          scope={"n": {"interval": [1, 100]}},   # the scope the test covers (default {})
+          scope={"n": {"points": [1, 10, 100]}},  # the values the test ran (default {});
+                                                 # a code_test or benchmark never states a range
           oracle={"kind": "hand_derivation", "revision": "notes-v2"},  # default kind none
       )
 
@@ -61,7 +62,13 @@ from ykn._core.config import ConfigError, ProjectConfig, load_config
 from ykn._core.enums import EvidenceKind
 from ykn._core.errors import EvidenceMismatch, SchemaError
 from ykn.catalog.build import build_catalog, collect_inputs
-from ykn.evidence.records import ORACLE_KINDS, Evidence, validate_evidence
+from ykn.evidence.records import (
+    ORACLE_KINDS,
+    POINT_KINDS,
+    Evidence,
+    ranged_dimensions,
+    validate_evidence,
+)
 from ykn.evidence.runs import ARTIFACT_SCHEMA, map_outcome
 from ykn.evidence.scope import validate_scope
 from ykn.evidence.store import DEFAULT_EVIDENCE_DIR, EvidenceLog
@@ -109,6 +116,13 @@ def parse_marker(args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> ClaimMark:
         validate_scope(scope)
     except ValueError as exc:
         raise MarkerError(f"{MARKER}: invalid scope: {exc}") from None
+    ranged = ranged_dimensions(scope)
+    if kind in POINT_KINDS and ranged:
+        raise MarkerError(
+            f"{MARKER}: a {kind} test covers the values it ran, not a range; "
+            f"scope {ranged} uses interval or quantity (write points or set; "
+            "provenance/04_evidence.md, SSS-PRV-006)"
+        )
     if not isinstance(oracle, Mapping) or set(oracle) - {"kind", "revision", "shared_dependencies"}:
         raise MarkerError(f"{MARKER}: oracle is a mapping with kind, revision, shared_dependencies")
     oracle = {"kind": oracle.get("kind"), "revision": oracle.get("revision"), **oracle}

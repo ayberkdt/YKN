@@ -67,6 +67,7 @@ __all__ = [
     "EVIDENCE_FIELDS",
     "EVIDENCE_REQUIRED",
     "ORACLE_KINDS",
+    "POINT_KINDS",
     "RAN",
     "SCHEMA_VERSION",
     "SUBJECT_KINDS",
@@ -82,6 +83,7 @@ __all__ = [
     "event_schema_problems",
     "evidence_cross_problems",
     "evidence_schema_problems",
+    "ranged_dimensions",
     "validate_claim",
     "validate_event",
     "validate_evidence",
@@ -108,6 +110,11 @@ SUBJECT_KINDS: Final = ("method", "implementation", "output")
 #: Outcomes of a check that actually ran; the schema requires revision, digest,
 #: producer and time for them.
 RAN: Final = frozenset({"pass", "fail", "inconclusive"})
+#: Kinds whose record covers only the values it ran: their scope never holds a range
+#: (``interval`` or ``quantity``), because tested points do not cover an interval
+#: (provenance/04_evidence.md, SSS-PRV-006). The schema enforces it (``allOf``).
+POINT_KINDS: Final = frozenset({"code_test", "benchmark"})
+_RANGES: Final = frozenset({"interval", "quantity"})
 
 EVIDENCE_REQUIRED: Final = (
     "schema_version",
@@ -362,6 +369,31 @@ def _scope_order(out: list[RecordProblem], path: str, scope: object) -> None:
                 out.append(RecordProblem(where, "the version range is empty"))
 
 
+def ranged_dimensions(scope: object) -> list[str]:
+    """The dimensions of ``scope`` constrained by a range (``interval`` or ``quantity``)."""
+    if not isinstance(scope, Mapping):
+        return []
+    return sorted(
+        str(name)
+        for name, constraint in scope.items()
+        if isinstance(constraint, Mapping) and _RANGES & set(constraint)
+    )
+
+
+def _point_scope(out: list[RecordProblem], path: str, kind: object, scope: object) -> None:
+    """A ``code_test`` or ``benchmark`` record states tested points, never a range."""
+    if kind not in POINT_KINDS:
+        return
+    for name in ranged_dimensions(scope):
+        out.append(
+            RecordProblem(
+                f"{path}.{name}",
+                f"a {kind} record covers the values it ran, not a range: "
+                "write points or set, not interval or quantity",
+            )
+        )
+
+
 def _requirement(out: list[RecordProblem], path: str, item: object, depth: int) -> None:
     if depth > MAX_DEPTH:
         out.append(RecordProblem(path, f"requirements nest deeper than {MAX_DEPTH} levels"))
@@ -436,6 +468,7 @@ def evidence_schema_problems(document: object, path: str = "$") -> list[RecordPr
             _string(out, f"{path}.{key}", doc[key], pattern=_DIGEST, nullable=True)
     if "scope" in doc:
         _scope(out, f"{path}.scope", doc["scope"])
+        _point_scope(out, f"{path}.scope", doc.get("kind"), doc["scope"])
     if "oracle" in doc:
         oracle = _object(
             out,

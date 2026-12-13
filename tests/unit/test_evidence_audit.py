@@ -20,6 +20,7 @@ import pytest
 
 from ykn._core.canonical import evidence_id
 from ykn._core.config import load_config
+from ykn._core.errors import SchemaError
 from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.evidence.audit import POLICY_TABLE, AuditReport, run_audit, severity
 from ykn.evidence.records import Evidence, content_id
@@ -427,7 +428,25 @@ def test_state_out_of_scope(tmp_path: Path) -> None:
     report = _audit(root, "release")
     assert _codes(report) == {"SE4003": "error"}
     assert report.claims[0]["origin"] == ["contract", "claim_file"]
-    _record(root, scope={"x": {"interval": [-5, 200]}})
+    # A code_test cannot state the interval either: the record is refused (SSS-PRV-006).
+    with pytest.raises(SchemaError, match="not a range"):
+        _record(root, scope={"x": {"interval": [-5, 200]}})
+    assert _codes(_audit(root, "release")) == {"SE4003": "error"}
+
+
+def test_tested_points_support_a_claim_about_those_points(tmp_path: Path) -> None:
+    root = _project(tmp_path, toml='claims = ["claims/*.json"]\n')
+    (root / "claims").mkdir()
+    claim = {
+        "schema_version": "1.0",
+        "claim_id": CLAIM,
+        "subject": {"kind": "method", "id": METHOD},
+        "proposition": "doubles exactly at the tested points",
+        "scope": {"x": {"points": [1, 2]}},
+        "requirement": {"kind": "code_test"},
+    }
+    (root / "claims" / "double.json").write_text(json.dumps(claim), encoding="utf-8")
+    _record(root, scope={"x": {"points": [1, 2, 3]}})
     assert _support(_audit(root, "release")) == "supported"
 
 

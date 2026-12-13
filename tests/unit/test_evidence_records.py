@@ -164,6 +164,21 @@ EVIDENCE_MUTATIONS: list[tuple[str, Mutation]] = [
         "not run is fine",
         lambda d: d.update(outcome="not_run", artifact_uri=None, artifact_digest=None),
     ),
+    ("code test with points", lambda d: d.update(kind="code_test")),
+    (
+        "code test claiming an interval",
+        lambda d: d.update(kind="code_test", scope={"x": {"interval": [1, 1_000_000_000]}}),
+    ),
+    (
+        "benchmark claiming a quantity range",
+        lambda d: d.update(
+            kind="benchmark", scope={"g": {"quantity": {"interval": [9, 10], "unit": "m/s^2"}}}
+        ),
+    ),
+    (
+        "independent test may state an interval",
+        _set("scope.dimension", {"interval": [1, 6]}),
+    ),
 ]
 
 
@@ -288,6 +303,28 @@ def test_ordered_bounds_and_nonempty_version_ranges() -> None:
     paths = [p.path for p in validate_evidence(body)]
     assert any(p.startswith("$.scope.dimension") for p in paths)
     assert any(p.startswith("$.scope.numpy") for p in paths)
+
+
+@pytest.mark.parametrize("kind", ["code_test", "benchmark"])
+@pytest.mark.parametrize(
+    "constraint",
+    [{"interval": [1, 1_000_000_000]}, {"quantity": {"interval": [9, 10], "unit": "m/s^2"}}],
+)
+def test_point_evidence_cannot_claim_a_range(kind: str, constraint: dict[str, Any]) -> None:
+    """Tested points never cover an interval (SSS-PRV-006), so the record cannot say so."""
+    body = copy.deepcopy(_load("evidence.pass.example.json"))
+    body["kind"] = kind
+    body["scope"]["x"] = constraint
+    body["evidence_id"] = content_id("EV-", body, "evidence_id")
+    problems = validate_evidence(body)
+    assert [p.path for p in problems] == ["$.scope.x"]
+    assert "not a range" in problems[0].message
+    assert list(SCHEMAS["evidence"][0].iter_errors(body))  # the schema agrees
+    with pytest.raises(SchemaError, match="not a range"):
+        Evidence.from_dict(body)
+    body["scope"]["x"] = {"points": [1, 2, 3]}
+    body["evidence_id"] = content_id("EV-", body, "evidence_id")
+    assert validate_evidence(body) == []
 
 
 def test_an_invalid_unit_raises_se4008() -> None:

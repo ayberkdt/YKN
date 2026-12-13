@@ -200,6 +200,28 @@ def test_a_malformed_marker_is_a_test_error(
     assert EvidenceLog(project).read().events == ()
 
 
+@pytest.mark.parametrize(
+    "marker",
+    [
+        "ykn_claim('pkg.arith.double#exact', scope={'x': {'interval': [1, 1000000000]}})",
+        "ykn_claim('pkg.arith.double#exact', kind='benchmark', "
+        "scope={'g': {'quantity': {'interval': [9, 10], 'unit': 'm/s^2'}}})",
+    ],
+)
+def test_a_point_test_cannot_claim_a_range(
+    project: Path, pytester: pytest.Pytester, marker: str
+) -> None:
+    """A test runs at points; a marker that states an interval is a test error, not a record."""
+    (project / "test_claims.py").write_text(
+        f"import pytest\n\n@pytest.mark.{marker}\ndef test_it():\n    assert True\n",
+        encoding="utf-8",
+    )
+    result = pytester.runpytest(*PLUGIN, "--ykn-evidence")
+    result.assert_outcomes(errors=1)
+    result.stdout.fnmatch_lines(["*MarkerError*covers the values it ran, not a range*"])
+    assert EvidenceLog(project).read().events == ()
+
+
 def test_a_claim_on_an_unknown_method_is_not_recorded(
     project: Path, pytester: pytest.Pytester
 ) -> None:

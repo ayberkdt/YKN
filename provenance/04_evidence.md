@@ -60,6 +60,7 @@ Türetim tablosu [veri modelindedir](../architecture/03_data_model.md); çalış
 - MUST: Kanıtın `subject_revision` değeri sorulan uygulama özetinden farklıysa kanıt `stale`dir. Eşdeğerlik ya da aktarım gerekçesi onaylanmadıkça sayılmaz.
 - MUST: Kapsam içerme korumacıdır ve üç değerlidir: `true`, `false`, `unknown`. Yalnızca `true` kanıtı `applicable` yapar.
 - MUST: Sınanmış noktalar sürekli bir aralığı kapsamaz. Aralık kapsamı yalnızca teorem ya da doğrulanmış kapsama (enclosure) kanıtından gelir.
+- MUST: `code_test` ve `benchmark` kaydı yalnızca koştuğu değerleri kapsar: kapsamında `interval` ya da `quantity` bulunamaz. [evidence.schema.json](../schemas/evidence.schema.json), `ykn.evidence.records` doğrulayıcısı ve `ykn_claim` işareti böyle bir kaydı reddeder; noktalar `points` ya da `set` ile yazılır.
 - MUST: Bağımlılık değişikliği, etkisi gösterilene kadar kanıtı bayatlatır ([07_revalidation.md](07_revalidation.md)).
 
 ## Kapsam cebiri

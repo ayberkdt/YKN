@@ -45,6 +45,17 @@
     {
       "if": {"properties": {"trust": {"const": "independently_reviewed"}}},
       "then": {"properties": {"reviewer": {"type": "string"}}}
+    },
+    {
+      "$comment": "A code_test or benchmark record covers the values it ran: no interval or quantity range (SSS-PRV-006).",
+      "if": {"required": ["kind"], "properties": {"kind": {"enum": ["code_test", "benchmark"]}}},
+      "then": {
+        "properties": {
+          "scope": {
+            "additionalProperties": {"not": {"anyOf": [{"required": ["interval"]}, {"required": ["quantity"]}]}}
+          }
+        }
+      }
     }
   ],
   "$defs": {
