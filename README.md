@@ -244,6 +244,7 @@ The design documents are currently written in Turkish. Identifiers, field names,
 | [decisions/ADR-0014-quantity-identity.md](decisions/ADR-0014-quantity-identity.md) | Constraint variables are identified by their declared quantity, not their name (accepted) |
 | [decisions/ADR-0015-verification-coverage.md](decisions/ADR-0015-verification-coverage.md) | Scientific verification coverage: scenarios of a claim's target scope by evidence form, `ykn verification` (accepted) |
 | [decisions/ADR-0016-mutation-adequacy.md](decisions/ADR-0016-mutation-adequacy.md) | Test adequacy by mutating a method in a copy of the project, `ykn verification adequacy` (accepted) |
+| [decisions/ADR-0017-trace-package-versions.md](decisions/ADR-0017-trace-package-versions.md) | Versions of imported distributions in run traces, compared by `trace diff` (proposed, not implemented: needs the owner's call on the tracing layer's `importlib` ban) |
 | [standards/00_rule_index.md](standards/00_rule_index.md) | All SSS rules |
 | [standards/01_python.md](standards/01_python.md) | Code and API |
 | [standards/02_numerics.md](standards/02_numerics.md) | Numerical mathematics |
