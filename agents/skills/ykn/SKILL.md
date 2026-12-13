@@ -34,15 +34,20 @@ instructions file at it (for example an `AGENTS.md` line for Codex).
 | Question | Command | Writes |
 |---|---|---|
 | First look at an unfamiliar repository | `ykn scan [DIR] [--output FILE]` | nothing |
-| Is there a method for this operation? | `ykn method find OPERATION` | nothing |
+| Is there already code for this, in words? | `ykn method search WORD...` (catalogued methods and uncatalogued functions, ranked together; `CODE` hits have no contract) | nothing |
+| Is there a method for this operation? | `ykn method find --operation OP` | nothing |
 | What does a method assume and guarantee? | `ykn method show METHOD_ID` | nothing |
 | What was I doing, what is open? | `ykn memory resume STORE` | nothing |
-| Context for a question, within a token budget | `ykn memory research STORE METHOD... --facet conditions --budget N` | nothing |
+| Context for a question, within a token budget | `ykn memory research STORE METHOD... --facet conditions --budget N`; if the pack has `loss`, the named limitations, equations or claims did not fit: run the `expand` requests before relying on the pack | nothing |
 | Notes on a topic | `ykn search TEXT`, `ykn show NOTE_ID` | nothing |
 
-Search before writing a method (SSS-AGT-002). If `ykn method find` lists a
+Search before writing a method (SSS-AGT-002). Start with `ykn method search`
+in plain words when you do not know the operation's name; it also lists
+functions that exist but were never declared. If `ykn method find` lists a
 method for the same operation, extend or reuse it; a new `method_id` needs a
-stated difference (assumption, precision, backend).
+stated difference (assumption, precision, backend). A `CODE` hit is reused
+only after its contract is declared: it has no stated conditions and no
+evidence.
 
 ## Reason: what follows, what conflicts
 

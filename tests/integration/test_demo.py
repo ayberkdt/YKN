@@ -103,3 +103,15 @@ def test_the_demo_tests_miss_a_wrong_lower_bound(
     assert report["status"] == "complete"
     survived = [m["description"] for m in report["mutants"] if m["result"] == "survived"]
     assert "- -> +" in survived
+
+
+def test_search_finds_the_catalogued_method_and_code_that_is_not(
+    demo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (demo / "src" / "quad" / "extra.py").write_text(
+        'def simpson(f, a, b, n):\n    """Composite Simpson integration."""\n', "utf-8"
+    )
+    assert main(["catalog", "build"]) == ExitCode.OK
+    found = _json(capsys, "method", "search", "composite", "integration")
+    origins = {hit["id"]: hit["origin"] for hit in found["hits"]}
+    assert origins == {"quad.rules.trapezoid": "catalog", "quad.extra.simpson": "code"}

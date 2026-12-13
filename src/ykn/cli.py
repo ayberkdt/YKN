@@ -134,7 +134,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from enum import IntEnum
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePath, PurePosixPath
 from typing import Any, Final, TextIO
 
 from ykn import __version__
@@ -171,6 +171,9 @@ from ykn.catalog.query import (
 )
 from ykn.catalog.questions import DEFAULT_QUESTION_LIMIT, generate_questions, parse_known
 from ykn.catalog.reasoning import Rules, alternatives, assumptions, compose, parse_rules
+from ykn.catalog.search import DEFAULT_RESULTS as SEARCH_DEFAULT_RESULTS
+from ykn.catalog.search import MAX_RESULTS as SEARCH_MAX_RESULTS
+from ykn.catalog.search import search as search_code_and_catalog
 from ykn.catalog.survey import render_text, survey
 from ykn.catalog.workflows import (
     DEFAULT_CANDIDATES_PER_STEP,
@@ -1519,6 +1522,48 @@ def _cmd_method_find(args: argparse.Namespace) -> _Reply:
     return _Reply(ExitCode.OK, payload, lines, warnings, page.next_cursor, catalog.digest)
 
 
+def _cmd_method_search(args: argparse.Namespace) -> _Reply:
+    catalog, warnings = _open_catalog(args)
+    query = " ".join(args.query)
+    config = _config(args)
+    try:
+        inputs = collect_inputs(config, roots=list(catalog.document["settings"]["roots"]))
+    except (ConfigError, OSError) as exc:
+        warnings.append(f"code_unsearched: only the catalog was searched ({exc})")
+        sources: list[tuple[str, str, bytes]] = []
+    else:
+        sources = [
+            (str(PurePath(s.path).as_posix()), str(PurePath(s.root).as_posix()), s.data)
+            for s in inputs.sources
+            if s.data is not None
+        ]
+    found = search_code_and_catalog(catalog.document, sources, query, limit=args.limit)
+    payload = {"command": "method search", "query": query, **found}
+    hits = found["hits"]
+    searched = found["searched"]
+    lines = [
+        f"{len(hits)} of {found.get('total', 0)} match(es) for {' '.join(found['terms']) or '?'}"
+        f" in {searched['catalog']} catalogued method(s) and {searched['code']} other function(s)"
+    ]
+    for hit in hits:
+        if hit["origin"] == "catalog":
+            lines.append(f"  METHOD {hit['id']}  [{hit['operation']}]  {hit['location']}")
+            if hit.get("summary"):
+                lines.append(f"         {hit['summary']}")
+        else:
+            private = ", private" if hit.get("private") else ""
+            lines.append(f"  CODE   {hit['id']}  {hit['location']}  (not catalogued{private})")
+        if hit["missing"]:
+            lines.append(f"         no match for: {', '.join(hit['missing'])}")
+    if not hits:
+        lines.append("  no catalogued method and no function in the source roots matches")
+    lines.append(
+        "a match is text, not evidence; CODE has no contract: run 'ykn method find --operation OP' "
+        "for a METHOD's alternatives, or declare the CODE function before relying on it"
+    )
+    return _Reply(ExitCode.OK, payload, lines, warnings, None, catalog.digest)
+
+
 def _cmd_method_show(args: argparse.Namespace) -> _Reply:
     catalog, warnings = _open_catalog(args)
     sections = [s.strip() for s in args.detail.split(",") if s.strip()]
@@ -1546,6 +1591,12 @@ def _cmd_method_compare(args: argparse.Namespace) -> _Reply:
     for name, diff in found["differences"].items():
         lines.append(f"{name}: {json.dumps(diff, ensure_ascii=False, sort_keys=True)}")
     return _Reply(ExitCode.OK, payload, lines, warnings, None, catalog.digest)
+
+
+def _search_limit(text: str) -> int:
+    if re.fullmatch(r"[0-9]{1,2}", text) is None or not 1 <= int(text) <= SEARCH_MAX_RESULTS:
+        raise argparse.ArgumentTypeError(f"an integer from 1 to {SEARCH_MAX_RESULTS}")
+    return int(text)
 
 
 def _find_limit(text: str) -> int:
@@ -2776,6 +2827,22 @@ def build_parser() -> argparse.ArgumentParser:
     config_option(sub)
     rebuild_option(sub)
     plain(sub, "method find", _cmd_method_find)
+    text = (
+        "catalogued methods and uncatalogued functions matching words, ranked together "
+        "(a match is text, not evidence)"
+    )
+    sub = actions.add_parser("search", help=text, description=text)
+    sub.add_argument("query", nargs="+", metavar="WORD", help="words, identifiers or both")
+    sub.add_argument(
+        "--limit",
+        type=_search_limit,
+        default=SEARCH_DEFAULT_RESULTS,
+        help=f"matches, 1 to {SEARCH_MAX_RESULTS} (default: {SEARCH_DEFAULT_RESULTS})",
+    )
+    catalog_option(sub, "catalog file")
+    config_option(sub)
+    rebuild_option(sub)
+    plain(sub, "method search", _cmd_method_search)
     text = "one method's contract, section by section"
     sub = actions.add_parser("show", help=text, description=text)
     sub.add_argument("id", metavar="METHOD_ID")
