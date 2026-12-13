@@ -148,7 +148,7 @@ Aşağıdaki gözlemlerden biri yapılırsa ilgili iş durdurulur ya da kapsamı
 
 "Yüksek", "çoğu" ve "makul" eşikleri ilgili iş paketi başlamadan önce sayıyla yazılır; sonuç görüldükten sonra belirlenmez.
 
-**P4.2 için ilk gerçek ölçüm (13 Aralık 2026).** [Uncertis iz pilotu](adoption/uncertis_trace.md) açık çizgeyi bir Uncertis hesabında kurdu: çıktılar bit düzeyinde aynı kaldı, ek yük gürültüden ayrılmadı, akış 27 satırdan 63 satıra çıktı. Yedi çıktının hiçbirinin izi eksiksiz değildi (kütüphane içi çağrılar görünmüyor) ve etki çözümlemesinde kaçırmayı önleyen iz değil, elle yazılmış `x_dependency_files` listeleriydi. "Kullanılamayacak kadar zahmetli" için önceden yazılmış sayısal eşik olmadığından durdurma ölçütü **karar verilemez** durumdadır; eşik bu ölçüme bakmadan, depo sahibince bir ADR'de yazılmalıdır.
+**P4.2 için ilk gerçek ölçüm (13 Aralık 2026).** [Uncertis iz pilotu](adoption/uncertis_trace.md) açık çizgeyi bir Uncertis hesabında kurdu: çıktılar bit düzeyinde aynı kaldı, ek yük gürültüden ayrılmadı, akış 27 satırdan 63 satıra çıktı. Yedi çıktının hiçbirinin izi eksiksiz değildi (kütüphane içi çağrılar görünmüyordu; aynı gün eklenen `observe_calls` bunları ek yükü gürültü içinde kalarak adlandırıyor, ama izi eksiksiz yapmıyor) ve etki çözümlemesinde kaçırmayı önleyen iz değil, elle yazılmış `x_dependency_files` listeleriydi. "Kullanılamayacak kadar zahmetli" için önceden yazılmış sayısal eşik olmadığından durdurma ölçütü **karar verilemez** durumdadır; eşik bu ölçüme bakmadan, depo sahibince bir ADR'de yazılmalıdır.
 
 ## İlk sürüm ve ertelenenler
 
