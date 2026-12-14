@@ -60,7 +60,7 @@ Kusur ölçümden sonra düzeltildi:
 - metni değiştirmeyen aday mutant sayılmaz;
 - regresyon testi: `test_a_zero_float_is_nudged_and_no_mutant_leaves_the_code_unchanged`.
 
-Yukarıdaki tablo düzeltmeden önceki araçla alındı ve değiştirilmedi. Düzeltilmiş araçla yeniden koşulmadı.
+Yukarıdaki tablo düzeltmeden önceki araçla alındı ve değiştirilmedi. Etkilenen iki yöntem düzeltilmiş araçla aşağıda yeniden koşuldu.
 
 ### Sahibin incelemesini bekleyen hayatta kalanlar
 
@@ -79,6 +79,25 @@ Bu mutantların gerçek bir test boşluğu mu, yoksa eşdeğer mutant mı olduğ
 | `positive_cubature_transform` | M002 | 1574 | sabit `0 -> 1` |
 | `positive_gaussian_rule` | M000 | 1423 | sabit `5 -> 6` |
 
+### Düzeltilmiş araçla yeniden koşu (14 Aralık 2026)
+
+Sıfır sabit kusurunun etkilediği iki yöntem, düzeltilmiş araçla ve aynı ayarlarla yeniden koşuldu (`--max-mutants 10 --timeout 600`; `demo` dalı, `src/ykn` bbe6a8a ile aynı). Ek olarak `--sensitivity` açıktı. Kopya `.venv/uncertis`'in yeni bir kopyasıydı; `src/` özeti koşudan önce ve sonra aynı. Test dosyaları protokoldeki kurala göre seçildi: `tests/test_measurement_directional_cubature.py` ve `tests/test_aerospace_orbit_uncertainty.py`. Yukarıdaki tablo değiştirilmedi; bu koşu ayrı kayıttır. Bağımsız değildir.
+
+| Yöntem | Durum | Koşulan | Öldü | Hayatta |
+|---|---|---:|---:|---:|
+| `directional_cubature_transform` | `complete` | 10 | 7 | 3 |
+| `semi_major_axis_gradient` | `partial` | 10 | 9 | 1 |
+
+Eski koşudaki üç boş "mutant"ın yerini gerçek değişiklikler aldı:
+
+| Yöntem | Mutant | Satır | Değişiklik | Sonuç | Duyarlılık |
+|---|---|---:|---|---|---|
+| `directional_cubature_transform` | M007 | 428 | `0.0 -> 0.001` (`all(c == 0.0 ...)` sıfır gradyan denetimi) | hayatta | `0.01` ve `0.1` de hayatta |
+| `semi_major_axis_gradient` | M006 | 92 | `0.0 -> 0.001` (`mu <= 0.0` denetimi) | hayatta | `0.01` ve `0.1` de hayatta |
+| `semi_major_axis_gradient` | M009 | 95 | `0.0 -> 0.001` | öldü | — |
+
+`directional_cubature_transform` M000 (`15 -> 16`) ve M009 (`0 -> 1`) yine hayatta kaldı; ikisi yukarıdaki inceleme tablosunda zaten var. Yeni iki hayatta kalan (M007 satır 428, M006 satır 92) da sahibin incelemesine eklenir. Birinin sıfır gradyanı, ötekinin sıfır ya da negatif `mu` değerini reddeden bir giriş denetiminde olması bir gözlemdir, eşdeğerlik yargısı değildir (SSS-AGT-004). Ham çıktı bu makinede, depo dışında kaldı.
+
 ## Ölçümden sonra
 
 Ölçümden sonra `verification plan` aynı kopyada koşuldu. 11 adımın hepsi "NEW EVIDENCE" diyordu. Oysa `explain`'e göre 10 iddianın gerekli türden kaydı vardı ve yalnızca `stale` idi.
@@ -94,4 +113,4 @@ Bu mutantların gerçek bir test boşluğu mu, yoksa eşdeğer mutant mı olduğ
 
 - **implemented:** Araç bu projede çalıştı. `src/` değişmedi ve her koşu tanımlı bir durumla bitti.
 - **not validated:** `coverage`'ın audit'e bilgi kattığı. Kural uygulanamadı, çünkü hiçbir iddia `supported` değil.
-- **pending:** Yeterlilik ölçümü 10 hayatta kalan mutantı sahibin incelemesine bıraktı. Ölçüm aracın kendi kusurunu da buldu; kusur düzeltildi.
+- **pending:** Yeterlilik ölçümü 10 hayatta kalan mutantı sahibin incelemesine bıraktı. Ölçüm aracın kendi kusurunu da buldu; kusur düzeltildi. Düzeltilmiş araçla yeniden koşu iki yeni hayatta kalan ekledi (yukarıda); toplam 12.
