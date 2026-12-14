@@ -47,7 +47,7 @@ Bir dış değerlendirme F0 acil sorunlarını, P0–P6 geliştirmelerini ve ür
 | F3 Doğrulama çizgesi | implemented | `ykn verification graph [--dot]`: yöntem, iddia, senaryo, kayıt; `asserts`, `targets`, `covers`, `contradicts`, `may_cover`, `supports_method`. Yeniden doğrulama çizgesi (`experimental/graph.py`) ayrı kaldı |
 | F4 Boşluk keşfi | implemented | Kısmen: `ykn verification gaps` kanıt boşlukları (eksik senaryo, belirsiz uygulanabilirlik, çelişen kanıt, hedef kapsamı yok); `ykn scan` depo ve kaynakça boşluğu; literatür boşluğu iddia edilmez |
 | F5 Akıllı test planlama | implemented | `ykn verification plan`: boşluktan adıma (başarısızlığı incele, kapsamı yaz, yeni kanıt, inceleme); senaryolar en az kapsama birleştirilir, aralığa genişletilmez. `design plan` (bilgi kazancı/maliyet) ayrı; ikisi bağlanmadı, sonsal güncelleme yok |
-| F6 `ykn verification ...` arayüzü | implemented | `coverage`, `gaps`, `matrix`, `explain`, `plan`, `graph`, `adequacy`; hepsi `--json` |
+| F6 `ykn verification ...` arayüzü | implemented | `coverage`, `gaps`, `matrix`, `explain`, `plan`, `graph`, `adequacy`, `assertable`; hepsi `--json` |
 | E1-G Geniş kör deney | pending | [Protokol](research/05_blind_experiment_protocol.md) sonuçlardan önce yazıldı: en az 100 yeni soru, 3 tekrar, rol ayrımı; [çözümleyici](benchmarks/blind_analysis.py) sınandı. Soruları ve anahtarları sahip ya da bağımsız biri yazar |
 | F7 Gerçek deney (Uncertis, Toporlogy) | pending | Uncertis: protokol sonuçlardan önce sabitlendi (8fdb700), [sonuçlar](adoption/uncertis_verification_results.md): araç çalıştı, `src/` değişmedi; 11 iddianın hepsi `unsupported` (kanıt `stale`), bu yüzden bilgi kuralı uygulanamadı; 10 hayatta kalan mutant sahibin incelemesinde; ölçüm sıfır ondalık sabitte araç kusuru buldu, düzeltildi. Bağımsız değil. Toporlogy kaynağı bu makinede yok |
 
@@ -62,6 +62,28 @@ Bir dış değerlendirme F0 acil sorunlarını, P0–P6 geliştirmelerini ve ür
 | `compose` 4096 atamanın üstünde kesin `fail` | verified in scope | Üçüncü inceleme: benzer adaylar birleşir, sınırda çakışma `unknown` (`test_a_search_cut_short_never_reports_a_failure_it_did_not_find`); z3 ile tam çözüm yapılmadı |
 | Kanarya zaman aşımı `complete` | verified in scope | Üçüncü inceleme: `canary_inconclusive` (`test_a_canary_that_times_out_measures_nothing`) |
 | Eski `focused_replay.py` bütçe argümanı vermiyor | verified in scope | Sahibin kararıyla odaklı kola çalışmanın bütçesi (3200) verilir, E1 kuralı korunur (`test_focused_replay_budget.py`); kayıtlı çalışmanın betik özeti artık eşleşmez |
+
+## Gece çalışması (14 Aralık 2026)
+
+Sahibin altı maddelik listesi ve [Aralık literatür taraması](research/04_literature_2026-12.md). Değişiklikler `demo` dalında; ölçümler tek bir Windows makinesinde, Uncertis ağacının kopyasında (1084 dosya) alındı.
+
+| Madde | Durum | Kanıt ya da açık koşul |
+|---|---|---|
+| Adaptif bağlam genişletme | verified in scope | Kesilen her yöntem için `expand` isteği aynı anlık görüntüye bağlı; isteği izlemek kısıtlamayı geri getirir (`native/tests/test_linked.py::test_research_names_lost_science_and_how_to_get_it_back`) |
+| Bilimsel bilgi kaybı denetimi | verified in scope | Paketin `loss` alanı düşen koşul, sınırlama, denklem ve iddiayı adıyla verir ve gönderilen metne karşı denetlenir (aynı test; F0-2 satırı) |
+| Hibrit kaynak araması | implemented | `ykn method search`: katalogdaki yöntemler ve katalogda olmayan fonksiyonlar BM25 ile birlikte sıralanır; katalogda olmayan sonuç `CODE` diye işaretlenir, kanıt sayılmaz (`tests/unit/test_search.py`). Ajanın daha az yeniden yazdığı ölçülmedi (E1-G) |
+| Yanıt öncesi kanıt yeterliliği | verified in scope | `ykn verification assertable`: yalnızca `established` ve `established_here` 0 ile çıkar; herhangi bir audit hatası izni kaldırır ([ADR-0015](decisions/ADR-0015-verification-coverage.md) eki; `tests/unit/test_assertion.py`, `test_the_answer_gate_allows_only_what_the_records_show`) |
+| Artımlı katalog güncelleme | verified in scope | Kullanıcı düzeyinde tarama önbelleği, anahtarında yorumlayıcı ve tarayıcı özeti; katalog önbellekle ve önbelleksiz bayt bayt aynı (`tests/unit/test_scan_cache.py`, [ADR-0003](decisions/ADR-0003-catalog-storage.md) eki, önerildi). Süre (süreç CPU, üç koşunun ortancası): sıcak derleme 9,5 → 6,5 s, `method search` 34,1 → 10,6 s |
+| Daha geniş kör deney | pending | [Protokol](research/05_blind_experiment_protocol.md) ve [çözümleyici](benchmarks/blind_analysis.py) hazır; sorular ve anahtarlar sahipte ya da bağımsız bir kişide (SSS-AGT-004) |
+| Test duyarlılığı (literatürden) | implemented | `adequacy --sensitivity`: hayatta kalan ondalık sabit mutantı %1 ve %10 kaydırılarak yeniden denenir; demoda testler `0.5 -> 0.55`'i görür, `0.505`'i görmez ([ADR-0016](decisions/ADR-0016-mutation-adequacy.md) eki, önerildi) |
+| Kütüphane sürümleri izde | pending | [ADR-0017](decisions/ADR-0017-trace-package-versions.md) önerildi; izleme katmanının `importlib` yasağı yüzünden sahibin kararını bekliyor |
+
+Bağımsız inceleme (aynı gece, ayrı bir ajan; aynı modelin iki örneği bağımsız matematiksel kanıt değildir):
+
+| Bulgu | Durum | Kanıt |
+|---|---|---|
+| `assertable` audit hatasında izin veriyordu | verified in scope | Okunamayan başarısız olay düşüyor, kapı 0 veriyordu; artık 1 (`test_the_answer_gate_allows_only_what_the_records_show`) |
+| Önbellek anahtarında yorumlayıcı yoktu | verified in scope | 3.14 taraması 3.12'de yeniden kullanılıyordu (`test_another_python_does_not_reuse_a_scan`) |
 
 ## Fazlar
 
