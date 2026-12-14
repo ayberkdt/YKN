@@ -270,7 +270,9 @@ def _bindings(body: list[ast.stmt]) -> list[str]:
     return found
 
 
-def _rebound(tree: ast.Module, known: set[str], bound: list[str] | None = None) -> set[str]:
+def _rebound(
+    tree: ast.Module, known: set[str], bound: list[str] | None = None, *, text: str | None = None
+) -> set[str]:
     """Known decorator or module names that no longer provably refer to the shim.
 
     The shim import is the one expected module-level binding of each name; any
@@ -285,6 +287,10 @@ def _rebound(tree: ast.Module, known: set[str], bound: list[str] | None = None) 
     suspect = {name for name in known if bound.count(name) != 1}
     if "*" in bound:
         suspect |= known  # a star import may rebind anything
+    if text is not None and "global" not in text and "nonlocal" not in text:
+        # Only the ASCII keywords parse to these statements (another spelling is a syntax
+        # error), so without them in the text there is none; the walk is most of a scan.
+        return suspect
     for node in ast.walk(tree):
         if isinstance(node, (ast.Global, ast.Nonlocal)):
             suspect |= known & set(node.names)
@@ -491,7 +497,9 @@ def scan_module(
 
     module_bound = bindings(tree.body)
     untrusted = (
-        _rebound(tree, known, module_bound) | _escaped(tree, names.modules) | names.conditional
+        _rebound(tree, known, module_bound, text=text)
+        | _escaped(tree, names.modules)
+        | names.conditional
     )
     all_status, all_names = _all_names(tree, module_bound)
     records: list[dict[str, Any]] = []

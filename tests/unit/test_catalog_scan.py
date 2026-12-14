@@ -115,6 +115,30 @@ def test_scanner_does_not_trust_rebound_decorator_names() -> None:
     assert records["c"]["declarations"][0]["decorator"] == "scientific_method"
 
 
+@pytest.mark.parametrize(
+    "rebind",
+    [
+        "def g():\n    global source\n    source = print",
+        "def g():\n    source = 1\n    def h():\n        nonlocal source\n        source = print",
+    ],
+)
+def test_a_global_or_nonlocal_statement_makes_the_name_untrusted(rebind: str) -> None:
+    # nonlocal names a function's local here, not the import: untrusted all the same,
+    # since the scanner does not resolve scopes
+    text = f"from scimeta import source\n{rebind}\n@source('REF-X', where='eq. 1')\ndef f(): ...\n"
+    record = next(r for r in scan_source(text, "m.py") if r["symbol"] == "f")
+    assert (record["status"], record["code"]) == ("unsupported", "SE3002")
+
+
+def test_the_words_global_and_nonlocal_outside_code_rebind_nothing() -> None:
+    text = (
+        "from scimeta import source\n# global source\nNOTE = 'nonlocal source'\n"
+        "@source('REF-X', where='eq. 1')\ndef f(): ...\n"
+    )
+    record = next(r for r in scan_source(text, "m.py") if r["symbol"] == "f")
+    assert record["status"] == "extracted"
+
+
 def test_local_names_in_function_bodies_do_not_shadow() -> None:
     text = (
         "from scimeta import source\n"
