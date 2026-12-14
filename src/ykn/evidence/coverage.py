@@ -633,7 +633,14 @@ def assertion(row: Mapping[str, Any], at: Mapping[str, Any]) -> dict[str, Any]:
             inside.append(item)
             continue
         restricted = {n: item["scenario"][n] for n in request if n in item["scenario"]}
-        verdict = contains(restricted, request) if len(restricted) == len(request) else "unknown"
+        try:
+            verdict = (
+                contains(restricted, request) if len(restricted) == len(request) else "unknown"
+            )
+        except ValueError as exc:  # NaN, infinity, a list or a boolean where numbers are listed
+            reasons.append(f"the value at {where} cannot be compared: {exc}")
+            maybe = True
+            break
         if verdict == "true":
             inside.append(item)
         elif verdict == "unknown":
@@ -642,7 +649,7 @@ def assertion(row: Mapping[str, Any], at: Mapping[str, Any]) -> dict[str, Any]:
         reasons.append("the target scope does not mention " + ", ".join(silent))
     statuses = [s["status"] for s in inside]
     stale = sorted({e for s in inside for e in s.get("stale", [])})
-    if not inside and not maybe and not silent and request:
+    if not inside and not maybe and not silent and request and row.get("scenarios"):
         verdict = "outside_target"
         reasons.append(
             f"no scenario of the target {json.dumps(target, sort_keys=True)} is at {where}"

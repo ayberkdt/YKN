@@ -135,7 +135,10 @@ def test_the_answer_gate_allows_only_what_the_records_show(
     broken = demo / ".science" / "evidence" / "events" / "EE-0000000000000001.json"
     broken.write_text('{"outcome": "fail"}', encoding="utf-8")
     assert main([*gate, "--at", "integrand=sin", "--at", "n=8"]) == ExitCode.POLICY_VIOLATION
-    assert "the audit reports" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "the audit reports" in out
+    assert "[established" not in out  # no answer line claims more than the gate allows
+    assert [line for line in out.splitlines()[1:] if len(line) > 80] == []
     broken.unlink()
     assert main([*gate, "--at", "n=8", "--at", "n=64"]) != ExitCode.OK
     assert "more than once" in capsys.readouterr().err

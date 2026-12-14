@@ -90,22 +90,29 @@ def test_another_python_does_not_reuse_a_scan(
 def test_old_entries_are_pruned_at_most_once_a_day(tmp_path: Path) -> None:
     cache = FileScanCache(tmp_path)
     old = time.time() - PRUNE_AFTER_SECONDS - 60
-    files = [
-        tmp_path / "ab" / "ab01.json",
-        tmp_path / "cd" / "cd02.json",
-        tmp_path / "ab" / "x.tmp",
+    first, second = "ab" + "0" * 62, "cd" + "1" * 62
+    ours = [tmp_path / "ab" / f"{first}.json", tmp_path / "cd" / f"{second}.json"]
+    stray = tmp_path / "ab" / "tmpx1y2.tmp"
+    # found in review: a directory chosen with YKN_SCAN_CACHE may hold other files
+    others = [
+        tmp_path / "ab" / "settings.json",  # not a key
+        tmp_path / "ab" / f"{second}.json",  # a key in the wrong shard
+        tmp_path / "db" / "package.json",  # not a hex shard
+        tmp_path / "ab" / "notes.txt",
     ]
-    for file in files:
+    for file in [*ours, stray, *others]:
         file.parent.mkdir(exist_ok=True)
         file.write_text("{}", encoding="utf-8")
-    (tmp_path / "ab" / "keep.txt").write_text("", encoding="utf-8")  # not ours: left alone
-    for file in (files[0], files[2], tmp_path / "ab" / "keep.txt"):
+    for file in (ours[0], stray, *others):
         os.utime(file, (old, old))
     assert cache.prune() == 2  # the old entry and the stray temporary file
-    assert sorted(tmp_path.glob("*/*")) == sorted([files[1], tmp_path / "ab" / "keep.txt"])
-    os.utime(files[1], (old, old))
+    assert all(f.exists() for f in [ours[1], *others])
+    assert not ours[0].exists()
+    assert not stray.exists()
+    os.utime(ours[1], (old, old))
     assert cache.prune() == 0  # pruned less than a day ago
     assert cache.prune(now=time.time() + 2 * 24 * 3600) == 1
+    assert all(f.exists() for f in others)
     assert FileScanCache(tmp_path / "absent").prune() == 0
 
 

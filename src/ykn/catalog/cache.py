@@ -44,6 +44,15 @@ _DOC_FORMAT: Final = "ykn-search-doc/1"
 PRUNE_AFTER_SECONDS: Final = 30 * 24 * 3600
 _PRUNE_EVERY_SECONDS: Final = 24 * 3600
 _PRUNE_MARK: Final = "last-prune"
+_HEX: Final = frozenset("0123456789abcdef")
+
+
+def _ours(shard: str, name: str) -> bool:
+    """A file this cache wrote: ``<64 hex>.json`` in its shard, or a ``tmp*.tmp`` of mkstemp."""
+    if name.endswith(".json"):
+        key = name[: -len(".json")]
+        return len(key) == 64 and set(key) <= _HEX and key.startswith(shard)
+    return name.startswith("tmp") and name.endswith(".tmp")
 
 
 class ScanCache(Protocol):
@@ -136,6 +145,10 @@ class FileScanCache:
     def prune(self, *, now: float | None = None, max_age: float = PRUNE_AFTER_SECONDS) -> int:
         """Remove entries (and stray temporary files) older than ``max_age`` seconds.
 
+        Only files this cache writes are touched (a key-named ``.json`` in its two-hex-digit
+        shard, a ``tmp*.tmp``), so a directory chosen with ``YKN_SCAN_CACHE`` that holds
+        other files loses none of them; symbolic links to shards are not followed.
+
         Runs at most once a day, recorded by the modification time of a mark file; returns
         how many files it removed. An entry of a file that did not change in the meantime is
         removed too and costs one scan when next needed.
@@ -149,15 +162,19 @@ class FileScanCache:
             pass  # no mark yet: prune now
         removed = 0
         try:
-            shards = [d for d in self.directory.iterdir() if d.is_dir() and len(d.name) == 2]
+            shards = [
+                d
+                for d in self.directory.iterdir()
+                if len(d.name) == 2 and set(d.name) <= _HEX and d.is_dir() and not d.is_symlink()
+            ]
         except OSError:
             return 0  # no cache yet
         for shard in shards:
             with contextlib.suppress(OSError):
                 for entry in shard.iterdir():
                     with contextlib.suppress(OSError):
-                        if entry.suffix not in (".json", ".tmp"):
-                            continue
+                        if not _ours(shard.name, entry.name):
+                            continue  # not written by this cache: never removed
                         if now - entry.stat().st_mtime > max_age:
                             entry.unlink()
                             removed += 1

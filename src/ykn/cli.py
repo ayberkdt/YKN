@@ -1208,15 +1208,24 @@ def _cmd_verification_assertable(args: argparse.Namespace) -> _Reply:
         answers.append(assertion(row, read_at(row.get("target") or {}, raw)))
     # A record the audit cannot read is not counted, and it may be the one that failed here:
     # with any audit error nothing is established.
+    if errors:
+        for answer in answers:
+            if answer["may_assert"]:
+                answer["verdict"] = "not_established"
+                answer["may_assert"] = False
+                answer["reasons"].append("the audit reports error(s)")
+                answer["say"] = (
+                    f"{answer['claim_id']} is not established while the audit reports errors."
+                )
     allowed = not errors and all(a["may_assert"] for a in answers)
     lines = []
     for answer in answers:
         lines.append(f"[{answer['verdict'].replace('_', ' ')}] {answer['say']}")
     if errors:
-        lines.append(
-            f"the audit reports {len(errors)} error(s), first: {errors[0]}; "
-            "an unreadable record may be a failure here (run 'ykn evidence audit')"
-        )
+        lines.append(f"the audit reports {len(errors)} error(s); an unreadable record")
+        lines.append("may be a failure here. run 'ykn evidence audit'; the first error:")
+        first = errors[0] if len(errors[0]) <= 78 else errors[0][:75] + "..."
+        lines.append(f"  {first}")  # in full under audit_errors (--json)
     lines.append(
         "state no more than the line above says"
         if allowed

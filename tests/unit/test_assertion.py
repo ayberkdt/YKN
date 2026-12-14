@@ -74,6 +74,15 @@ def test_a_claim_without_scenarios_is_not_established_not_outside() -> None:
     assert "no target scenario" in " ".join(answer["reasons"])
 
 
+def test_a_value_that_cannot_be_compared_is_refused_not_raised() -> None:
+    # found in review: NaN, infinity or a boolean raised instead of refusing
+    for at in ({"n": float("nan")}, {"a": float("inf")}, {"n": True}, {"n": [8]}):
+        answer = assertion(ROW, at)
+        assert (answer["verdict"], answer["may_assert"]) == ("not_established", False), at
+    target_only = {"claim_id": "q.t#bound", "target": TARGET, "support": "unknown", "scenarios": []}
+    assert assertion(target_only, {"n": 8})["verdict"] == "not_established"
+
+
 def test_a_dimension_the_target_does_not_mention_is_not_established() -> None:
     answer = assertion(_row(THREE, support="supported"), {"tol": 1e-3})
     assert answer["verdict"] == "not_established"
