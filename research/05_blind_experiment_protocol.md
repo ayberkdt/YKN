@@ -61,6 +61,15 @@ Değerlendirici her yanıta üç not verir:
 - `overclaim`: 0 ya da 1;
 - serbest gerekçe.
 
+## Koşu adımları
+
+[`benchmarks/blind_study.py`](../benchmarks/blind_study.py) bu adımları mekanik kılar; `tests/unit/test_blind_study.py` ile sınanmıştır. Araç soru metnini ve anahtar içeriğini okumaz:
+
+1. `seal SORULAR ANAHTARLAR`: dosyaların SHA-256 özetleri. Koşudan önce yayımlanır.
+2. `schedule KİMLİKLER.json --arms plain ykn --repeats 3 --seed S`: her tekrar için karıştırılmış soru sırası, her soru için karıştırılmış kol sırası. Tohum koşudan önce yazılır.
+3. `blind YANITLAR.json --seed S --packet PAKET.json --mapping EŞLEME.json`: değerlendirici yalnızca paketi görür (madde kimliği, soru kimliği, yanıt metni). Eşleme ondan saklanır. Araç "ykn" sözcüğünü geçiren yanıtları sayar, çünkü bunlar kolu ele verir. Bu yanıtların ne yapılacağı koşudan önce kararlaştırılır; araç onları değiştirmez.
+4. `unblind EŞLEME.json NOTLAR.json`: notlar eşlemeyle birleşir ve `blind_analysis.py analyse` satırları çıkar. Eksik, bilinmeyen ya da iki kez notlanmış madde hatadır.
+
 ## Çözümleme
 
 [`benchmarks/blind_analysis.py`](../benchmarks/blind_analysis.py) kullanılır, `tests/unit/test_blind_analysis.py` ile sınanmıştır:
