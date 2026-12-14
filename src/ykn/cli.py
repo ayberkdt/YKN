@@ -924,7 +924,11 @@ def _collect(config: ProjectConfig, roots: Sequence[str] | None) -> Any:
 def _scan_cache() -> FileScanCache | None:
     """The user's scan cache (``$YKN_SCAN_CACHE``; ``off`` disables it), never the project's."""
     directory = default_scan_cache()
-    return FileScanCache(directory) if directory is not None else None
+    if directory is None:
+        return None
+    cache = FileScanCache(directory)
+    cache.prune()  # at most once a day; keeps the directory from growing without bound
+    return cache
 
 
 def _build(config: ProjectConfig, inputs: Any, cache: FileScanCache | None = None) -> Any:

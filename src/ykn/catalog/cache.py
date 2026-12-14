@@ -14,6 +14,10 @@ The cache lives in the user's cache directory, never in the project. A repositor
 (SSS-AGT-005): a cache shipped inside one could carry records its sources do not declare and
 defeat the rebuild check that compares the catalog against a fresh build. An entry that does
 not read back as the shape a scan returns is ignored and the file is scanned again.
+
+Every changed file adds an entry, so the directory would only grow: :meth:`FileScanCache.prune`
+removes entries not written for 30 days, at most once a day. The directory may also be
+deleted at any time; the next build scans every file again.
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Final, Protocol
@@ -35,6 +40,10 @@ from ykn.catalog.scan import ModuleScan
 CACHE_ENV: Final = "YKN_SCAN_CACHE"
 _FORMAT: Final = "ykn-scan-cache/1"
 _DOC_FORMAT: Final = "ykn-search-doc/1"
+#: An entry not written for this long is removed by :meth:`FileScanCache.prune`.
+PRUNE_AFTER_SECONDS: Final = 30 * 24 * 3600
+_PRUNE_EVERY_SECONDS: Final = 24 * 3600
+_PRUNE_MARK: Final = "last-prune"
 
 
 class ScanCache(Protocol):
@@ -123,6 +132,39 @@ class FileScanCache:
 
     def _file(self, key: str) -> Path:
         return self.directory / key[:2] / f"{key}.json"
+
+    def prune(self, *, now: float | None = None, max_age: float = PRUNE_AFTER_SECONDS) -> int:
+        """Remove entries (and stray temporary files) older than ``max_age`` seconds.
+
+        Runs at most once a day, recorded by the modification time of a mark file; returns
+        how many files it removed. An entry of a file that did not change in the meantime is
+        removed too and costs one scan when next needed.
+        """
+        now = time.time() if now is None else now
+        mark = self.directory / _PRUNE_MARK
+        try:
+            if now - mark.stat().st_mtime < _PRUNE_EVERY_SECONDS:
+                return 0
+        except OSError:
+            pass  # no mark yet: prune now
+        removed = 0
+        try:
+            shards = [d for d in self.directory.iterdir() if d.is_dir() and len(d.name) == 2]
+        except OSError:
+            return 0  # no cache yet
+        for shard in shards:
+            with contextlib.suppress(OSError):
+                for entry in shard.iterdir():
+                    with contextlib.suppress(OSError):
+                        if entry.suffix not in (".json", ".tmp"):
+                            continue
+                        if now - entry.stat().st_mtime > max_age:
+                            entry.unlink()
+                            removed += 1
+        with contextlib.suppress(OSError):
+            mark.touch()
+            os.utime(mark, (now, now))
+        return removed
 
     def _read(self, key: str) -> Any:
         try:

@@ -3,12 +3,20 @@
 from __future__ import annotations
 
 import json
+import os
+import time
 from pathlib import Path
 
 import pytest
 
 from ykn.catalog.build import SourceFile, build_catalog
-from ykn.catalog.cache import FileScanCache, default_directory, scan_key, scanner_digest
+from ykn.catalog.cache import (
+    PRUNE_AFTER_SECONDS,
+    FileScanCache,
+    default_directory,
+    scan_key,
+    scanner_digest,
+)
 from ykn.cli import ExitCode, main
 
 MODULE = b"""from ykn import scientific_method
@@ -77,6 +85,28 @@ def test_another_python_does_not_reuse_a_scan(
     monkeypatch.setattr("ykn.catalog.cache.interpreter", lambda: "cpython-9.99")
     build_catalog(_sources(), settings=SETTINGS, cache=cache)
     assert (cache.hits, cache.misses) == (0, 2)
+
+
+def test_old_entries_are_pruned_at_most_once_a_day(tmp_path: Path) -> None:
+    cache = FileScanCache(tmp_path)
+    old = time.time() - PRUNE_AFTER_SECONDS - 60
+    files = [
+        tmp_path / "ab" / "ab01.json",
+        tmp_path / "cd" / "cd02.json",
+        tmp_path / "ab" / "x.tmp",
+    ]
+    for file in files:
+        file.parent.mkdir(exist_ok=True)
+        file.write_text("{}", encoding="utf-8")
+    (tmp_path / "ab" / "keep.txt").write_text("", encoding="utf-8")  # not ours: left alone
+    for file in (files[0], files[2], tmp_path / "ab" / "keep.txt"):
+        os.utime(file, (old, old))
+    assert cache.prune() == 2  # the old entry and the stray temporary file
+    assert sorted(tmp_path.glob("*/*")) == sorted([files[1], tmp_path / "ab" / "keep.txt"])
+    os.utime(files[1], (old, old))
+    assert cache.prune() == 0  # pruned less than a day ago
+    assert cache.prune(now=time.time() + 2 * 24 * 3600) == 1
+    assert FileScanCache(tmp_path / "absent").prune() == 0
 
 
 def test_a_damaged_entry_is_ignored_not_trusted(tmp_path: Path) -> None:
