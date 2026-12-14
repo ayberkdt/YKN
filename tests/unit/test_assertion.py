@@ -59,6 +59,14 @@ def test_a_case_outside_the_target_is_an_extrapolation_not_a_gap() -> None:
     assert assertion(ROW, {"a": 2})["verdict"] == "outside_target"
 
 
+def test_a_claim_without_scenarios_is_not_established_not_outside() -> None:
+    # found in review: with nothing asked, an empty target was reported as an extrapolation
+    empty = {"claim_id": "q.t#bound", "target": {}, "support": "unknown", "scenarios": []}
+    answer = assertion(empty, {})
+    assert (answer["verdict"], answer["may_assert"]) == ("not_established", False)
+    assert "no target scenario" in " ".join(answer["reasons"])
+
+
 def test_a_dimension_the_target_does_not_mention_is_not_established() -> None:
     answer = assertion(_row(THREE, support="supported"), {"tol": 1e-3})
     assert answer["verdict"] == "not_established"

@@ -621,7 +621,7 @@ def assertion(row: Mapping[str, Any], at: Mapping[str, Any]) -> dict[str, Any]:
         reasons.append("the target scope does not mention " + ", ".join(silent))
     statuses = [s["status"] for s in inside]
     stale = sorted({e for s in inside for e in s.get("stale", [])})
-    if not inside and not maybe and not silent:
+    if not inside and not maybe and not silent and request:
         verdict = "outside_target"
         reasons.append(
             f"no scenario of the target {json.dumps(target, sort_keys=True)} is at {where}"
@@ -646,6 +646,8 @@ def assertion(row: Mapping[str, Any], at: Mapping[str, Any]) -> dict[str, Any]:
             )
         if stale:
             reasons.append("stale record(s) would apply after a re-run: " + ", ".join(stale))
+        if not row.get("scenarios"):
+            reasons.append("the claim has no target scenario to cover")
     elif support == "supported":
         verdict = "established"
     elif at:
