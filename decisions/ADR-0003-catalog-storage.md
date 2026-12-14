@@ -31,7 +31,7 @@ Depo sahibi bu kararı 13 Aralık 2026'da kabul etti. Uygulamadaki karşılığ�
 
 ## Ek: tarama önbelleği (14 Aralık 2026, önerildi, sahibin kabulünü bekliyor)
 
-`ykn catalog build` ve sorgu komutlarının yeniden derleme denetimi, metni değişmeyen bir dosyanın tarama sonucunu yeniden kullanır (`src/ykn/catalog/cache.py`). Anahtar dört parçadır: tarayıcının kaynak özeti, dekoratör modülleri, dosya yolu, dosya metninin özeti. Katalog önbellekle ve önbelleksiz aynıdır. Bunu `tests/unit/test_scan_cache.py` sınar. Uncertis kopyasında (1084 dosya) üç katalog birebir eşit çıktı: önbelleksiz, soğuk ve sıcak.
+`ykn catalog build` ve sorgu komutlarının yeniden derleme denetimi, metni değişmeyen bir dosyanın tarama sonucunu yeniden kullanır (`src/ykn/catalog/cache.py`). Anahtar beş parçadır: yorumlayıcı (uygulama ve küçük sürüm; `ast.parse` sürüme göre farklı sözdizimi kabul eder), tarayıcının kaynak özeti, dekoratör modülleri, dosya yolu, dosya metninin özeti. Yorumlayıcı parçası 14 Aralık'taki bağımsız incelemede bulunan bir hatadan sonra eklendi: 3.14'te taranıp önbelleğe alınan bir dosya, ayrıştırılamadığı 3.12'de yeniden kullanılıyordu. Katalog önbellekle ve önbelleksiz aynıdır. Bunu `tests/unit/test_scan_cache.py` sınar. Uncertis kopyasında (1084 dosya) üç katalog birebir eşit çıktı: önbelleksiz, soğuk ve sıcak.
 
 Önbellek projede değil, kullanıcının önbellek klasöründe durur: Windows'ta `%LOCALAPPDATA%/ykn/scan-cache`, öteki sistemlerde `$XDG_CACHE_HOME` ya da `~/.cache` altında. `YKN_SCAN_CACHE=DİZİN` başka bir dizin seçer, `YKN_SCAN_CACHE=off` önbelleği kapatır.
 
@@ -44,6 +44,6 @@ Gerekçe: depo veridir (SSS-AGT-005). Depoyla gelen bir önbellek, kaynakların 
 
 Kalan sürenin çoğu kanonik JSON yazımında (yaklaşık 5 s) ve dosya okumada (yaklaşık 3 s); bu ölçüm profilleyiciyle alındı.
 
-`ykn method search` aynı dizini kullanır: her dosyanın işlev listesi ve ağırlıklı terimleri dosya baytlarının, yolunun, kökünün ve arama modülü kaynağının özetiyle tutulur. Biçime uymayan kayıt yok sayılır. Paketlenen katalog (`setup.py`) ve `tools/check_install.py` içindeki yeniden derleme önbelleği kapatır (`YKN_SCAN_CACHE=off`): yayımlanan yapı, makinedeki değişebilir duruma bağlı olmaz.
+`ykn method search` aynı dizini kullanır: her dosyanın işlev listesi ve ağırlıklı terimleri yorumlayıcıyla birlikte dosya baytlarının, yolunun, kökünün ve arama modülü kaynağının özetiyle tutulur. Biçime uymayan kayıt yok sayılır. Paketlenen katalog (`setup.py`) ve `tools/check_install.py` içindeki yeniden derleme önbelleği kapatır (`YKN_SCAN_CACHE=off`): yayımlanan yapı, makinedeki değişebilir duruma bağlı olmaz.
 
 Reddedilen seçenek: önbelleği `.science/` altında tutmak (yukarıdaki gerekçe).

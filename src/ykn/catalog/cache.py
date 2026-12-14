@@ -2,8 +2,9 @@
 
 A full build parses and scans every source file; on a tree of about a thousand files that is
 most of the build. A file whose text did not change scans to the same result, so the result is
-kept under a key of four parts:
+kept under a key of five parts:
 
+* the interpreter (implementation and minor version), whose parser decides what parses;
 * the digest of the scanner's own source (``scan.py``): a changed scanner invalidates all;
 * the recognised decorator modules;
 * the file's project-relative path (the records carry it);
@@ -21,6 +22,7 @@ import contextlib
 import hashlib
 import json
 import os
+import sys
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
@@ -48,9 +50,15 @@ def scanner_digest() -> str:
     return hashlib.sha256(Path(_scan_module.__file__).read_bytes()).hexdigest()
 
 
+def interpreter() -> str:
+    """``ast.parse`` accepts different syntax on different Pythons: part of every key."""
+    return f"{sys.implementation.name}-{sys.version_info[0]}.{sys.version_info[1]}"
+
+
 def scan_key(scanner: str, decorator_modules: Sequence[str], path: str, text_digest: str) -> str:
     material = json.dumps(
-        [_FORMAT, scanner, sorted(decorator_modules), path, text_digest], separators=(",", ":")
+        [_FORMAT, interpreter(), scanner, sorted(decorator_modules), path, text_digest],
+        separators=(",", ":"),
     )
     return hashlib.sha256(material.encode()).hexdigest()
 

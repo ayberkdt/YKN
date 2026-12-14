@@ -67,6 +67,18 @@ def test_a_changed_file_or_scanner_is_scanned_again(tmp_path: Path) -> None:
     )
 
 
+def test_another_python_does_not_reuse_a_scan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # ast.parse accepts different syntax on different Pythons (found in review: a 3.14 scan
+    # was reused on 3.12, where the file does not parse)
+    cache = FileScanCache(tmp_path)
+    build_catalog(_sources(), settings=SETTINGS, cache=cache)
+    monkeypatch.setattr("ykn.catalog.cache.interpreter", lambda: "cpython-9.99")
+    build_catalog(_sources(), settings=SETTINGS, cache=cache)
+    assert (cache.hits, cache.misses) == (0, 2)
+
+
 def test_a_damaged_entry_is_ignored_not_trusted(tmp_path: Path) -> None:
     cache = FileScanCache(tmp_path)
     plain = build_catalog(_sources(), settings=SETTINGS).catalog

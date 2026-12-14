@@ -1184,6 +1184,10 @@ def _cmd_verification_assertable(args: argparse.Namespace) -> _Reply:
     if unknown:
         raise _CommandError(f"no claim {unknown[0]!r} in the audit", kind="unknown_claim")
     errors = [str(d) for d in report.diagnostics if d.severity == "error"]
+    names = [name for name, _ in (args.at or [])]
+    repeated = sorted({n for n in names if names.count(n) > 1})
+    if repeated:
+        raise _CommandError(f"--at gives {repeated[0]} more than once", kind="bad_usage")
     at = {name: _value(value) for name, value in (args.at or [])}
     found = coverage([claims[c] for c in wanted])
     answers = []
@@ -1191,10 +1195,17 @@ def _cmd_verification_assertable(args: argparse.Namespace) -> _Reply:
         if "error" in row:
             raise _CommandError(row["error"], kind="target_too_large")
         answers.append(assertion(row, at))
-    allowed = all(a["may_assert"] for a in answers)
+    # A record the audit cannot read is not counted, and it may be the one that failed here:
+    # with any audit error nothing is established.
+    allowed = not errors and all(a["may_assert"] for a in answers)
     lines = []
     for answer in answers:
         lines.append(f"[{answer['verdict'].replace('_', ' ')}] {answer['say']}")
+    if errors:
+        lines.append(
+            f"the audit reports {len(errors)} error(s), first: {errors[0]}; "
+            "an unreadable record may be a failure here (run 'ykn evidence audit')"
+        )
     lines.append(
         "state no more than the line above says"
         if allowed

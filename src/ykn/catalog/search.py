@@ -22,6 +22,7 @@ import hashlib
 import json
 import math
 import re
+import sys
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -220,7 +221,9 @@ def _code_docs(
         functions = None
         key = ""
         if cache is not None:
-            material = [_DOC_FORMAT, _self_digest(), path, root, hashlib.sha256(data).hexdigest()]
+            parser = f"{sys.implementation.name}-{sys.version_info[0]}.{sys.version_info[1]}"
+            digest = hashlib.sha256(data).hexdigest()
+            material = [_DOC_FORMAT, parser, _self_digest(), path, root, digest]
             key = hashlib.sha256(json.dumps(material).encode()).hexdigest()
             functions = _cached_functions(cache.get_doc(key))
         if functions is None:
