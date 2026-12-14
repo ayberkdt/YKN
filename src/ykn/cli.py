@@ -197,6 +197,7 @@ from ykn.evidence.coverage import (
     graph,
     matrix_rows,
     plan,
+    read_at,
 )
 from ykn.evidence.mutation import OPERATORS as MUTATION_OPERATORS
 from ykn.evidence.mutation import mutants as make_mutants
@@ -1173,13 +1174,6 @@ def _cmd_verification_explain(args: argparse.Namespace) -> _Reply:
     return _Reply(ExitCode.OK, payload, lines, warnings)
 
 
-def _value(text: str) -> Any:
-    try:
-        return json.loads(text)
-    except ValueError:
-        return text
-
-
 def _cmd_verification_assertable(args: argparse.Namespace) -> _Reply:
     report, config = _audit(args)
     wanted = list(dict.fromkeys(args.claim))
@@ -1192,13 +1186,13 @@ def _cmd_verification_assertable(args: argparse.Namespace) -> _Reply:
     repeated = sorted({n for n in names if names.count(n) > 1})
     if repeated:
         raise _CommandError(f"--at gives {repeated[0]} more than once", kind="bad_usage")
-    at = {name: _value(value) for name, value in (args.at or [])}
+    raw = dict(args.at or [])
     found = coverage([claims[c] for c in wanted])
     answers = []
     for row in found["claims"]:
         if "error" in row:
             raise _CommandError(row["error"], kind="target_too_large")
-        answers.append(assertion(row, at))
+        answers.append(assertion(row, read_at(row.get("target") or {}, raw)))
     # A record the audit cannot read is not counted, and it may be the one that failed here:
     # with any audit error nothing is established.
     allowed = not errors and all(a["may_assert"] for a in answers)

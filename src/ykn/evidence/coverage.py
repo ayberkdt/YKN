@@ -66,6 +66,7 @@ __all__ = [
     "graph",
     "matrix_rows",
     "plan",
+    "read_at",
     "scenarios",
 ]
 
@@ -558,6 +559,26 @@ ASSERTION_VERDICTS: Final = (
     "contradicted",
     "outside_target",
 )
+
+
+def read_at(target: Mapping[str, Any], raw: Mapping[str, str]) -> dict[str, Any]:
+    """Typed ``NAME=VALUE`` pairs for one claim: text where its target lists text values.
+
+    A value is read as JSON (``8`` is a number) unless the target's dimension is a set of
+    strings, where it stays as written: ``"1"`` must match a set ``["1"]``.
+    """
+    typed: dict[str, Any] = {}
+    for name, text in raw.items():
+        constraint = target.get(name)
+        values = constraint.get("set") if isinstance(constraint, Mapping) else None
+        if isinstance(values, list) and values and all(isinstance(v, str) for v in values):
+            typed[name] = text
+            continue
+        try:
+            typed[name] = json.loads(text)
+        except ValueError:
+            typed[name] = text
+    return typed
 
 
 def _point(target: Mapping[str, Any], name: str, value: Any) -> dict[str, Any] | None:

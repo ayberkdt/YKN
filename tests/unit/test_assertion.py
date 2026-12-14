@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from ykn.evidence.coverage import ASSERTION_VERDICTS, assertion
+from ykn.evidence.coverage import ASSERTION_VERDICTS, assertion, read_at
 
 TARGET = {"integrand": {"set": ["sin", "exp"]}, "n": {"points": [8, 64]}, "a": {"interval": [0, 1]}}
 
@@ -57,6 +57,13 @@ def test_a_case_outside_the_target_is_an_extrapolation_not_a_gap() -> None:
     # a point inside an interval dimension is inside the target
     assert assertion(ROW, {"integrand": "sin", "n": 8, "a": 0.5})["verdict"] == "established_here"
     assert assertion(ROW, {"a": 2})["verdict"] == "outside_target"
+
+
+def test_a_value_stays_text_where_the_target_lists_text() -> None:
+    # found in review: "1" was read as the number 1 and missed a set ["1"]
+    target = {"grid": {"set": ["1", "2"]}, "n": {"points": [8]}, "kind": {"set": ["a"]}}
+    typed = read_at(target, {"grid": "1", "n": "8", "kind": "a", "other": "x"})
+    assert typed == {"grid": "1", "n": 8, "kind": "a", "other": "x"}
 
 
 def test_a_claim_without_scenarios_is_not_established_not_outside() -> None:
