@@ -84,6 +84,9 @@ Bağımsız inceleme (aynı gece, ayrı bir ajan; aynı modelin iki örneği ba�
 |---|---|---|
 | `assertable` audit hatasında izin veriyordu | verified in scope | Okunamayan başarısız olay düşüyor, kapı 0 veriyordu; artık 1 (`test_the_answer_gate_allows_only_what_the_records_show`) |
 | Önbellek anahtarında yorumlayıcı yoktu | verified in scope | 3.14 taraması 3.12'de yeniden kullanılıyordu (`test_another_python_does_not_reuse_a_scan`) |
+| İkinci inceleme: budama başka dosyaları siliyordu | verified in scope | Yalnızca anahtar adlı `.json` ve `tmp*.tmp` silinir (`test_old_entries_are_pruned_at_most_once_a_day`) |
+| İkinci inceleme: yanıt başına `may_assert` denetim hatasında `true` kalıyordu | verified in scope | Her yanıt `not_established` (`test_the_answer_gate_allows_only_what_the_records_show`) |
+| İkinci inceleme: NaN ya da sonsuz `--at` kapıyı çökertiyordu | verified in scope | Ret (`test_a_value_that_cannot_be_compared_is_refused_not_raised`) |
 
 ## Fazlar
 
