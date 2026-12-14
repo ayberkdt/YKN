@@ -1109,30 +1109,36 @@ def _at(text: str) -> tuple[str, str]:
     return name, value
 
 
-def _matches(scenario: Mapping[str, Any], at: list[tuple[str, str]]) -> bool:
-    for name, value in at:
+def _matches(scenario: Mapping[str, Any], at: Mapping[str, Any]) -> bool:
+    """Does the scenario fix every dimension of ``at`` (typed by ``read_at``) to its value?"""
+    for name, value in at.items():
         constraint = scenario.get(name)
         if not isinstance(constraint, Mapping) or not constraint:
             return False
         listed = next(iter(constraint.values()))
-        if not isinstance(listed, list) or len(listed) != 1:
-            return False
-        if value not in (str(listed[0]), json.dumps(listed[0])) and not _same_number(
-            value, listed[0]
-        ):
+        if not isinstance(listed, list) or len(listed) != 1 or not _same(value, listed[0]):
             return False
     return True
 
 
-def _same_number(text: str, listed: Any) -> bool:
-    """``8.0`` names the scenario ``8`` (as in ``assertable``); ``1`` is not ``true``."""
-    if not isinstance(listed, int | float) or isinstance(listed, bool):
-        return False
-    try:
-        value = json.loads(text)
-    except ValueError:
-        return False
-    return isinstance(value, int | float) and not isinstance(value, bool) and value == listed
+def _same(value: Any, listed: Any) -> bool:
+    """``8.0`` is the scenario ``8``; ``1`` is neither ``true`` nor the text ``"1"``."""
+    if isinstance(value, bool) or isinstance(listed, bool):
+        return isinstance(value, bool) and isinstance(listed, bool) and value is listed
+    return bool(type(value) is type(listed) or _numbers(value, listed)) and value == listed
+
+
+def _numbers(*values: Any) -> bool:
+    return all(isinstance(v, int | float) and not isinstance(v, bool) for v in values)
+
+
+def _at_pairs(args: argparse.Namespace) -> dict[str, str]:
+    """The ``--at NAME=VALUE`` pairs; a name given twice is refused, not silently overridden."""
+    names = [name for name, _ in (args.at or [])]
+    repeated = sorted({n for n in names if names.count(n) > 1})
+    if repeated:
+        raise _CommandError(f"--at gives {repeated[0]} more than once", kind="bad_usage")
+    return dict(args.at or [])
 
 
 def _need(item: Mapping[str, Any]) -> str:
@@ -1149,7 +1155,7 @@ def _cmd_verification_explain(args: argparse.Namespace) -> _Reply:
     found = coverage([claim])["claims"][0]
     if "error" in found:
         raise _CommandError(found["error"], kind="target_too_large")
-    at = args.at or []
+    at = read_at(found.get("target") or {}, _at_pairs(args))
     rows = [r for r in found["scenarios"] if _matches(r["scenario"], at)]
     if not at:
         rows = [r for r in rows if r["status"] != "covered"] or rows
@@ -1195,11 +1201,7 @@ def _cmd_verification_assertable(args: argparse.Namespace) -> _Reply:
     if unknown:
         raise _CommandError(f"no claim {unknown[0]!r} in the audit", kind="unknown_claim")
     errors = [str(d) for d in report.diagnostics if d.severity == "error"]
-    names = [name for name, _ in (args.at or [])]
-    repeated = sorted({n for n in names if names.count(n) > 1})
-    if repeated:
-        raise _CommandError(f"--at gives {repeated[0]} more than once", kind="bad_usage")
-    raw = dict(args.at or [])
+    raw = _at_pairs(args)
     found = coverage([claims[c] for c in wanted])
     answers = []
     for row in found["claims"]:

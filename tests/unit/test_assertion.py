@@ -64,6 +64,12 @@ def test_a_value_stays_text_where_the_target_lists_text() -> None:
     target = {"grid": {"set": ["1", "2"]}, "n": {"points": [8]}, "kind": {"set": ["a"]}}
     typed = read_at(target, {"grid": "1", "n": "8", "kind": "a", "other": "x"})
     assert typed == {"grid": "1", "n": 8, "kind": "a", "other": "x"}
+    # a quoted value names the same text (explain matched it, assertable did not), and a
+    # mixed set is read as JSON by both
+    quoted = read_at(target, {"grid": '"1"', "kind": '"a"'})
+    assert quoted == {"grid": "1", "kind": "a"}
+    assert read_at({"m": {"set": ["1", 1]}}, {"m": "1"}) == {"m": 1}
+    assert read_at({"m": {"set": ["1", 1]}}, {"m": '"1"'}) == {"m": "1"}
 
 
 def test_a_claim_without_scenarios_is_not_established_not_outside() -> None:

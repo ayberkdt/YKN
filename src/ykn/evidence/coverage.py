@@ -565,19 +565,20 @@ def read_at(target: Mapping[str, Any], raw: Mapping[str, str]) -> dict[str, Any]
     """Typed ``NAME=VALUE`` pairs for one claim: text where its target lists text values.
 
     A value is read as JSON (``8`` is a number) unless the target's dimension is a set of
-    strings, where it stays as written: ``"1"`` must match a set ``["1"]``.
+    strings, where it is text: ``1`` must match a set ``["1"]``. There a JSON string is read
+    too, so ``numpy`` and ``"numpy"`` name the same value (``verification explain`` and
+    ``assertable`` read ``--at`` alike through this function).
     """
     typed: dict[str, Any] = {}
     for name, text in raw.items():
         constraint = target.get(name)
         values = constraint.get("set") if isinstance(constraint, Mapping) else None
-        if isinstance(values, list) and values and all(isinstance(v, str) for v in values):
-            typed[name] = text
-            continue
+        texts = isinstance(values, list) and values and all(isinstance(v, str) for v in values)
         try:
-            typed[name] = json.loads(text)
+            value = json.loads(text)
         except ValueError:
-            typed[name] = text
+            value = text
+        typed[name] = value if not texts or isinstance(value, str) else text
     return typed
 
 

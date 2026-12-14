@@ -232,6 +232,12 @@ def test_explain_says_which_dimension_keeps_a_record_out(
     assert again["scenarios"] == doc["scenarios"]
     capsys.readouterr()
     assert main(["verification", "explain", "--claim", CLAIM, "--at", "dimension=9"]) != 0
+    # text is not a number, and a name given twice is refused as by 'assertable'
+    quoted = ["--at", 'dimension="3"', "--at", "sigma=3"]
+    assert main(["verification", "explain", "--claim", CLAIM, *quoted]) != 0
+    twice = ["--at", "dimension=3", "--at", "dimension=6", "--at", "sigma=3"]
+    assert main(["verification", "explain", "--claim", CLAIM, *twice]) != 0
+    assert "more than once" in capsys.readouterr().err
 
 
 def test_plan_orders_failures_first_and_merges_points_without_widening(

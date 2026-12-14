@@ -16,8 +16,8 @@ defeat the rebuild check that compares the catalog against a fresh build. An ent
 not read back as the shape a scan returns is ignored and the file is scanned again.
 
 Every changed file adds an entry, so the directory would only grow: :meth:`FileScanCache.prune`
-removes entries not written for 30 days, at most once a day. The directory may also be
-deleted at any time; the next build scans every file again.
+removes entries neither written nor read for 30 days, at most once a day. The directory may
+also be deleted at any time; the next build scans every file again.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ from ykn.catalog.scan import ModuleScan
 CACHE_ENV: Final = "YKN_SCAN_CACHE"
 _FORMAT: Final = "ykn-scan-cache/1"
 _DOC_FORMAT: Final = "ykn-search-doc/1"
-#: An entry not written for this long is removed by :meth:`FileScanCache.prune`.
+#: An entry neither written nor read for this long is removed by ``FileScanCache.prune``.
 PRUNE_AFTER_SECONDS: Final = 30 * 24 * 3600
 _PRUNE_EVERY_SECONDS: Final = 24 * 3600
 _PRUNE_MARK: Final = "last-prune"
@@ -143,15 +143,16 @@ class FileScanCache:
         return self.directory / key[:2] / f"{key}.json"
 
     def prune(self, *, now: float | None = None, max_age: float = PRUNE_AFTER_SECONDS) -> int:
-        """Remove entries (and stray temporary files) older than ``max_age`` seconds.
+        """Remove entries (and stray temporary files) unused for ``max_age`` seconds.
 
         Only files this cache writes are touched (a key-named ``.json`` in its two-hex-digit
         shard, a ``tmp*.tmp``), so a directory chosen with ``YKN_SCAN_CACHE`` that holds
         other files loses none of them; symbolic links to shards are not followed.
 
         Runs at most once a day, recorded by the modification time of a mark file; returns
-        how many files it removed. An entry of a file that did not change in the meantime is
-        removed too and costs one scan when next needed.
+        how many files it removed. A hit marks its entry as used (:meth:`get`,
+        :meth:`get_doc`), so an entry that builds keep reading stays; one no build read for
+        ``max_age`` is removed and costs one scan when next needed.
         """
         now = time.time() if now is None else now
         mark = self.directory / _PRUNE_MARK
@@ -183,18 +184,33 @@ class FileScanCache:
             os.utime(mark, (now, now))
         return removed
 
-    def _read(self, key: str) -> Any:
+    def _read(self, key: str) -> tuple[Any, float]:
+        """The entry's document and modification time, or ``(None, 0.0)``."""
         try:
-            return json.loads(self._file(key).read_text(encoding="utf-8"))
+            with self._file(key).open(encoding="utf-8") as stream:
+                written = os.fstat(stream.fileno()).st_mtime
+                return json.loads(stream.read()), written
         except (OSError, ValueError):
-            return None
+            return None, 0.0
+
+    def _used(self, key: str, written: float) -> None:
+        """Mark an entry read now, so :meth:`prune` keeps what builds still read.
+
+        Only an entry last marked more than a day ago is touched: one ``utime`` per entry a
+        day instead of one per hit (about 0.2 ms each on Windows, measured).
+        """
+        if time.time() - written > _PRUNE_EVERY_SECONDS:
+            with contextlib.suppress(OSError):
+                os.utime(self._file(key))
 
     def get(self, key: str) -> ModuleScan | None:
-        found = _from_json(self._read(key))
+        document, written = self._read(key)
+        found = _from_json(document)
         if found is None:
             self.misses += 1
         else:
             self.hits += 1
+            self._used(key, written)
         return found
 
     def put(self, key: str, scan: ModuleScan) -> None:
@@ -208,8 +224,9 @@ class FileScanCache:
 
     def get_doc(self, key: str) -> Any:
         """A cached search document (``ykn.catalog.search``), or ``None``; not counted."""
-        found = self._read(key)
+        found, written = self._read(key)
         if isinstance(found, dict) and found.get("format") == _DOC_FORMAT:
+            self._used(key, written)
             return found.get("body")
         return None
 

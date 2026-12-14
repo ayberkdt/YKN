@@ -116,6 +116,26 @@ def test_old_entries_are_pruned_at_most_once_a_day(tmp_path: Path) -> None:
     assert FileScanCache(tmp_path / "absent").prune() == 0
 
 
+def test_an_entry_that_builds_keep_reading_is_not_pruned(tmp_path: Path) -> None:
+    # an entry written once and read by every build since would expire 30 days after its
+    # write, costing a scan of an unchanged file; a hit marks it as used
+    cache = FileScanCache(tmp_path)
+    build_catalog(_sources(), settings=SETTINGS, cache=cache)
+    (entry,) = tmp_path.rglob("*.json")
+    old = time.time() - PRUNE_AFTER_SECONDS - 60
+    os.utime(entry, (old, old))
+    build_catalog(_sources(), settings=SETTINGS, cache=cache)
+    assert cache.hits == 1
+    assert cache.prune() == 0
+    assert entry.exists()
+    cache.put_doc("ef" + "2" * 62, {"x": 1})
+    (doc,) = (tmp_path / "ef").glob("*.json")
+    os.utime(doc, (old, old))
+    assert cache.get_doc("ef" + "2" * 62) == {"x": 1}
+    assert cache.prune(now=time.time() + 2 * 24 * 3600, max_age=PRUNE_AFTER_SECONDS) == 0
+    assert doc.exists()
+
+
 def test_a_damaged_entry_is_ignored_not_trusted(tmp_path: Path) -> None:
     cache = FileScanCache(tmp_path)
     plain = build_catalog(_sources(), settings=SETTINGS).catalog
