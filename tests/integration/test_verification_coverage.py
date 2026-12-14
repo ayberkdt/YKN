@@ -227,6 +227,9 @@ def test_explain_says_which_dimension_keeps_a_record_out(
     unknown = [r for r in item["records"] if r["contains"] == "unknown"]
     assert len(unknown) == 1
     assert unknown[0]["dimensions"]["sigma"] == "unknown"
+    # a number is read as a number, as by 'assertable': 3.0 names the scenario 3
+    again = run(capsys, "explain", "--claim", CLAIM, "--at", "dimension=3.0", "--at", "sigma=3")
+    assert again["scenarios"] == doc["scenarios"]
     capsys.readouterr()
     assert main(["verification", "explain", "--claim", CLAIM, "--at", "dimension=9"]) != 0
 

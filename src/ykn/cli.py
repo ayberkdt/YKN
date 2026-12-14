@@ -1117,9 +1117,22 @@ def _matches(scenario: Mapping[str, Any], at: list[tuple[str, str]]) -> bool:
         listed = next(iter(constraint.values()))
         if not isinstance(listed, list) or len(listed) != 1:
             return False
-        if value not in (str(listed[0]), json.dumps(listed[0])):
+        if value not in (str(listed[0]), json.dumps(listed[0])) and not _same_number(
+            value, listed[0]
+        ):
             return False
     return True
+
+
+def _same_number(text: str, listed: Any) -> bool:
+    """``8.0`` names the scenario ``8`` (as in ``assertable``); ``1`` is not ``true``."""
+    if not isinstance(listed, int | float) or isinstance(listed, bool):
+        return False
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return False
+    return isinstance(value, int | float) and not isinstance(value, bool) and value == listed
 
 
 def _need(item: Mapping[str, Any]) -> str:
