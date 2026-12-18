@@ -154,6 +154,16 @@ def test_broken_relation():
     observe_study("metamorphic", relation="wrong", tolerance=1e-12,
                   cases=[{"expected": 1.0, "observed": 2.0}])
 """,
+    "enclosure": """
+@pytest.mark.ykn_claim(CLAIM, kind="certified_numeric_bound",
+                       oracle={"kind": "certified_bound", "revision": "CAPD 6.0"})
+def test_enclosure():
+    import hashlib, pathlib
+    digest = hashlib.sha256(pathlib.Path("capd.out").read_bytes()).hexdigest()
+    observe_study("enclosure", tool="CAPD 6.0", certificate=digest,
+                  certificate_path="capd.out", max_width=0.1,
+                  intervals=[{"lower": 1.71, "upper": 1.72, "value": math.e - 1.0}])
+""",
     "bare_validation": """
 @pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
 def test_bare_validation():
@@ -392,3 +402,22 @@ def test_a_broken_relation_is_refused_by_the_audit(make: Any) -> None:
     claim, codes = _claim(root)
     assert codes.get("SE4014") == "error"
     assert _rows(claim)["code_test:metamorphic"]["counted"] is False
+
+
+def test_the_audit_hashes_the_certificate_an_enclosure_names(project: Path, make: Any) -> None:
+    # external review: an enclosure needs a certificate the audit can check; YKN hashes the
+    # project file and refuses a study whose file changed, still never rechecking the rigor
+    (project / "capd.out").write_text("CAPD 6.0 enclosure of e - 1\n", encoding="utf-8")
+    root = make("point", "enclosure")
+    claim, codes = _claim(root)
+    assert codes == {}
+    row = _rows(claim)["certified_numeric_bound:enclosure"]
+    assert row["study"]["verdict"] == "verified"
+    (row_profile,) = coverage([claim])["claims"]
+    assert row_profile["assurance"]["formal_assurance"] == "claimed"
+    (project / "capd.out").write_text("edited afterwards\n", encoding="utf-8")
+    claim, codes = _claim(root)
+    assert codes.get("SE4014") == "error"
+    assert (
+        "does not match" in _rows(claim)["certified_numeric_bound:enclosure"]["study"]["reasons"][0]
+    )

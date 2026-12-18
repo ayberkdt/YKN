@@ -421,9 +421,13 @@ class _Judged:
 
 
 def _study_check(
-    evidence: Evidence, data: bytes | None
+    evidence: Evidence, data: bytes | None, root: Path
 ) -> tuple[str | None, dict[str, Any] | None]:
-    """``(code, summary)``: ``SE4014``, ``SE4015`` or ``None``, and the recomputed verdict."""
+    """``(code, summary)``: ``SE4014``, ``SE4015`` or ``None``, and the recomputed verdict.
+
+    An ``enclosure`` study names the certificate file of its tool; the audit hashes that
+    project file and compares it with the stated digest (ADR-0020, external review).
+    """
     oracle = evidence.to_dict()["oracle"]["kind"]
     needed = evidence.kind == "convergence_study" or oracle == "manufactured_universe"
     study = run_study(data) if data is not None else NOT_A_RUN
@@ -438,6 +442,15 @@ def _study_check(
         # the declared thresholds and the computed values, so a loose bound shows in the report
         "values": encode(found["values"]),
     }
+    if found["kind"] == "enclosure" and found["verdict"] == "verified":
+        path, stated = found["values"]["certificate_path"], found["values"]["certificate"]
+        current = file_digests(root, [path]) if isinstance(path, str) else None
+        if current is None or current[path] != f"sha256:{stated}":
+            summary["reasons"] = [
+                f"the certificate {path!r} is missing from the project or does not match "
+                "the stated SHA-256"
+            ]
+            summary["verdict"] = "invalid"
     misfit = fits(found["kind"], evidence.kind, oracle)
     if misfit is not None:
         summary["reasons"] = [f"the study does not fit a {evidence.kind} record: {misfit}"]
@@ -750,7 +763,7 @@ def run_audit(
                     f"{evidence_id}: {problem}",
                 )
                 continue
-        study_code, judged.study = _study_check(evidence, data)
+        study_code, judged.study = _study_check(evidence, data, config.root)
         if state.status in ("revoked", "superseded"):
             study_code = None  # withdrawn: its study no longer speaks for the claim
         if study_code is not None:

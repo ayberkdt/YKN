@@ -126,11 +126,11 @@ def test_each_dimension_is_judged_on_its_own() -> None:
         "code_verification": "met",
         "solution_verification": "open",
         "numerical_reliability": "failing",
-        "formal_assurance": "met",
+        "formal_assurance": "claimed",  # rigor not reviewed: a claim
         "uncertainty_calibration": "open",  # a crps on measurements validates, not calibrates
         "physical_validation": "met",
         "applicability": "met",
-        "continuous_validation": "met",
+        "current_validation": "met",
     }
 
 
@@ -144,13 +144,13 @@ def test_synthetic_scores_calibrate_and_never_validate() -> None:
     assert vv_level({"evidence": [universe]})["uq_checked"] is True
 
 
-def test_validation_that_went_stale_shows_in_continuous_validation() -> None:
+def test_validation_that_went_stale_shows_in_current_validation() -> None:
     from ykn.evidence.coverage import assurance_profile
 
     old = _studied("experimental_validation", "validation", "experimental", applicability="stale")
     profile = assurance_profile({"evidence": [old]})
     assert profile["physical_validation"] == "open"
-    assert profile["continuous_validation"] == "stale"
+    assert profile["current_validation"] == "stale"
 
 
 def test_new_measured_studies_reach_validated() -> None:
@@ -180,7 +180,7 @@ def test_a_failing_measured_record_fails_physical_validation_as_on_the_ladder() 
     assert assurance_profile(claim)["physical_validation"] == "failing"
 
 
-def test_only_a_stale_passing_validation_makes_continuous_validation_stale() -> None:
+def test_only_a_stale_passing_validation_makes_current_validation_stale() -> None:
     from ykn.evidence.coverage import assurance_profile
 
     for broken in (
@@ -192,4 +192,15 @@ def test_only_a_stale_passing_validation_makes_continuous_validation_stale() -> 
             "experimental_validation", "validation", "experimental", applicability="stale"
         )
         old.update(broken)
-        assert assurance_profile({"evidence": [old]})["continuous_validation"] != "stale", broken
+        assert assurance_profile({"evidence": [old]})["current_validation"] != "stale", broken
+
+
+def test_formal_assurance_is_met_only_through_an_independent_review() -> None:
+    from ykn.evidence.coverage import assurance_profile
+
+    tool = _studied("certified_numeric_bound", "enclosure", "certified_bound")
+    assert assurance_profile({"evidence": [tool]})["formal_assurance"] == "claimed"
+    tool["effective_trust"] = "independently_reviewed"
+    assert assurance_profile({"evidence": [tool]})["formal_assurance"] == "met"
+    proof = _record("formal_proof", effective_trust="ci_attested")
+    assert assurance_profile({"evidence": [proof]})["formal_assurance"] == "claimed"

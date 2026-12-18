@@ -22,6 +22,8 @@ from ykn.evidence.reliability import (
     gauss_richardson,
 )
 
+_CERT = "ab" * 32  # stands for the SHA-256 of a tool's output
+
 
 def _check(kind: str, **fields: Any) -> dict[str, Any]:
     return check_study(encode({"kind": kind, **fields}))
@@ -60,19 +62,25 @@ def test_precision_compares_a_double_at_its_exact_binary_value() -> None:
     # relative error 5.551115123125783e-17; the float32 nearest is 0.100000001490116119...
     numpy = pytest.importorskip("numpy")
     results = [{"bits": 24, "value": float(numpy.float32(0.1))}, {"bits": 53, "value": 0.1}]
-    found = _check("precision", reference="0.1", results=results, tolerance=1e-15)
+    found = _check(
+        "precision", reference="0.1", results=results, production_bits=53, tolerance=1e-15
+    )
     assert found["verdict"] == "verified"
     errors = found["values"]["relative_errors"]
     assert errors["53"] == pytest.approx(5.551115123125783e-17, rel=1e-12, abs=0)
     assert errors["24"] == pytest.approx(1.4901161193847656e-08, rel=1e-12, abs=0)
-    worse = _check("precision", reference="0.1", results=results[:1], tolerance=1e-15)
+    worse = _check(
+        "precision", reference="0.1", results=results[:1], production_bits=24, tolerance=1e-15
+    )
     assert worse["verdict"] == "not_verified"
 
 
 def test_a_long_result_is_read_as_the_decimal_it_states() -> None:
     reference = "3.14159265358979323846264338327950288"
     results = [{"bits": 113, "value": "3.141592653589793238462643383279503"}]
-    found = _check("precision", reference=reference, results=results, tolerance=1e-30)
+    found = _check(
+        "precision", reference=reference, results=results, production_bits=113, tolerance=1e-30
+    )
     assert found["verdict"] == "verified"
     assert found["values"]["relative_errors"]["113"] < 1e-33
 
@@ -260,11 +268,23 @@ def test_effectivity_of_an_error_estimate() -> None:
 
 def test_an_enclosure_must_contain_its_value_and_be_narrow() -> None:
     intervals = [{"lower": 0.999, "upper": 1.001, "value": 1.0}]
-    assert _check("enclosure", tool="CAPD 6.0", intervals=intervals, max_width=0.01)["verdict"] == (
-        "verified"
-    )
+    assert _check(
+        "enclosure",
+        tool="CAPD 6.0",
+        certificate=_CERT,
+        certificate_path="capd.out",
+        intervals=intervals,
+        max_width=0.01,
+    )["verdict"] == ("verified")
     outside = [{"lower": 0.999, "upper": 1.001, "value": 1.01}]
-    found = _check("enclosure", tool="CAPD 6.0", intervals=outside, max_width=0.01)
+    found = _check(
+        "enclosure",
+        tool="CAPD 6.0",
+        certificate=_CERT,
+        certificate_path="capd.out",
+        intervals=outside,
+        max_width=0.01,
+    )
     assert found["verdict"] == "not_verified"
     assert "outside their enclosures" in found["reasons"][0]
 
@@ -414,7 +434,11 @@ def test_each_study_backs_only_its_records(
 def test_check_study_never_raises_on_extreme_decimals(value: str) -> None:
     reference = "1e-1000000" if value == "1" else "1"
     found = _check(
-        "precision", reference=reference, tolerance=0.1, results=[{"bits": 100, "value": value}]
+        "precision",
+        reference=reference,
+        tolerance=0.1,
+        production_bits=100,
+        results=[{"bits": 100, "value": value}],
     )
     assert found["verdict"] == "invalid"
 
@@ -473,6 +497,97 @@ def test_encode_keeps_numpy_integers_and_decimals() -> None:
         "precision",
         reference="3.14159265358979323846264338327950288",
         results=[{"bits": 113, "value": long}],
+        production_bits=113,
         tolerance=1e-30,
     )
     assert found["verdict"] == "verified"
+
+
+# --- found in the external review of 19 December 2026 ------------------------------------
+
+
+def test_a_method_right_only_at_high_precision_is_not_verified_for_production() -> None:
+    # counterexample: true value 1, the 53-bit result 1000, the 113-bit result 1
+    results = [{"bits": 53, "value": 1000.0}, {"bits": 113, "value": "1"}]
+    found = _check("precision", reference="1", results=results, production_bits=53, tolerance=1e-10)
+    assert found["verdict"] == "not_verified"
+    assert "53-bit (production)" in found["reasons"][0]
+    missing = _check("precision", reference="1", results=results, tolerance=1e-10)
+    assert missing["verdict"] == "invalid"
+    absent = _check(
+        "precision", reference="1", results=results, production_bits=24, tolerance=1e-10
+    )
+    assert absent["verdict"] == "invalid"
+
+
+def test_an_enclosure_names_the_digest_of_its_certificate() -> None:
+    # counterexample: an invented tool, a zero-width interval and no certificate
+    intervals = [{"lower": 1.0, "upper": 1.0}]
+    bare = _check("enclosure", tool="Imaginary 9.9", intervals=intervals, max_width=1e-6)
+    assert bare["verdict"] == "invalid"
+    assert "certificate" in bare["reasons"][0]
+    named = _check(
+        "enclosure",
+        tool="Imaginary 9.9",
+        certificate=_CERT,
+        certificate_path="capd.out",
+        intervals=intervals,
+        max_width=1e-6,
+    )
+    # consistent, and still only a claim of rigor: the profile says so
+    assert named["values"]["rigor"] == "claimed by the tool, not rechecked"
+
+
+def test_sbc_finds_ranks_piled_on_a_few_values_behind_an_even_histogram() -> None:
+    # counterexample: 200 simulations, ranks on 10 of 100 values, 20 in each of 10 bins
+    ranks = [(i % 10) * 10 for i in range(200)]
+    found = _check("sbc", ranks=ranks, draws=99, bins=10, band=0.99, max_outside=0)
+    assert found["values"]["counts"] == [20] * 10
+    assert found["verdict"] == "not_verified"
+    assert any("finer resolution" in r for r in found["reasons"])
+    assert any("chi-square" in r for r in found["reasons"])
+
+
+def test_the_extra_sbc_tests_rarely_reject_uniform_ranks() -> None:
+    # the finer-resolution cells and the chi-square each run at half of 1 - band = 0.05;
+    # 200 seeded runs of uniform ranks, allowing 3 standard errors
+    rejected = 0
+    for seed in range(200):
+        rng = random.Random(seed)
+        ranks = [rng.randrange(100) for _ in range(200)]
+        found = _check("sbc", ranks=ranks, draws=99, bins=10, band=0.95, max_outside=9)
+        values = found["values"]
+        rejected += bool(values["finer_failures"]) or values["chi_square_p"] <= 0.025
+    assert rejected / 200 <= 0.05 + 3 * math.sqrt(0.05 * 0.95 / 200)
+
+
+@pytest.mark.parametrize(
+    ("ranks", "draws", "bins", "allowed"),
+    [
+        ([7] * 200, 99, 100, 1),  # every rank on one value, declared bins = L + 1
+        ([(i % 10) * 10 for i in range(200)], 99, 100, 10),  # the external counterexample
+        ([(i % 10) * 10 for i in range(200)], 100, 101, 20),  # L + 1 = 101 is prime
+        ([(i % 25) * 4 for i in range(200)], 99, 10, 9),  # 25 of 100 values, 8 each
+        ([(i % 50) * 2 for i in range(600)], 99, 10, 9),  # the even values, 12 each
+    ],
+)
+def test_sbc_finds_ranks_on_a_subset_of_values(
+    ranks: list[int], draws: int, bins: int, allowed: int
+) -> None:
+    # found in the independent review of the first fix: the full resolution was skipped
+    # when declared, and a spread-out pile escaped the per-cell test
+    found = _check("sbc", ranks=ranks, draws=draws, bins=bins, band=0.95, max_outside=allowed)
+    assert found["verdict"] == "not_verified", found["values"]
+
+
+@pytest.mark.parametrize(("bits", "error"), [(24, 1.4901161193847656e-08), (8, 9.765625e-4)])
+def test_a_short_result_is_read_at_its_own_precision(bits: int, error: float) -> None:
+    # found in review: "0.1" at 24 bits was read as the double nearest 0.1 (error 5.6e-17);
+    # hand derivation: float32 0.1 = 13421773 / 2^27, 8 bits gives 205 / 2^11
+    results = [{"bits": bits, "value": "0.1"}, {"bits": 113, "value": "0.1"}]
+    found = _check(
+        "precision", reference="0.1", results=results, production_bits=bits, tolerance=1e-10
+    )
+    assert found["values"]["relative_errors"][str(bits)] == pytest.approx(error, rel=1e-12, abs=0)
+    assert found["verdict"] == "not_verified"
+    assert len(found["reasons"]) == 1  # the 113-bit "0.1" is exact to about 1e-34

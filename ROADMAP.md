@@ -124,6 +124,8 @@ Bağımsız inceleme (aynı gece, ayrı bir ajan; aynı modelin iki örneği ba�
 | Rigoröz araçlar (CAPD, FPTaylor, Flow*) | implemented | Yalnızca `enclosure` kaydı; aracın rigörü yeniden denetlenmez |
 | Discriminative calibration, Bayesçi model uyumsuzluğu | pending | Denetimin yeniden hesaplayamadığı yöntemler; ADR-0020 "Uygulanmayanlar" |
 | Kaynak arşivi | verified in scope | `python tools/sources.py verify`: 27/27 uyuşuyor; eksik bir dosyanın yeniden indirilmesi denendi |
+| Dış incelemenin A–C açıkları (19 Aralık) | verified in scope | Üç karşı örnek yeniden üretildi; artık `not_verified`, `invalid` ya da `claimed` (ADR-0020 "Dış inceleme") |
+| Gerçek zamanlı sürekli geçerleme (sapma, zamanla güven kaybı, kendiliğinden yeniden geçerleme, koşul izleme) | pending | `current_validation` yalnızca güncel bir geçerleme kaydına bakar |
 
 ## Fazlar
 

@@ -1432,7 +1432,7 @@ def _cmd_verification_coverage(args: argparse.Namespace) -> _Reply:
         profile = claim["assurance"]
         met = sum(state == "met" for state in profile.values())
         lines.append(f"  assurance: {met}/{len(profile)} dimensions met")
-        for state in ("failing", "stale"):
+        for state in ("failing", "stale", "claimed"):
             weak = [d for d in profile if profile[d] == state]
             if weak:  # one dimension per line keeps the output within 80 columns
                 lines.extend(f"    {state}: {d}" for d in weak)

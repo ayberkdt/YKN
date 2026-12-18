@@ -14,9 +14,13 @@ quantity, not how small it must be, unless noted. Sources and how far each was r
                   ``max |q_i - q_0| <= tolerance``. A single-run property, not a relation.
 ``precision``     results at several precisions (``bits``) against a high-precision
                   ``reference`` given as a decimal string. A result of at most 53 bits is a
-                  binary float and is compared at its exact value; a longer one is read as
-                  the decimal string given. Verified when the result with the most bits is
-                  within the relative ``tolerance``.
+                  given as a decimal string and is compared at the nearest number of that
+                  many bits (ties to even, exponent range left out), so "0.1" at 24 bits is
+                  the float32 0.1. ``production_bits`` names the precision the method is used
+                  at; the study states it, YKN cannot see the dtype the method really uses.
+                  Verified when the result at ``production_bits`` and the one with the most
+                  bits are both within the relative ``tolerance``: a method right only at
+                  high precision is not verified for production.
 ``mca``           Monte Carlo arithmetic samples of one result (Denis et al., Verificarlo,
                   arXiv:1509.01347, eq. 3, after Parker): ``s = -log10(sigma / |mu|)``
                   significant decimal digits. Verified when ``s >= required_digits``.
@@ -36,7 +40,14 @@ quantity, not how small it must be, unless noted. Sources and how far each was r
                   bins and each count is compared with the source's binomial band
                   (``Binomial(N, 1/bins)``, quantiles ``(1 -+ band) / 2``). The source
                   inspects the histogram by eye; the count of bins outside the band allowed
-                  (``max_outside``) is YKN's rule.
+                  (``max_outside``) is YKN's rule. A coarse histogram hides ranks piled on a
+                  few values, so two further tests run, each at half of ``1 - band`` (YKN's
+                  rules; under uniform ranks the two together reject with probability at
+                  most ``1 - band``): every cell at every resolution finer than ``bins``
+                  that divides ``L + 1``, and at ``L + 1`` itself, against
+                  ``Binomial(N, 1/B)`` with a Bonferroni level over all cells; and Pearson's
+                  chi-square over the ``L + 1`` ranks, its p-value from seeded Monte Carlo
+                  replicates (the same ``N`` and ``L + 1`` give the same p-value).
 ``online_coverage`` intervals issued in sequence and the values then observed. The miss
                   rate is compared with the target ``alpha``. For adaptive conformal
                   inference (Gibbs and Candès, arXiv:2106.00170, proposition 4.1) the gap is
@@ -49,9 +60,13 @@ quantity, not how small it must be, unless noted. Sources and how far each was r
                   arXiv:2003.03399, call a ratio near one accurate). Verified when every
                   ``|ratio - 1| <= tolerance``.
 ``enclosure``     intervals from a validated-numerics or reachability tool (``tool``: name
-                  and version). The audit checks their order, width (``max_width``) and that
-                  any reported ``value`` lies inside; it cannot recheck that the tool's
-                  arithmetic is rigorous.
+                  and version) with the SHA-256 ``certificate`` of the tool's output and the
+                  project-relative ``certificate_path`` of that file, which the audit hashes
+                  and compares. The study checks their order, width (``max_width``) and
+                  that any reported ``value`` lies inside; it cannot recheck that the
+                  tool's arithmetic is rigorous. A verified enclosure is therefore a claim:
+                  the assurance profile counts it as met only when the record is
+                  independently reviewed.
 ``validation_set`` the ASME V&V 20 comparison (as in ``validation``) at several conditions:
                   the model error interval at each shows where the model form falls short.
                   Verified when every point has ``|E| + u_val <= required``.
@@ -76,8 +91,12 @@ from __future__ import annotations
 
 import itertools
 import math
+import random
+import re
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from decimal import Decimal, InvalidOperation, localcontext
+from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from statistics import NormalDist
 from typing import Any, Final
 
@@ -100,6 +119,14 @@ TEST_KINDS: Final = frozenset({"code_test", "independent_numerical_test", "bench
 _SOLUTION: Final = frozenset({"exact_solution", "manufactured_solution"})
 _MAX_ENSEMBLE: Final = 1000
 _MAX_DIMENSION: Final = 64
+#: Posterior draws per simulation an SBC study may state.
+_MAX_DRAWS: Final = 10**6
+#: Bits and decimal exponents a precision study may state.
+_MAX_BITS: Final = 1 << 16
+_MAX_EXPONENT: Final = 10_000
+#: Ranks drawn in all the Monte Carlo replicates of one chi-square test, at most.
+_MAX_REPLICATE_DRAWS: Final = 4 * 10**7
+_SHA256: Final = re.compile(r"[0-9a-f]{64}")
 #: Pairwise distance terms one energy-score study may cost (a few seconds of audit time).
 _MAX_WORK: Final = 10**8
 _LENGTH_STEPS: Final = tuple(2.0 ** (k / 2.0) for k in range(-6, 7))
@@ -201,34 +228,59 @@ def _decimal(value: Any, name: str) -> Decimal:
     return found
 
 
+def _exact(value: Any, name: str) -> Fraction:
+    found = _decimal(value, name)
+    if found != 0 and abs(found.adjusted()) > _MAX_EXPONENT:
+        raise Invalid(f"{name} must lie between 1e-{_MAX_EXPONENT} and 1e{_MAX_EXPONENT}")
+    return Fraction(found)
+
+
+def _round_bits(value: Fraction, bits: int) -> Fraction:
+    """``value`` to the nearest number of ``bits`` significant bits, ties to even.
+
+    The exponent range of a real format (overflow, subnormals) is left out.
+    """
+    if value == 0:
+        return value
+    size = abs(value)
+    exponent = size.numerator.bit_length() - size.denominator.bit_length()
+    if Fraction(2) ** exponent > size:
+        exponent -= 1
+    scale = Fraction(2) ** (bits - 1 - exponent)
+    return Fraction(round(value * scale)) / scale
+
+
 def _judge_precision(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
-    reference = _decimal(study.get("reference"), "reference")
+    reference = _exact(study.get("reference"), "reference")
     if reference == 0:
         raise Invalid("a relative error needs a nonzero reference")
     tolerance = number(study.get("tolerance"), "tolerance", positive=True)
     rows = _rows(study, "results", {"bits", "value"})
     errors: dict[int, float] = {}
-    with localcontext() as context:
-        context.prec = 80
-        for index, row in enumerate(rows):
-            bits = _count(row["bits"], f"results[{index}].bits", least=1)
-            if bits in errors:
-                raise Invalid(f"results repeat {bits} bits")
-            value = _decimal(row["value"], f"results[{index}].value")
-            if bits <= _DOUBLE_BITS:
-                # a binary float travels as its shortest decimal string, which reads back to
-                # the same double but not to its exact value: compare the double itself
-                value = Decimal(float(value))
-            errors[bits] = float(abs((value - reference) / reference))
+    for index, row in enumerate(rows):
+        bits = _count(row["bits"], f"results[{index}].bits", least=1)
+        if bits > _MAX_BITS:
+            raise Invalid(f"results[{index}].bits must be at most {_MAX_BITS}")
+        if bits in errors:
+            raise Invalid(f"results repeat {bits} bits")
+        # a result travels as a decimal string ("0.1" for a float32 0.1): its value is the
+        # nearest number of that many bits, not the decimal (found in review)
+        value = _round_bits(_exact(row["value"], f"results[{index}].value"), bits)
+        errors[bits] = float(abs((value - reference) / reference))
     working = max(errors)
-    reasons = []
-    if errors[working] > tolerance:
-        reasons.append(
-            f"the {working}-bit result is off by {errors[working]:.4g} (relative), more than "
-            f"the tolerance {tolerance:g}"
-        )
+    production = _count(study.get("production_bits"), "production_bits", least=1)
+    if production not in errors:
+        raise Invalid(f"no result is given at production_bits {production}")
+    roles = {working: "highest", production: "production"}  # production wins a tie
+    reasons = [
+        f"the {bits}-bit ({role}) result is off by {errors[bits]:.4g} (relative), more than "
+        f"the tolerance {tolerance:g}"
+        for bits, role in sorted(roles.items())
+        if errors[bits] > tolerance
+    ]
     values = {
         "relative_errors": {str(bits): errors[bits] for bits in sorted(errors)},
+        "production_bits": production,
         "working_bits": working,
         "tolerance": tolerance,
     }
@@ -480,8 +532,76 @@ def _binomial_quantile(trials: int, rate: float, probability: float) -> int:
     return trials
 
 
+def _binomial_tails(trials: int, rate: float) -> tuple[list[float], list[float]]:
+    """``P(X <= k)`` and ``P(X >= k)`` for every ``k``, each summed from its small end."""
+    log_rate, log_rest = math.log(rate), math.log1p(-rate)
+    base = math.lgamma(trials + 1)
+    mass = [
+        math.exp(
+            base
+            - math.lgamma(k + 1)
+            - math.lgamma(trials - k + 1)
+            + k * log_rate
+            + (trials - k) * log_rest
+        )
+        for k in range(trials + 1)
+    ]
+    below = list(itertools.accumulate(mass))
+    above = list(itertools.accumulate(reversed(mass)))[::-1]
+    return below, above
+
+
+def _finer_failures(
+    ranks: Sequence[int], draws: int, declared: int, band: float
+) -> tuple[list[tuple[int, int]], int]:
+    """The finer resolutions where a cell is outside the Bonferroni band, and the cells tested."""
+    size = draws + 1
+    resolutions = sorted(
+        {d for i in range(1, math.isqrt(size) + 1) if size % i == 0 for d in (i, size // i)}
+    )
+    # the full resolution always, even when it is the declared one (found in review)
+    resolutions = [d for d in resolutions if d > declared or d == size]
+    cells = sum(resolutions)
+    level = (1.0 - band) / (4.0 * cells)  # half of 1 - band, split over both tails
+    failures = []
+    for resolution in resolutions:
+        width = size // resolution
+        counts = [0] * resolution
+        for rank in ranks:
+            counts[rank // width] += 1
+        below, above = _binomial_tails(len(ranks), 1.0 / resolution)
+        bad = sum(below[c] < level or above[c] < level for c in counts)
+        if bad:
+            failures.append((resolution, bad))
+    return failures, cells
+
+
+def _chi_square_p(ranks: Sequence[int], size: int, alpha: float) -> tuple[float, int]:
+    """Monte Carlo p-value of Pearson's chi-square for uniform ranks on ``0..size-1``.
+
+    The statistic grows with the sum of squared counts, so that integer is compared. The
+    replicates come from a generator seeded by ``N`` and ``size``: the p-value is exact for
+    a Monte Carlo test, ``(1 + exceed) / (1 + replicates)``, and reproducible.
+    """
+    trials = len(ranks)
+    least = math.ceil(1.0 / alpha)  # fewer replicates could never reach alpha
+    replicates = max(least, min(math.ceil(4.0 / alpha), _MAX_REPLICATE_DRAWS // (4 * trials)))
+    if replicates * trials > _MAX_REPLICATE_DRAWS:
+        raise Invalid("band is too close to 1 for this many ranks: the test would take too long")
+    observed = sum(c * c for c in Counter(ranks).values())
+    rng = random.Random(f"ykn-sbc-chi-square-{trials}-{size}")
+    population = range(size)
+    exceed = sum(
+        sum(c * c for c in Counter(rng.choices(population, k=trials)).values()) >= observed
+        for _ in range(replicates)
+    )
+    return (1 + exceed) / (1 + replicates), replicates
+
+
 def _judge_sbc(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
     draws = _count(study.get("draws"), "draws", least=1)
+    if draws > _MAX_DRAWS:
+        raise Invalid(f"draws must be at most {_MAX_DRAWS}")
     bins = _count(study.get("bins"), "bins", least=2)
     if (draws + 1) % bins:
         raise Invalid(f"bins {bins} must divide the {draws + 1} possible ranks")
@@ -512,7 +632,24 @@ def _judge_sbc(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
             f"{outside} of {bins} rank bins fall outside the {band:g} binomial band "
             f"[{low}, {high}] (at most {allowed} allowed): the posterior is miscalibrated"
         )
+    finer, cells = _finer_failures(ranks, draws, bins, band)
+    if finer:
+        resolution, bad = finer[-1]
+        reasons.append(
+            f"at {resolution} bins {bad} cells lie outside the band corrected for the "
+            f"{cells} cells tested: the ranks are not uniform at finer resolution"
+        )
+    p_value, replicates = _chi_square_p(ranks, draws + 1, (1.0 - band) / 2.0)
+    if p_value <= (1.0 - band) / 2.0:
+        reasons.append(
+            f"Pearson's chi-square over the {draws + 1} ranks has Monte Carlo p-value "
+            f"{p_value:.3g} ({replicates} replicates): the ranks are not uniform"
+        )
     values = {
+        "finer_failures": {str(d): bad for d, bad in finer},
+        "cells_tested": cells,
+        "chi_square_p": p_value,
+        "replicates": replicates,
         "simulations": trials,
         "bins": bins,
         "counts": counts,
@@ -597,6 +734,10 @@ def _judge_effectivity(study: Mapping[str, Any]) -> tuple[list[str], dict[str, A
 
 def _judge_enclosure(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
     tool = _text(study, "tool")
+    certificate = study.get("certificate")
+    if not isinstance(certificate, str) or _SHA256.fullmatch(certificate) is None:
+        raise Invalid("certificate must be the SHA-256 (64 lowercase hex) of the tool's output")
+    certificate_path = _text(study, "certificate_path")
     limit = number(study.get("max_width"), "max_width", positive=True)
     rows = _rows(study, "intervals", {"lower", "upper"})
     widths, outside = [], 0
@@ -618,6 +759,9 @@ def _judge_enclosure(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any
         reasons.append(f"an enclosure is {max(widths):.4g} wide, more than max_width {limit:g}")
     values = {
         "tool": tool,
+        "certificate": certificate,
+        "certificate_path": certificate_path,
+        "rigor": "claimed by the tool, not rechecked",
         "intervals": len(rows),
         "max_width_found": max(widths),
         "max_width": limit,

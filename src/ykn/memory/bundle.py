@@ -214,6 +214,14 @@ def _closure_order(notes: NoteStore, start: Key) -> list[Key]:
     return order
 
 
+def _normalized(value: dict[str, Any]) -> dict[str, Any]:
+    """``normalize`` typed for a mapping: it keeps the shape of what it is given."""
+    found = normalize(value)
+    if not isinstance(found, dict):
+        raise TypeError("normalize changed a mapping into another type")
+    return found
+
+
 def _item(notes: NoteStore, loaded: LoadedStore, key: Key, role: str, body: bool) -> dict[str, Any]:
     header = notes.get(*key)
     item: dict[str, Any] = {name: header[name] for name in sorted(FIELDS) if name in header}
@@ -224,7 +232,7 @@ def _item(notes: NoteStore, loaded: LoadedStore, key: Key, role: str, body: bool
     item["path"] = note_file.path
     if body:
         item["body"] = note_file.body
-    item = normalize(item)
+    item = _normalized(item)
     item["est_tokens"] = estimate_tokens(len(canonical_bytes(item)))
     return item
 
@@ -384,7 +392,7 @@ def build_bundle(
         "options": {"body": body, "candidates": candidates},
         "notice": NOTICE,
     }
-    bundle = normalize(bundle)
+    bundle = _normalized(bundle)
     bundle["digest"] = digest(bundle)
     return bundle
 

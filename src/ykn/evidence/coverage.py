@@ -45,9 +45,11 @@ passing records. A level says what was done, not how right the code is.
 Beside the ladder, the assurance profile (ADR-0020, :func:`assurance_profile`) judges eight
 dimensions on their own: code verification, solution verification, numerical reliability,
 formal assurance, uncertainty calibration, physical validation, applicability and
-continuous validation. Each is ``met``, ``failing``, ``stale`` (continuous validation only)
-or ``open``; the profile shows where a model is strong and where it is not, and is never
-summed into a score.
+current validation. Each is ``met``, ``failing``, ``stale`` (current validation only),
+``claimed`` (formal assurance only) or ``open``; the profile shows where a model is strong
+and where it is not, and is never summed into a score. Current validation says that a
+physical validation of the code as it is now exists; it watches no sensor, detects no
+drift and lets no confidence decay with time.
 
 Review kinds (reference, source text, equation to code, data licence) are
 about the method, not a region of inputs; they are listed per claim under
@@ -261,7 +263,7 @@ ASSURANCE_DIMENSIONS: Final = (
     "uncertainty_calibration",
     "physical_validation",
     "applicability",
-    "continuous_validation",
+    "current_validation",
 )
 _DIMENSION_STUDIES: Final = {
     "code_verification": frozenset({"order", "metamorphic", "invariant"}),
@@ -294,13 +296,16 @@ def _dimension_of(record: Mapping[str, Any], dimension: str) -> bool:
 
 
 def assurance_profile(claim: Mapping[str, Any]) -> dict[str, str]:
-    """Each dimension of one audit claim row: ``met``, ``failing``, ``stale`` or ``open``.
+    """Each dimension of one audit claim row: ``met``, ``failing``, ``stale``, ``claimed``
+    or ``open``.
 
     ``met``: a counted, current, undisputed passing record whose study (or, for formal
     assurance, a ``formal_proof`` record) was verified, and no failing record of the
-    dimension. ``failing``: a failing record of the dimension; for physical validation any
+    dimension. Formal assurance is a rigor YKN cannot recheck: it is ``met`` only through
+    an independently reviewed record (``effective_trust``) and ``claimed`` through any
+    other. ``failing``: a failing record of the dimension; for physical validation any
     failing measured record, as on the ``validated`` rung. Applicability is met when a
-    passing record applies to the whole claim scope; continuous validation is met when
+    passing record applies to the whole claim scope; current validation is met when
     physical validation is met by current records and ``stale`` when only stale passing
     validations, counted and undisputed, exist.
     """
@@ -326,7 +331,15 @@ def assurance_profile(claim: Mapping[str, Any]) -> dict[str, str]:
         ):
             profile[dimension] = "failing"
         elif any(_dimension_of(e, dimension) and shown(e) for e in passing):
-            profile[dimension] = "met"
+            reviewed = any(
+                _dimension_of(e, dimension)
+                and shown(e)
+                and e.get("effective_trust") == "independently_reviewed"
+                for e in passing
+            )
+            profile[dimension] = (
+                "claimed" if dimension == "formal_assurance" and not reviewed else "met"
+            )
         else:
             profile[dimension] = "open"
     profile["applicability"] = (
@@ -341,7 +354,7 @@ def assurance_profile(claim: Mapping[str, Any]) -> dict[str, str]:
         and _dimension_of(e, "physical_validation")
         for e in claim.get("evidence", ())
     )
-    profile["continuous_validation"] = (
+    profile["current_validation"] = (
         "met"
         if profile["physical_validation"] == "met"
         else ("stale" if old else profile["physical_validation"])

@@ -20,14 +20,14 @@ Bütün kaynakların yerel kopyası, özeti ve hangi bölümlerinin okunduğu [`
    |---|---|---|
    | `metamorphic` | Kaynak koşudan ilişkinin öngördüğü çıktı ile izleyen koşunun çıktısı arasındaki sapma | Hiremath ve diğerleri, arXiv:2103.09782, bölüm IV |
    | `invariant` | Korunan bir niceliğin tek koşu boyunca kayması | Kaynak gerekmez; metamorfik ilişki değil, değişmez özelliktir |
-   | `precision` | Birkaç duyarlıktaki sonucun yüksek duyarlıklı referansa göreli hatası | Kaynak gerekmez |
+   | `precision` | Birkaç duyarlıktaki sonucun yüksek duyarlıklı referansa göreli hatası; her sonuç kendi bit sayısına yuvarlanır; beyan edilen üretim duyarlığı (`production_bits`) ve en yüksek duyarlık ayrı ayrı toleransa uymalı | Kaynak gerekmez |
    | `mca` | Monte Carlo aritmetiği örneklerinden anlamlı basamak, `s = -log10(σ/|μ|)` | Verificarlo, arXiv:1509.01347, denklem 3 |
    | `crps`, `energy_score` | Topluluk tahmininin CRPS'i (sıralı biçim) ve çok değişkenli enerji skoru | Jordan, Krüger ve Lerch, arXiv:1709.04743, denklem 2–3 ve bölüm 5 |
    | `nees` | NEES ya da NIS toplamı ve iki yanlı ki-kare aralığı | Chen ve diğerleri, arXiv:1807.08855, denklem 18–21 |
-   | `sbc` | Sıra histogramının kaynaktaki binom bandına göre denetimi | Talts ve diğerleri, arXiv:1804.06788, teorem 1 ve bölüm 4.1 |
+   | `sbc` | Sıra histogramının kaynaktaki binom bandına göre denetimi; ayrıca `L+1`'i bölen her ince çözünürlükte ve tam çözünürlükte Bonferroni düzeltmeli hücre denetimi ve `L+1` sıra üzerinde Monte Carlo p-değerli Pearson ki-kare testi | Talts ve diğerleri, arXiv:1804.06788, teorem 1 ve bölüm 4.1; iki ek test YKN'nin |
    | `online_coverage` | Sırayla verilen aralıkların ıska oranı ve ACI'nin deterministik sınırı | Gibbs ve Candès, arXiv:2106.00170, önerme 4.1 |
    | `effectivity` | Hata kestiriminin gerçek hataya oranı | Chaudhry ve Collins, arXiv:2003.03399 |
-   | `enclosure` | Rigoröz bir aracın aralıklarının sırası, genişliği ve raporlanan değeri içerip içermediği | Aracın kendi sertifikası; YKN rigörü yeniden denetlemez |
+   | `enclosure` | Rigoröz bir aracın aralıklarının sırası, genişliği ve raporlanan değeri içerip içermediği; aracın çıktı dosyası (`certificate_path`) ve SHA-256 özeti (`certificate`) zorunlu, denetim dosyayı özetleyip karşılaştırır | Aracın kendi sertifikası; YKN rigörü yeniden denetlemez |
    | `validation_set` | Birden çok koşulda V&V 20 karşılaştırması ve sistematik model hatası | Dowding, SAND2016-5342C ([ADR-0019](ADR-0019-modern-vv.md)) |
    | `gauss_richardson` | Olasılıksal Richardson kestirimi: GP ile limit ve güvenilir aralık; ölçek profillenir | Oates ve diğerleri, JRSS-B 87:457, denklem 3–8 ve 10 |
 
@@ -46,13 +46,13 @@ Bütün kaynakların yerel kopyası, özeti ve hangi bölümlerinin okunduğu [`
    - Kod doğrulaması: `order`, `metamorphic`, `invariant`
    - Çözüm doğrulaması: `grid`, `lsq_grid`, `gauss_richardson`, `effectivity`
    - Sayısal güvenilirlik: `precision`, `mca`
-   - Biçimsel güvence: `enclosure` ya da bir `formal_proof` kaydı
+   - Biçimsel güvence: `enclosure` ya da bir `formal_proof` kaydı. YKN rigörü yeniden denetleyemediği için bu boyut yalnızca bağımsız incelenmiş bir kayıtla (`effective_trust` = `independently_reviewed`) `met` olur; incelenmemiş kayıtla `claimed` olur.
    - Belirsizlik kalibrasyonu: `coverage`, `sbc`, `nees`, `online_coverage`, üretilmiş evrende `crps` ve `energy_score`
    - Fiziksel geçerleme: `validation`, `area`, `validation_set`, ölçüme karşı `crps` ve `energy_score`
    - Uygulanabilirlik: iddianın bütün kapsamını kapsayan, geçen bir kayıt
-   - Sürekli geçerleme: güncel bir geçerleme; yalnızca bayat geçerleme varsa `stale`
+   - Güncel geçerleme (`current_validation`; ilk adı `continuous_validation`): kodun bugünkü hâli için bir fiziksel geçerleme var mı; yalnızca bayat geçerleme varsa `stale`. Bu boyut izleme yapmaz: sensör ya da model sapmasını saptamaz, güveni zamanla düşürmez, yeniden geçerlemeyi kendiliğinden başlatmaz, çalışma koşullarının değişimini izlemez.
 
-   Her boyut `met`, `failing`, `stale` (yalnız sürekli geçerleme) ya da `open` olur. Boyutlar tek bir puana toplanmaz. `verification coverage` çıktısı profili verir ve `failing` ya da `stale` boyutları satır satır yazar.
+   Her boyut `met`, `failing`, `stale` (yalnız güncel geçerleme), `claimed` (yalnız biçimsel güvence) ya da `open` olur. Boyutlar tek bir puana toplanmaz. `verification coverage` çıktısı profili verir ve `failing`, `stale` ya da `claimed` boyutları satır satır yazar.
 
 5. **Kaynak arşivi.** Okunan kaynaklar `sources/pdf/` altında yerel kopya olarak saklanır ve depoya girmez. Liste ve özetler `sources/manifest.json` dosyasındadır.
 
@@ -94,3 +94,18 @@ Bir kanıt, denetim onu ham sayıdan yeniden hesaplayabildiği ölçüde güçl�
   - `systematic_model_error` raporlanır ama hükmü değiştirmez;
   - `chi_square_quantile` `1-1e-12` olasılıkta yaklaşık `2e-6` göreli hata verir.
 - Eşikler, profilin kodlaması ve `validated` basamağının genişletilmesi sahibin kabulünü bekler.
+
+## Dış inceleme (19 Aralık 2026)
+
+Bir dış inceleme dört güvence açığı ve bir CI hatası bildirdi. Beşi de yeniden üretildi:
+
+| Bulgu | Yeniden üretim | Karar |
+|---|---|---|
+| A. 53 bitte 1000, 113 bitte 1 veren bir hesap (doğrusu 1) `verified` alıyordu | `verified` | `production_bits` zorunlu; üretim duyarlığındaki sonuç da toleransa uymalı. Bağımsız inceleme ilk düzeltmede bir açık daha buldu: 24 bitlik "0.1" çift duyarlıklı sayı gibi okunuyordu (hata 5,6e-17 göründü, gerçeği 1,49e-8). Artık her sonuç kendi bit sayısına yuvarlanıyor. `production_bits` beyandır; YKN yöntemin gerçekte hangi tür ile koştuğunu göremez |
+| B. Hayalî bir araç adı ve sertifikasız sıfır genişlikli aralık `verified` alıyordu | `verified` | `certificate` (SHA-256) ve `certificate_path` zorunlu; denetim projedeki dosyayı özetler, uymazsa `invalid` ve `SE4014`. Bu, dosyanın değişmediğini gösterir; içindekinin rigörlü olduğunu göstermez. Bu yüzden biçimsel güvence yalnızca bağımsız incelemeyle `met`, yoksa `claimed` |
+| C. 200 sıra, 100 değerin yalnız 10'unda; 10 bölmenin her birinde 20 sayım; `verified` | `verified` | İki ek test, her biri `1 - band`'in yarısıyla: `L+1`'i bölen her ince çözünürlükte ve her zaman tam çözünürlükte Bonferroni düzeltmeli hücre denetimi; `L+1` sıra üzerinde Pearson ki-kare, p-değeri tohumlu Monte Carlo ile. Bağımsız inceleme ilk düzeltmede iki açık buldu: `bins = L+1` iken tam çözünürlük atlanıyordu; 100 değerin 25'ine ya da 50'sine yayılmış sıralar hücre testinden kaçıyordu. Beşi de artık `not_verified`. Düzgün sıralarda iki ek testin birlikte reddetme oranı 300 tohumlu koşuda 0,023 (band 0,95, N 200 ve 1000) ve 0,003 (band 0,99) çıktı; sınırlar 0,05 ve 0,01. En kötü süre 5,8 s (`L+1` = 720720, N 10000) |
+| D. Sürekli geçerleme gerçek zamanlı değil | Doğru: yalnızca güncel bir geçerleme kaydına bakıyordu | Boyutun adı `current_validation` oldu ve sınırları yazıldı. Sapma saptama, zamana bağlı güven kaybı, kendiliğinden yeniden geçerleme ve çalışma koşulu izleme `pending` |
+| CI: `bundle.py` iki tip hatası | mypy 2.5.0 ile 2 hata; yerel mypy 2.1.0 hata vermiyordu | `normalize` sonucu tür daraltılarak döndürülür. 7446551, a58337f ve 9db3c30 itildikten sonra CI sonucuna bakılmamıştı; üç koşu da bu adımda kırmızıydı |
+
+Kanıt: `tests/unit/test_reliability.py` ve `tests/unit/test_vv_level.py` içindeki "external review of 19 December" bölümü.
+

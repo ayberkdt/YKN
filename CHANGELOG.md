@@ -2,6 +2,14 @@
 
 ## Yayımlanmamış
 
+### Dış incelemenin güvence açıkları (19 Aralık 2026)
+
+- **Duyarlık:** `precision` artık beyan edilen üretim duyarlığını (`production_bits`) da denetliyor ve her sonucu kendi bit sayısına yuvarlıyor. Yalnızca yüksek duyarlıkta doğru olan bir yöntem `verified` almıyor; 24 bitlik "0.1" artık float32 değeriyle karşılaştırılıyor.
+- **Rigoröz aralık:** `enclosure` artık aracın çıktı dosyasını (`certificate_path`) ve SHA-256 özetini (`certificate`) istiyor; denetim dosyayı özetleyip karşılaştırıyor. Profilde biçimsel güvence yalnızca bağımsız incelenmiş kayıtla `met` oluyor, aksi hâlde `claimed`. YKN aracın rigörünü yeniden denetleyemez.
+- **SBC:** sıralar ayrıca `L+1`'i bölen her ince çözünürlükte ve tam çözünürlükte Bonferroni düzeltmeli bantla, bir de Monte Carlo p-değerli ki-kare testiyle denetleniyor. Az sayıda değere yığılmış ya da değerlerin bir alt kümesine yayılmış sıralar, kaba histogram düzgün görünse de yakalanıyor.
+- **Güncel geçerleme:** `continuous_validation` boyutunun adı `current_validation` oldu. Boyut izleme yapmıyor; sapma saptama ve zamanla güven kaybı `pending`.
+- **CI:** mypy 2.5'in `bundle.py`'de bulduğu iki tip hatası düzeltildi. CI, 18 Aralık'taki üç push'ta bu adımda kırmızıydı.
+
 ### Güvenilirlik çalışmaları ve güvence profili (18 Aralık 2026)
 
 - **On üç yeni çalışma türü** ([ADR-0020](decisions/ADR-0020-assurance-profile.md), önerildi). `observe_study(tür, ...)` metamorfik ilişkiyi, korunan niceliği, duyarlık taramasını, Monte Carlo aritmetiğinin anlamlı basamağını (Verificarlo), CRPS ve enerji skorunu, NEES/NIS ki-kare tutarlılığını, simülasyon tabanlı kalibrasyonu (SBC), uyarlamalı konformal kapsamayı ve sınırını (Gibbs–Candès önerme 4.1), adjoint ya da DWR kestiriminin etkinliğini, rigoröz araçların aralıklarını, çok koşullu V&V 20 geçerlemesini ve olasılıksal Richardson kestirimini (Oates ve diğerleri 2025) bildirir. Denetim her hükmü ham sayıdan yeniden hesaplar.
