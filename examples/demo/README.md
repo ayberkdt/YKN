@@ -33,6 +33,7 @@ Without installing, put both source trees on the path: `PYTHONPATH=<YKN>/src:src
 ```text
 quad.rules.trapezoid#error_bound (audit: unsupported): 4 scenario(s): 3 covered, 1 uncovered; requirement not met at 1
   covered by: tested_points
+  V&V level 1 (tested); next: code_verified
   UNCOVERED: integrand=exp, n=64  (needs code_test)
 ```
 
@@ -72,6 +73,34 @@ Read each survivor before acting on it; YKN does not decide which are real gaps:
   The tests catch a 10 % error in the end weight and miss a 1 % one.
 
 Exact timings and record identifiers differ from run to run; the counts above do not.
+
+## One rung up: verify the order
+
+The coverage line `V&V level 1 (tested)` says the rule has been run, not that it converges as it should. The trapezoid rule is second order, so its error against the exact integral must fall as `h^2`. Add this test to `tests/test_rules.py`:
+
+```python
+@pytest.mark.ykn_claim(
+    CLAIM,
+    kind="convergence_study",
+    scope={"integrand": {"set": ["exp"]}, "n": {"points": [8, 64]}},
+    oracle={"kind": "exact_solution", "revision": "integral of exp on [0, 1] is e - 1"},
+)
+def test_second_order():
+    from ykn.evidence.pytest_plugin import observe_order
+
+    f, exact, _ = CASES["exp"]
+    errors = [(1 / n, abs(trapezoid(f, 0.0, 1.0, n) - exact)) for n in (8, 16, 32, 64)]
+    observe_order(errors, formal_order=2, tolerance=0.05)
+```
+
+The test asserts nothing itself. It reports the raw errors, and the audit computes the observed order from them before counting the record ([ADR-0018](../../decisions/ADR-0018-order-verification.md)):
+
+```text
+  covered by: convergence, tested_points
+  V&V level 2 (code_verified); next: solution_verified
+```
+
+Change `formal_order=2` to `3` and the test still passes, but the audit refuses the record (`SE4014`: the two finest observed orders are not both within 0.05 of 3). The tolerance is yours to state; YKN shows it with the verdict and does not supply a default, because no source we read gives one.
 
 ## What this demo does not show
 

@@ -58,6 +58,12 @@ DIAGNOSTIC_CODES: Final = MappingProxyType(
         "SE4013": "independently_reviewed record without a matching review document (missing, "
         "not by the record's reviewer, or about another claim, kind, outcome or revision); "
         "counted as self_declared",
+        "SE4014": "a pass whose verification study does not show it: the recomputed order, "
+        "grid convergence index or coverage is not verified, or the study does not fit the "
+        "record's kind and oracle; not counted",
+        "SE4015": "a record that needs a verification study (convergence_study, or a "
+        "manufactured_universe oracle) has none in a pytest run artifact; not counted under "
+        "release",
         "SE5001": "trace incomplete; lineage set reported as an upper bound, not a lower bound",
         "SE5002": "value handle belongs to another session",
         "SE6001": "certificate arithmetic or structure is invalid",

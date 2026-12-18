@@ -1,0 +1,288 @@
+"""Verification studies end to end (ADR-0018): a pytest run reports the raw numbers, the audit
+recomputes the verdict and the coverage report gives the verification level.
+
+The project has one quadrature rule and one claim; the tests report order, grid and coverage
+studies through ``ykn.evidence.pytest_plugin`` and are run in process with ``pytester``.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ykn._core.config import load_config
+from ykn.evidence.attestation import ENV_KEY, ENV_KEY_ID
+from ykn.evidence.audit import run_audit
+from ykn.evidence.coverage import coverage, plan
+from ykn.evidence.store import EvidenceLog, derive_states
+from ykn.evidence.worktree import WorkTreeState
+
+pytest_plugins = ["pytester"]
+
+PLUGIN = ("-p", "ykn.evidence.pytest_plugin", "--ykn-evidence")
+CLEAN = WorkTreeState("clean", (), "0" * 40, None)
+CLAIM = "pkg.quad.midpoint#order"
+
+METHOD = """
+from ykn import scientific_method
+
+@scientific_method(
+    "pkg.quad.midpoint",
+    operation="quad.midpoint",
+    summary="composite midpoint rule",
+    inputs=[{"name": "n", "semantic": "count", "shape": [], "unit": None}],
+    outputs=[{"name": "q", "semantic": "number", "shape": [], "unit": None}],
+    conditions=[],
+    capabilities={"deterministic": True},
+    limitations=[],
+    required_claims=[
+        {"claim_id": "pkg.quad.midpoint#order", "proposition": "second order",
+         "requirement": {"kind": "code_test"}},
+    ],
+)
+def midpoint(f, a, b, n):
+    h = (b - a) / n
+    return h * sum(f(a + (i + 0.5) * h) for i in range(n))
+"""
+
+HEADER = """
+import math
+import pytest
+from pkg.quad import midpoint
+from ykn.evidence.pytest_plugin import observe_coverage, observe_grids, observe_order
+
+CLAIM = "pkg.quad.midpoint#order"
+EXACT = {"kind": "exact_solution", "revision": "integral of exp on [0, 1] is e - 1"}
+
+
+def error(n):
+    return abs(midpoint(math.exp, 0.0, 1.0, n) - (math.e - 1.0))
+"""
+
+TESTS = {
+    "point": """
+@pytest.mark.ykn_claim(CLAIM, oracle=EXACT)
+def test_point():
+    assert error(64) < 1e-4
+""",
+    "order": """
+@pytest.mark.ykn_claim(CLAIM, kind="convergence_study", oracle=EXACT)
+def test_order():
+    observe_order([(1 / n, error(n)) for n in (8, 16, 32, 64)], formal_order=2, tolerance=0.1)
+""",
+    "wrong_order": """
+@pytest.mark.ykn_claim(CLAIM, kind="convergence_study", oracle=EXACT)
+def test_wrong_order():
+    # claims fourth order; the midpoint rule is second order, and the test asserts nothing
+    observe_order([(1 / n, error(n)) for n in (8, 16, 32, 64)], formal_order=4, tolerance=0.1)
+""",
+    "bare": """
+@pytest.mark.ykn_claim(CLAIM, kind="convergence_study", oracle=EXACT)
+def test_bare():
+    assert error(64) < error(32)
+""",
+    "grids": """
+@pytest.mark.ykn_claim(CLAIM, kind="convergence_study")
+def test_grids():
+    values = [(1 / n, midpoint(math.exp, 0.0, 1.0, n)) for n in (16, 32, 64)]
+    observe_grids(values, formal_order=2, tolerance=0.1, error_bound=1e-4)
+""",
+    "numpy_order": """
+@pytest.mark.ykn_claim(CLAIM, kind="convergence_study", oracle=EXACT)
+def test_numpy_order():
+    np = pytest.importorskip("numpy")
+    levels = [(np.float64(1 / n), np.float64(error(n))) for n in (8, 16, 32, 64)]
+    observe_order(levels, formal_order=np.float64(2), tolerance=0.1)
+""",
+    "fake_validation": """
+@pytest.mark.ykn_claim(
+    CLAIM, kind="experimental_validation",
+    oracle={"kind": "manufactured_universe", "revision": "synthetic"},
+)
+def test_fake_validation():
+    assert True
+""",
+    "universe": """
+@pytest.mark.ykn_claim(
+    CLAIM, kind="independent_numerical_test",
+    oracle={"kind": "manufactured_universe", "revision": "normal noise, sigma 1"},
+)
+def test_universe():
+    import random
+    rng = random.Random(7)
+    trials = []
+    for _ in range(2000):
+        truth = rng.gauss(0.0, 1.0)
+        trials.append((-1.6448536269514722, 1.6448536269514722, truth))  # 90 % interval
+    observe_coverage(trials, nominal=0.9, confidence=0.95, max_width=0.05)
+""",
+}
+
+
+@pytest.fixture
+def project(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv(ENV_KEY, raising=False)
+    monkeypatch.delenv(ENV_KEY_ID, raising=False)
+    root = pytester.path
+    (root / "pyproject.toml").write_text('[tool.ykn]\nroots = ["src"]\n', encoding="utf-8")
+    package = root / "src" / "pkg"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "quad.py").write_text(METHOD, encoding="utf-8")
+    monkeypatch.syspath_prepend(str(root / "src"))
+    return root
+
+
+@pytest.fixture
+def make(project: Path, pytester: pytest.Pytester) -> Any:
+    def run(*names: str) -> Path:
+        body = HEADER + "".join(TESTS[n] for n in names)
+        (project / "test_studies.py").write_text(body, encoding="utf-8")
+        result = pytester.runpytest(*PLUGIN)
+        result.assert_outcomes(passed=len(names))
+        return project
+
+    return run
+
+
+def _claim(root: Path, policy: str = "development") -> tuple[dict[str, Any], dict[str, str]]:
+    report = run_audit(load_config(cwd=root), policy=policy, work_tree=CLEAN)
+    (claim,) = [c for c in report.claims if c["claim_id"] == CLAIM]
+    codes = {d.code: d.severity for d in report.diagnostics}
+    return claim, codes
+
+
+def _rows(claim: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {
+        r["kind"] + ("" if r["study"] is None else ":" + r["study"]["kind"]): r
+        for r in claim["evidence"]
+    }
+
+
+def test_a_verified_order_study_raises_the_claim_to_code_verified(make: Any) -> None:
+    root = make("point", "order")
+    claim, codes = _claim(root)
+    assert codes == {}
+    order = _rows(claim)["convergence_study:order"]
+    assert order["counted"] is True
+    assert order["study"]["verdict"] == "verified"
+    assert order["oracle_kind"] == "exact_solution"
+    (row,) = coverage([claim])["claims"]
+    assert (row["vv"]["level"], row["vv"]["name"]) == (2, "code_verified")
+    assert row["vv"]["next"] == "solution_verified"
+    (step,) = [s for s in plan(coverage([claim])) if s["claim_id"] == CLAIM]
+    assert (step["action"], step["next"]) == ("raise_level", "solution_verified")
+    assert "observe_grids" in step["hint"]
+
+
+def test_a_pass_whose_numbers_show_another_order_is_not_counted(make: Any) -> None:
+    root = make("point", "wrong_order")
+    claim, codes = _claim(root)
+    assert codes == {"SE4014": "error"}
+    wrong = _rows(claim)["convergence_study:order"]
+    assert wrong["counted"] is False
+    assert "not both within 0.1 of the formal order 4" in wrong["excluded"]
+    (row,) = coverage([claim])["claims"]
+    assert row["vv"]["level"] == 1
+
+
+def test_a_convergence_study_without_numbers_counts_only_under_development(make: Any) -> None:
+    root = make("point", "bare")
+    claim, codes = _claim(root, "development")
+    assert codes == {"SE4015": "warning"}
+    assert _rows(claim)["convergence_study"]["counted"] is True
+    claim, codes = _claim(root, "release")
+    assert codes.get("SE4015") == "error"
+    assert _rows(claim)["convergence_study"]["counted"] is False
+
+
+def test_three_grids_reach_solution_verified_only_above_code_verified(make: Any) -> None:
+    root = make("point", "grids")
+    claim, codes = _claim(root)
+    assert codes == {}
+    assert _rows(claim)["convergence_study:grid"]["study"]["verdict"] == "verified"
+    (row,) = coverage([claim])["claims"]
+    assert row["vv"]["rungs"]["solution_verified"] is True
+    assert row["vv"]["level"] == 1  # no order study: the ladder stops at tested
+    root = make("point", "order", "grids")
+    claim, _ = _claim(root)
+    (row,) = coverage([claim])["claims"]
+    assert (row["vv"]["level"], row["vv"]["next"]) == (3, "validated")
+
+
+def test_a_manufactured_universe_checks_the_uncertainty(make: Any) -> None:
+    root = make("point", "universe")
+    claim, codes = _claim(root)
+    assert codes == {}
+    universe = _rows(claim)["independent_numerical_test:coverage"]
+    assert universe["study"]["verdict"] == "verified"
+    (row,) = coverage([claim])["claims"]
+    assert row["vv"]["uq_checked"] is True
+
+
+def test_a_study_that_cannot_be_judged_fails_the_test_at_once(
+    project: Path, pytester: pytest.Pytester
+) -> None:
+    bad = """
+@pytest.mark.ykn_claim(CLAIM, kind="convergence_study", oracle=EXACT)
+def test_bad():
+    observe_order([(0.1, 1.0), (0.05, 0.25)], formal_order=2, tolerance=0.1)
+"""
+    (project / "test_studies.py").write_text(HEADER + bad, encoding="utf-8")
+    result = pytester.runpytest(*PLUGIN)
+    result.assert_outcomes(failed=1)
+    result.stdout.fnmatch_lines(["*order study: levels must be a list of 3*"])
+
+
+def test_numpy_floats_are_recorded_and_verified(make: Any) -> None:
+    # found in review: a test passing numpy floats passed, then the audit refused its record
+    pytest.importorskip("numpy")
+    root = make("point", "numpy_order")
+    claim, codes = _claim(root)
+    assert codes == {}
+    assert _rows(claim)["convergence_study:order"]["study"]["verdict"] == "verified"
+
+
+def test_revoking_a_refused_study_clears_its_error(make: Any) -> None:
+    # found in review: SE4014 stayed after the record was revoked, so the log could not recover
+    root = make("point", "wrong_order")
+    _, codes = _claim(root)
+    assert codes == {"SE4014": "error"}
+    log = EvidenceLog(root)
+    states, _ = derive_states(log.read().events)
+    (wrong,) = [
+        state.evidence.evidence_id
+        for state in states.values()
+        if state.evidence is not None and state.evidence.kind == "convergence_study"
+    ]
+    log.revoke(wrong, reason="stated the wrong order", source="test")
+    _, codes = _claim(root)
+    assert "SE4014" not in codes
+
+
+def test_synthetic_data_never_reaches_validated(make: Any) -> None:
+    # found in review: an experimental_validation with a manufactured_universe oracle
+    # reached level 4
+    root = make("point", "order", "grids", "fake_validation")
+    claim, _ = _claim(root)
+    (row,) = coverage([claim])["claims"]
+    assert row["vv"]["rungs"]["validated"] is False
+    assert row["vv"]["level"] == 3
+
+
+def test_a_study_in_a_test_of_the_wrong_kind_fails_at_once(
+    project: Path, pytester: pytest.Pytester
+) -> None:
+    # found in review: observe_order in a code_test passed and was refused only by the audit
+    wrong = """
+@pytest.mark.ykn_claim(CLAIM, oracle=EXACT)
+def test_wrong_kind():
+    observe_order([(1 / n, error(n)) for n in (8, 16, 32)], formal_order=2, tolerance=0.1)
+"""
+    (project / "test_studies.py").write_text(HEADER + wrong, encoding="utf-8")
+    result = pytester.runpytest(*PLUGIN)
+    result.assert_outcomes(failed=1)
+    result.stdout.fnmatch_lines(["*order study in a test tagged code_test*"])

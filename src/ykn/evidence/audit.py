@@ -24,7 +24,15 @@ dirty work tree (``SE4011``)                       accepted     error
 verify (``SE4012``)                                             ``self_declared``
 ``independently_reviewed`` without a matching      warning      error; counted as
 review document (``SE4013``)                                    ``self_declared``
+a record that needs a verification study has       warning      error; not counted
+none (``SE4015``)
 =================================================  ===========  ======================
+
+Verification studies (ADR-0018): a ``convergence_study`` record, or one whose oracle is
+``manufactured_universe``, is counted only with the raw numbers of its study in its pytest
+run artifact; the audit recomputes the verdict (:mod:`ykn.evidence.order`). A ``pass`` the
+numbers do not show, or a study that does not fit the record's kind and oracle, is
+``SE4014`` (an error under both policies; the record is not counted).
 
 Integrity findings are errors under both policies: a changed or missing
 artifact file (``SE4001``), a record with an invalid unit (``SE4008``), an
@@ -84,8 +92,9 @@ from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.citations.check import MAX_SIDECAR_BYTES, expand_sidecars
 from ykn.citations.store import load_references, read_json_file
 from ykn.evidence.attestation import key_from_environ, verify
+from ykn.evidence.order import check_study, fits
 from ykn.evidence.records import Claim, Evidence
-from ykn.evidence.runs import mismatch, run_test_file
+from ykn.evidence.runs import NOT_A_RUN, mismatch, run_study, run_test_file
 from ykn.evidence.scope import applicability
 from ykn.evidence.store import (
     DEFAULT_EVIDENCE_DIR,
@@ -150,6 +159,8 @@ _SEVERITY: Final[Mapping[str, tuple[str | None, str | None]]] = {
     "SE4011": (None, "error"),
     "SE4012": ("warning", "error"),
     "SE4013": ("warning", "error"),
+    "SE4014": ("error", "error"),
+    "SE4015": ("warning", "error"),
 }
 
 #: The policy table of architecture/02_sdk_design.md as data: row, codes, development, release.
@@ -174,6 +185,7 @@ POLICY_TABLE: Final = (
         "warning",
         "error",
     ),
+    ("record that needs a verification study without one", ("SE4015",), "warning", "error"),
 )
 
 #: Codes that explain why one leaf of a requirement is unmet, most specific first.
@@ -405,6 +417,32 @@ class _Judged:
     trust: str = "self_declared"  # effective trust after the reviewer check
     formal_review: bool = False
     test_change: str | None = None  # why the test module of a run is not the one that ran
+    study: dict[str, Any] | None = None  # the recomputed verdict of its verification study
+
+
+def _study_check(
+    evidence: Evidence, data: bytes | None
+) -> tuple[str | None, dict[str, Any] | None]:
+    """``(code, summary)``: ``SE4014``, ``SE4015`` or ``None``, and the recomputed verdict."""
+    oracle = evidence.to_dict()["oracle"]["kind"]
+    needed = evidence.kind == "convergence_study" or oracle == "manufactured_universe"
+    study = run_study(data) if data is not None else NOT_A_RUN
+    if study is NOT_A_RUN or study is None:
+        return ("SE4015" if needed else None), None
+    found = check_study(study)
+    summary = {
+        "kind": found["kind"],
+        "verdict": found["verdict"],
+        "reasons": found["reasons"],
+        "oracle": oracle,
+    }
+    misfit = fits(found["kind"], evidence.kind, oracle)
+    if misfit is not None:
+        summary["reasons"] = [f"the study does not fit a {evidence.kind} record: {misfit}"]
+        summary["verdict"] = "invalid"
+    if evidence.outcome == "pass" and summary["verdict"] != "verified":
+        return "SE4014", summary
+    return None, summary
 
 
 def _test_change(root: Path, path: str, recorded: str) -> str | None:
@@ -710,6 +748,24 @@ def run_audit(
                     f"{evidence_id}: {problem}",
                 )
                 continue
+        study_code, judged.study = _study_check(evidence, data)
+        if state.status in ("revoked", "superseded"):
+            study_code = None  # withdrawn: its study no longer speaks for the claim
+        if study_code is not None:
+            if study_code == "SE4014" and judged.study is not None:
+                why = (
+                    f"recorded pass, but its {judged.study['kind']} study is "
+                    f"{judged.study['verdict']}: " + "; ".join(judged.study["reasons"])
+                )
+            else:
+                why = (
+                    "no verification study in a pytest run artifact, so the verdict cannot "
+                    "be recomputed (observe_order, observe_grids or observe_coverage)"
+                )
+            if study_code == "SE4014" or chosen == "release":
+                judged.excluded, judged.code = f"study: {why}", study_code
+            where = judged.path
+            _report(found, chosen, study_code, where, evidence.claim_id, f"{evidence_id}: {why}")
         if evidence.trust == "ci_attested":
             unverified = verify(evidence.to_dict(), attestation_key)
             if unverified is not None:
@@ -818,6 +874,8 @@ def run_audit(
                     "disputed": sorted(judged.state.disputed),
                     "counted": judged.excluded is None,
                     "excluded": judged.excluded,
+                    "oracle_kind": evidence.to_dict()["oracle"]["kind"],
+                    "study": judged.study,
                 }
             )
         support, reasons = claim_status(claim.requirement, items)

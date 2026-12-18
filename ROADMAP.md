@@ -88,6 +88,19 @@ Bağımsız inceleme (aynı gece, ayrı bir ajan; aynı modelin iki örneği ba�
 | İkinci inceleme: yanıt başına `may_assert` denetim hatasında `true` kalıyordu | verified in scope | Her yanıt `not_established` (`test_the_answer_gate_allows_only_what_the_records_show`) |
 | İkinci inceleme: NaN ya da sonsuz `--at` kapıyı çökertiyordu | verified in scope | Ret (`test_a_value_that_cannot_be_compared_is_refused_not_raised`) |
 
+## Gelişmiş doğrulama yöntemleri (18 Aralık 2026)
+
+[ADR-0018](decisions/ADR-0018-order-verification.md), önerildi. Kaynaklar ve okunma dereceleri [literatür notunun](research/04_literature_2026-12.md) "Üçüncü tur" bölümünde.
+
+| Madde | Durum | Kanıt ya da açık koşul |
+|---|---|---|
+| MES ve MMS ile gözlenen mertebe | verified in scope | `observe_order`; denetim mertebeyi ham hatadan yeniden hesaplar, tutmayan `pass` `SE4014` alır (`tests/unit/test_order.py`, `tests/integration/test_verification_studies.py`, demo: `test_an_order_study_raises_the_demo_claim_to_code_verified`) |
+| Üç ızgara, Richardson, GCI | verified in scope | `observe_grids`; NASA NPARC çözümlü örneği yeniden üretilir (`test_three_grids_reproduce_the_nparc_worked_example`). Sabit olmayan oran ve salınımlı yakınsama reddedilir |
+| MMU ile belirsizlik nicelemesi | implemented | `observe_coverage`, Clopper–Pearson aralığı. Ölçüt bizim tasarımımız; makalenin ölçütü okunmadı |
+| MMA | pending | Bu adla kaynak bulunamadı; sahibin kaynağı bekleniyor |
+| V&V basamağı ve teşvik | implemented | `verification coverage` basamağı, `plan` boşluk kalmayınca `raise_level` verir. Basamağın ajanları ya da ekipleri daha çok doğrulamaya yönelttiği ölçülmedi |
+| Mertebe eşiği | pending | Kaynaklarda sayı yok; eşik beyan edilir. Sahibin ADR kabulü bekleniyor |
+
 ## Fazlar
 
 | Faz | Teslim | Sürüm | Tür |

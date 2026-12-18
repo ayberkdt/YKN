@@ -95,6 +95,7 @@ Ajan bütünleştirmesi bu CLI ile başlar. MCP sunucusu, CLI kararlı olduktan 
 | `self_declared` kanıt | Kabul | Gereksinimi karşılamaz |
 | HMAC tasdiki doğrulanmayan `ci_attested` kanıt (`SE4012`) | Uyarı | Hata; kayıt `self_declared` sayılır |
 | İnceleme belgesi olmayan ya da uyuşmayan `independently_reviewed` kanıt (`SE4013`) | Uyarı | Hata; kayıt `self_declared` sayılır |
+| Doğrulama çalışması gerektirip koşu dosyasında çalışma verisi olmayan kayıt (`SE4015`, [ADR-0018](../decisions/ADR-0018-order-verification.md)) | Uyarı | Hata; kayıt sayılmaz |
 | Koşulu `unknown` yöntem | Kabul | Kabul; `supported` sayılmaz |
 | Kirli çalışma ağacı | Kabul | Hata |
 

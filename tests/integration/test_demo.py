@@ -66,10 +66,57 @@ def test_the_demo_finds_the_one_scenario_its_tests_never_run(
     assert gap["scenario"] == {"integrand": {"set": ["exp"]}, "n": {"points": [64]}}
     # three of four scenarios is not the target: the claim stays unsupported
     assert claim["support"] == "unsupported"
+    assert (claim["vv"]["level"], claim["vv"]["next"]) == (1, "code_verified")
 
     (step,) = _json(capsys, "verification", "plan")["steps"]
     assert step["action"] == "new_evidence"
     assert step["scope"] == gap["scenario"]
+
+
+ORDER_TEST = """
+
+
+@pytest.mark.ykn_claim(
+    CLAIM,
+    kind="convergence_study",
+    scope={"integrand": {"set": ["exp"]}, "n": {"points": [8, 64]}},
+    oracle={"kind": "exact_solution", "revision": "integral of exp on [0, 1] is e - 1"},
+)
+def test_second_order():
+    from ykn.evidence.pytest_plugin import observe_order
+
+    f, exact, _ = CASES["exp"]
+    errors = [(1 / n, abs(trapezoid(f, 0.0, 1.0, n) - exact)) for n in (8, 16, 32, 64)]
+    observe_order(errors, formal_order=2, tolerance=0.05)
+"""
+
+
+def test_an_order_study_raises_the_demo_claim_to_code_verified(
+    demo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # the test the README's "One rung up" section adds, with the output it shows
+    with (demo / "tests" / "test_rules.py").open("a", encoding="utf-8") as stream:
+        stream.write(ORDER_TEST)
+    assert main(["catalog", "build"]) == ExitCode.OK
+    run = _pytest(demo, "--ykn-evidence")
+    assert run.returncode == 0, run.stdout + run.stderr
+    claim = _json(capsys, "verification", "coverage")["claims"][0]
+    assert (claim["vv"]["level"], claim["vv"]["name"]) == (2, "code_verified")
+    assert claim["vv"]["next"] == "solution_verified"
+    capsys.readouterr()
+    assert main(["verification", "coverage"]) == ExitCode.OK
+    shown = capsys.readouterr().out
+    assert "  V&V level 2 (code_verified); next: solution_verified" in shown
+    # a stated order of 3 is refused by the audit, whatever the test asserts
+    text = (demo / "tests" / "test_rules.py").read_text(encoding="utf-8")
+    (demo / "tests" / "test_rules.py").write_text(
+        text.replace("formal_order=2", "formal_order=3"), encoding="utf-8"
+    )
+    run = _pytest(demo, "--ykn-evidence")
+    assert run.returncode == 0, run.stdout + run.stderr
+    capsys.readouterr()
+    main(["evidence", "audit"])
+    assert "SE4014" in capsys.readouterr().out
 
 
 def test_the_demo_tests_miss_a_wrong_lower_bound(

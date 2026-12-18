@@ -77,7 +77,7 @@
       "enum": ["reference_existence", "source_text_review", "equation_to_code_review", "analytic_derivation", "formal_proof", "code_test", "independent_numerical_test", "convergence_study", "certified_numeric_bound", "experimental_validation", "benchmark", "data_license_review"]
     },
     "oracle_kind": {
-      "enum": ["hand_derivation", "symbolic_or_high_precision", "independent_implementation", "certified_bound", "experimental", "formal_proof", "human_review", "none"]
+      "enum": ["hand_derivation", "symbolic_or_high_precision", "independent_implementation", "certified_bound", "experimental", "formal_proof", "human_review", "exact_solution", "manufactured_solution", "manufactured_universe", "none"]
     },
     "scope": {
       "type": "object", "maxProperties": 32,

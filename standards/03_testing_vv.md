@@ -26,6 +26,10 @@ Test takımı bir piramit olarak değil, hangi iddiayı hangi kanıt türünün 
 
 Satır ve dal kapsaması eğilim olarak izlenir; yüksek kapsama, iddia kapsamı değildir.
 
+- MUST: `convergence_study` kaydı ham inceltme verisini koşu dosyasında taşır ([ADR-0018](../decisions/ADR-0018-order-verification.md)); denetim hükmü bu veriden yeniden hesaplar. Kod doğrulaması kesin (MES, oracle `exact_solution`) ya da üretilmiş çözüme (MMS, oracle `manufactured_solution`) karşı en az üç düzeyde gözlenen mertebeyle yapılır (`observe_order`). Çözüm doğrulaması kesin çözüm olmadan üç ızgarada Richardson kestirimi ve GCI ile yapılır (`observe_grids`). Belirsizlik nicelemesi yöntemi, gerçeği bilinen üretilmiş bir evrende tahmin aralıklarının kapsamasıyla sınanır (MMU, oracle `manufactured_universe`, `observe_coverage`).
+- MUST: Mertebe eşiği, GCI sınırı ve kapsama genişliği çalışmada beyan edilir; geçmesi için gevşetilmez ([SSS-NUM-004](02_numerics.md)).
+- SHOULD: İddia V&V basamağında sırayla ilerler: `tested`, `code_verified`, `solution_verified`, `validated`. Doğrulanmamış kodla yapılan geçerleme basamağı yükseltmez.
+
 ### SSS-TST-002: Oracle, sınanan koddan bağımsızdır
 
 ```python

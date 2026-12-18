@@ -80,6 +80,25 @@ record holds them; otherwise each combination gets its own record, so a loop
 records what a parametrized test would. Both do nothing when no record is
 being made.
 
+Verification studies (ADR-0018). A test that measures a convergence or a coverage
+reports the raw numbers, and the audit recomputes the verdict from them
+(:mod:`ykn.evidence.order`) instead of trusting the test's own assertion::
+
+    from ykn.evidence.pytest_plugin import observe_coverage, observe_grids, observe_order
+
+    # code verification against an exact or manufactured solution (MES, MMS)
+    observe_order([(h, error(h)) for h in (0.1, 0.05, 0.025)], formal_order=2, tolerance=0.1)
+    # solution verification on three grids, no exact solution (Richardson, GCI)
+    observe_grids([(h, value(h)) for h in (0.4, 0.2, 0.1)], formal_order=2, tolerance=0.1,
+                  error_bound=0.01)
+    # a UQ method in a manufactured universe (MMU): predicted interval and truth per trial
+    observe_coverage(trials, nominal=0.95, confidence=0.95, max_width=0.05)
+
+Each writes its numbers, floats as decimal strings, to the run artifact under
+``study`` and checks at once what the audit will read (``ValueError`` when the
+numbers cannot be judged, or when the test's marker is not a kind and oracle the
+study can back: ``ykn.evidence.order.fits``). One study per test.
+
 The plugin does not import pytest: it only defines hook functions, so the
 ``evidence`` layer stays standard-library only.
 """
@@ -101,6 +120,7 @@ from ykn._core.enums import EvidenceKind
 from ykn._core.errors import EvidenceMismatch, SchemaError
 from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.evidence.attestation import key_from_environ, sign
+from ykn.evidence.order import check_study, encode, fits
 from ykn.evidence.records import (
     ORACLE_KINDS,
     POINT_KINDS,
@@ -121,6 +141,9 @@ __all__ = [
     "narrow_scope",
     "narrow_scopes",
     "observe",
+    "observe_coverage",
+    "observe_grids",
+    "observe_order",
     "observe_scenario",
     "parse_marker",
 ]
@@ -217,6 +240,7 @@ class _Test:
     test_file_problem: str | None = None
     observed: dict[str, list[Any]] = field(default_factory=dict)
     scenarios: list[dict[str, Any]] = field(default_factory=list)
+    study: dict[str, Any] | None = None
 
 
 #: The test being recorded, while its phases run (``observe`` writes to it).
@@ -257,6 +281,76 @@ def observe_scenario(**values: Any) -> None:
     seen = _RUNNING[-1].scenarios
     if values not in seen:
         seen.append(dict(values))
+
+
+def _study(study: dict[str, Any]) -> None:
+    """Check a study as the audit will read it and keep it for the running test's artifact."""
+    encoded = encode(study)
+    found = check_study(encoded)
+    if found["verdict"] == "invalid":
+        raise ValueError(f"{study['kind']} study: {'; '.join(found['reasons'])}")
+    if not _RUNNING:
+        return
+    test = _RUNNING[-1]
+    for mark in test.marks:
+        misfit = fits(study["kind"], mark.kind, mark.oracle.get("kind"))
+        if misfit is not None:
+            raise ValueError(f"{study['kind']} study in a test tagged {mark.kind}: {misfit}")
+    if test.study is not None:
+        raise ValueError("a test reports one verification study")
+    test.study = encoded
+
+
+def observe_order(
+    levels: Sequence[tuple[float, float]], *, formal_order: float, tolerance: float
+) -> None:
+    """Report ``(h, error)`` against an exact or manufactured solution (module docstring)."""
+    _study(
+        {
+            "kind": "order",
+            "formal_order": formal_order,
+            "tolerance": tolerance,
+            "levels": [{"h": h, "error": e} for h, e in levels],
+        }
+    )
+
+
+def observe_grids(
+    levels: Sequence[tuple[float, float]],
+    *,
+    formal_order: float,
+    tolerance: float,
+    error_bound: float,
+) -> None:
+    """Report ``(h, value)`` of one quantity on three grids (module docstring)."""
+    _study(
+        {
+            "kind": "grid",
+            "formal_order": formal_order,
+            "tolerance": tolerance,
+            "error_bound": error_bound,
+            "levels": [{"h": h, "value": v} for h, v in levels],
+        }
+    )
+
+
+def observe_coverage(
+    trials: Sequence[tuple[float, float, float]],
+    *,
+    nominal: float,
+    confidence: float,
+    max_width: float,
+) -> None:
+    """Report ``(lower, upper, truth)`` per manufactured experiment (module docstring)."""
+    _study(
+        {
+            "kind": "coverage",
+            "nominal": nominal,
+            "confidence": confidence,
+            "max_width": max_width,
+            "trials": [{"lower": lo, "upper": hi, "truth": t} for lo, hi, t in trials],
+        }
+    )
 
 
 def _listed(constraint: Any) -> str | None:
@@ -523,6 +617,8 @@ class Recorder:
                     if test.scenarios:
                         artifact["observed_scenarios"] = [dict(s) for s in test.scenarios]
                     artifact["scope_check"] = check
+                if test.study is not None:
+                    artifact["study"] = test.study
                 try:
                     uri, digest = self.log.write_artifact(canonical_bytes(artifact))
                     fields: dict[str, Any] = {

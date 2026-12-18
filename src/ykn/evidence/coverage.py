@@ -35,6 +35,12 @@ form                       evidence kinds
                            ``benchmark``
 =========================  ====================================================
 
+Each claim also gets its verification level (ADR-0018, :func:`vv_level`): the highest rung
+of ``tested``, ``code_verified`` (an order of accuracy verified against an exact or
+manufactured solution), ``solution_verified`` (a three-grid study within its error bound)
+and ``validated`` reached with every rung below it, from counted passing records. A level
+says what was done, not how right the code is.
+
 Review kinds (reference, source text, equation to code, data licence) are
 about the method, not a region of inputs; they are listed per claim under
 ``region_free`` and cover no scenario. A covered scenario is not a validated
@@ -58,6 +64,7 @@ __all__ = [
     "FORM_OF_KIND",
     "MAX_SCENARIOS",
     "STATUSES",
+    "VV_RUNGS",
     "assertion",
     "claim_coverage",
     "coverage",
@@ -68,6 +75,7 @@ __all__ = [
     "plan",
     "read_at",
     "scenarios",
+    "vv_level",
 ]
 
 #: The form of evidence each kind gives for the scenarios its scope contains.
@@ -124,6 +132,91 @@ def _usable(claim: Mapping[str, Any]) -> list[Mapping[str, Any]]:
         for e in claim.get("evidence", ())
         if e.get("counted") and e.get("applicability") != "stale"
     ]
+
+
+#: The verification rungs, in order (ADR-0018); level 0 is ``none``.
+VV_RUNGS: Final = ("tested", "code_verified", "solution_verified", "validated")
+#: What reaches each rung, said as the next step.
+_RUNG_HINT: Final = {
+    "tested": "a code_test that runs the method",
+    "code_verified": "a convergence_study on an exact or manufactured solution (observe_order)",
+    "solution_verified": "a convergence_study on three grids within an error bound (observe_grids)",
+    "validated": "an experimental_validation against locked measurements",
+}
+
+
+_SOLUTION_ORACLES: Final = frozenset({"exact_solution", "manufactured_solution"})
+_SYNTHETIC_ORACLES: Final = _SOLUTION_ORACLES | {"manufactured_universe"}
+
+
+def _verified(record: Mapping[str, Any], study: str) -> bool:
+    found = record.get("study")
+    return (
+        isinstance(found, Mapping)
+        and found.get("kind") == study
+        and (found.get("verdict") == "verified")
+    )
+
+
+def vv_level(claim: Mapping[str, Any]) -> dict[str, Any]:
+    """The verification level of one audit claim row (module docstring).
+
+    ``rungs`` says which rung has a counted, current, undisputed passing record and no
+    such failing one, ``level`` is the highest rung
+    reached with every rung below it, ``next`` the first rung missing (``None`` at the
+    top) with ``hint`` saying what reaches it, and ``uq_checked`` whether a manufactured
+    universe study verified the claim's uncertainty quantification.
+    """
+    # counted, current, undisputed records; a record may cover part of the claim's scope,
+    # which the coverage gaps show (applicability "applicable" means the whole scope)
+    applying = [e for e in _usable(claim) if not e.get("disputed")]
+    passing = [e for e in applying if e.get("outcome") == "pass"]
+    failing = [e for e in applying if e.get("outcome") == "fail"]
+
+    def rung(passes: Any, fails: Any) -> bool:
+        # reached by a passing record, lost to any failing record of the same check
+        return any(passes(e) for e in passing) and not any(fails(e) for e in failing)
+
+    def tested(e: Mapping[str, Any]) -> bool:
+        return e.get("kind") in ("code_test", "independent_numerical_test", "benchmark")
+
+    def order(e: Mapping[str, Any]) -> bool:
+        return e.get("kind") == "convergence_study" and e.get("oracle_kind") in _SOLUTION_ORACLES
+
+    def grid(e: Mapping[str, Any]) -> bool:
+        return e.get("kind") == "convergence_study" and (
+            e.get("oracle_kind") not in _SYNTHETIC_ORACLES
+        )
+
+    def validation(e: Mapping[str, Any]) -> bool:
+        # synthetic oracles never validate: validation compares with measurements
+        return e.get("kind") == "experimental_validation" and (
+            e.get("oracle_kind") not in _SYNTHETIC_ORACLES
+        )
+
+    def universe(e: Mapping[str, Any]) -> bool:
+        return e.get("oracle_kind") == "manufactured_universe"
+
+    reached = {
+        "tested": rung(tested, tested),
+        "code_verified": rung(lambda e: order(e) and _verified(e, "order"), order),
+        "solution_verified": rung(lambda e: _verified(e, "grid"), grid),
+        "validated": rung(validation, validation),
+    }
+    level = 0
+    for name in VV_RUNGS:
+        if not reached[name]:
+            break
+        level += 1
+    following = VV_RUNGS[level] if level < len(VV_RUNGS) else None
+    return {
+        "level": level,
+        "name": VV_RUNGS[level - 1] if level else "none",
+        "rungs": reached,
+        "next": following,
+        "hint": _RUNG_HINT[following] if following else None,
+        "uq_checked": rung(lambda e: _verified(e, "coverage"), universe),
+    }
 
 
 def _missing(
@@ -207,6 +300,7 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
         "counts": counts,
         "region_free": region_free,
         "considered": len(regional),
+        "vv": vv_level(claim),
     }
 
 
@@ -396,6 +490,7 @@ PLAN_ACTIONS: Final = (
     "state_scope",
     "new_evidence",
     "review",
+    "raise_level",
 )
 
 
@@ -417,6 +512,10 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         scope (scenarios merged into the fewest scopes, never into a range).
     ``review``
         a region-free kind the requirement still needs (a review, a reference).
+    ``raise_level``
+        no gap is left and the claim has records that cover inputs: the next rung of its
+        verification level and what reaches it (ADR-0018). Listed last; a claim whose
+        requirement is not met gets the steps above instead.
 
     The kinds come from the claim's own requirement (its smallest missing
     alternative). A step says what evidence would close a gap, not that the
@@ -490,6 +589,19 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
             )
         if reviews:
             steps.append({"claim_id": cid, "action": "review", "kinds": sorted(reviews)})
+        vv = claim.get("vv")
+        closed = not any(s["claim_id"] == cid for s in steps)
+        if closed and claim.get("considered") and isinstance(vv, Mapping) and vv.get("next"):
+            steps.append(
+                {
+                    "claim_id": cid,
+                    "action": "raise_level",
+                    "level": vv["level"],
+                    "name": vv["name"],
+                    "next": vv["next"],
+                    "hint": vv["hint"],
+                }
+            )
     steps.sort(key=lambda s: PLAN_ACTIONS.index(s["action"]))
     return steps
 

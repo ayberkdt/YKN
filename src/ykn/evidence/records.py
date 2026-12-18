@@ -105,6 +105,9 @@ ORACLE_KINDS: Final = (
     "experimental",
     "formal_proof",
     "human_review",
+    "exact_solution",
+    "manufactured_solution",
+    "manufactured_universe",
     "none",
 )
 #: ``action`` values of an evidence event.

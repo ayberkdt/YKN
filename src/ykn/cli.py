@@ -1259,6 +1259,9 @@ def _cmd_verification_plan(args: argparse.Namespace) -> _Reply:
         elif step["action"] == "new_evidence":
             lines.append(f"     {' + '.join(step['kinds'])} ({step['scenarios']} scenario(s))")
             lines.append(f"     over {_scenario_text(step['scope'])}")
+        elif step["action"] == "raise_level":
+            lines.append(f"     level {step['level']} ({step['name']}) -> {step['next']}:")
+            lines.append(f"     {step['hint']}")
         else:
             lines.append(f"     {', '.join(step['kinds'])}")
     if len(steps) > limit:
@@ -1420,6 +1423,12 @@ def _cmd_verification_coverage(args: argparse.Namespace) -> _Reply:
         )
         if forms:
             lines.append(f"  covered by: {', '.join(forms)}")
+        vv = claim["vv"]
+        lines.append(
+            f"  V&V level {vv['level']} ({vv['name']})"
+            + (f"; next: {vv['next']}" if vv["next"] else "")
+            + ("; UQ checked" if vv["uq_checked"] else "")
+        )
         if not claim["target_declared"]:
             lines.append("  no target scope declared: every record covers it trivially")
         shown = sorted(

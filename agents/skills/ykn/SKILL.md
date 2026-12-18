@@ -104,6 +104,12 @@ methods that ran inside them).
 | Claim support under a policy | `ykn evidence audit --policy development` | no |
 | Catalog matches the code | `ykn catalog check` | no |
 | Every configured offline check | `ykn doctor` | no |
+| Does the code converge at its formal order? | a `convergence_study` test that calls `observe_order` (exact or manufactured solution), `observe_grids` (three grids, GCI) or, for a UQ method, `observe_coverage` with a `manufactured_universe` oracle; the audit recomputes the verdict | yes (the test) |
+
+`ykn verification coverage` shows each claim's verification level
+(`tested`, `code_verified`, `solution_verified`, `validated`) and
+`ykn verification plan` the next rung once no gap is left. State the order
+tolerance before you run the study; never widen it after a failure.
 
 A skipped test supports nothing. Do not loosen a tolerance or edit golden
 data to make a check pass.

@@ -30,7 +30,10 @@ from typing import Any, Final
 from ykn._core.canonical import loads_strict
 from ykn.evidence.records import Evidence
 
-__all__ = ["ARTIFACT_SCHEMA", "map_outcome", "mismatch", "run_test_file"]
+__all__ = ["ARTIFACT_SCHEMA", "map_outcome", "mismatch", "run_study", "run_test_file"]
+
+#: What :func:`run_study` returns for data that is not a run artifact.
+NOT_A_RUN: Final = object()
 
 #: The ``schema`` value of a pytest run artifact.
 ARTIFACT_SCHEMA: Final = "ykn-pytest-artifact/1"
@@ -65,6 +68,17 @@ def run_test_file(data: bytes) -> tuple[str, str] | None:
     if _DIGEST.fullmatch(digest) is None:
         return None
     return path, digest
+
+
+def run_study(data: bytes) -> object:
+    """The ``study`` block of a run artifact, ``None`` when it has none (ADR-0018).
+
+    :data:`NOT_A_RUN` when ``data`` is not a pytest run artifact at all.
+    """
+    document = _document(data)
+    if document is None:
+        return NOT_A_RUN
+    return document.get("study")
 
 
 def map_outcome(phases: Mapping[str, Mapping[str, Any]]) -> str:
