@@ -5,6 +5,8 @@
 [ADR-0015](ADR-0015-verification-coverage.md) bir iddianın hedef kapsamını senaryolara bölüp her senaryoyu kapsayan kaydı ve kanıt biçimini raporlar, `ykn verification` (kabul edildi ve uygulandı, 14 Aralık 2026).
 [ADR-0016](ADR-0016-mutation-adequacy.md) testlerin yanlış bir formülü fark edip etmeyeceğini yöntemi projenin kopyasında mutasyona uğratarak ölçer, `ykn verification adequacy` (kabul edildi ve uygulandı, 14 Aralık 2026).
 [ADR-0017](ADR-0017-trace-package-versions.md) koşu izine içe aktarılan dağıtımların sürümlerini ayrı bir `packages` alanında yazar ve `trace diff` koşullarına ekler; değişen kodun dağıtımı dışarıda kalır (önerildi, uygulanmadı: `tracing` katmanının `importlib` yasağı için sahibin kararı bekleniyor, 14 Aralık 2026).
+[ADR-0019](ADR-0019-modern-vv.md) dört ve daha çok ızgarada en küçük kareler GCI'sını (Eça ve Hoekstra 2006) ve ölçüme karşı geçerlemeyi (ASME V&V 20 karşılaştırma hatası, alan ölçütü) ekler; `validated` basamağı artık doğrulanmış bir geçerleme çalışması ister (önerildi ve uygulandı, 18 Aralık 2026).
+
 [ADR-0018](ADR-0018-order-verification.md) yakınsama ve belirsizlik çalışmalarının ham verisini koşu dosyasına koyar ve hükmü denetimde yeniden hesaplar: MES ve MMS ile gözlenen mertebe, üç ızgarada Richardson ve GCI, MMU ile kapsama; iddia başına V&V basamağı verir (önerildi ve uygulandı, 18 Aralık 2026; MMA kaynağı bekleniyor).
 
 [ADR-0011](ADR-0011-linked-workspaces.md) proje sınırlarını, SDK notlarının

@@ -23,6 +23,33 @@ here before it counts the record (ADR-0018). Three kinds of study:
              grids it equals ``|f1 / f2|`` identically, so it shows nothing about the
              asymptotic range (found in review).
 
+``lsq_grid`` solution verification on four or more grids by the least-squares version of
+             the GCI (Eça and Hoekstra, 2nd Workshop on CFD Uncertainty Analysis, Lisbon
+             2006, section 2): ``phi_i = phi_o + alpha h_i^p`` fitted by least squares,
+             standard deviation of the fit ``U_s = sqrt(S^2 / (n_g - 3))``, ``delta_RE =
+             phi_1 - phi_o`` on the finest grid and ``Delta_M`` the largest difference
+             between any two solutions. For monotonic convergence (``p > 0``) the
+             uncertainty is ``1.25 delta_RE + U_s`` for ``0.95 <= p < 2.05``,
+             ``min(1.25 delta_RE + U_s, 1.25 Delta_M)`` for ``p < 0.95`` and
+             ``max(1.25 delta*_RE + U_s, 1.25 Delta_M)`` for ``p >= 2.05``, where
+             ``delta*_RE`` comes from the fit with ``p`` fixed at 2; otherwise ``3 Delta_M``.
+             The paper states the procedure for nominally second-order methods, so
+             ``formal_order`` must be 2. Verified on monotonic convergence with
+             ``U / |phi_1| <= error_bound``. Unlike the three-grid study it needs no
+             declared order tolerance: the order decides the safety factor.
+
+``validation`` the ASME V&V 20 comparison (as restated in K. Dowding, SAND2016-5342C):
+             ``E = S - D`` and, for independent errors, ``u_val = sqrt(u_num^2 +
+             u_input^2 + u_D^2)``; the model error lies in ``[E - u_val, E + u_val]``.
+             The standard leaves adequacy to the intended use, so the study declares
+             ``required`` (YKN's rule): verified when ``|E| + u_val <= required``.
+
+``area``     the area validation metric of Ferson, Oberkampf and Ginzburg (REC 2008,
+             section 2): ``d = integral |F(x) - S_n(x)| dx`` between the empirical
+             distribution of the model's realizations and that of the measurements, in
+             the units of the quantity; two single values give their difference. Verified
+             when ``d <= max_area`` (declared, YKN's rule).
+
 ``coverage`` the method of manufactured universes: for each manufactured experiment the
              interval a UQ method predicted and the manufactured truth. The exact
              (Clopper-Pearson) interval of the coverage rate at ``confidence`` must contain
@@ -41,6 +68,7 @@ Pure and standard-library only.
 
 from __future__ import annotations
 
+import bisect
 import itertools
 import math
 import re
@@ -50,16 +78,19 @@ from typing import Any, Final
 __all__ = [
     "FACTOR_OF_SAFETY",
     "STUDY_KINDS",
+    "VALIDATION_KINDS",
+    "area_metric",
     "check_study",
     "clopper_pearson",
     "encode",
     "fits",
+    "least_squares_order",
     "observed_orders",
     "three_grids",
 ]
 
 #: The study kinds :func:`check_study` judges.
-STUDY_KINDS: Final = ("order", "grid", "coverage")
+STUDY_KINDS: Final = ("order", "grid", "lsq_grid", "coverage", "validation", "area")
 #: Factor of safety of the grid convergence index over three grids (NPARC tutorial).
 FACTOR_OF_SAFETY: Final = 1.25
 _MIN_RATIO: Final = 1.1
@@ -67,6 +98,11 @@ _MAX_LEVELS: Final = 64
 _MAX_TRIALS: Final = 10_000
 _RATIO_SPREAD: Final = 1e-6
 _BISECTIONS: Final = 64
+#: Observed-order bounds of the least-squares search and the step of its first scan.
+_ORDER_SPAN: Final = 8.0
+_ORDER_STEP: Final = 0.005
+#: Evidence kinds and oracle of a study against measurements.
+VALIDATION_KINDS: Final = frozenset({"experimental_validation"})
 #: Oracles of a study against an exact or manufactured solution.
 SOLUTION_ORACLES: Final = frozenset({"exact_solution", "manufactured_solution"})
 #: Evidence kinds a manufactured-universe study may back: a numerical test, never validation.
@@ -323,7 +359,194 @@ def _judge_coverage(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]
     return reasons, values
 
 
-_JUDGES: Final = {"order": _judge_order, "grid": _judge_grid, "coverage": _judge_coverage}
+def _fit(levels: Sequence[tuple[float, float]], order: float) -> tuple[float, float, float]:
+    """``(phi_o, alpha, S^2)`` of ``phi = phi_o + alpha (h / h_1)^order`` by least squares."""
+    finest = levels[-1][0]
+    xs = [(h / finest) ** order for h, _ in levels]
+    ys = [value for _, value in levels]
+    mean_x, mean_y = math.fsum(xs) / len(xs), math.fsum(ys) / len(ys)
+    spread = math.fsum((x - mean_x) ** 2 for x in xs)
+    if spread == 0.0:
+        raise _Invalid("the grids are too close to fit an order")
+    alpha = math.fsum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=True)) / spread
+    origin = mean_y - alpha * mean_x
+    squares = math.fsum((y - origin - alpha * x) ** 2 for x, y in zip(xs, ys, strict=True))
+    return origin, alpha, squares
+
+
+def least_squares_order(levels: Sequence[tuple[float, float]]) -> tuple[float, float, float]:
+    """``(p, phi_o, S^2)`` minimising ``S`` of Eça and Hoekstra's eq. 3 over ``p``.
+
+    ``levels`` are ``(h, phi)``, coarsest first. A scan over ``|p| <= 8`` in steps of 0.005
+    (``p = 0`` cannot be fitted) and a golden-section refinement around the best step.
+    """
+
+    def squares(order: float) -> float:
+        return _fit(levels, order)[2]
+
+    candidates = [
+        k * _ORDER_STEP
+        for k in range(-round(_ORDER_SPAN / _ORDER_STEP), round(_ORDER_SPAN / _ORDER_STEP) + 1)
+        if k != 0
+    ]
+    best = min(candidates, key=squares)
+    low, high = best - _ORDER_STEP, best + _ORDER_STEP
+    if low < 0.0 < high:  # stay on the side of zero the scan chose
+        low, high = (1e-9, high) if best > 0 else (low, -1e-9)
+    ratio = (math.sqrt(5.0) - 1.0) / 2.0
+    for _ in range(_BISECTIONS):
+        left, right = high - ratio * (high - low), low + ratio * (high - low)
+        if squares(left) <= squares(right):
+            high = right
+        else:
+            low = left
+    order = (low + high) / 2.0
+    if squares(best) < squares(order):
+        order = best
+    order = max(-_ORDER_SPAN, min(_ORDER_SPAN, order))  # the search does not look past the span
+    origin, _, residual = _fit(levels, order)
+    return order, origin, residual
+
+
+def _judge_lsq_grid(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
+    formal = _number(study.get("formal_order"), "formal_order", positive=True)
+    if formal != 2.0:
+        raise _Invalid(
+            "formal_order must be 2: the least-squares procedure read (Eça and Hoekstra "
+            "2006) is stated for nominally second-order methods"
+        )
+    bound = _number(study.get("error_bound"), "error_bound", positive=True)
+    levels = _levels(study, "value", minimum=4)
+    values = [value for _, value in levels]
+    fine = values[-1]
+    if len(set(values)) == 1:
+        raise _Invalid("every grid gives the same value: no order can be estimated")
+    if fine == 0.0:
+        raise _Invalid("a relative uncertainty needs a nonzero value on the finest grid")
+    order, origin, residual = least_squares_order(levels)
+    deviation = math.sqrt(residual / (len(levels) - 3))
+    error = abs(fine - origin)
+    spread = max(values) - min(values)
+    fixed = abs(fine - _fit(levels, 2.0)[0])
+    # YKN's rule on top of the paper's "p > 0": an order within one scan step of zero is a fit
+    # of a quantity without a limit (phi ~ ln h has its least-squares minimum at p -> 0, and
+    # its side of zero is decided by rounding; found in review)
+    if order < _ORDER_STEP:
+        condition, uncertainty = "not monotonic convergence", 3.0 * spread
+    elif order < 0.95:
+        condition = "monotonic convergence"
+        uncertainty = min(FACTOR_OF_SAFETY * error + deviation, FACTOR_OF_SAFETY * spread)
+    elif order < 2.05:
+        condition, uncertainty = "monotonic convergence", FACTOR_OF_SAFETY * error + deviation
+    else:
+        condition = "monotonic convergence"
+        uncertainty = max(FACTOR_OF_SAFETY * fixed + deviation, FACTOR_OF_SAFETY * spread)
+    relative = uncertainty / abs(fine)
+    reasons = []
+    if order < _ORDER_STEP:
+        reasons.append(
+            f"the least-squares order {order:.4g} shows no monotonic convergence; "
+            f"the uncertainty is 3 times the data range"
+        )
+    if relative > bound:
+        reasons.append(
+            f"the relative uncertainty {relative:.4g} of the finest grid exceeds the bound "
+            f"{bound:g}"
+        )
+    values_out = {
+        "observed_order": order,
+        "extrapolated": origin,
+        "fit_deviation": deviation,
+        "error_estimate": error,
+        "fixed_order_error": fixed,
+        "data_range": spread,
+        "condition": condition,
+        "uncertainty": uncertainty,
+        "relative_uncertainty": relative,
+        "formal_order": formal,
+        "error_bound": bound,
+    }
+    return reasons, values_out
+
+
+def _judge_validation(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
+    simulation = _number(study.get("simulation"), "simulation")
+    measured = _number(study.get("measured"), "measured")
+    parts = {}
+    for name in ("u_num", "u_input", "u_measured"):
+        parts[name] = _number(study.get(name), name)
+        if parts[name] < 0.0:
+            raise _Invalid(f"{name} must not be negative")
+    required = _number(study.get("required"), "required", positive=True)
+    comparison = simulation - measured
+    uncertainty = math.hypot(*parts.values())  # no underflow of tiny squares (found in review)
+    if uncertainty == 0.0:
+        raise _Invalid(
+            "u_num, u_input and u_measured are all zero: a comparison with no stated "
+            "uncertainty cannot be judged"
+        )
+    reach = abs(comparison) + uncertainty
+    reasons = []
+    if reach > required:
+        reasons.append(
+            f"the model error may reach {reach:.4g} (|E| {abs(comparison):.4g} + u_val "
+            f"{uncertainty:.4g}), more than the required {required:g}"
+        )
+    values = {
+        "comparison_error": comparison,
+        "validation_uncertainty": uncertainty,
+        "model_error_interval": [comparison - uncertainty, comparison + uncertainty],
+        "model_error_distinguishable": abs(comparison) > uncertainty,
+        "required": required,
+        **parts,
+    }
+    return reasons, values
+
+
+def area_metric(predictions: Sequence[float], measurements: Sequence[float]) -> float:
+    """``integral |F(x) - S_n(x)| dx`` between two empirical distribution functions."""
+    model, data = sorted(predictions), sorted(measurements)
+    points = sorted(set(model) | set(data))
+    pieces = []
+    for left, right in itertools.pairwise(points):
+        below_model = bisect.bisect_right(model, left) / len(model)
+        below_data = bisect.bisect_right(data, left) / len(data)
+        pieces.append(abs(below_model - below_data) * (right - left))
+    return math.fsum(pieces)
+
+
+def _samples(study: Mapping[str, Any], field: str) -> list[float]:
+    found = study.get(field)
+    if not isinstance(found, list) or not 1 <= len(found) <= _MAX_TRIALS:
+        raise _Invalid(f"{field} must be a list of 1 to {_MAX_TRIALS} numbers")
+    return [_number(value, f"{field}[{index}]") for index, value in enumerate(found)]
+
+
+def _judge_area(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
+    predictions = _samples(study, "predictions")
+    measurements = _samples(study, "measurements")
+    limit = _number(study.get("max_area"), "max_area", positive=True)
+    area = area_metric(predictions, measurements)
+    reasons = []
+    if area > limit:
+        reasons.append(f"the area metric {area:.4g} exceeds max_area {limit:g}")
+    values = {
+        "area": area,
+        "max_area": limit,
+        "predictions": len(predictions),
+        "measurements": len(measurements),
+    }
+    return reasons, values
+
+
+_JUDGES: Final = {
+    "order": _judge_order,
+    "grid": _judge_grid,
+    "lsq_grid": _judge_lsq_grid,
+    "coverage": _judge_coverage,
+    "validation": _judge_validation,
+    "area": _judge_area,
+}
 
 
 def encode(study: Mapping[str, Any]) -> dict[str, Any]:
@@ -355,10 +578,11 @@ def encode(study: Mapping[str, Any]) -> dict[str, Any]:
 def fits(study_kind: object, evidence_kind: object, oracle: object) -> str | None:
     """Why a study of ``study_kind`` cannot back a record of this kind and oracle, or ``None``.
 
-    ``order``: a ``convergence_study`` against an exact or manufactured solution. ``grid``: a
-    ``convergence_study`` (no exact solution needed). ``coverage``: a numerical test
-    (:data:`COVERAGE_KINDS`) with a ``manufactured_universe`` oracle; synthetic data never
-    backs ``experimental_validation``.
+    ``order``: a ``convergence_study`` against an exact or manufactured solution. ``grid``
+    and ``lsq_grid``: a ``convergence_study`` (no exact solution needed). ``validation`` and
+    ``area``: an ``experimental_validation`` with an ``experimental`` oracle. ``coverage``: a
+    numerical test (:data:`COVERAGE_KINDS`) with a ``manufactured_universe`` oracle;
+    synthetic data never backs ``experimental_validation``.
     """
     if study_kind == "order" and (
         evidence_kind != "convergence_study" or oracle not in SOLUTION_ORACLES
@@ -367,10 +591,14 @@ def fits(study_kind: object, evidence_kind: object, oracle: object) -> str | Non
             "an order study backs a convergence_study with an exact_solution or "
             "manufactured_solution oracle"
         )
-    if study_kind == "grid" and (
+    if study_kind in ("grid", "lsq_grid") and (
         evidence_kind != "convergence_study" or oracle == "manufactured_universe"
     ):
         return "a grid study backs a convergence_study"
+    if study_kind in ("validation", "area") and (
+        evidence_kind not in VALIDATION_KINDS or oracle != "experimental"
+    ):
+        return "a validation study backs an experimental_validation with an experimental oracle"
     if study_kind == "coverage" and (
         evidence_kind not in COVERAGE_KINDS or oracle != "manufactured_universe"
     ):

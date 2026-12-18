@@ -92,7 +92,7 @@ from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.citations.check import MAX_SIDECAR_BYTES, expand_sidecars
 from ykn.citations.store import load_references, read_json_file
 from ykn.evidence.attestation import key_from_environ, verify
-from ykn.evidence.order import check_study, fits
+from ykn.evidence.order import check_study, encode, fits
 from ykn.evidence.records import Claim, Evidence
 from ykn.evidence.runs import NOT_A_RUN, mismatch, run_study, run_test_file
 from ykn.evidence.scope import applicability
@@ -435,6 +435,8 @@ def _study_check(
         "verdict": found["verdict"],
         "reasons": found["reasons"],
         "oracle": oracle,
+        # the declared thresholds and the computed values, so a loose bound shows in the report
+        "values": encode(found["values"]),
     }
     misfit = fits(found["kind"], evidence.kind, oracle)
     if misfit is not None:

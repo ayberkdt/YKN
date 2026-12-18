@@ -105,6 +105,7 @@ methods that ran inside them).
 | Catalog matches the code | `ykn catalog check` | no |
 | Every configured offline check | `ykn doctor` | no |
 | Does the code converge at its formal order? | a `convergence_study` test that calls `observe_order` (exact or manufactured solution), `observe_grids` (three grids, GCI) or, for a UQ method, `observe_coverage` with a `manufactured_universe` oracle; the audit recomputes the verdict | yes (the test) |
+| Does the model agree with measurements? | an `experimental_validation` test (oracle `experimental`) that calls `observe_validation` (ASME V&V 20: `E`, `u_val`, a declared `required`) or `observe_area` (area metric); four or more grids: `observe_lsq_grids` (least-squares GCI) | yes (the test) |
 
 `ykn verification coverage` shows each claim's verification level
 (`tested`, `code_verified`, `solution_verified`, `validated`) and

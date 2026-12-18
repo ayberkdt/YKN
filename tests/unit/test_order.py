@@ -7,10 +7,12 @@ import math
 import pytest
 
 from ykn.evidence.order import (
+    area_metric,
     check_study,
     clopper_pearson,
     encode,
     fits,
+    least_squares_order,
     observed_orders,
     three_grids,
 )
@@ -283,3 +285,201 @@ def test_which_study_fits_which_record() -> None:
     # found in review: synthetic data must not back experimental validation
     assert fits("coverage", "experimental_validation", "manufactured_universe") is not None
     assert fits("other", "convergence_study", "none") is not None
+
+
+# --- least-squares GCI (Eça and Hoekstra 2006, section 2) ---------------------------------
+
+HS = (0.4, 0.2, 0.1, 0.05)
+
+
+def _lsq(values: list[float], hs: tuple[float, ...] = HS, **overrides: float) -> dict:
+    study = {
+        "kind": "lsq_grid",
+        "formal_order": 2,
+        "error_bound": 0.01,
+        "levels": [{"h": h, "value": v} for h, v in zip(hs, values, strict=True)],
+        **overrides,
+    }
+    return check_study(study)
+
+
+def test_an_exact_second_order_series_gets_the_plain_gci() -> None:
+    # hand derivation: phi = 1 + 0.1 h^2 is fitted exactly, so U_s = 0, phi_o = 1 and
+    # delta_RE = 0.1 * 0.05^2; 0.95 <= p < 2.05 gives U = 1.25 delta_RE
+    found = _lsq([1 + 0.1 * h * h for h in HS])
+    assert found["verdict"] == "verified"
+    values = found["values"]
+    assert values["observed_order"] == pytest.approx(2.0, abs=1e-6)
+    assert values["fit_deviation"] == pytest.approx(0.0, abs=1e-9)
+    assert values["uncertainty"] == pytest.approx(1.25 * 0.1 * 0.05**2, rel=1e-6)
+
+
+def test_a_low_order_takes_the_smaller_of_gci_and_data_range() -> None:
+    # phi = 1 + h^0.5: p = 0.5 < 0.95, U = min(1.25 delta_RE + U_s, 1.25 Delta_M) with
+    # delta_RE = 0.05^0.5 and Delta_M = 0.4^0.5 - 0.05^0.5
+    found = _lsq([1 + math.sqrt(h) for h in HS], error_bound=1.0)
+    values = found["values"]
+    assert values["observed_order"] == pytest.approx(0.5, abs=1e-6)
+    expected = min(1.25 * math.sqrt(0.05), 1.25 * (math.sqrt(0.4) - math.sqrt(0.05)))
+    assert values["uncertainty"] == pytest.approx(expected, rel=1e-6)
+
+
+def test_super_convergence_falls_back_to_the_formal_order_fit() -> None:
+    # phi = 1 + h^3: p = 3 >= 2.05, U = max(1.25 delta*_RE + U_s, 1.25 Delta_M), delta*_RE
+    # from the fit with p fixed at 2 (numpy's polynomial fit is the independent oracle)
+    numpy = pytest.importorskip("numpy")
+    values = [1 + h**3 for h in HS]
+    found = _lsq(values, error_bound=1.0)["values"]
+    assert found["observed_order"] == pytest.approx(3.0, abs=1e-6)
+    _, origin = numpy.polyfit([h * h for h in HS], values, 1)
+    fixed = abs(values[-1] - origin)
+    spread = 0.4**3 - 0.05**3
+    assert found["fixed_order_error"] == pytest.approx(fixed, rel=1e-9)
+    assert found["uncertainty"] == pytest.approx(max(1.25 * fixed, 1.25 * spread), rel=1e-6)
+
+
+def test_divergence_gets_three_times_the_data_range_and_no_verdict() -> None:
+    # phi = 1 + 0.01 / h grows as h shrinks: p < 0, U = 3 Delta_M
+    values = [1 + 0.01 / h for h in HS]
+    found = _lsq(values, error_bound=10.0)
+    assert found["verdict"] == "not_verified"
+    assert found["values"]["condition"] == "not monotonic convergence"
+    assert found["values"]["uncertainty"] == pytest.approx(3 * (max(values) - min(values)))
+
+
+def test_the_least_squares_order_matches_a_brute_force_fit() -> None:
+    # scattered data; the oracle scans p finely and solves each linear fit with numpy
+    numpy = pytest.importorskip("numpy")
+    hs = (0.8, 0.4, 0.2, 0.1, 0.05)
+    noise = (4e-3, -3e-3, 2e-3, -1e-3, 5e-4)
+    values = [1.0 + 0.3 * h**1.7 + e for h, e in zip(hs, noise, strict=True)]
+    order, origin, squares = least_squares_order(list(zip(hs, values, strict=True)))
+
+    def fitted(p: float) -> tuple[float, float]:
+        design = numpy.column_stack([numpy.ones(len(hs)), numpy.array(hs) ** p])
+        coef, *_ = numpy.linalg.lstsq(design, numpy.array(values), rcond=None)
+        return float(numpy.sum((design @ coef - values) ** 2)), float(coef[0])
+
+    grid = numpy.linspace(0.05, 6.0, 59_501)
+    best = float(min(grid, key=lambda p: fitted(float(p))[0]))
+    assert order == pytest.approx(best, abs=1e-3)
+    assert squares <= fitted(best)[0] * (1 + 1e-9)
+    assert origin == pytest.approx(fitted(order)[1], rel=1e-9)
+    # eq. 4: U_s = sqrt(S^2 / (n_g - 3)) with n_g = 5 grids
+    found = _lsq(values, hs, error_bound=1.0)["values"]
+    assert found["fit_deviation"] == pytest.approx(math.sqrt(fitted(best)[0] / 2), rel=1e-4)
+
+
+@pytest.mark.parametrize(
+    ("values", "hs", "overrides", "fragment"),
+    [
+        ([1.016, 1.004, 1.001], (0.4, 0.2, 0.1), {}, "list of 4"),
+        ([1.0, 1.0, 1.0, 1.0], HS, {}, "same value"),
+        ([1 + h**3 for h in HS], HS, {"formal_order": 3}, "second-order"),
+    ],
+)
+def test_a_least_squares_study_outside_the_procedure_is_invalid(
+    values: list[float], hs: tuple[float, ...], overrides: dict, fragment: str
+) -> None:
+    found = _lsq(values, hs, **overrides)
+    assert found["verdict"] == "invalid"
+    assert fragment in found["reasons"][0]
+
+
+# --- validation against measurements -------------------------------------------------------
+
+
+def _validation(**overrides: float) -> dict:
+    study = {
+        "kind": "validation",
+        "simulation": 10.2,
+        "measured": 10.0,
+        "u_num": 0.05,
+        "u_input": 0.1,
+        "u_measured": 0.1,
+        "required": 0.5,
+        **overrides,
+    }
+    return check_study(study)
+
+
+def test_the_vv20_comparison_error_and_validation_uncertainty() -> None:
+    # hand derivation: E = 10.2 - 10.0 = 0.2, u_val = sqrt(0.05^2 + 0.1^2 + 0.1^2) = 0.15
+    found = _validation()
+    assert found["verdict"] == "verified"
+    values = found["values"]
+    assert values["comparison_error"] == pytest.approx(0.2)
+    assert values["validation_uncertainty"] == pytest.approx(0.15)
+    assert values["model_error_interval"] == pytest.approx([0.05, 0.35])
+    assert values["model_error_distinguishable"] is True
+
+
+def test_a_model_error_that_may_exceed_the_requirement_is_not_verified() -> None:
+    found = _validation(required=0.3)
+    assert found["verdict"] == "not_verified"
+    assert "may reach 0.35" in found["reasons"][0]
+    assert _validation(u_num=-0.1)["verdict"] == "invalid"
+
+
+def test_the_area_metric_of_two_values_is_their_difference() -> None:
+    # Ferson et al. (REC 2008, section 2): two scalar values give their difference
+    assert area_metric([5.0], [3.0]) == pytest.approx(2.0)
+    assert area_metric([770, 790, 820, 865], [770, 790, 820, 865]) == 0.0
+
+
+def test_the_area_against_one_measurement_is_the_mean_distance() -> None:
+    # hand derivation: with S_n a unit step at d, the area is the mean of |x_i - d|
+    model = [0.0, 1.0, 4.0]
+    assert area_metric(model, [0.5]) == pytest.approx((0.5 + 0.5 + 3.5) / 3)
+    found = check_study(
+        {"kind": "area", "predictions": model, "measurements": [0.5], "max_area": 1.0}
+    )
+    assert found["verdict"] == "not_verified"
+    assert "exceeds max_area" in found["reasons"][0]
+
+
+def test_validation_studies_back_only_measured_records() -> None:
+    assert fits("validation", "experimental_validation", "experimental") is None
+    assert fits("area", "experimental_validation", "experimental") is None
+    assert fits("validation", "experimental_validation", "manufactured_universe") is not None
+    assert fits("area", "code_test", "experimental") is not None
+    assert fits("lsq_grid", "convergence_study", "none") is None
+
+
+@pytest.mark.parametrize(
+    ("hs", "sign"),
+    [
+        ((16.0, 8.0, 4.0, 2.0, 1.0), 1.0),
+        ((4.0, 3.0, 2.0, 1.5, 1.0), 1.0),
+        ((16.0, 8.0, 4.0, 2.0, 1.0), -1.0),
+    ],
+)
+def test_a_logarithmic_divergence_is_never_convergence(hs: tuple[float, ...], sign: float) -> None:
+    # found in review: phi = 5 + 0.1 ln h has its least-squares minimum at p -> 0, and which
+    # side of zero the search ended on was decided by rounding ("verified" on some grids)
+    found = _lsq([5 + sign * 0.1 * math.log(h) for h in hs], hs, error_bound=0.5)
+    assert found["verdict"] == "not_verified"
+    assert found["values"]["condition"] == "not monotonic convergence"
+
+
+def test_the_reported_order_stays_within_the_search_span() -> None:
+    # found in review: exact data with p = 12 reported 8.005
+    found = _lsq([1 + h**12 for h in (1.6, 0.8, 0.4, 0.2)], (1.6, 0.8, 0.4, 0.2), error_bound=10.0)
+    assert found["values"]["observed_order"] == 8.0
+
+
+def test_tiny_uncertainties_do_not_underflow_to_zero() -> None:
+    # found in review: sqrt(sum(u^2)) gave u_val = 0 for u = 1e-200 and "verified"
+    found = _validation(
+        simulation=1.0,
+        measured=1.0,
+        u_num=1e-200,
+        u_input=1e-200,
+        u_measured=1e-200,
+        required=1e-300,
+    )
+    assert found["verdict"] == "not_verified"
+    assert found["values"]["validation_uncertainty"] == pytest.approx(math.sqrt(3) * 1e-200)
+    zero = _validation(u_num=0.0, u_input=0.0, u_measured=0.0)
+    assert zero["verdict"] == "invalid"
+    assert "no stated uncertainty" in zero["reasons"][0]

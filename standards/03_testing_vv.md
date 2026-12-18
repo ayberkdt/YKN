@@ -28,6 +28,8 @@ Satır ve dal kapsaması eğilim olarak izlenir; yüksek kapsama, iddia kapsamı
 
 - MUST: `convergence_study` kaydı ham inceltme verisini koşu dosyasında taşır ([ADR-0018](../decisions/ADR-0018-order-verification.md)); denetim hükmü bu veriden yeniden hesaplar. Kod doğrulaması kesin (MES, oracle `exact_solution`) ya da üretilmiş çözüme (MMS, oracle `manufactured_solution`) karşı en az üç düzeyde gözlenen mertebeyle yapılır (`observe_order`). Çözüm doğrulaması kesin çözüm olmadan üç ızgarada Richardson kestirimi ve GCI ile yapılır (`observe_grids`). Belirsizlik nicelemesi yöntemi, gerçeği bilinen üretilmiş bir evrende tahmin aralıklarının kapsamasıyla sınanır (MMU, oracle `manufactured_universe`, `observe_coverage`).
 - MUST: Mertebe eşiği, GCI sınırı ve kapsama genişliği çalışmada beyan edilir; geçmesi için gevşetilmez ([SSS-NUM-004](02_numerics.md)).
+- MUST: `validated` basamağı ölçüme karşı doğrulanmış bir çalışma ister ([ADR-0019](../decisions/ADR-0019-modern-vv.md)): ASME V&V 20 karşılaştırması (`observe_validation`: `E = S − D`, `u_val`, `|E| + u_val ≤ required`) ya da alan ölçütü (`observe_area`). Oracle `experimental` olmalıdır; üretilmiş ya da kesin çözüm ölçüm yerine geçmez.
+- SHOULD: Çözüm doğrulamasında dört ya da daha çok ızgara varsa en küçük kareler GCI kullanılır (`observe_lsq_grids`); üç ızgara saçılmayı göremez.
 - SHOULD: İddia V&V basamağında sırayla ilerler: `tested`, `code_verified`, `solution_verified`, `validated`. Doğrulanmamış kodla yapılan geçerleme basamağı yükseltmez.
 
 ### SSS-TST-002: Oracle, sınanan koddan bağımsızdır

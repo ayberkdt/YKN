@@ -37,9 +37,10 @@ form                       evidence kinds
 
 Each claim also gets its verification level (ADR-0018, :func:`vv_level`): the highest rung
 of ``tested``, ``code_verified`` (an order of accuracy verified against an exact or
-manufactured solution), ``solution_verified`` (a three-grid study within its error bound)
-and ``validated`` reached with every rung below it, from counted passing records. A level
-says what was done, not how right the code is.
+manufactured solution), ``solution_verified`` (a three-grid or least-squares grid study
+within its error bound) and ``validated`` (a verified comparison with measurements, ASME
+V&V 20 or the area metric, ADR-0019) reached with every rung below it, from counted
+passing records. A level says what was done, not how right the code is.
 
 Review kinds (reference, source text, equation to code, data licence) are
 about the method, not a region of inputs; they are listed per claim under
@@ -140,8 +141,8 @@ VV_RUNGS: Final = ("tested", "code_verified", "solution_verified", "validated")
 _RUNG_HINT: Final = {
     "tested": "a code_test that runs the method",
     "code_verified": "a convergence_study on an exact or manufactured solution (observe_order)",
-    "solution_verified": "a convergence_study on three grids within an error bound (observe_grids)",
-    "validated": "an experimental_validation against locked measurements",
+    "solution_verified": "a grid study within an error bound (observe_grids, observe_lsq_grids)",
+    "validated": "an experimental_validation study (observe_validation, observe_area)",
 }
 
 
@@ -180,12 +181,20 @@ def vv_level(claim: Mapping[str, Any]) -> dict[str, Any]:
     def tested(e: Mapping[str, Any]) -> bool:
         return e.get("kind") in ("code_test", "independent_numerical_test", "benchmark")
 
+    def study(e: Mapping[str, Any]) -> Any:
+        found = e.get("study")
+        return found.get("kind") if isinstance(found, Mapping) else None
+
+    # a record belongs to the rung of its study; one without a study goes by its oracle
     def order(e: Mapping[str, Any]) -> bool:
-        return e.get("kind") == "convergence_study" and e.get("oracle_kind") in _SOLUTION_ORACLES
+        return e.get("kind") == "convergence_study" and (
+            study(e) == "order" or (study(e) is None and e.get("oracle_kind") in _SOLUTION_ORACLES)
+        )
 
     def grid(e: Mapping[str, Any]) -> bool:
         return e.get("kind") == "convergence_study" and (
-            e.get("oracle_kind") not in _SYNTHETIC_ORACLES
+            study(e) in ("grid", "lsq_grid")
+            or (study(e) is None and e.get("oracle_kind") not in _SYNTHETIC_ORACLES)
         )
 
     def validation(e: Mapping[str, Any]) -> bool:
@@ -200,8 +209,14 @@ def vv_level(claim: Mapping[str, Any]) -> dict[str, Any]:
     reached = {
         "tested": rung(tested, tested),
         "code_verified": rung(lambda e: order(e) and _verified(e, "order"), order),
-        "solution_verified": rung(lambda e: _verified(e, "grid"), grid),
-        "validated": rung(validation, validation),
+        "solution_verified": rung(
+            lambda e: grid(e) and (_verified(e, "grid") or _verified(e, "lsq_grid")), grid
+        ),
+        # a measured comparison, not the record kind alone (ADR-0019)
+        "validated": rung(
+            lambda e: validation(e) and (_verified(e, "validation") or _verified(e, "area")),
+            validation,
+        ),
     }
     level = 0
     for name in VV_RUNGS:

@@ -51,10 +51,18 @@ HEADER = """
 import math
 import pytest
 from pkg.quad import midpoint
-from ykn.evidence.pytest_plugin import observe_coverage, observe_grids, observe_order
+from ykn.evidence.pytest_plugin import (
+    observe_area,
+    observe_coverage,
+    observe_grids,
+    observe_lsq_grids,
+    observe_order,
+    observe_validation,
+)
 
 CLAIM = "pkg.quad.midpoint#order"
 EXACT = {"kind": "exact_solution", "revision": "integral of exp on [0, 1] is e - 1"}
+MEASURED = {"kind": "experimental", "revision": "bench run 2026-12-18"}
 
 
 def error(n):
@@ -102,6 +110,30 @@ def test_numpy_order():
     oracle={"kind": "manufactured_universe", "revision": "synthetic"},
 )
 def test_fake_validation():
+    assert True
+""",
+    "lsq_grids": """
+@pytest.mark.ykn_claim(CLAIM, kind="convergence_study")
+def test_lsq_grids():
+    levels = [(1 / n, midpoint(math.exp, 0.0, 1.0, n)) for n in (8, 16, 32, 64)]
+    observe_lsq_grids(levels, formal_order=2, error_bound=1e-4)
+""",
+    "validation": """
+@pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
+def test_validation():
+    # the "measurement" is the exact value with a stated uncertainty
+    observe_validation(simulation=midpoint(math.exp, 0.0, 1.0, 64), measured=math.e - 1.0,
+                       u_num=1e-5, u_input=0.0, u_measured=1e-4, required=1e-3)
+""",
+    "area": """
+@pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
+def test_area():
+    model = [midpoint(math.exp, 0.0, 1.0, n) for n in (32, 64, 128)]
+    observe_area(model, [math.e - 1.0 - 1e-5, math.e - 1.0 + 1e-5], max_area=1e-3)
+""",
+    "bare_validation": """
+@pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
+def test_bare_validation():
     assert True
 """,
     "universe": """
@@ -286,3 +318,32 @@ def test_wrong_kind():
     result = pytester.runpytest(*PLUGIN)
     result.assert_outcomes(failed=1)
     result.stdout.fnmatch_lines(["*order study in a test tagged code_test*"])
+
+
+def test_a_measured_comparison_reaches_validated(make: Any) -> None:
+    root = make("point", "order", "lsq_grids", "validation")
+    claim, codes = _claim(root)
+    assert codes == {}
+    rows = _rows(claim)
+    assert rows["convergence_study:lsq_grid"]["study"]["verdict"] == "verified"
+    assert rows["experimental_validation:validation"]["study"]["verdict"] == "verified"
+    # found in review: the declared thresholds did not reach the audit report
+    assert rows["experimental_validation:validation"]["study"]["values"]["required"] == "0.001"
+    assert rows["convergence_study:lsq_grid"]["study"]["values"]["error_bound"] == "0.0001"
+    (row,) = coverage([claim])["claims"]
+    assert (row["vv"]["level"], row["vv"]["name"], row["vv"]["next"]) == (4, "validated", None)
+    root = make("point", "order", "grids", "area")
+    claim, codes = _claim(root)
+    assert codes == {}
+    (row,) = coverage([claim])["claims"]
+    assert row["vv"]["level"] == 4
+
+
+def test_an_experimental_validation_without_a_study_does_not_validate(make: Any) -> None:
+    # ADR-0019: the record kind alone no longer reaches the top rung; the record still counts
+    root = make("point", "order", "grids", "bare_validation")
+    claim, codes = _claim(root)
+    assert "SE4015" not in codes
+    assert _rows(claim)["experimental_validation"]["counted"] is True
+    (row,) = coverage([claim])["claims"]
+    assert (row["vv"]["level"], row["vv"]["next"]) == (3, "validated")

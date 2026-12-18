@@ -70,5 +70,30 @@ def test_a_rung_above_a_gap_does_not_count() -> None:
 def test_synthetic_oracles_never_validate() -> None:
     fake = _record("experimental_validation", oracle_kind="manufactured_universe")
     assert vv_level({"evidence": [fake]})["rungs"]["validated"] is False
-    real = _record("experimental_validation", oracle_kind="experimental")
+    bare = _record("experimental_validation", oracle_kind="experimental")
+    assert vv_level({"evidence": [bare]})["rungs"]["validated"] is False  # ADR-0019
+    study = {"kind": "validation", "verdict": "verified"}
+    real = _record("experimental_validation", oracle_kind="experimental", study=study)
     assert vv_level({"evidence": [real]})["rungs"]["validated"] is True
+
+
+def test_a_failing_grid_study_lowers_solution_verified_whatever_its_oracle() -> None:
+    # found in review: a failing grid study on an exact_solution oracle removed code_verified
+    # and left solution_verified standing
+    passing = _record(
+        "convergence_study",
+        oracle_kind="exact_solution",
+        study={"kind": "grid", "verdict": "verified"},
+    )
+    failing = _record(
+        "convergence_study",
+        "fail",
+        oracle_kind="exact_solution",
+        study={"kind": "grid", "verdict": "not_verified"},
+    )
+    alone = vv_level({"evidence": [_record("code_test"), _order(), passing]})
+    assert alone["rungs"]["solution_verified"] is True
+    found = vv_level({"evidence": [_record("code_test"), _order(), passing, failing]})
+    assert found["rungs"]["code_verified"] is True
+    assert found["rungs"]["solution_verified"] is False
+    assert found["level"] == 2

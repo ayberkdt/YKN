@@ -80,8 +80,9 @@ record holds them; otherwise each combination gets its own record, so a loop
 records what a parametrized test would. Both do nothing when no record is
 being made.
 
-Verification studies (ADR-0018). A test that measures a convergence or a coverage
-reports the raw numbers, and the audit recomputes the verdict from them
+Verification and validation studies (ADR-0018, ADR-0019). A test that measures a
+convergence, a coverage or an agreement with measurements reports the raw numbers,
+and the audit recomputes the verdict from them
 (:mod:`ykn.evidence.order`) instead of trusting the test's own assertion::
 
     from ykn.evidence.pytest_plugin import observe_coverage, observe_grids, observe_order
@@ -93,6 +94,12 @@ reports the raw numbers, and the audit recomputes the verdict from them
                   error_bound=0.01)
     # a UQ method in a manufactured universe (MMU): predicted interval and truth per trial
     observe_coverage(trials, nominal=0.95, confidence=0.95, max_width=0.05)
+    # solution verification on four or more grids (least-squares GCI, scattered data)
+    observe_lsq_grids([(h, value(h)) for h in hs], formal_order=2, error_bound=0.01)
+    # validation against measurements (ASME V&V 20 comparison; area metric)
+    observe_validation(simulation=s, measured=d, u_num=un, u_input=ui, u_measured=ud,
+                       required=0.5)
+    observe_area(model_samples, measurements, max_area=0.2)
 
 Each writes its numbers, floats as decimal strings, to the run artifact under
 ``study`` and checks at once what the audit will read (``ValueError`` when the
@@ -141,10 +148,13 @@ __all__ = [
     "narrow_scope",
     "narrow_scopes",
     "observe",
+    "observe_area",
     "observe_coverage",
     "observe_grids",
+    "observe_lsq_grids",
     "observe_order",
     "observe_scenario",
+    "observe_validation",
     "parse_marker",
 ]
 
@@ -349,6 +359,57 @@ def observe_coverage(
             "confidence": confidence,
             "max_width": max_width,
             "trials": [{"lower": lo, "upper": hi, "truth": t} for lo, hi, t in trials],
+        }
+    )
+
+
+def observe_lsq_grids(
+    levels: Sequence[tuple[float, float]], *, formal_order: float, error_bound: float
+) -> None:
+    """Report ``(h, value)`` of one quantity on four or more grids (module docstring)."""
+    _study(
+        {
+            "kind": "lsq_grid",
+            "formal_order": formal_order,
+            "error_bound": error_bound,
+            "levels": [{"h": h, "value": v} for h, v in levels],
+        }
+    )
+
+
+def observe_validation(
+    *,
+    simulation: float,
+    measured: float,
+    u_num: float,
+    u_input: float,
+    u_measured: float,
+    required: float,
+) -> None:
+    """Report a simulation result, its measurement and the standard uncertainties."""
+    _study(
+        {
+            "kind": "validation",
+            "simulation": simulation,
+            "measured": measured,
+            "u_num": u_num,
+            "u_input": u_input,
+            "u_measured": u_measured,
+            "required": required,
+        }
+    )
+
+
+def observe_area(
+    predictions: Sequence[float], measurements: Sequence[float], *, max_area: float
+) -> None:
+    """Report the model's realizations and the measurements of one quantity."""
+    _study(
+        {
+            "kind": "area",
+            "predictions": list(predictions),
+            "measurements": list(measurements),
+            "max_area": max_area,
         }
     )
 

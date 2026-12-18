@@ -96,6 +96,17 @@ Depo sahibinin isteği üzerine ([ADR-0018](../decisions/ADR-0018-order-verifica
 - **MMA.** Depo sahibinin tanımı: "Method of Manufactured Averages, kaotik ve türbülanslı sistemler için". 18 Aralık'ta bu adla ya da kaotik bir sistemin uzun zaman ortalamasını üreterek doğrulayan bir yöntemle yayın bulunamadı (standart ve geniş arama). Yakın bulgular: kaotik süreçlerin sayısal uzun zaman ortalamalarına ayrıklaştırma hatası giderildikten sonra bile güvenilemeyebileceğini savunan bir çalışma (arXiv 2010.13768) **[arama özeti]**; sonlu zaman ortalamalarının yaklaşık 1/√T hızıyla yakınsadığını gösteren bir duyarlılık çalışması (arXiv 1806.02077) **[arama özeti]**. MMA `pending`: kaynak gelene kadar uygulanmadı.
 - **Doğrulama geçerlemeden önce.** Oberkampf ve Roy, *Verification and Validation in Scientific Computing* (Cambridge, 2010) **[açılmadı]**. ADR-0018'deki basamak sırası bu yaklaşıma dayanır; kitap bu oturumda okunmadı, bağlantı `pending`.
 
+### Dördüncü tur: en küçük kareler GCI ve geçerleme ölçütleri (18 Aralık)
+
+Depo sahibinin "modern yöntemler, daha sağlam dijital ikizler" isteği üzerine ([ADR-0019](../decisions/ADR-0019-modern-vv.md)). Bağlantı getiren ajanlar PDF metnini okuyamadı; dosyalar yerel kopyadan sayfa sayfa okundu.
+
+- **En küçük kareler GCI.** Eça ve Hoekstra, 2nd Workshop on CFD Uncertainty Analysis, Lizbon 2006 (maretec.tecnico.ulisboa.pt, `paper_istmarin.pdf`) **[açıldı, bölüm 2, s. 1–5]**. Denklem 3: `S(φ_o, α, p) = √Σ(φ_i − (φ_o + α h_i^p))²`; denklem 4: `U_s = √(Σ(...)²/(n_g − 3))`; denklem 5: `Δ_M = max|φ_i − φ_j|`; denklem 6–7: `p = 2` sabit uyum. Yordam s. 5'te: `0,95 ≤ p < 2,05` için `1,25 δ_RE + U_s`; `0 < p < 0,95` için `min(1,25 δ_RE + U_s, 1,25 Δ_M)`; `p ≥ 2,05` için `max(1,25 δ*_RE + U_s, 1,25 Δ_M)`; monoton yakınsama yoksa `3 Δ_M`. Yazarlar yordamı nominal ikinci mertebe yöntemler için veriyor ve 3 çarpanının 95 % güven için "kabul edilebilir bir tahmin" olduğunu, ama doğrulama gerektirdiğini söylüyor. En az dört ızgara gerekir (dipnot 1).
+- **2014 sürümü.** JCP 262:104–130 **[açılmadı]**. arXiv 2611.18763 s. 9 **[açıldı, ikincil anlatım]**: `1/h` ağırlıklı ve ağırlıksız uyumlar, `0,5 ≤ p < 2,1` için `Fs = 1,25`, aksi halde sabit mertebeli uyumlar ve `Fs = 3`, `U = Fs e + σ + |φ_1 − φ_fit(h_1)|`, `σ ≥ Δφ` ise `U = (3σ/Δφ)(...)`. Kaynağından okunmadığı için uygulanmadı.
+- **Saçılma deneyi.** Oberhagemann, Schmode ve Jensen, TU Hamburg-Harburg 2004 (`hamburg_paper.pdf`) **[açıldı]**. Saçılma kabadan inceye büyüdüğünde en küçük kareler sürümleri daha geniş `φ_o` dağılımı verebiliyor; `U_s` saçılmayı her zaman doğru kestirmiyor. YKN'ye etkisi: `U_s` belirsizliğe katılıyor ama tek başına güvence sayılmıyor.
+- **ASME V&V 20.** Standart **[açılmadı]**. Dowding, SAND2016-5342C (osti.gov 1368927) **[açıldı, slayt 8–17]**: `E = S − D`, `δ_S = δ_model + δ_num + δ_input`, bağımsız hatalarda `u_val = √(u_num² + u_input² + u_D²)`, `δ_model ∈ [E − u_val, E + u_val]`, "E ve u_val geçerleme ölçütleridir". Kabul kuralı kaynakta yok.
+- **Alan ölçütü.** Ferson, Oberkampf ve Ginzburg, REC 2008 **[açıldı, bölüm 2]**: `d(F, S_n) = ∫|F(x) − S_n(x)| dx`; tek ölçümde birim basamak; iki tekil değerde fark. Romero (SAND2015-3005C, SAND2022-16910C) **[açıldı, slaytlar]**: V&V 10.1'in alan ölçütünü, V&V 20'nin çıkarma ölçütünü kullandığını söylüyor. Ling ve Mahadevan, arXiv 1206.5014 **[yalnız s. 1–3]**.
+- **MAVM.** Voyles, Roy ve diğerleri **[açılmadı, Virginia Tech PDF'i 404]**. `pending`.
+
 ## Kullanıcının istediği altı geliştirme
 
 | Geliştirme | Durum | Nerede |
