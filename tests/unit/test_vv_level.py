@@ -97,3 +97,99 @@ def test_a_failing_grid_study_lowers_solution_verified_whatever_its_oracle() -> 
     assert found["rungs"]["code_verified"] is True
     assert found["rungs"]["solution_verified"] is False
     assert found["level"] == 2
+
+
+# --- the assurance profile (ADR-0020) ---------------------------------------------------------
+
+
+def _studied(
+    kind: str, study: str, oracle: str, outcome: str = "pass", **fields: Any
+) -> dict[str, Any]:
+    verdict = "verified" if outcome == "pass" else "not_verified"
+    return _record(
+        kind, outcome, oracle_kind=oracle, study={"kind": study, "verdict": verdict}, **fields
+    )
+
+
+def test_each_dimension_is_judged_on_its_own() -> None:
+    from ykn.evidence.coverage import ASSURANCE_DIMENSIONS, assurance_profile
+
+    records = [
+        _studied("code_test", "metamorphic", "none"),
+        _studied("code_test", "mca", "none", "fail"),
+        _studied("experimental_validation", "crps", "experimental"),
+        _studied("certified_numeric_bound", "enclosure", "certified_bound"),
+    ]
+    profile = assurance_profile({"evidence": records})
+    assert list(profile) == list(ASSURANCE_DIMENSIONS)
+    assert profile == {
+        "code_verification": "met",
+        "solution_verification": "open",
+        "numerical_reliability": "failing",
+        "formal_assurance": "met",
+        "uncertainty_calibration": "open",  # a crps on measurements validates, not calibrates
+        "physical_validation": "met",
+        "applicability": "met",
+        "continuous_validation": "met",
+    }
+
+
+def test_synthetic_scores_calibrate_and_never_validate() -> None:
+    from ykn.evidence.coverage import assurance_profile
+
+    universe = _studied("code_test", "crps", "manufactured_universe")
+    profile = assurance_profile({"evidence": [universe]})
+    assert profile["uncertainty_calibration"] == "met"
+    assert profile["physical_validation"] == "open"
+    assert vv_level({"evidence": [universe]})["uq_checked"] is True
+
+
+def test_validation_that_went_stale_shows_in_continuous_validation() -> None:
+    from ykn.evidence.coverage import assurance_profile
+
+    old = _studied("experimental_validation", "validation", "experimental", applicability="stale")
+    profile = assurance_profile({"evidence": [old]})
+    assert profile["physical_validation"] == "open"
+    assert profile["continuous_validation"] == "stale"
+
+
+def test_new_measured_studies_reach_validated() -> None:
+    base = [
+        _record("code_test"),
+        _order(),
+        _studied("convergence_study", "gauss_richardson", "none"),
+    ]
+    for study in ("validation_set", "crps", "energy_score"):
+        top = _studied("experimental_validation", study, "experimental")
+        assert vv_level({"evidence": [*base, top]})["level"] == 4, study
+
+
+def test_a_measured_crps_does_not_check_uncertainty() -> None:
+    # found in review: uq_checked was set by a CRPS against measurements
+    measured = _studied("experimental_validation", "crps", "experimental")
+    assert vv_level({"evidence": [measured]})["uq_checked"] is False
+
+
+def test_a_failing_measured_record_fails_physical_validation_as_on_the_ladder() -> None:
+    from ykn.evidence.coverage import assurance_profile
+
+    good = _studied("experimental_validation", "validation", "experimental")
+    bad = _studied("experimental_validation", "nees", "experimental", "fail")
+    claim = {"evidence": [good, bad]}
+    assert vv_level(claim)["rungs"]["validated"] is False
+    assert assurance_profile(claim)["physical_validation"] == "failing"
+
+
+def test_only_a_stale_passing_validation_makes_continuous_validation_stale() -> None:
+    from ykn.evidence.coverage import assurance_profile
+
+    for broken in (
+        {"outcome": "fail"},
+        {"disputed": ["someone"]},
+        {"counted": False},
+    ):
+        old = _studied(
+            "experimental_validation", "validation", "experimental", applicability="stale"
+        )
+        old.update(broken)
+        assert assurance_profile({"evidence": [old]})["continuous_validation"] != "stale", broken

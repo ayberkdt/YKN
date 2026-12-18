@@ -113,6 +113,18 @@ Bağımsız inceleme (aynı gece, ayrı bir ajan; aynı modelin iki örneği ba�
 | `validated` basamağı ölçüm ister | verified in scope | `test_a_measured_comparison_reaches_validated`, `test_an_experimental_validation_without_a_study_does_not_validate` |
 | 2014 sürümü, MAVM, ilişkili hatalar, V&V 20.1 | pending | Kaynaklar açılmadı ya da okunmadı |
 
+### Güvenilirlik çalışmaları ve güvence profili (18 Aralık 2026)
+
+[ADR-0020](decisions/ADR-0020-assurance-profile.md), önerildi. Kaynaklar [`sources/manifest.json`](sources/manifest.json) ve literatür notunun "Beşinci tur" bölümünde.
+
+| Madde | Durum | Kanıt ya da açık koşul |
+|---|---|---|
+| On üç çalışma türü (`observe_study`) | verified in scope | `tests/unit/test_reliability.py`: elle türetilmiş değerler, SciPy ki-kare ve binom nicelikleri, NumPy ile NEES ve olasılıksal Richardson; on üç yapay formül hatasının on üçü de yakalandı; bağımsız incelemenin on bulgusu düzeltildi, 18 regresyon testi eski kodda düşüyor |
+| Güvence profili | verified in scope | `assurance_profile`; `tests/unit/test_vv_level.py`, uçtan uca `test_any_reliability_study_runs_end_to_end` |
+| Rigoröz araçlar (CAPD, FPTaylor, Flow*) | implemented | Yalnızca `enclosure` kaydı; aracın rigörü yeniden denetlenmez |
+| Discriminative calibration, Bayesçi model uyumsuzluğu | pending | Denetimin yeniden hesaplayamadığı yöntemler; ADR-0020 "Uygulanmayanlar" |
+| Kaynak arşivi | verified in scope | `python tools/sources.py verify`: 27/27 uyuşuyor; eksik bir dosyanın yeniden indirilmesi denendi |
+
 ## Fazlar
 
 | Faz | Teslim | Sürüm | Tür |

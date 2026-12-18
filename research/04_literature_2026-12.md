@@ -107,6 +107,26 @@ Depo sahibinin "modern yöntemler, daha sağlam dijital ikizler" isteği üzerin
 - **Alan ölçütü.** Ferson, Oberkampf ve Ginzburg, REC 2008 **[açıldı, bölüm 2]**: `d(F, S_n) = ∫|F(x) − S_n(x)| dx`; tek ölçümde birim basamak; iki tekil değerde fark. Romero (SAND2015-3005C, SAND2022-16910C) **[açıldı, slaytlar]**: V&V 10.1'in alan ölçütünü, V&V 20'nin çıkarma ölçütünü kullandığını söylüyor. Ling ve Mahadevan, arXiv 1206.5014 **[yalnız s. 1–3]**.
 - **MAVM.** Voyles, Roy ve diğerleri **[açılmadı, Virginia Tech PDF'i 404]**. `pending`.
 
+### Beşinci tur: güvenilirlik çalışmaları ve güvence profili (18 Aralık)
+
+Depo sahibine gelen bir öneri listesinin incelemesi ve ardından gelen "hepsini uygula" isteği üzerine ([ADR-0020](../decisions/ADR-0020-assurance-profile.md)). Kaynakların hepsinin yerel kopyası ve özeti [`sources/manifest.json`](../sources/manifest.json) dosyasında. Sayfaları ar5iv ya da PMC HTML sürümünden ajanlar okudu ve denklemleri birebir aktardı; aktarılmayan kısımlar aşağıda belirtildi.
+
+- **CRPS ve enerji skoru.** Jordan, Krüger ve Lerch, arXiv:1709.04743 **[açıldı, bölüm 2.1–2.2 ve 5]**. Denklem 1: integral biçimi. Çekirdek biçimi `E|X - y| - ½E|X - X'|` (Gneiting ve Raftery 2007'ye atıfla). Denklem 2: topluluk biçimi. Denklem 3: sıralı biçim; denklem 2'ye cebirsel olarak eşit. Enerji skorunun örneklem biçimi bölüm 5'te numarasız; nüfus biçimi sayfada yok. Skorlar negatif yönelimli: küçük olan iyidir.
+- **SBC.** Talts ve diğerleri, arXiv:1804.06788 **[açıldı, bölüm 3–4.1]**. Teorem 1: sıra `0..L` üzerinde düzgün dağılır. Bölmeler için `N/B ≈ 20` önerilir. Gri bant `Binomial(N, 1/(L+1))`'in 0,005 ve 0,995 niceliklerindendir. Biçimsel bir test önerilmez, histogram gözle incelenir. Bu yüzden izin verilen bant dışı bölme sayısı YKN'nin kuralıdır.
+- **ACI.** Gibbs ve Candès, arXiv:2106.00170 **[açıldı, bölüm 2 ve 4.1]**. Denklem 2: `α_{t+1} = α_t + γ(α - err_t)`. Önerme 4.1: veriden bağımsız olarak, bir olasılıkla `|1/T Σ err_t - α| ≤ (max(α_1, 1-α_1) + γ)/(Tγ)`. Varsayımlar: `α_1 ∈ [0,1]`; `α_t ≤ 0` için tam küme, `α_t ≥ 1` için boş küme.
+- **NEES ve NIS.** Chen, Heckman, Julier ve Ahmed, arXiv:1807.08855 **[açıldı, denklem 18–21]**. Tutarlı bir filtrede `ε` değeri `n` serbestlik dereceli ki-kare dağılır (Bar-Shalom ve diğerleri 2001'e atıfla). Aralık sınırlarının formülü verilmez. Bağımsız örneklerin toplamının `Kn` serbestlik dereceli ki-kare olması matematiksel bir sonuçtur; örneklerin bağımsızlığı ise çalışmanın varsayımıdır.
+- **Verificarlo.** Denis, de Oliveira Castro ve Petit, arXiv:1509.01347 **[açıldı, bölüm 2.1]**. Denklem 3, Parker'a dayanır: `s' = -log_β(σ/|μ|)`. Örnek sayısı için bir kural verilmez; deneylerde 100 ile 1000 arası örnek kullanılmış.
+- **Etkinlik.** Chaudhry ve Collins, arXiv:2003.03399 **[açıldı, denklem 2 ve 24–32; etkinlik tanımı ve tablolar yalnız özetten]**. Özete göre oran "gerçek hata / kestirim" yönünde tanımlanıyor; YKN tersini (kestirim / gerçek hata) raporluyor. `|oran - 1|` ölçütü iki yönde de neredeyse aynı sonucu verir.
+- **Metamorfik ilişki.** Hiremath, Claus, Hasselbring ve Rath, arXiv:2103.09782 **[açıldı]**. İlişki, denklem 3'te `f(g(x)) = h(f(x))` olarak tanımlanır. İlişkilerin otomatik bulunması "devam eden çalışma" olarak sunulur. Mutasyon analizi yapılmamıştır; makaledeki "mutation" bir genetik algoritma adımıdır. PMC3019603 reCAPTCHA engeline takıldı **[açılmadı]**.
+- **Olasılıksal Richardson.** Oates, Karvonen, Teckentrup, Strocchi ve Niederer, JRSS-B 87:457–479 **[açıldı, bölüm 2.1–2.8 ve 3.1–3.2, PMC HTML]**. Okunan denklemler:
+  - denklem 3: kovaryans;
+  - denklem 4–6: `k_0² → ∞` limitinde limit ve varyans;
+  - denklem 8: ölçek kestiricisi;
+  - denklem 10: mertebe için quasi-likelihood.
+
+  Makale `r`, `s` ve `ℓ` değerlerini 3 boyutlu bir ızgarada kaba kuvvetle seçer; vaka çalışmasında `r ∈ {0,5; 1; 2}`. Ayrıca `n ≥ 2r + 4s` koşulunu verir, ama bu sınırın sıkı olmadığını kendisi söyler. YKN Gauss çekirdeğiyle çalışır; `ℓ` için 13 değerlik ızgara ve koşullanma kuralı YKN'nindir.
+- **Bağlam (yalnız özetler):** CAPD::DynSys (arXiv:2010.07097), FPTaylor, Flow* (CAV 2013), Discriminative calibration (arXiv:2305.14593), Cao ve Petzold (SISC 2004), Brynjarsdóttir ve O'Hagan (2014), NASA-STD-7009B ve NIST'in dijital ikiz yayınları **[arama özeti]**.
+
 ## Kullanıcının istediği altı geliştirme
 
 | Geliştirme | Durum | Nerede |

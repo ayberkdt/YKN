@@ -43,3 +43,6 @@ Thumbs.db
 *.dist-info/
 .eggs/
 .hypothesis/
+
+# Kaynak arşivi: PDF'ler yerel kalır (yeniden dağıtım hakları denetlenmedi); liste sources/manifest.json
+sources/pdf/

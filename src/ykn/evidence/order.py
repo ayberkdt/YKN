@@ -71,9 +71,19 @@ from __future__ import annotations
 import bisect
 import itertools
 import math
-import re
+import numbers
 from collections.abc import Mapping, Sequence
+from decimal import Decimal
 from typing import Any, Final
+
+from ykn.evidence import reliability
+from ykn.evidence.studybase import BISECTIONS as _BISECTIONS
+from ykn.evidence.studybase import MAX_TRIALS as _MAX_TRIALS
+from ykn.evidence.studybase import Invalid as _Invalid
+from ykn.evidence.studybase import binomial_tail as _binomial_tail
+from ykn.evidence.studybase import fraction as _fraction
+from ykn.evidence.studybase import number as _number
+from ykn.evidence.studybase import solve as _solve
 
 __all__ = [
     "FACTOR_OF_SAFETY",
@@ -90,14 +100,20 @@ __all__ = [
 ]
 
 #: The study kinds :func:`check_study` judges.
-STUDY_KINDS: Final = ("order", "grid", "lsq_grid", "coverage", "validation", "area")
+STUDY_KINDS: Final = (
+    "order",
+    "grid",
+    "lsq_grid",
+    "coverage",
+    "validation",
+    "area",
+    *reliability.STUDY_KINDS,
+)
 #: Factor of safety of the grid convergence index over three grids (NPARC tutorial).
 FACTOR_OF_SAFETY: Final = 1.25
 _MIN_RATIO: Final = 1.1
 _MAX_LEVELS: Final = 64
-_MAX_TRIALS: Final = 10_000
 _RATIO_SPREAD: Final = 1e-6
-_BISECTIONS: Final = 64
 #: Observed-order bounds of the least-squares search and the step of its first scan.
 _ORDER_SPAN: Final = 8.0
 _ORDER_STEP: Final = 0.005
@@ -107,35 +123,6 @@ VALIDATION_KINDS: Final = frozenset({"experimental_validation"})
 SOLUTION_ORACLES: Final = frozenset({"exact_solution", "manufactured_solution"})
 #: Evidence kinds a manufactured-universe study may back: a numerical test, never validation.
 COVERAGE_KINDS: Final = frozenset({"independent_numerical_test", "benchmark"})
-_DECIMAL: Final = re.compile(r"-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?|-?inf|nan")
-
-
-class _Invalid(ValueError):
-    """A study whose numbers cannot be judged."""
-
-
-def _number(value: Any, name: str, *, positive: bool = False) -> float:
-    """A finite number; a decimal string counts (hashed records hold no floats, ADR-0004)."""
-    if isinstance(value, str):
-        if _DECIMAL.fullmatch(value) is None:
-            raise _Invalid(f"{name} must be a number")
-        number = float(value)
-    elif isinstance(value, bool) or not isinstance(value, int | float):
-        raise _Invalid(f"{name} must be a number")
-    else:
-        number = float(value)
-    if not math.isfinite(number):
-        raise _Invalid(f"{name} must be finite")
-    if positive and number <= 0.0:
-        raise _Invalid(f"{name} must be positive")
-    return number
-
-
-def _fraction(value: Any, name: str) -> float:
-    number = _number(value, name)
-    if not 0.0 < number < 1.0:
-        raise _Invalid(f"{name} must lie strictly between 0 and 1")
-    return number
 
 
 def _levels(study: Mapping[str, Any], field: str, *, minimum: int) -> list[tuple[float, float]]:
@@ -199,40 +186,6 @@ def three_grids(fine: float, medium: float, coarse: float, ratio: float) -> dict
         "gci_coarse": gci_coarse,
         "asymptotic_ratio": gci_coarse / (ratio**order * gci_fine),
     }
-
-
-def _binomial_tail(successes: int, trials: int, rate: float, *, upper: bool) -> float:
-    """``P(X >= successes)`` when ``upper`` else ``P(X <= successes)``, X ~ Binomial."""
-    if rate <= 0.0:
-        return 1.0 if (not upper or successes == 0) else 0.0
-    if rate >= 1.0:
-        return 1.0 if (upper or successes == trials) else 0.0
-    terms = range(successes, trials + 1) if upper else range(successes + 1)
-    log_rate, log_rest = math.log(rate), math.log1p(-rate)
-    base = math.lgamma(trials + 1)
-    # one exponent: the log binomial coefficient alone overflows exp past about 1000 trials
-    return math.fsum(
-        math.exp(
-            base
-            - math.lgamma(k + 1)
-            - math.lgamma(trials - k + 1)
-            + k * log_rate
-            + (trials - k) * log_rest
-        )
-        for k in terms
-    )
-
-
-def _solve(function: Any, target: float) -> float:
-    """The rate in [0, 1] where the increasing ``function`` reaches ``target`` (bisection)."""
-    low, high = 0.0, 1.0
-    for _ in range(_BISECTIONS):  # 2^-64 is below double precision on [0, 1]
-        middle = (low + high) / 2.0
-        if function(middle) < target:
-            low = middle
-        else:
-            high = middle
-    return (low + high) / 2.0
 
 
 def clopper_pearson(successes: int, trials: int, confidence: float) -> tuple[float, float]:
@@ -546,6 +499,7 @@ _JUDGES: Final = {
     "coverage": _judge_coverage,
     "validation": _judge_validation,
     "area": _judge_area,
+    **reliability.JUDGES,  # ADR-0020
 }
 
 
@@ -559,8 +513,10 @@ def encode(study: Mapping[str, Any]) -> dict[str, Any]:
     def plain(value: Any) -> Any:
         if value is None or isinstance(value, bool | str):
             return value
-        if isinstance(value, int):
+        if isinstance(value, numbers.Integral):  # numpy integers too: a count stays a count
             return int(value)
+        if isinstance(value, Decimal):  # its exact decimal text, not the nearest double
+            return str(value)
         if isinstance(value, float):
             return repr(float(value))  # a numpy float64 reprs as "np.float64(...)" otherwise
         if isinstance(value, Mapping):
@@ -582,7 +538,8 @@ def fits(study_kind: object, evidence_kind: object, oracle: object) -> str | Non
     and ``lsq_grid``: a ``convergence_study`` (no exact solution needed). ``validation`` and
     ``area``: an ``experimental_validation`` with an ``experimental`` oracle. ``coverage``: a
     numerical test (:data:`COVERAGE_KINDS`) with a ``manufactured_universe`` oracle;
-    synthetic data never backs ``experimental_validation``.
+    synthetic data never backs ``experimental_validation``. The studies of ADR-0020:
+    :func:`ykn.evidence.reliability.misfit`.
     """
     if study_kind == "order" and (
         evidence_kind != "convergence_study" or oracle not in SOLUTION_ORACLES
@@ -608,6 +565,8 @@ def fits(study_kind: object, evidence_kind: object, oracle: object) -> str | Non
         )
     if study_kind not in STUDY_KINDS:
         return f"a study kind is one of {list(STUDY_KINDS)}"
+    if study_kind in reliability.STUDY_KINDS:
+        return reliability.misfit(str(study_kind), evidence_kind, oracle)
     return None
 
 
@@ -626,7 +585,7 @@ def check_study(study: object) -> dict[str, Any]:
         }
     try:
         reasons, values = _JUDGES[kind](study)
-    except (OverflowError, ZeroDivisionError, ValueError, TypeError) as problem:
+    except (ArithmeticError, ValueError, TypeError) as problem:  # decimal errors included
         return {"kind": kind, "verdict": "invalid", "reasons": [str(problem)], "values": {}}
     return {
         "kind": kind,

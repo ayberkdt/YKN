@@ -42,6 +42,13 @@ within its error bound) and ``validated`` (a verified comparison with measuremen
 V&V 20 or the area metric, ADR-0019) reached with every rung below it, from counted
 passing records. A level says what was done, not how right the code is.
 
+Beside the ladder, the assurance profile (ADR-0020, :func:`assurance_profile`) judges eight
+dimensions on their own: code verification, solution verification, numerical reliability,
+formal assurance, uncertainty calibration, physical validation, applicability and
+continuous validation. Each is ``met``, ``failing``, ``stale`` (continuous validation only)
+or ``open``; the profile shows where a model is strong and where it is not, and is never
+summed into a score.
+
 Review kinds (reference, source text, equation to code, data licence) are
 about the method, not a region of inputs; they are listed per claim under
 ``region_free`` and cover no scenario. A covered scenario is not a validated
@@ -62,11 +69,13 @@ from ykn.evidence.support import obligations
 
 __all__ = [
     "ASSERTION_VERDICTS",
+    "ASSURANCE_DIMENSIONS",
     "FORM_OF_KIND",
     "MAX_SCENARIOS",
     "STATUSES",
     "VV_RUNGS",
     "assertion",
+    "assurance_profile",
     "claim_coverage",
     "coverage",
     "explain",
@@ -142,12 +151,18 @@ _RUNG_HINT: Final = {
     "tested": "a code_test that runs the method",
     "code_verified": "a convergence_study on an exact or manufactured solution (observe_order)",
     "solution_verified": "a grid study within an error bound (observe_grids, observe_lsq_grids)",
-    "validated": "an experimental_validation study (observe_validation, observe_area)",
+    "validated": "a measured comparison (observe_validation, observe_area)",
 }
 
 
 _SOLUTION_ORACLES: Final = frozenset({"exact_solution", "manufactured_solution"})
 _SYNTHETIC_ORACLES: Final = _SOLUTION_ORACLES | {"manufactured_universe"}
+
+
+#: Studies behind the solution_verified and validated rungs and the UQ flag (ADR-0018 to 0020).
+_GRID_STUDIES: Final = ("grid", "lsq_grid", "gauss_richardson")
+_MEASURED_STUDIES: Final = ("validation", "area", "validation_set", "crps", "energy_score")
+_UQ_STUDIES: Final = ("coverage", "sbc", "crps", "energy_score")
 
 
 def _verified(record: Mapping[str, Any], study: str) -> bool:
@@ -193,7 +208,7 @@ def vv_level(claim: Mapping[str, Any]) -> dict[str, Any]:
 
     def grid(e: Mapping[str, Any]) -> bool:
         return e.get("kind") == "convergence_study" and (
-            study(e) in ("grid", "lsq_grid")
+            study(e) in _GRID_STUDIES
             or (study(e) is None and e.get("oracle_kind") not in _SYNTHETIC_ORACLES)
         )
 
@@ -210,11 +225,11 @@ def vv_level(claim: Mapping[str, Any]) -> dict[str, Any]:
         "tested": rung(tested, tested),
         "code_verified": rung(lambda e: order(e) and _verified(e, "order"), order),
         "solution_verified": rung(
-            lambda e: grid(e) and (_verified(e, "grid") or _verified(e, "lsq_grid")), grid
+            lambda e: grid(e) and any(_verified(e, k) for k in _GRID_STUDIES), grid
         ),
         # a measured comparison, not the record kind alone (ADR-0019)
         "validated": rung(
-            lambda e: validation(e) and (_verified(e, "validation") or _verified(e, "area")),
+            lambda e: validation(e) and any(_verified(e, k) for k in _MEASURED_STUDIES),
             validation,
         ),
     }
@@ -230,8 +245,108 @@ def vv_level(claim: Mapping[str, Any]) -> dict[str, Any]:
         "rungs": reached,
         "next": following,
         "hint": _RUNG_HINT[following] if following else None,
-        "uq_checked": rung(lambda e: _verified(e, "coverage"), universe),
+        # a CRPS against measurements validates; only a synthetic universe calibrates
+        "uq_checked": rung(
+            lambda e: universe(e) and any(_verified(e, k) for k in _UQ_STUDIES), universe
+        ),
     }
+
+
+#: The assurance profile's dimensions (ADR-0020), in order.
+ASSURANCE_DIMENSIONS: Final = (
+    "code_verification",
+    "solution_verification",
+    "numerical_reliability",
+    "formal_assurance",
+    "uncertainty_calibration",
+    "physical_validation",
+    "applicability",
+    "continuous_validation",
+)
+_DIMENSION_STUDIES: Final = {
+    "code_verification": frozenset({"order", "metamorphic", "invariant"}),
+    "solution_verification": frozenset({"grid", "lsq_grid", "gauss_richardson", "effectivity"}),
+    "numerical_reliability": frozenset({"precision", "mca"}),
+    "formal_assurance": frozenset({"enclosure"}),
+    "uncertainty_calibration": frozenset(
+        {"coverage", "sbc", "nees", "online_coverage", "crps", "energy_score"}
+    ),
+    "physical_validation": frozenset(
+        {"validation", "area", "validation_set", "crps", "energy_score"}
+    ),
+}
+
+
+def _dimension_of(record: Mapping[str, Any], dimension: str) -> bool:
+    """Whether ``record`` speaks to ``dimension``: its study, and for measurements its oracle."""
+    found = record.get("study")
+    kind = found.get("kind") if isinstance(found, Mapping) else None
+    oracle = record.get("oracle_kind")
+    if dimension == "formal_assurance" and kind is None:
+        return record.get("kind") == "formal_proof"
+    if kind not in _DIMENSION_STUDIES[dimension]:
+        return False
+    if dimension == "physical_validation":  # only measurements validate
+        return record.get("kind") == "experimental_validation" and oracle == "experimental"
+    if dimension == "uncertainty_calibration" and kind in ("crps", "energy_score"):
+        return oracle == "manufactured_universe"
+    return True
+
+
+def assurance_profile(claim: Mapping[str, Any]) -> dict[str, str]:
+    """Each dimension of one audit claim row: ``met``, ``failing``, ``stale`` or ``open``.
+
+    ``met``: a counted, current, undisputed passing record whose study (or, for formal
+    assurance, a ``formal_proof`` record) was verified, and no failing record of the
+    dimension. ``failing``: a failing record of the dimension; for physical validation any
+    failing measured record, as on the ``validated`` rung. Applicability is met when a
+    passing record applies to the whole claim scope; continuous validation is met when
+    physical validation is met by current records and ``stale`` when only stale passing
+    validations, counted and undisputed, exist.
+    """
+    applying = [e for e in _usable(claim) if not e.get("disputed")]
+    passing = [e for e in applying if e.get("outcome") == "pass"]
+    failing = [e for e in applying if e.get("outcome") == "fail"]
+
+    def shown(e: Mapping[str, Any]) -> bool:
+        found = e.get("study")
+        if isinstance(found, Mapping):
+            return found.get("verdict") == "verified"
+        return e.get("kind") == "formal_proof"
+
+    def measured(e: Mapping[str, Any]) -> bool:  # the validated rung's own test
+        return e.get("kind") == "experimental_validation" and (
+            e.get("oracle_kind") not in _SYNTHETIC_ORACLES
+        )
+
+    profile: dict[str, str] = {}
+    for dimension in _DIMENSION_STUDIES:
+        if any(_dimension_of(e, dimension) for e in failing) or (
+            dimension == "physical_validation" and any(measured(e) for e in failing)
+        ):
+            profile[dimension] = "failing"
+        elif any(_dimension_of(e, dimension) and shown(e) for e in passing):
+            profile[dimension] = "met"
+        else:
+            profile[dimension] = "open"
+    profile["applicability"] = (
+        "met" if any(e.get("applicability") == "applicable" for e in passing) else "open"
+    )
+    old = any(
+        e.get("applicability") == "stale"
+        and e.get("counted")
+        and not e.get("disputed")
+        and e.get("outcome") == "pass"
+        and shown(e)
+        and _dimension_of(e, "physical_validation")
+        for e in claim.get("evidence", ())
+    )
+    profile["continuous_validation"] = (
+        "met"
+        if profile["physical_validation"] == "met"
+        else ("stale" if old else profile["physical_validation"])
+    )
+    return {name: profile[name] for name in ASSURANCE_DIMENSIONS}
 
 
 def _missing(
@@ -316,6 +431,7 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
         "region_free": region_free,
         "considered": len(regional),
         "vv": vv_level(claim),
+        "assurance": assurance_profile(claim),
     }
 
 

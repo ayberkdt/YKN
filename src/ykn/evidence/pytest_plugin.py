@@ -80,7 +80,7 @@ record holds them; otherwise each combination gets its own record, so a loop
 records what a parametrized test would. Both do nothing when no record is
 being made.
 
-Verification and validation studies (ADR-0018, ADR-0019). A test that measures a
+Verification and validation studies (ADR-0018, ADR-0019, ADR-0020). A test that measures a
 convergence, a coverage or an agreement with measurements reports the raw numbers,
 and the audit recomputes the verdict from them
 (:mod:`ykn.evidence.order`) instead of trusting the test's own assertion::
@@ -100,6 +100,10 @@ and the audit recomputes the verdict from them
     observe_validation(simulation=s, measured=d, u_num=un, u_input=ui, u_measured=ud,
                        required=0.5)
     observe_area(model_samples, measurements, max_area=0.2)
+    # any other study kind (ykn.evidence.reliability), its fields as keyword arguments
+    observe_study("metamorphic", relation="rotating the frame rotates the orbit",
+                  cases=[{"expected": e, "observed": o} for e, o in pairs], tolerance=1e-9)
+    observe_study("nees", statistic="nees", samples=samples, confidence=0.95)
 
 Each writes its numbers, floats as decimal strings, to the run artifact under
 ``study`` and checks at once what the audit will read (``ValueError`` when the
@@ -154,6 +158,7 @@ __all__ = [
     "observe_lsq_grids",
     "observe_order",
     "observe_scenario",
+    "observe_study",
     "observe_validation",
     "parse_marker",
 ]
@@ -412,6 +417,16 @@ def observe_area(
             "max_area": max_area,
         }
     )
+
+
+def observe_study(kind: str, **fields: Any) -> None:
+    """Report a study of any kind by its fields (ADR-0020; :mod:`ykn.evidence.reliability`).
+
+    Tuples become lists; the audit reads exactly what :func:`check_study` reads here.
+    """
+    if "kind" in fields:
+        raise ValueError("pass the study kind as the first argument, not as a field")
+    _study({"kind": kind, **fields})
 
 
 def _listed(constraint: Any) -> str | None:

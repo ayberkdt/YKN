@@ -1,0 +1,478 @@
+"""The studies of ADR-0020: each verdict against a hand derivation or an independent oracle.
+
+Oracles: hand arithmetic, the sources' own statements, and NumPy and SciPy where installed
+(``importorskip``): the chi-square and binomial quantiles, the linear algebra of the
+normalised error and of the probabilistic Richardson extrapolation.
+"""
+
+from __future__ import annotations
+
+import itertools
+import math
+import random
+from typing import Any
+
+import pytest
+
+from ykn.evidence.order import check_study, encode, fits
+from ykn.evidence.reliability import (
+    chi_square_quantile,
+    crps_ensemble,
+    energy_score,
+    gauss_richardson,
+)
+
+
+def _check(kind: str, **fields: Any) -> dict[str, Any]:
+    return check_study(encode({"kind": kind, **fields}))
+
+
+# --- metamorphic relations and invariants ---------------------------------------------------
+
+
+def test_a_metamorphic_relation_holds_within_its_tolerance() -> None:
+    cases = [{"expected": 1.0, "observed": 1.0 + 1e-10}, {"expected": 2.0, "observed": 2.0}]
+    found = _check("metamorphic", relation="rotation", cases=cases, tolerance=1e-9)
+    assert found["verdict"] == "verified"
+    assert found["values"]["max_deviation"] == pytest.approx(1e-10, rel=1e-6, abs=0)
+    cases.append({"expected": 3.0, "observed": 3.0 + 1e-8})
+    found = _check("metamorphic", relation="rotation", cases=cases, tolerance=1e-9)
+    assert found["verdict"] == "not_verified"
+    assert "fails in 1 of 3 cases" in found["reasons"][0]
+
+
+def test_an_invariant_drift_is_measured_from_the_first_sample() -> None:
+    # hand derivation: the largest |q_i - q_0| is 2e-12
+    values = [1.0, 1.0 + 1e-12, 1.0 - 2e-12]
+    found = _check("invariant", quantity="energy", values=values, tolerance=1e-11)
+    assert found["verdict"] == "verified"
+    assert found["values"]["max_drift"] == pytest.approx(2e-12, rel=1e-3, abs=0)
+    assert _check("invariant", quantity="energy", values=values, tolerance=1e-12)["verdict"] == (
+        "not_verified"
+    )
+
+
+# --- floating point ----------------------------------------------------------------------------
+
+
+def test_precision_compares_a_double_at_its_exact_binary_value() -> None:
+    # hand derivation: the double nearest 0.1 is 0.1000000000000000055511151231257827...,
+    # relative error 5.551115123125783e-17; the float32 nearest is 0.100000001490116119...
+    numpy = pytest.importorskip("numpy")
+    results = [{"bits": 24, "value": float(numpy.float32(0.1))}, {"bits": 53, "value": 0.1}]
+    found = _check("precision", reference="0.1", results=results, tolerance=1e-15)
+    assert found["verdict"] == "verified"
+    errors = found["values"]["relative_errors"]
+    assert errors["53"] == pytest.approx(5.551115123125783e-17, rel=1e-12, abs=0)
+    assert errors["24"] == pytest.approx(1.4901161193847656e-08, rel=1e-12, abs=0)
+    worse = _check("precision", reference="0.1", results=results[:1], tolerance=1e-15)
+    assert worse["verdict"] == "not_verified"
+
+
+def test_a_long_result_is_read_as_the_decimal_it_states() -> None:
+    reference = "3.14159265358979323846264338327950288"
+    results = [{"bits": 113, "value": "3.141592653589793238462643383279503"}]
+    found = _check("precision", reference=reference, results=results, tolerance=1e-30)
+    assert found["verdict"] == "verified"
+    assert found["values"]["relative_errors"]["113"] < 1e-33
+
+
+def test_mca_counts_significant_digits_as_parker_does() -> None:
+    # Verificarlo eq. 3: s = -log10(sigma / |mu|); mean 1 and sample deviation 0.001 give 3
+    samples = [1.0, 1.001, 0.999]
+    found = _check("mca", samples=samples, required_digits=2)
+    assert found["verdict"] == "verified"
+    assert found["values"]["significant_digits"] == pytest.approx(3.0)
+    assert _check("mca", samples=samples, required_digits=4)["verdict"] == "not_verified"
+    # identical samples: the random rounding may have been off (found in review)
+    found = _check("mca", samples=[2.0, 2.0], required_digits=15)
+    assert found["verdict"] == "not_verified"
+    assert "identical" in found["reasons"][0]
+    assert _check("mca", samples=[1.0, -1.0], required_digits=1)["verdict"] == "invalid"
+
+
+# --- probabilistic forecasts --------------------------------------------------------------------
+
+
+def test_the_crps_of_small_ensembles_by_hand() -> None:
+    # one member: |x - y|; members 0 and 2 against 1: E|X - y| = 1, E|X - X'| = 1, CRPS 0.5
+    assert crps_ensemble([0.0], 1.0) == pytest.approx(1.0)
+    assert crps_ensemble([0.0, 2.0], 1.0) == pytest.approx(0.5)
+
+
+def test_the_sorted_crps_equals_the_pairwise_form() -> None:
+    # Jordan et al. give eq. 3 as algebraically equal to eq. 2; eq. 2 is the oracle here
+    rng = random.Random(7)
+    for _ in range(50):
+        members = [rng.gauss(0.0, 1.0) for _ in range(rng.randint(1, 30))]
+        y, m = rng.gauss(0.0, 1.5), len(members)
+        pairwise = sum(abs(x - y) for x in members) / m - sum(
+            abs(a - b) for a, b in itertools.product(members, repeat=2)
+        ) / (2 * m * m)
+        assert crps_ensemble(members, y) == pytest.approx(pairwise, abs=1e-12)
+        assert energy_score([[x] for x in members], [y]) == pytest.approx(pairwise, abs=1e-12)
+
+
+def test_the_energy_score_by_hand() -> None:
+    # members (0, 0) and (3, 4) against (0, 0): mean distance 2.5, pairs 0 + 5 + 5 + 0 = 10,
+    # so ES = 2.5 - 10 / 8 = 1.25
+    assert energy_score([[0.0, 0.0], [3.0, 4.0]], [0.0, 0.0]) == pytest.approx(1.25)
+    cases = [{"members": [[0.0, 0.0], [3.0, 4.0]], "observed": [0.0, 0.0]}]
+    assert _check("energy_score", cases=cases, max_score=1.0)["verdict"] == "not_verified"
+    assert _check("energy_score", cases=cases, max_score=1.25)["verdict"] == "verified"
+
+
+# --- state estimation consistency -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("probability", "freedom"), [(0.025, 3), (0.975, 3), (0.5, 1), (0.001, 200), (0.999, 2000)]
+)
+def test_chi_square_quantiles_match_scipy(probability: float, freedom: int) -> None:
+    stats = pytest.importorskip("scipy.stats")
+    expected = float(stats.chi2.ppf(probability, freedom))
+    assert chi_square_quantile(probability, freedom) == pytest.approx(expected, rel=1e-10)
+
+
+def test_nees_of_a_consistent_and_an_overconfident_filter() -> None:
+    # hand derivation: e = (0.1, -0.2), P = 0.04 I gives e^T P^-1 e = 0.05 / 0.04 = 1.25;
+    # 20 samples sum to 25, inside the 95 % chi-square(40) interval; P a hundred times
+    # smaller gives 2500, far above it
+    sample = {"error": [0.1, -0.2], "covariance": [[0.04, 0.0], [0.0, 0.04]]}
+    found = _check("nees", statistic="nees", samples=[sample] * 20, confidence=0.95)
+    assert found["verdict"] == "verified"
+    assert found["values"]["sum"] == pytest.approx(25.0)
+    small = {"error": [0.1, -0.2], "covariance": [[0.0004, 0.0], [0.0, 0.0004]]}
+    found = _check("nees", statistic="nees", samples=[small] * 20, confidence=0.95)
+    assert found["verdict"] == "not_verified"
+    assert "optimistic" in found["reasons"][0]
+
+
+def test_nees_matches_a_numpy_solve_for_a_full_covariance() -> None:
+    numpy = pytest.importorskip("numpy")
+    stats = pytest.importorskip("scipy.stats")
+    rng = numpy.random.default_rng(3)
+    samples, total = [], 0.0
+    for _ in range(30):
+        a = rng.normal(size=(3, 3))
+        covariance = a @ a.T + 0.5 * numpy.eye(3)
+        error = rng.multivariate_normal(numpy.zeros(3), covariance)
+        total += float(error @ numpy.linalg.solve(covariance, error))
+        samples.append({"error": error.tolist(), "covariance": covariance.tolist()})
+    found = _check("nees", statistic="nis", samples=samples, confidence=0.9)
+    assert found["values"]["sum"] == pytest.approx(total, rel=1e-9)
+    low, high = stats.chi2.ppf([0.05, 0.95], 90)
+    assert found["values"]["interval"] == pytest.approx([low, high], rel=1e-9)
+    assert found["verdict"] == ("verified" if low <= total <= high else "not_verified")
+
+
+def test_a_covariance_that_is_not_positive_definite_is_invalid() -> None:
+    sample = {"error": [1.0, 1.0], "covariance": [[1.0, 2.0], [2.0, 1.0]]}
+    found = _check("nees", statistic="nees", samples=[sample], confidence=0.95)
+    assert found["verdict"] == "invalid"
+    assert "positive definite" in found["reasons"][0]
+
+
+# --- calibration of uncertainty -----------------------------------------------------------------
+
+
+def test_sbc_band_matches_the_binomial_quantiles_of_the_source() -> None:
+    # Talts et al.: the band runs from the 0.005 to the 0.995 quantile of Binomial(N, 1/B)
+    stats = pytest.importorskip("scipy.stats")
+    ranks = [i % 100 for i in range(400)]
+    found = _check("sbc", ranks=ranks, draws=99, bins=10, band=0.99, max_outside=0)
+    assert found["verdict"] == "verified"
+    low, high = stats.binom.ppf([0.005, 0.995], 400, 0.1)
+    assert found["values"]["band"] == [int(low), int(high)]
+
+
+def test_sbc_finds_an_overdispersed_posterior() -> None:
+    # ranks piled at the ends: the posterior is too narrow
+    ranks = [0] * 150 + [99] * 150 + list(range(100))
+    found = _check("sbc", ranks=ranks, draws=99, bins=10, band=0.99, max_outside=1)
+    assert found["verdict"] == "not_verified"
+    assert found["values"]["outside"] >= 2
+    assert _check("sbc", ranks=ranks, draws=99, bins=7, band=0.99, max_outside=1)["verdict"] == (
+        "invalid"
+    )
+
+
+def _aci(gamma: float, alpha: float, adapt: bool) -> list[dict[str, float]]:
+    # a stream whose spread grows; C_t(alpha_t) from the normal quantile, the full line for
+    # alpha_t <= 0 and the empty set for alpha_t >= 1, as proposition 4.1 assumes
+    from statistics import NormalDist
+
+    rng = random.Random(11)
+    level, steps = alpha, []
+    for t in range(2000):
+        observed = rng.gauss(0.0, 1.0 + t / 400.0)
+        if level <= 0.0:
+            lower, upper = -1e300, 1e300
+        elif level >= 1.0:
+            lower = upper = 1e300  # empty: no observation reaches it
+        else:
+            upper = NormalDist().inv_cdf(1.0 - level / 2.0)
+            lower = -upper
+        steps.append({"lower": lower, "upper": upper, "observed": observed})
+        miss = not lower <= observed <= upper
+        if adapt:
+            level += gamma * (alpha - miss)
+    return steps
+
+
+def test_adaptive_conformal_meets_its_bound_and_a_frozen_level_does_not() -> None:
+    # Gibbs and Candès, proposition 4.1: |miss rate - alpha| <= (max(a1, 1 - a1) + g) / (T g)
+    adaptive = _check(
+        "online_coverage",
+        steps=_aci(0.05, 0.1, adapt=True),
+        alpha=0.1,
+        gamma=0.05,
+        alpha_1=0.1,
+        max_gap=0.02,
+    )
+    assert adaptive["verdict"] == "verified"
+    assert adaptive["values"]["gap"] <= adaptive["values"]["aci_bound"]
+    # hand derivation: (max(0.1, 0.9) + 0.05) / (2000 * 0.05) = 0.0095
+    assert adaptive["values"]["aci_bound"] == pytest.approx(0.0095, rel=1e-12)
+    frozen = _check(
+        "online_coverage",
+        steps=_aci(0.05, 0.1, adapt=False),
+        alpha=0.1,
+        gamma=0.05,
+        alpha_1=0.1,
+        max_gap=0.02,
+    )
+    assert frozen["verdict"] == "not_verified"
+    assert "not implemented as stated" in frozen["reasons"][0]
+
+
+# --- error estimates, enclosures, validation across conditions ---------------------------------
+
+
+def test_effectivity_of_an_error_estimate() -> None:
+    cases = [{"estimate": 1.02e-4, "error": 1e-4}, {"estimate": -0.97e-6, "error": -1e-6}]
+    found = _check("effectivity", cases=cases, tolerance=0.05)
+    assert found["verdict"] == "verified"
+    assert found["values"]["effectivity"] == pytest.approx([0.97, 1.02])
+    cases.append({"estimate": 1.2e-8, "error": 1e-8})
+    assert _check("effectivity", cases=cases, tolerance=0.05)["verdict"] == "not_verified"
+
+
+def test_an_enclosure_must_contain_its_value_and_be_narrow() -> None:
+    intervals = [{"lower": 0.999, "upper": 1.001, "value": 1.0}]
+    assert _check("enclosure", tool="CAPD 6.0", intervals=intervals, max_width=0.01)["verdict"] == (
+        "verified"
+    )
+    outside = [{"lower": 0.999, "upper": 1.001, "value": 1.01}]
+    found = _check("enclosure", tool="CAPD 6.0", intervals=outside, max_width=0.01)
+    assert found["verdict"] == "not_verified"
+    assert "outside their enclosures" in found["reasons"][0]
+
+
+def _point(condition: str, simulation: float, measured: float) -> dict[str, Any]:
+    return {
+        "condition": condition,
+        "simulation": simulation,
+        "measured": measured,
+        "u_num": 0.05,
+        "u_input": 0.1,
+        "u_measured": 0.1,
+    }
+
+
+def test_validation_across_conditions_finds_a_systematic_model_error() -> None:
+    # hand derivation: E = 0.2 and 0.3, u_val = 0.15 at both; both intervals exclude zero on
+    # the same side, the reach is 0.35 and 0.45
+    points = [_point("Re=1e4", 10.2, 10.0), _point("Re=1e5", 5.3, 5.0)]
+    found = _check("validation_set", points=points, required=0.5)
+    assert found["verdict"] == "verified"
+    assert found["values"]["systematic_model_error"] is True
+    assert found["values"]["worst_reach"] == pytest.approx(0.45)
+    found = _check("validation_set", points=points, required=0.4)
+    assert found["verdict"] == "not_verified"
+    assert "Re=1e5" in found["reasons"][0]
+
+
+# --- probabilistic Richardson extrapolation -----------------------------------------------------
+
+
+def test_gauss_richardson_matches_an_independent_numpy_computation() -> None:
+    # Oates et al. eq. 6 and 8 written again with numpy, the scale profiled out of eq. 10;
+    # the study must pick the same (r, l) and report the same limit and spread
+    numpy = pytest.importorskip("numpy")
+    hs = numpy.array([0.4, 0.2, 0.1, 0.05, 0.025])
+    # scattered, so the scale estimate is not lost in rounding
+    f = 1.0 + 0.3 * hs**2 + numpy.array([2e-3, -1e-3, 5e-4, -2e-4, 1e-4])
+    x = hs / hs.max()
+
+    def fit(order: float, length: float) -> tuple[float, float, float]:
+        correlation = numpy.exp(-(numpy.subtract.outer(x, x) ** 2) / length**2)
+        if numpy.diag(numpy.linalg.cholesky(correlation)).min() < 1e-7:  # declared rule
+            return 0.0, 0.0, -math.inf
+        kernel = numpy.outer(x**order, x**order) * correlation
+        a, c = numpy.linalg.solve(kernel, f), numpy.linalg.solve(kernel, numpy.ones(5))
+        sigma2 = (f @ a - a.sum() ** 2 / c.sum()) / 5
+        profile = -5 * math.log(sigma2) - numpy.linalg.slogdet(kernel)[1]
+        return a.sum() / c.sum(), sigma2 / c.sum(), profile
+
+    grid = [(r, 2 ** (k / 2)) for r in (1.0, 2.0) for k in range(-6, 7)]
+    (limit, variance, _), order, length = max(
+        ((fit(r, ell), r, ell) for r, ell in grid), key=lambda u: u[0][2]
+    )
+    levels = [{"h": h, "value": v} for h, v in zip(hs.tolist(), f.tolist(), strict=True)]
+    found = _check(
+        "gauss_richardson", levels=levels, orders=[1, 2], confidence=0.95, error_bound=0.01
+    )["values"]
+    assert (found["order"], found["length_scale"]) == (order, pytest.approx(0.4 * length))
+    assert found["limit"] == pytest.approx(limit, rel=1e-9)
+    assert found["standard_deviation"] == pytest.approx(math.sqrt(variance), rel=1e-6, abs=0)
+    direct = gauss_richardson(list(zip(hs.tolist(), f.tolist(), strict=True)), order, length)
+    assert direct[0] == pytest.approx(limit, rel=1e-9)
+
+
+@pytest.mark.parametrize(("f_scale", "h_scale"), [(1e-3, 1.0), (1e6, 1.0), (1.0, 1e3)])
+def test_gauss_richardson_does_not_depend_on_units(f_scale: float, h_scale: float) -> None:
+    # found in review: eq. 10 without the scale chose another (r, l) when f changed units
+    hs = [0.4 / 2**k for k in range(6)]
+    smooth = [1.0 + 0.3 * h * h + 0.1 * h**3 for h in hs]
+    kw = {"orders": [1, 2, 3], "confidence": 0.95, "error_bound": 0.01}
+
+    def run(fs: float, hc: float) -> dict[str, Any]:
+        levels = [{"h": h * hc, "value": v * fs} for h, v in zip(hs, smooth, strict=True)]
+        return _check("gauss_richardson", levels=levels, **kw)
+
+    base, scaled = run(1.0, 1.0), run(f_scale, h_scale)
+    assert scaled["verdict"] == base["verdict"]
+    assert scaled["values"]["order"] == base["values"]["order"]
+    assert scaled["values"]["relative_half_width"] == pytest.approx(
+        base["values"]["relative_half_width"], rel=1e-6
+    )
+
+
+@pytest.mark.parametrize("scale", [1e-3, 1.0, 1e3])
+def test_gauss_richardson_refuses_data_that_do_not_converge(scale: float) -> None:
+    # found in review: f = 1 +- 5 % alternating was verified at scale 1e-3
+    levels = [{"h": 0.4 / 2**k, "value": scale * (1.0 + 0.05 * (-1) ** k)} for k in range(5)]
+    kw = {"orders": [1, 2], "confidence": 0.95, "error_bound": 0.01}
+    assert _check("gauss_richardson", levels=levels, **kw)["verdict"] == "not_verified"
+
+
+def test_gauss_richardson_keeps_high_orders_on_many_levels() -> None:
+    # found in review: the conditioning rule measured h^r and dropped r = 4 on 8 levels
+    levels = [{"h": 0.4 / 2**k, "value": 1.0 + 2.0 * (0.4 / 2**k) ** 4} for k in range(8)]
+    found = _check("gauss_richardson", levels=levels, orders=[4], confidence=0.95, error_bound=0.01)
+    assert found["verdict"] == "verified", found["reasons"]
+    assert found["values"]["order"] == 4
+
+
+def test_gauss_richardson_widens_on_scattered_data() -> None:
+    hs = [0.4, 0.2, 0.1, 0.05, 0.025]
+    smooth = [{"h": h, "value": 1.0 + 0.3 * h * h} for h in hs]
+    noisy = [
+        {"h": h, "value": 1.0 + 0.3 * h * h + e}
+        for h, e in zip(hs, (0.01, -0.01, 0.008, -0.006, 0.004), strict=True)
+    ]
+    kw = {"orders": [1, 2], "confidence": 0.95, "error_bound": 1e-3}
+    assert _check("gauss_richardson", levels=smooth, **kw)["verdict"] == "verified"
+    assert _check("gauss_richardson", levels=noisy, **kw)["verdict"] == "not_verified"
+
+
+# --- which record each study backs --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("kind", "evidence", "oracle", "fit"),
+    [
+        ("metamorphic", "code_test", "none", True),
+        ("metamorphic", "experimental_validation", "experimental", False),
+        ("precision", "code_test", "symbolic_or_high_precision", True),
+        ("precision", "code_test", "none", False),
+        ("crps", "experimental_validation", "experimental", True),
+        ("crps", "code_test", "manufactured_universe", True),
+        ("crps", "experimental_validation", "manufactured_universe", False),
+        ("sbc", "independent_numerical_test", "manufactured_universe", True),
+        ("sbc", "code_test", "manufactured_universe", False),
+        ("effectivity", "code_test", "manufactured_solution", True),
+        ("effectivity", "code_test", "none", False),
+        ("enclosure", "certified_numeric_bound", "certified_bound", True),
+        ("enclosure", "code_test", "certified_bound", False),
+        ("validation_set", "experimental_validation", "experimental", True),
+        ("gauss_richardson", "convergence_study", "none", True),
+        ("gauss_richardson", "convergence_study", "manufactured_universe", False),
+    ],
+)
+def test_each_study_backs_only_its_records(
+    kind: str, evidence: str, oracle: str, fit: bool
+) -> None:
+    assert (fits(kind, evidence, oracle) is None) is fit
+
+
+# --- found in the independent review --------------------------------------------------------
+
+
+@pytest.mark.parametrize("value", ["1e999999999", "1"])
+def test_check_study_never_raises_on_extreme_decimals(value: str) -> None:
+    reference = "1e-1000000" if value == "1" else "1"
+    found = _check(
+        "precision", reference=reference, tolerance=0.1, results=[{"bits": 100, "value": value}]
+    )
+    assert found["verdict"] == "invalid"
+
+
+def test_a_band_that_holds_every_count_or_allows_every_bin_is_invalid() -> None:
+    trivial = _check("sbc", ranks=[0, 0], draws=1, bins=2, band=0.99, max_outside=0)
+    assert trivial["verdict"] == "invalid"
+    assert "every possible count" in trivial["reasons"][0]
+    ranks = [i % 100 for i in range(400)]
+    loose = _check("sbc", ranks=ranks, draws=99, bins=10, band=0.99, max_outside=10)
+    assert loose["verdict"] == "invalid"
+
+
+def test_a_gap_that_admits_a_trivial_method_is_invalid() -> None:
+    steps = [{"lower": 0.0, "upper": 0.0, "observed": 1.0}] * 10
+    found = _check(
+        "online_coverage", steps=steps, alpha=0.1, gamma=1e-12, alpha_1=0.1, max_gap=0.95
+    )
+    assert found["verdict"] == "invalid"
+
+
+def test_a_repeated_condition_is_invalid() -> None:
+    points = [_point("Re=1e4", 10.2, 10.0), _point("Re=1e4", 10.2, 10.0)]
+    assert _check("validation_set", points=points, required=0.5)["verdict"] == "invalid"
+
+
+def test_work_beyond_the_budget_is_refused_before_computing() -> None:
+    members = [[0.0] * 64 for _ in range(1000)]
+    cases = [{"members": members, "observed": [0.0] * 64}] * 2
+    assert _check("energy_score", cases=cases, max_score=1.0)["verdict"] == "invalid"
+    eye = [[float(i == j) for j in range(64)] for i in range(64)]
+    samples = [{"error": [0.0] * 64, "covariance": eye}] * 200
+    found = _check("nees", statistic="nees", samples=samples, confidence=0.95)
+    assert found["verdict"] == "invalid"
+
+
+def test_synthetic_or_exact_oracles_never_back_a_measurement() -> None:
+    for kind in ("nees", "online_coverage"):
+        assert fits(kind, "experimental_validation", "manufactured_universe") is not None
+        assert fits(kind, "experimental_validation", "exact_solution") is not None
+        assert fits(kind, "experimental_validation", "experimental") is None
+        assert fits(kind, "code_test", "manufactured_universe") is None
+
+
+def test_encode_keeps_numpy_integers_and_decimals() -> None:
+    numpy = pytest.importorskip("numpy")
+    from decimal import Decimal
+
+    ranks = list(numpy.arange(400) % 100)
+    assert (
+        _check("sbc", ranks=ranks, draws=99, bins=10, band=0.99, max_outside=0)["verdict"]
+        == "verified"
+    )
+    long = Decimal("3.141592653589793238462643383279503")
+    found = _check(
+        "precision",
+        reference="3.14159265358979323846264338327950288",
+        results=[{"bits": 113, "value": long}],
+        tolerance=1e-30,
+    )
+    assert found["verdict"] == "verified"

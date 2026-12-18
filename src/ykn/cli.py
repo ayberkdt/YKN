@@ -1429,6 +1429,13 @@ def _cmd_verification_coverage(args: argparse.Namespace) -> _Reply:
             + (f"; next: {vv['next']}" if vv["next"] else "")
             + ("; UQ checked" if vv["uq_checked"] else "")
         )
+        profile = claim["assurance"]
+        met = sum(state == "met" for state in profile.values())
+        lines.append(f"  assurance: {met}/{len(profile)} dimensions met")
+        for state in ("failing", "stale"):
+            weak = [d for d in profile if profile[d] == state]
+            if weak:  # one dimension per line keeps the output within 80 columns
+                lines.extend(f"    {state}: {d}" for d in weak)
         if not claim["target_declared"]:
             lines.append("  no target scope declared: every record covers it trivially")
         shown = sorted(

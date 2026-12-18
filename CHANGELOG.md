@@ -2,6 +2,14 @@
 
 ## Yayımlanmamış
 
+### Güvenilirlik çalışmaları ve güvence profili (18 Aralık 2026)
+
+- **On üç yeni çalışma türü** ([ADR-0020](decisions/ADR-0020-assurance-profile.md), önerildi). `observe_study(tür, ...)` metamorfik ilişkiyi, korunan niceliği, duyarlık taramasını, Monte Carlo aritmetiğinin anlamlı basamağını (Verificarlo), CRPS ve enerji skorunu, NEES/NIS ki-kare tutarlılığını, simülasyon tabanlı kalibrasyonu (SBC), uyarlamalı konformal kapsamayı ve sınırını (Gibbs–Candès önerme 4.1), adjoint ya da DWR kestiriminin etkinliğini, rigoröz araçların aralıklarını, çok koşullu V&V 20 geçerlemesini ve olasılıksal Richardson kestirimini (Oates ve diğerleri 2025) bildirir. Denetim her hükmü ham sayıdan yeniden hesaplar.
+- **Güvence profili.** `verification coverage` her iddia için sekiz boyutu ayrı ayrı verir: kod doğrulaması, çözüm doğrulaması, sayısal güvenilirlik, biçimsel güvence, belirsizlik kalibrasyonu, fiziksel geçerleme, uygulanabilirlik ve sürekli geçerleme. V&V merdiveni korunur; boyutlar puana toplanmaz.
+- **Kaynak arşivi.** Kararların dayandığı 27 kaynak `sources/pdf/` altında yerel olarak saklanır (depoya girmez). `sources/manifest.json` her kaynağın adresini, okunan bölümlerini ve SHA-256 özetini tutar; `python tools/sources.py verify|fetch` arşivi denetler ve yeniden kurar.
+- **Yazım sırasında bulunanlar.** Kayan noktalı sayılar koşu dosyasına en kısa ondalık yazımla girdiği için duyarlık çalışması 53 bitlik hatayı sıfır görecekti; artık ikili değer karşılaştırılıyor. Olasılıksal Richardson'ın ölçek kestiricisi neredeyse tam uyumda sadeleşmeye uğruyordu; artık artık biçiminde (`|L^-1 (f - m 1)|^2`) hesaplanıyor. `pytest.approx`'un varsayılan `1e-12` mutlak toleransı küçük değerli iki testi etkisiz kılıyordu; düzeltildi.
+- **Bağımsız inceleme.** On hata ve beş tasarım açığı bulundu, hepsi düzeltildi. En önemlisi: olasılıksal Richardson'ın seçimi verinin birimine bağlıydı ve yakınsamayan bir veri yalnız birimi değiştirilince `verified` alabiliyordu. Artık ölçek profilleniyor ve koşullanma kuralı yalnız korelasyon matrisine bakıyor. Diğerleri ADR-0020 "Sonuçlar" bölümünde. Eklenen 18 regresyon testinin 18'i de eski kodda düşüyor.
+
 ### Modern doğrulama ve geçerleme (18 Aralık 2026)
 
 - **En küçük kareler GCI.** `observe_lsq_grids` dört ve daha çok ızgarada Eça ve Hoekstra'nın (2006) yordamını uygular: `φ = φ_o + α h^p` en küçük karelerle uydurulur, uyumun standart sapması `U_s` belirsizliğe eklenir, gözlenen mertebe güvenlik çarpanını ve veri aralığına geri dönüşü seçer ([ADR-0019](decisions/ADR-0019-modern-vv.md), önerildi). Saçılan ızgara verisi artık üç ızgaranın gizlediği bir belirsizlik olarak görünür.

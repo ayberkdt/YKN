@@ -57,6 +57,7 @@ from ykn.evidence.pytest_plugin import (
     observe_grids,
     observe_lsq_grids,
     observe_order,
+    observe_study,
     observe_validation,
 )
 
@@ -130,6 +131,28 @@ def test_validation():
 def test_area():
     model = [midpoint(math.exp, 0.0, 1.0, n) for n in (32, 64, 128)]
     observe_area(model, [math.e - 1.0 - 1e-5, math.e - 1.0 + 1e-5], max_area=1e-3)
+""",
+    "metamorphic": """
+@pytest.mark.ykn_claim(CLAIM)
+def test_metamorphic():
+    # the integral over [0, 1] of exp(x + c) is e^c times that of exp(x)
+    cases = [{"expected": math.exp(c) * midpoint(math.exp, 0.0, 1.0, 64),
+              "observed": midpoint(lambda x: math.exp(x + c), 0.0, 1.0, 64)} for c in (0.5, 1.0)]
+    observe_study("metamorphic", relation="shift scales the integral", cases=cases,
+                  tolerance=1e-12)
+""",
+    "crps": """
+@pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
+def test_crps():
+    members = [midpoint(math.exp, 0.0, 1.0, n) for n in (16, 32, 64, 128)]
+    observe_study("crps", cases=[{"members": members, "observed": math.e - 1.0}],
+                  max_score=1e-3)
+""",
+    "broken_relation": """
+@pytest.mark.ykn_claim(CLAIM)
+def test_broken_relation():
+    observe_study("metamorphic", relation="wrong", tolerance=1e-12,
+                  cases=[{"expected": 1.0, "observed": 2.0}])
 """,
     "bare_validation": """
 @pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
@@ -347,3 +370,25 @@ def test_an_experimental_validation_without_a_study_does_not_validate(make: Any)
     assert _rows(claim)["experimental_validation"]["counted"] is True
     (row,) = coverage([claim])["claims"]
     assert (row["vv"]["level"], row["vv"]["next"]) == (3, "validated")
+
+
+def test_any_reliability_study_runs_end_to_end(make: Any) -> None:
+    # ADR-0020: observe_study reports a metamorphic relation and a CRPS; the audit judges
+    # both and the profile shows the dimensions they speak to
+    root = make("point", "order", "grids", "metamorphic", "crps")
+    claim, codes = _claim(root)
+    assert codes == {}
+    rows = _rows(claim)
+    assert rows["code_test:metamorphic"]["study"]["verdict"] == "verified"
+    assert rows["experimental_validation:crps"]["study"]["verdict"] == "verified"
+    (row,) = coverage([claim])["claims"]
+    assert row["vv"]["level"] == 4
+    assert row["assurance"]["code_verification"] == "met"
+    assert row["assurance"]["physical_validation"] == "met"
+
+
+def test_a_broken_relation_is_refused_by_the_audit(make: Any) -> None:
+    root = make("point", "broken_relation")
+    claim, codes = _claim(root)
+    assert codes.get("SE4014") == "error"
+    assert _rows(claim)["code_test:metamorphic"]["counted"] is False
