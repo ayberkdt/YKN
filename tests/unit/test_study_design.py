@@ -12,7 +12,6 @@ from __future__ import annotations
 import math
 from typing import Any
 
-import numpy as np
 import pytest
 
 from ykn.evidence.order import check_study
@@ -120,15 +119,18 @@ def test_correlated_errors_follow_gum_eq_16(
     found = check_study({**BASE, "correlations": correlations})
     assert found["verdict"] == "verified"
     assert found["values"]["validation_uncertainty"] == pytest.approx(math.sqrt(variance))
-    # independent oracle: c^T diag(u) R diag(u) c with c = (1, 1, -1)
+    # independent oracle: c^T diag(u) R diag(u) c with c = (1, 1, -1),
+    # written as the double sum of GUM eq. 16 (no numpy: CI does not install it)
     names = ["u_num", "u_input", "u_measured"]
-    r = np.eye(3)
+    r = [[1.0 if i == j else 0.0 for j in range(3)] for i in range(3)]
     for key, value in correlations.items():
         i, j = (names.index(n) for n in key.split(","))
-        r[i, j] = r[j, i] = value
-    u = np.array([BASE[n] for n in names])
-    c = np.array([1.0, 1.0, -1.0])
-    expected = float(np.sqrt(c @ (np.diag(u) @ r @ np.diag(u)) @ c))
+        r[i][j] = r[j][i] = value
+    u = [float(BASE[n]) for n in names]
+    c = [1.0, 1.0, -1.0]
+    expected = math.sqrt(
+        sum(c[i] * u[i] * r[i][j] * u[j] * c[j] for i in range(3) for j in range(3))
+    )
     assert found["values"]["validation_uncertainty"] == pytest.approx(expected)
 
 
