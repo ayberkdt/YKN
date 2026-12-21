@@ -1,0 +1,229 @@
+"""Exact union coverage of a target scope (ADR-0021, roadmap WP00).
+
+Expected answers are derived by hand from the closed-interval semantics, and the random
+cases are checked against an independent oracle: on a grid of eighths every piece of the
+target holds a point of the grid of sixteenths, so the union covers the target exactly
+when :func:`ykn.evidence.scope.contains` (a separate, single-record implementation) says
+some record covers each of those points.
+"""
+
+from __future__ import annotations
+
+import itertools
+import random
+from typing import Any
+
+import pytest
+
+from ykn.evidence import regions
+from ykn.evidence.regions import meets, union_coverage
+from ykn.evidence.scope import contains
+
+
+def _iv(lo: float, hi: float) -> dict[str, Any]:
+    return {"interval": [lo, hi]}
+
+
+def test_a_narrow_record_does_not_cover_a_wide_claim() -> None:
+    # adversarial fixture A01: evidence e in [0, 0.1], claim e in [0, 0.9]
+    found = union_coverage({"e": _iv(0.0, 0.9)}, [{"e": _iv(0.0, 0.1)}])
+    assert found["decision"] == "false"
+    assert found["uncovered_regions"] == [{"e": {"interval": [0.1, 0.9], "closed": [False, True]}}]
+
+
+def test_adjacent_closed_intervals_cover_their_union() -> None:
+    found = union_coverage({"e": _iv(0.0, 0.9)}, [{"e": _iv(0.5, 0.9)}, {"e": _iv(0.0, 0.5)}])
+    assert found["decision"] == "true"
+    assert (found["uncovered"], found["unknown"]) == (0, 0)
+
+
+def test_two_disjoint_regions_keep_the_hole_between_them() -> None:
+    # adversarial fixture A02
+    found = union_coverage({"e": _iv(0.0, 0.9)}, [{"e": _iv(0.0, 0.3)}, {"e": _iv(0.6, 0.9)}])
+    assert found["decision"] == "false"
+    assert found["uncovered_regions"] == [{"e": {"interval": [0.3, 0.6], "closed": [False, False]}}]
+
+
+def test_tested_endpoints_never_cover_the_interval_between_them() -> None:
+    found = union_coverage({"e": _iv(0.0, 0.9)}, [{"e": {"points": [0.0, 0.9]}}])
+    assert found["decision"] == "false"
+    point = union_coverage({"e": _iv(0.5, 0.5)}, [{"e": {"points": [0.5]}}])
+    assert point["decision"] == "true"
+
+
+def test_a_gap_of_one_point_is_found() -> None:
+    # [0, 0.5) is not expressible, so two records that both miss 0.5 exactly
+    found = union_coverage(
+        {"e": _iv(0.0, 1.0)}, [{"e": _iv(0.0, 0.4)}, {"e": _iv(0.6, 1.0)}, {"e": {"points": [0.5]}}]
+    )
+    assert found["decision"] == "false"
+    assert found["uncovered_regions"] == [
+        {"e": {"interval": [0.4, 0.5], "closed": [False, False]}},
+        {"e": {"interval": [0.5, 0.6], "closed": [False, False]}},
+    ]
+
+
+def test_units_are_never_converted_and_silence_is_not_coverage() -> None:
+    metres = {"L": {"quantity": {"interval": [0, 1000], "unit": "m"}}}
+    km = {"L": {"quantity": {"interval": [0, 10], "unit": "km"}}}
+    assert union_coverage(metres, [km])["decision"] == "unknown"
+    assert union_coverage({"e": _iv(0, 1)}, [{}])["decision"] == "unknown"
+    same = {"L": {"quantity": {"interval": [0, 1000], "unit": "m"}}}
+    assert union_coverage(metres, [same])["decision"] == "true"
+
+
+def test_a_record_restricting_a_dimension_the_target_leaves_open_is_unknown() -> None:
+    found = union_coverage({"e": _iv(0, 1)}, [{"e": _iv(0, 1), "dtype": {"set": ["float64"]}}])
+    assert found["decision"] == "unknown"
+    assert (
+        union_coverage({"e": _iv(0, 1)}, [{"e": _iv(0, 1), "x": {"any": True}}])["decision"]
+        == "true"
+    )
+
+
+def test_unknown_is_not_turned_into_coverage_by_a_partial_cover() -> None:
+    found = union_coverage(
+        {"e": _iv(0, 1), "n": {"set": [1, 2]}},
+        [{"e": _iv(0, 1), "n": {"set": [1]}}, {"e": _iv(0, 1)}],
+    )
+    # e splits into {0}, (0, 1), {1}; n into 1 and 2: six cells, the n = 1 half covered,
+    # the n = 2 half only by a record silent on n
+    assert found["decision"] == "unknown"
+    assert (found["covered"], found["unknown"], found["cells"]) == (3, 3, 6)
+
+
+def test_order_and_repetition_do_not_change_the_answer() -> None:
+    records = [{"e": _iv(0.0, 0.3)}, {"e": _iv(0.2, 0.7)}, {"e": {"points": [0.9]}}]
+    target = {"e": _iv(0.0, 0.9)}
+    first = union_coverage(target, records)
+    for shuffled in itertools.permutations(records):
+        assert union_coverage(target, list(shuffled)) == first
+    assert union_coverage(target, records + records) == first
+
+
+def test_two_dimensions_need_every_cell() -> None:
+    square = {"x": _iv(0, 1), "y": _iv(0, 1)}
+    halves = [{"x": _iv(0, 0.5), "y": _iv(0, 1)}, {"x": _iv(0.5, 1), "y": _iv(0, 1)}]
+    assert union_coverage(square, halves)["decision"] == "true"
+    # an L shape misses the open upper-right quadrant and parts of its edges
+    ell = [{"x": _iv(0, 0.5), "y": _iv(0, 1)}, {"x": _iv(0, 1), "y": _iv(0, 0.5)}]
+    found = union_coverage(square, ell)
+    assert found["decision"] == "false"
+    assert {"x": {"open_interval": [0.5, 1]}, "y": {"open_interval": [0.5, 1]}} in found[
+        "uncovered_regions"
+    ]
+
+
+def test_version_ranges_join_at_their_bounds() -> None:
+    target = {"v": {"version_range": ["1.0", "3.0"]}}
+    joined = [{"v": {"version_range": ["2", None]}}, {"v": {"version_range": ["1", "2.0"]}}]
+    assert union_coverage(target, joined)["decision"] == "true"
+    gap = [{"v": {"version_range": ["1", "1.5"]}}, {"v": {"version_range": ["1.6", None]}}]
+    found = union_coverage(target, gap)
+    assert found["decision"] == "false"
+    assert found["uncovered_regions"] == [{"v": {"versions_from": "1.5", "below": "1.6"}}]
+    listed = [{"v": {"set": ["1.0", "2.0"]}}]
+    assert union_coverage(target, listed)["decision"] == "false"
+    numbers = [{"v": _iv(1, 3)}]
+    assert union_coverage(target, numbers)["decision"] == "unknown"
+
+
+def test_listed_values_and_any() -> None:
+    target = {"backend": {"set": ["numpy", "jax"]}}
+    assert (
+        union_coverage(target, [{"backend": {"set": ["jax"]}}, {"backend": {"set": ["numpy"]}}])[
+            "decision"
+        ]
+        == "true"
+    )
+    assert union_coverage({"d": {"any": True}}, [{"d": _iv(0, 1)}])["decision"] == "false"
+    assert union_coverage({"d": {"any": True}}, [{"d": {"any": True}}])["decision"] == "true"
+    assert union_coverage({}, [{}])["decision"] == "true"
+    assert union_coverage({}, [])["decision"] == "false"
+    assert union_coverage({"e": _iv(0, 1)}, [])["decision"] == "false"
+
+
+def test_too_many_cells_is_unknown_not_a_guess(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(regions, "MAX_CELLS", 8)
+    target = {"x": _iv(0, 1), "y": _iv(0, 1)}
+    records = [{"x": _iv(0, 0.5), "y": _iv(0, 0.5)}, {"x": _iv(0, 1), "y": _iv(0, 1)}]
+    found = union_coverage(target, records)
+    assert found["decision"] == "unknown"
+    assert found["limit"] is not None
+    assert "cells" in found["limit"]
+
+
+def test_malformed_scopes_raise() -> None:
+    with pytest.raises(ValueError, match="ordered"):
+        union_coverage({"e": {"interval": [1, 0]}}, [])
+    with pytest.raises(ValueError, match="finite"):
+        union_coverage({"e": _iv(0, 1)}, [{"e": {"interval": [0, float("nan")]}}])
+
+
+def test_meets() -> None:
+    target = {"e": _iv(0.0, 0.9)}
+    assert meets(target, {"e": _iv(0.5, 2.0)}) == "true"
+    assert meets(target, {"e": _iv(1.0, 2.0)}) == "false"
+    assert meets(target, {"e": {"points": [0.95]}}) == "false"
+    assert meets(target, {"e": {"points": [0.9]}}) == "true"
+    assert meets(target, {}) == "unknown"  # where it ran is not stated
+    assert meets(target, {"e": _iv(0, 1), "n": {"set": [3]}}) == "true"
+    assert meets({"n": {"set": [1, 2]}}, {"n": {"set": [3]}}) == "false"
+    km = {"e": {"quantity": {"interval": [0, 1], "unit": "km"}}}
+    assert meets({"e": {"quantity": {"interval": [0, 1], "unit": "m"}}}, km) == "unknown"
+    assert meets({"v": {"version_range": ["1", "2"]}}, {"v": {"version_range": ["2", None]}}) == (
+        "false"
+    )
+    assert meets({"v": {"version_range": ["1", "2"]}}, {"v": {"set": ["1.5"]}}) == "true"
+
+
+# --- an independent oracle on a grid --------------------------------------------------------
+
+
+def _grid_interval(rng: random.Random) -> dict[str, Any]:
+    a, b = sorted(rng.sample(range(9), 2))
+    return _iv(a / 8, b / 8)
+
+
+def _oracle(target: dict[str, Any], records: list[dict[str, Any]]) -> str:
+    """Every sixteenth-grid point of the target covered by one record's ``contains``."""
+    axes = []
+    for name in sorted(target):
+        lo, hi = target[name]["interval"]
+        axes.append([(name, k / 16) for k in range(17) if lo <= k / 16 <= hi])
+    for combo in itertools.product(*axes):
+        request = {name: {"points": [value]} for name, value in combo}
+        if not any(contains(r, request) == "true" for r in records):
+            return "false"
+    return "true"
+
+
+@pytest.mark.parametrize("dimensions", [1, 2])
+def test_random_unions_agree_with_a_pointwise_oracle(dimensions: int) -> None:
+    rng = random.Random(20261221 + dimensions)
+    names = ["x", "y"][:dimensions]
+    disagreements, seen = [], set()
+    for trial in range(300):
+        target = {n: _grid_interval(rng) for n in names}
+        records = []
+        for _ in range(rng.randint(0, 4)):
+            if rng.random() < 0.2:
+                records.append({n: {"points": [rng.randint(0, 8) / 8]} for n in names})
+            else:
+                records.append({n: _grid_interval(rng) for n in names})
+        found = union_coverage(target, records)["decision"]
+        expected = _oracle(target, records)
+        seen.add(expected)
+        if found != expected:
+            disagreements.append((trial, target, records, found, expected))
+    assert disagreements == []
+    assert seen == {"true", "false"}  # both answers were exercised
+
+
+def test_a_target_of_no_dimension_is_not_covered_by_a_narrower_record() -> None:
+    # second reading, 21 December: the cap was applied per piece and an empty target has none
+    assert union_coverage({}, [{"b": {"set": ["x"]}}])["decision"] == "unknown"
+    assert contains({"b": {"set": ["x"]}}, {}) == "unknown"  # the scope module agrees
+    assert union_coverage({}, [{}])["decision"] == "true"
+    assert union_coverage({}, [{"b": {"any": True}}])["decision"] == "true"
+    assert union_coverage({}, [])["decision"] == "false"

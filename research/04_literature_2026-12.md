@@ -127,6 +127,15 @@ Depo sahibine gelen bir öneri listesinin incelemesi ve ardından gelen "hepsini
   Makale `r`, `s` ve `ℓ` değerlerini 3 boyutlu bir ızgarada kaba kuvvetle seçer; vaka çalışmasında `r ∈ {0,5; 1; 2}`. Ayrıca `n ≥ 2r + 4s` koşulunu verir, ama bu sınırın sıkı olmadığını kendisi söyler. YKN Gauss çekirdeğiyle çalışır; `ℓ` için 13 değerlik ızgara ve koşullanma kuralı YKN'nindir.
 - **Bağlam (yalnız özetler):** CAPD::DynSys (arXiv:2010.07097), FPTaylor, Flow* (CAV 2013), Discriminative calibration (arXiv:2305.14593), Cao ve Petzold (SISC 2004), Brynjarsdóttir ve O'Hagan (2014), NASA-STD-7009B ve NIST'in dijital ikiz yayınları **[arama özeti]**.
 
+### Altıncı tur: hataların bağımsızlığı ve ilişkili girdiler (21 Aralık)
+
+Güvence yol haritası paketinin ilk iş paketi için ([ADR-0021](../decisions/ADR-0021-scoped-assurance.md)). Sayfaları ana ajan PDF'ten okudu; yerel kopyalar [`sources/manifest.json`](../sources/manifest.json) dosyasında.
+
+- **GUM.** JCGM 100:2008 **[açıldı, bölüm 5.2.1–5.2.5, denklem 13–16]**. Girdiler ilişkiliyse birleşik varyans, duyarlık katsayıları ve ilişki katsayılarıyla çift toplam olarak yazılır (denklem 16); ilişki katsayısı −1 ile +1 arasındadır (denklem 15). Bağımsız girdilerde çapraz terimler düşer.
+- **V&V 20 bağımsızlık koşulu.** Dowding, SAND2016-5342C **[slayt 9]**. `u_val`'ın kareler toplamı biçimi "provided the errors are independent" koşuluyla verilir; bağımlı durum için standardın ayrı bir yöntemi olduğu söylenir.
+- **V&V 20 ayrışımı.** Coleman, "An Overview of ASME V&V 20" **[slayt 13–14, 19, 22]**. Karşılaştırma hatası model hatası ile girdi, sayısal ve deney hatalarının toplamına ayrışır; deney hatası eksi işaretle girer. `u_input` biçimi benzetim ve deney ortak değişken taşımadığında geçerlidir; ilişkili sistematik hatalar ayrı bir durum olarak ele alınır. Standardın kendi ilişkili formülü okunmadı.
+- **NEES.** Chen ve diğerleri, arXiv:1807.08855 **[bölüm II-B, s. 2–3]**. Ortalama NEES, her zaman adımında `N` bağımsız Monte Carlo koşusu üzerinden alınır (denklem 20); aynı örneğin kopyaları bu koşulu sağlamaz.
+
 ## Kullanıcının istediği altı geliştirme
 
 | Geliştirme | Durum | Nerede |

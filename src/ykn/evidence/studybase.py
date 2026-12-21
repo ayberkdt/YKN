@@ -8,9 +8,21 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Mapping
 from typing import Any, Final
 
-__all__ = ["BISECTIONS", "MAX_TRIALS", "Invalid", "binomial_tail", "fraction", "number", "solve"]
+__all__ = [
+    "ASSUMPTIONS",
+    "BISECTIONS",
+    "MAX_TRIALS",
+    "VALIDATION_PAIRS",
+    "Invalid",
+    "binomial_tail",
+    "fraction",
+    "number",
+    "solve",
+    "validation_uncertainty",
+]
 
 #: Longest list a study may hold.
 MAX_TRIALS: Final = 10_000
@@ -21,6 +33,83 @@ _DECIMAL: Final = re.compile(r"-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?|-?inf|
 
 class Invalid(ValueError):
     """A study whose numbers cannot be judged."""
+
+
+#: The ``values`` key where a judge lists the assumptions its verdict rests on but the
+#: numbers cannot show; any entry makes the verdict ``conditional`` (ADR-0021, ``SE4016``).
+ASSUMPTIONS: Final = "unsupported_assumptions"
+
+#: Correlation keys of a validation study, and the sign of each covariance term: the
+#: comparison error is ``E = delta_model + (delta_num + delta_input - delta_D)`` (Coleman,
+#: "An Overview of ASME V&V 20", slides 13-14), so the coefficients are (1, 1, -1).
+VALIDATION_PAIRS: Final = {
+    "u_num,u_input": 1.0,
+    "u_num,u_measured": -1.0,
+    "u_input,u_measured": -1.0,
+}
+
+
+def validation_uncertainty(
+    parts: Mapping[str, float], study: Mapping[str, Any]
+) -> tuple[float, list[str], dict[str, Any]]:
+    """``(u_val, unsupported assumptions, values)`` for one ASME V&V 20 comparison.
+
+    ``u_val = sqrt(u_num^2 + u_input^2 + u_D^2)`` holds only for independent errors (K.
+    Dowding, SAND2016-5342C, slide 9; JCGM 100:2008, 5.2.1). A study states either
+    ``independence: "declared"`` (it asserts the three errors are uncorrelated) or
+    ``correlations``, the correlation coefficient of some pairs of :data:`VALIDATION_PAIRS`;
+    the others are taken as zero and the variance is JCGM 100:2008 eq. (16) with the
+    coefficients (1, 1, -1). The coefficients must form a positive semidefinite matrix
+    (eq. (14): ``-1 <= r <= 1``; a matrix of them is a correlation matrix). With neither,
+    the RSS value is computed and the assumption is reported: the verdict is conditional.
+    """
+    declared = study.get("independence")
+    given = study.get("correlations")
+    if declared is not None and declared != "declared":
+        raise Invalid("independence, when given, is 'declared'")
+    if declared is not None and given is not None:
+        raise Invalid("give either independence: 'declared' or correlations, not both")
+    names = ("u_num", "u_input", "u_measured")
+    matrix = [[1.0 if i == j else 0.0 for j in range(3)] for i in range(3)]
+    if given is not None:
+        if not isinstance(given, Mapping) or not given:
+            raise Invalid("correlations must be a non-empty object keyed by pairs")
+        for key, value in given.items():
+            if key not in VALIDATION_PAIRS:
+                raise Invalid(f"correlations key {key!r} is not one of {list(VALIDATION_PAIRS)}")
+            r = number(value, f"correlations[{key!r}]")
+            if not -1.0 <= r <= 1.0:
+                raise Invalid(f"correlations[{key!r}] must lie in [-1, 1]")
+            i, j = (names.index(n) for n in key.split(","))
+            matrix[i][j] = matrix[j][i] = r
+        # a 3x3 symmetric matrix with unit diagonal is PSD iff its determinant is >= 0
+        # (the 2x2 minors are 1 - r^2 >= 0 already)
+        a, b, c = matrix[0][1], matrix[0][2], matrix[1][2]
+        if 1.0 + 2.0 * a * b * c - a * a - b * b - c * c < -1e-12:
+            raise Invalid("the correlations do not form a correlation matrix (not PSD)")
+    signs = (1.0, 1.0, -1.0)
+    u = [parts[n] for n in names]
+    if given is None:
+        variance_root = math.hypot(*u)  # no underflow of tiny squares
+    else:
+        terms = [
+            signs[i] * signs[j] * u[i] * u[j] * matrix[i][j] for i in range(3) for j in range(3)
+        ]
+        variance = math.fsum(terms)
+        variance_root = math.sqrt(max(variance, 0.0))
+    assumptions = []
+    if declared is None and given is None:
+        assumptions.append(
+            "the errors are not declared independent and no correlation is given: the "
+            "root-sum-square u_val holds only for independent errors (V&V 20 as restated by "
+            "Dowding, slide 9; JCGM 100:2008, 5.2.1); state independence: 'declared' or "
+            "correlations"
+        )
+    values = {
+        "independence": "declared" if declared else ("correlated" if given else None),
+        "correlations": None if given is None else {k: float(v) for k, v in given.items()},
+    }
+    return variance_root, assumptions, values
 
 
 def number(value: Any, name: str, *, positive: bool = False) -> float:

@@ -205,7 +205,33 @@ def test_the_text_output_lists_what_is_not_covered(
     assert "UNCOVERED: dimension=3, sigma=3  (needs code_test)" in out
     assert "COVERED" not in out.replace("UNCOVERED", "")  # covered rows only with --all
     assert "records are never combined" in out
+    # the scoped profile (ADR-0021) combines records; one point covers part of the target
+    assert "  assurance over the target scope, records combined: 0/8 full\n" in out
+    assert "    partial: applicability (SA004)\n" in out
+    added = [line for line in out.splitlines() if "records combined" in line or "(SA" in line]
+    assert len(added) == 2
+    assert all(len(line) <= 80 for line in added)  # the claim header is longer already
     assert main(["verification", "coverage", "--claim", "pkg.uq.none#x"]) != ExitCode.OK
+
+
+def test_the_answer_gate_can_require_an_assurance_dimension(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """ADR-0021: ``--require`` refuses an answer whose dimension is not full over the case."""
+    _record(project, "code_test", point(3, 1))
+    gate = ["verification", "assertable", "--claim", CLAIM, "--at", "dimension=3"]
+    gate += ["--at", "sigma=1"]
+    capsys.readouterr()
+    assert main(gate) == ExitCode.OK
+    assert main([*gate, "--require", "applicability"]) == ExitCode.OK  # the record covers the case
+    assert "[established here]" in capsys.readouterr().out
+    # a tested point is not code verification: no order, metamorphic or invariant study
+    assert main([*gate, "--require", "code_verification"]) == ExitCode.POLICY_VIOLATION
+    out = capsys.readouterr().out
+    assert "required assurance: code_verification is open (SA006" in out
+    assert "[established" not in out
+    assert main([*gate, "--require", "everything"]) == ExitCode.USAGE_ERROR
+    assert "invalid choice" in capsys.readouterr().err
 
 
 def test_explain_says_which_dimension_keeps_a_record_out(

@@ -42,7 +42,11 @@ here before it counts the record (ADR-0018). Three kinds of study:
              ``E = S - D`` and, for independent errors, ``u_val = sqrt(u_num^2 +
              u_input^2 + u_D^2)``; the model error lies in ``[E - u_val, E + u_val]``.
              The standard leaves adequacy to the intended use, so the study declares
-             ``required`` (YKN's rule): verified when ``|E| + u_val <= required``.
+             ``required`` (YKN's rule): verified when ``|E| + u_val <= required``. The
+             root-sum-square needs independent errors: the study states
+             ``independence: "declared"`` or ``correlations`` (JCGM 100:2008 eq. 16 with
+             the coefficients 1, 1, -1), and without either its verdict is
+             ``conditional`` (ADR-0021; :func:`ykn.evidence.studybase.validation_uncertainty`).
 
 ``area``     the area validation metric of Ferson, Oberkampf and Ginzburg (REC 2008,
              section 2): ``d = integral |F(x) - S_n(x)| dx`` between the empirical
@@ -77,6 +81,7 @@ from decimal import Decimal
 from typing import Any, Final
 
 from ykn.evidence import reliability
+from ykn.evidence.studybase import ASSUMPTIONS as _ASSUMPTIONS
 from ykn.evidence.studybase import BISECTIONS as _BISECTIONS
 from ykn.evidence.studybase import MAX_TRIALS as _MAX_TRIALS
 from ykn.evidence.studybase import Invalid as _Invalid
@@ -84,6 +89,7 @@ from ykn.evidence.studybase import binomial_tail as _binomial_tail
 from ykn.evidence.studybase import fraction as _fraction
 from ykn.evidence.studybase import number as _number
 from ykn.evidence.studybase import solve as _solve
+from ykn.evidence.studybase import validation_uncertainty as _validation_uncertainty
 
 __all__ = [
     "FACTOR_OF_SAFETY",
@@ -432,7 +438,7 @@ def _judge_validation(study: Mapping[str, Any]) -> tuple[list[str], dict[str, An
             raise _Invalid(f"{name} must not be negative")
     required = _number(study.get("required"), "required", positive=True)
     comparison = simulation - measured
-    uncertainty = math.hypot(*parts.values())  # no underflow of tiny squares (found in review)
+    uncertainty, assumptions, design = _validation_uncertainty(parts, study)
     if uncertainty == 0.0:
         raise _Invalid(
             "u_num, u_input and u_measured are all zero: a comparison with no stated "
@@ -452,6 +458,8 @@ def _judge_validation(study: Mapping[str, Any]) -> tuple[list[str], dict[str, An
         "model_error_distinguishable": abs(comparison) > uncertainty,
         "required": required,
         **parts,
+        **design,
+        _ASSUMPTIONS: assumptions,
     }
     return reasons, values
 
@@ -571,9 +579,14 @@ def fits(study_kind: object, evidence_kind: object, oracle: object) -> str | Non
 
 
 def check_study(study: object) -> dict[str, Any]:
-    """The verdict on one study block: ``verified``, ``not_verified`` or ``invalid``.
+    """The verdict on one study block: ``verified``, ``not_verified``, ``conditional`` or
+    ``invalid``.
 
-    Returns ``{"kind", "verdict", "reasons", "values"}``; never raises on bad input.
+    ``conditional`` (ADR-0021): the numbers pass, but the verdict rests on an assumption
+    they cannot show, listed in ``values["unsupported_assumptions"]`` and in ``reasons``
+    (independent samples of a NEES study, independent errors of a V&V 20 comparison).
+    Numbers that fail give ``not_verified`` whatever the assumptions. Returns
+    ``{"kind", "verdict", "reasons", "values"}``; never raises on bad input.
     """
     kind = study.get("kind") if isinstance(study, Mapping) else None
     if not isinstance(study, Mapping) or not isinstance(kind, str) or kind not in _JUDGES:
@@ -587,9 +600,11 @@ def check_study(study: object) -> dict[str, Any]:
         reasons, values = _JUDGES[kind](study)
     except (ArithmeticError, ValueError, TypeError) as problem:  # decimal errors included
         return {"kind": kind, "verdict": "invalid", "reasons": [str(problem)], "values": {}}
-    return {
-        "kind": kind,
-        "verdict": "not_verified" if reasons else "verified",
-        "reasons": reasons,
-        "values": values,
-    }
+    assumed = list(values.get(_ASSUMPTIONS) or ())
+    if reasons:
+        verdict = "not_verified"
+    elif assumed:
+        verdict, reasons = "conditional", assumed
+    else:
+        verdict = "verified"
+    return {"kind": kind, "verdict": verdict, "reasons": reasons, "values": values}

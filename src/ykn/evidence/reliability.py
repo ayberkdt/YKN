@@ -20,7 +20,8 @@ quantity, not how small it must be, unless noted. Sources and how far each was r
                   at; the study states it, YKN cannot see the dtype the method really uses.
                   Verified when the result at ``production_bits`` and the one with the most
                   bits are both within the relative ``tolerance``: a method right only at
-                  high precision is not verified for production.
+                  high precision is not verified for production. A sweep has results at two
+                  or more precisions; a single result is invalid (ADR-0021).
 ``mca``           Monte Carlo arithmetic samples of one result (Denis et al., Verificarlo,
                   arXiv:1509.01347, eq. 3, after Parker): ``s = -log10(sigma / |mu|)``
                   significant decimal digits. Verified when ``s >= required_digits``.
@@ -34,7 +35,10 @@ quantity, not how small it must be, unless noted. Sources and how far each was r
                   gives ``e^T P^-1 e``, chi-square with ``n`` degrees of freedom for a
                   consistent filter. With ``K`` independent samples the sum is chi-square
                   with ``K n``; verified when it lies in the two-sided ``confidence``
-                  interval. Independence is the study's assumption.
+                  interval. Independence must be stated (ADR-0021): ``independence:
+                  "independent_runs"`` with a distinct ``run`` on every sample; otherwise, or
+                  for ``time_series`` or exactly repeated samples, the verdict is
+                  ``conditional``.
 ``sbc``           simulation-based calibration (Talts et al., arXiv:1804.06788, theorem 1):
                   ranks in ``0..L`` are uniform. The ranks are binned into ``bins`` equal
                   bins and each count is compared with the source's binomial band
@@ -69,7 +73,8 @@ quantity, not how small it must be, unless noted. Sources and how far each was r
                   independently reviewed.
 ``validation_set`` the ASME V&V 20 comparison (as in ``validation``) at several conditions:
                   the model error interval at each shows where the model form falls short.
-                  Verified when every point has ``|E| + u_val <= required``.
+                  Verified when every point has ``|E| + u_val <= required``. Independence or
+                  correlations as in ``validation``; without either, ``conditional``.
 ``gauss_richardson`` probabilistic Richardson extrapolation (Oates et al., JRSS-B 87:457,
                   2025, eq. 3-8 and 10): a Gaussian process with covariance
                   ``b(h) b(h') exp(-(h - h')^2 / l^2)``, ``b(h) = h^r``, gives the limit
@@ -100,7 +105,15 @@ from fractions import Fraction
 from statistics import NormalDist
 from typing import Any, Final
 
-from ykn.evidence.studybase import BISECTIONS, MAX_TRIALS, Invalid, fraction, number
+from ykn.evidence.studybase import (
+    ASSUMPTIONS,
+    BISECTIONS,
+    MAX_TRIALS,
+    Invalid,
+    fraction,
+    number,
+    validation_uncertainty,
+)
 
 __all__ = [
     "JUDGES",
@@ -255,7 +268,13 @@ def _judge_precision(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any
     if reference == 0:
         raise Invalid("a relative error needs a nonzero reference")
     tolerance = number(study.get("tolerance"), "tolerance", positive=True)
+    # a sweep compares precisions: one result checks production, it sweeps nothing (ADR-0021)
     rows = _rows(study, "results", {"bits", "value"})
+    if len(rows) < 2:
+        raise Invalid(
+            "a precision sweep needs results at two or more precisions; a single result "
+            "checks one precision and sweeps nothing"
+        )
     errors: dict[int, float] = {}
     for index, row in enumerate(rows):
         bits = _count(row["bits"], f"results[{index}].bits", least=1)
@@ -472,7 +491,11 @@ def _judge_nees(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
         raise Invalid("statistic must be nees or nis")
     confidence = fraction(study.get("confidence"), "confidence")
     rows = _rows(study, "samples", {"error", "covariance"})
+    independence = study.get("independence")
+    if independence not in (None, "independent_runs", "time_series"):
+        raise Invalid("independence, when given, is 'independent_runs' or 'time_series'")
     total, dimension = [], None
+    parsed: list[tuple[tuple[float, ...], tuple[tuple[float, ...], ...]]] = []
     for index, row in enumerate(rows):
         error = _numbers(row["error"], f"samples[{index}].error", most=_MAX_DIMENSION)
         dimension = dimension or len(error)
@@ -485,6 +508,7 @@ def _judge_nees(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
             _numbers(r, f"samples[{index}].covariance[{i}]", minimum=dimension, most=dimension)
             for i, r in enumerate(matrix)
         ]
+        parsed.append((tuple(error), tuple(tuple(r) for r in square)))  # by value, not text
         solved = _forward(_cholesky(square, f"samples[{index}].covariance"), error)
         total.append(math.fsum(v * v for v in solved))
     assert dimension is not None
@@ -499,6 +523,7 @@ def _judge_nees(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
             f"the summed {statistic.upper()} {summed:.4g} lies outside [{low:.4g}, {high:.4g}] "
             f"for {freedom} degrees of freedom: the filter is {side}"
         )
+    runs, assumptions = _nees_design(rows, independence, parsed)
     values = {
         "statistic": statistic,
         "samples": len(rows),
@@ -507,8 +532,66 @@ def _judge_nees(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
         "sum": summed,
         "interval": [low, high],
         "confidence": confidence,
+        "independence": independence,
+        "independent_runs": runs,
+        ASSUMPTIONS: assumptions,
     }
     return reasons, values
+
+
+def _nees_design(
+    rows: Sequence[Mapping[str, Any]],
+    independence: Any,
+    parsed: Sequence[tuple[tuple[float, ...], tuple[tuple[float, ...], ...]]],
+) -> tuple[int | None, list[str]]:
+    """``(distinct runs, unsupported assumptions)`` of a NEES or NIS study (ADR-0021).
+
+    The summed statistic is chi-square with ``K n`` degrees of freedom only for ``K``
+    independent samples; Chen et al. (arXiv:1807.08855, section II-B, eq. 20) average over
+    ``N`` independent Monte Carlo runs, not over the steps of one run. A study states
+    ``independence``: ``independent_runs`` with a ``run`` on every sample, each run at most
+    once, or ``time_series`` (one or few runs, autocorrelated: no effective sample size is
+    estimated, so the nominal test stays conditional). Exactly repeated samples are never
+    independent draws; ``parsed`` holds each sample's numbers, so ``1``, ``1.0`` and ``"1.00"``
+    are the same value. Run names compare as text: ``1`` and ``"1"`` are one run.
+    """
+    assumptions = []
+    seen = Counter(parsed)
+    repeated = sum(count - 1 for count in seen.values() if count > 1)
+    if repeated:
+        assumptions.append(
+            f"{repeated} sample(s) repeat another exactly: repeated samples are not "
+            "independent draws"
+        )
+    runs: int | None = None
+    if independence is None:
+        assumptions.append(
+            "the samples are not declared independent: the chi-square test with K n degrees "
+            "of freedom needs K independent samples (Chen et al. 2018, eq. 20, averages over "
+            "independent Monte Carlo runs); state independence: 'independent_runs' with a "
+            "run for each sample"
+        )
+    elif independence == "time_series":
+        assumptions.append(
+            "samples along a run are autocorrelated: the nominal chi-square test is "
+            "conditional (no effective sample size or cluster method is applied)"
+        )
+    else:
+        names = []
+        for index, row in enumerate(rows):
+            run = row.get("run")
+            if isinstance(run, bool) or not isinstance(run, str | int) or run == "":
+                raise Invalid(
+                    f"samples[{index}].run must name the run (independence: 'independent_runs')"
+                )
+            names.append(str(run))
+        runs = len(set(names))
+        if runs < len(names):
+            assumptions.append(
+                f"{len(names) - runs} sample(s) share a run with another: samples of one run "
+                "are not independent"
+            )
+    return runs, assumptions
 
 
 # --- calibration of uncertainty -----------------------------------------------------------------
@@ -783,10 +866,11 @@ def _judge_validation_set(study: Mapping[str, Any]) -> tuple[list[str], dict[str
             raise Invalid(f"points[{index}].condition must be a non-empty text")
         if any(condition == known for known, _, _ in errors):
             raise Invalid(f"points[{index}] repeats the condition {condition!r}")
-        parts = [number(row[k], f"points[{index}].{k}") for k in ("u_num", "u_input", "u_measured")]
-        if min(parts) < 0.0:
+        names = ("u_num", "u_input", "u_measured")
+        parts = {k: number(row[k], f"points[{index}].{k}") for k in names}
+        if min(parts.values()) < 0.0:
             raise Invalid(f"points[{index}] has a negative uncertainty")
-        u_val = math.hypot(*parts)
+        u_val, assumptions, design = validation_uncertainty(parts, study)
         if u_val == 0.0:
             raise Invalid(f"points[{index}] states no uncertainty")
         error = number(row["simulation"], f"points[{index}].simulation") - number(
@@ -816,6 +900,8 @@ def _judge_validation_set(study: Mapping[str, Any]) -> tuple[list[str], dict[str
         "worst_reach": max(reach),
         "systematic_model_error": systematic,
         "required": required,
+        **design,
+        ASSUMPTIONS: assumptions,
     }
     return reasons, values
 

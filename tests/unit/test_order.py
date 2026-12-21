@@ -398,6 +398,8 @@ def _validation(**overrides: float) -> dict:
         "u_input": 0.1,
         "u_measured": 0.1,
         "required": 0.5,
+        # the three errors are independent by construction (ADR-0021 needs it stated)
+        "independence": "declared",
         **overrides,
     }
     return check_study(study)

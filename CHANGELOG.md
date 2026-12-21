@@ -2,6 +2,15 @@
 
 ## Yayımlanmamış
 
+### Kapsamlı güvence ve deney tasarımı (21 Aralık 2026)
+
+- **Kapsamlı güvence profili** ([ADR-0021](decisions/ADR-0021-scoped-assurance.md), önerildi). `verification coverage` her boyut için hedef kapsam üzerinde ayrı bir karar verir: `full`, `partial`, `unknown`, `open`, `failing` ya da `disputed`; örtülmeyen bölgeleri ve kararın kuralını (SA001–SA104) yazar. Kayıt kapsamlarının birleşimi tam hesaplanır: iki kayıt hedefi birlikte örtüyorsa örtülmüş sayılır, bir noktalık boşluk da görünür. Eski profil (`assurance`) değişmedi.
+- **Bilinmeyen sürüm.** Sürümü konunun sürümüyle karşılaştırılamayan bir kayıt (denetim satırında `revision_known: false`) bir boyutu hiçbir zaman tam ya da güncel yapmaz; en çok `unknown` yapar. İkinci okumada bulundu, yeni profilin ilk hâlinde `full` veriyordu.
+- **Sürüm kapısı.** `ykn verification assertable --require BOYUT`, iddiayı yalnızca istenen boyut hedef kapsamda tam ve güncel ise kurulmuş sayar.
+- **Davranış değişikliği: deney tasarımı beyanı.** `validation` ve `validation_set` çalışmaları hataların bağımsızlığını (`independence="declared"`) ya da aralarındaki ilişkiyi (`correlations`, GUM denklem 16) ister; `nees` örneklerin bağımsız koşulardan geldiğini (`independence="independent_runs"` ve her örnekte `run`) ister. Beyan yoksa hüküm `conditional` olur ve `SE4016` verilir: `development`'ta uyarı, `release`'te hata. Aynı NEES örneğinin kopyaları artık doğrulama sayılmaz. Tek duyarlıklı `precision` çalışması `invalid`.
+- **Kaynak arşivi.** JCGM 100:2008 (GUM) eklendi; `python tools/sources.py verify` 28/28.
+
+
 ### Dış incelemenin güvence açıkları (19 Aralık 2026)
 
 - **Duyarlık:** `precision` artık beyan edilen üretim duyarlığını (`production_bits`) da denetliyor ve her sonucu kendi bit sayısına yuvarlıyor. Yalnızca yüksek duyarlıkta doğru olan bir yöntem `verified` almıyor; 24 bitlik "0.1" artık float32 değeriyle karşılaştırılıyor.

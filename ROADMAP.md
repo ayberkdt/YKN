@@ -127,6 +127,21 @@ Bağımsız inceleme (aynı gece, ayrı bir ajan; aynı modelin iki örneği ba�
 | Dış incelemenin A–C açıkları (19 Aralık) | verified in scope | Üç karşı örnek yeniden üretildi; artık `not_verified`, `invalid` ya da `claimed` (ADR-0020 "Dış inceleme") |
 | Gerçek zamanlı sürekli geçerleme (sapma, zamanla güven kaybı, kendiliğinden yeniden geçerleme, koşul izleme) | pending | `current_validation` yalnızca güncel bir geçerleme kaydına bakar |
 
+### Kapsamlı güvence ve deney tasarımı (21 Aralık 2026)
+
+Depo sahibinin verdiği "Scientific Assurance Roadmap v1.0" paketinin ilk iş paketi (SA-WP00). Paketin iş paketleri SA-WP00–SA-WP10 diye anılır; yerel WP00–WP15 numaralarıyla karışmaz. Taban incelemesi [research/06](research/06_assurance_baseline_2026-12.md), karar [ADR-0021](decisions/ADR-0021-scoped-assurance.md), önerildi.
+
+| Madde | Durum | Kanıt ya da açık koşul |
+|---|---|---|
+| Kayıt kapsamlarının tam birleşimi | verified in scope | `tests/unit/test_regions.py`: bitişik ve delikli kapsamlar, uç noktalar, birim farkı, hücre sınırı; 300 rastgele kapsamda bağımsız nokta oracle'ıyla karşılaştırma |
+| Kapsamlı güvence profili (`assurance_scoped`) | verified in scope | `tests/unit/test_scoped_assurance.py`: A01 artık `partial`, A02 `full`; sıra ve yinelemeye karşı özet değişmez. v1 profili ve merdiven değişmedi |
+| Sürüm kapısı `--require` | verified in scope | Kapı testleri `--at` noktasında hem izin hem ret |
+| V&V 20 bağımsızlık ya da ilişki beyanı, `SE4016` | verified in scope | `tests/unit/test_study_design.py`, uçtan uca `test_a_validation_silent_on_independence_is_conditional`; ilişkili durum NumPy ile `cᵀ diag(u) R diag(u) c` olarak bağımsız hesaplandı. V&V 20'nin kendi formülü okunmadı (`pending`) |
+| NEES bağımsız koşular | verified in scope | 100 kopya artık `conditional`; 50 ayrı koşu `verified` |
+| Tek duyarlıkta tarama | verified in scope | `invalid` |
+| Etkin örnek boyutu, metamorfik tasarım alanları, onaylı eşik sürümü, Rust eşdeğeri | pending | ADR-0021 "Kapsam dışı" |
+| SA-WP01–SA-WP10 | pending | Sırayla, her biri ayrı karar ve sahibin kabulüyle |
+
 ## Fazlar
 
 | Faz | Teslim | Sürüm | Tür |

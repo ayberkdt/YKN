@@ -390,19 +390,30 @@ def observe_validation(
     u_input: float,
     u_measured: float,
     required: float,
+    independence: str | None = None,
+    correlations: Mapping[str, float] | None = None,
 ) -> None:
-    """Report a simulation result, its measurement and the standard uncertainties."""
-    _study(
-        {
-            "kind": "validation",
-            "simulation": simulation,
-            "measured": measured,
-            "u_num": u_num,
-            "u_input": u_input,
-            "u_measured": u_measured,
-            "required": required,
-        }
-    )
+    """Report a simulation result, its measurement and the standard uncertainties.
+
+    The root-sum-square validation uncertainty needs independent errors: pass
+    ``independence="declared"`` when the study asserts that, or ``correlations`` (keys
+    ``"u_num,u_input"``, ``"u_num,u_measured"``, ``"u_input,u_measured"``); without either
+    the audit's verdict is ``conditional`` (ADR-0021, ``SE4016``).
+    """
+    study: dict[str, Any] = {
+        "kind": "validation",
+        "simulation": simulation,
+        "measured": measured,
+        "u_num": u_num,
+        "u_input": u_input,
+        "u_measured": u_measured,
+        "required": required,
+    }
+    if independence is not None:
+        study["independence"] = independence
+    if correlations is not None:
+        study["correlations"] = dict(correlations)
+    _study(study)
 
 
 def observe_area(

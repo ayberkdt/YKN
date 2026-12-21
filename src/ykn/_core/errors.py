@@ -64,6 +64,9 @@ DIAGNOSTIC_CODES: Final = MappingProxyType(
         "SE4015": "a record that needs a verification study (convergence_study, or a "
         "manufactured_universe oracle) has none in a pytest run artifact; not counted under "
         "release",
+        "SE4016": "a pass whose verification study is conditional: its numbers pass, but an "
+        "assumption they cannot show (independent samples or errors) is not stated; not "
+        "counted under release",
         "SE5001": "trace incomplete; lineage set reported as an upper bound, not a lower bound",
         "SE5002": "value handle belongs to another session",
         "SE6001": "certificate arithmetic or structure is invalid",

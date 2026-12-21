@@ -124,6 +124,14 @@ def test_lsq_grids():
 def test_validation():
     # the "measurement" is the exact value with a stated uncertainty
     observe_validation(simulation=midpoint(math.exp, 0.0, 1.0, 64), measured=math.e - 1.0,
+                       u_num=1e-5, u_input=0.0, u_measured=1e-4, required=1e-3,
+                       independence="declared")
+""",
+    "undeclared_validation": """
+@pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
+def test_undeclared_validation():
+    # the same comparison, silent on whether its errors are independent (ADR-0021)
+    observe_validation(simulation=midpoint(math.exp, 0.0, 1.0, 64), measured=math.e - 1.0,
                        u_num=1e-5, u_input=0.0, u_measured=1e-4, required=1e-3)
 """,
     "area": """
@@ -370,6 +378,25 @@ def test_a_measured_comparison_reaches_validated(make: Any) -> None:
     assert codes == {}
     (row,) = coverage([claim])["claims"]
     assert row["vv"]["level"] == 4
+
+
+def test_a_validation_silent_on_independence_is_conditional(make: Any) -> None:
+    # ADR-0021: the root-sum-square u_val needs independent errors; before, this was verified
+    root = make("point", "order", "lsq_grids", "undeclared_validation")
+    claim, codes = _claim(root, "development")
+    assert codes == {"SE4016": "warning"}
+    record = _rows(claim)["experimental_validation:validation"]
+    assert record["study"]["verdict"] == "conditional"
+    assert record["counted"] is True  # development: it counts towards support only
+    (row,) = coverage([claim])["claims"]
+    assert row["vv"]["level"] == 3  # the validated rung needs a verified study
+    assert row["assurance"]["physical_validation"] == "open"
+    scoped = row["assurance_scoped"]["dimensions"]["physical_validation"]
+    assert scoped["status"] == "open"
+    assert [n["rule"] for n in scoped["notes"]] == ["SA102"]
+    claim, codes = _claim(root, "release")
+    assert codes.get("SE4016") == "error"
+    assert _rows(claim)["experimental_validation:validation"]["counted"] is False
 
 
 def test_an_experimental_validation_without_a_study_does_not_validate(make: Any) -> None:

@@ -524,6 +524,19 @@ Değişen dosyalar `benchmarks/uncertis_{context,replay,metrics}.py`,
 Yeni bağımlılık ve paket API değişikliği yoktur. Anahtar, soru bazında
 notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 
+#### V-117 · Kapsamlı güvence ve deney tasarımı (ADR-0021) · `verified in scope`
+
+21 Aralık 2026, Windows 11, Python 3.12.1, taban 76004f8. Makine bu sırada başka projelerin koşularıyla yüklüydü; süreler bu yüzden tabanın yaklaşık dört katı.
+
+* Tabanda `python -m pytest -q -p no:cacheprovider` çıkış 0 verdi: 2562 geçti, 11 atlandı. `ruff check`, `ruff format --check`, `mypy --strict src` (2.1.0) ve `python tools/check_blueprint.py` çıkış 0 verdi.
+* 76004f8'de yazılan karşı örnek betiği A01, A02, A04, A05 ve A06'yı yeniden üretti; sonuçlar [ADR-0021](decisions/ADR-0021-scoped-assurance.md) "Bağlam" tablosunda.
+* `git archive 76004f8` ile ayrı dizine açılan eski kod üstünde yeni testler: `tests/unit/test_study_design.py` çıkış 1, 11 testin 11'i kaldı; `test_regions.py` ve `test_scoped_assurance.py` eski kodda API olmadığı için toplanamadı (çıkış 2).
+* Değişiklikten sonra tam takım çıkış 0 verdi: 2612 geçti, 0 kaldı, 11 atlandı (z3 yok, Windows dosya kipi, platforma bağlı testler; tabanla aynı 11). Eklenen 50 test: bölge birleşimi 18, kapsamlı profil 18, deney tasarımı 12, CLI 2.
+* Anlamı değişen var olan testler güncellendi; sayı ve tolerans değişmedi. Çoğu tasarım beyanı ekler (`independence`, `run`, ikinci duyarlık; `test_reliability.py`, `test_order.py`, `test_verification_studies.py`); biri NEES kopyalarının artık `conditional` olduğunu, biri politika tablosunun 12 satır olduğunu bekler. Ayrıntı `git diff tests/`.
+* İkinci okuma (aynı model ailesinden bir ajan, bağımsız inceleme sayılmaz) üç açık buldu. Üçü de yeniden üretildi, düzeltildi ve gerileme testi aldı (ADR-0021 "İkinci okuma").
+* `ruff check` ve `ruff format --check` (CI yolları), `mypy --strict src` hem 2.1.0 hem 2.5.0 ile, `mypy --strict native/python/ykn_workspace` (2.5.0, `MYPYPATH=src`), `python tools/check_blueprint.py` (73 belge, 0 kusur) ve `python tools/sources.py verify` (28/28) çıkış 0 verdi.
+* Koşulmayanlar: Rust (`cargo test`), Lean, paket derlemesi, z3 işi. Rust çekirdeğinde güvence profili olmadığı için değişiklik oraya taşınmadı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

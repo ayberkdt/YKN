@@ -26,13 +26,19 @@ verify (``SE4012``)                                             ``self_declared`
 review document (``SE4013``)                                    ``self_declared``
 a record that needs a verification study has       warning      error; not counted
 none (``SE4015``)
+a passing study whose verdict is conditional       warning      error; not counted
+(``SE4016``)
 =================================================  ===========  ======================
 
 Verification studies (ADR-0018): a ``convergence_study`` record, or one whose oracle is
 ``manufactured_universe``, is counted only with the raw numbers of its study in its pytest
 run artifact; the audit recomputes the verdict (:mod:`ykn.evidence.order`). A ``pass`` the
 numbers do not show, or a study that does not fit the record's kind and oracle, is
-``SE4014`` (an error under both policies; the record is not counted).
+``SE4014`` (an error under both policies; the record is not counted). A ``pass`` whose study
+is ``conditional`` (its numbers pass, but an assumption they cannot show is unstated:
+independent NEES samples, independent V&V 20 errors; ADR-0021) is ``SE4016``: a warning
+under ``development``, where the record still counts towards support but raises no
+assurance dimension, and an error under ``release``, where it is not counted.
 
 Integrity findings are errors under both policies: a changed or missing
 artifact file (``SE4001``), a record with an invalid unit (``SE4008``), an
@@ -161,6 +167,7 @@ _SEVERITY: Final[Mapping[str, tuple[str | None, str | None]]] = {
     "SE4013": ("warning", "error"),
     "SE4014": ("error", "error"),
     "SE4015": ("warning", "error"),
+    "SE4016": ("warning", "error"),
 }
 
 #: The policy table of architecture/02_sdk_design.md as data: row, codes, development, release.
@@ -186,6 +193,7 @@ POLICY_TABLE: Final = (
         "error",
     ),
     ("record that needs a verification study without one", ("SE4015",), "warning", "error"),
+    ("passing study whose verdict is conditional", ("SE4016",), "warning", "error"),
 )
 
 #: Codes that explain why one leaf of a requirement is unmet, most specific first.
@@ -455,6 +463,8 @@ def _study_check(
     if misfit is not None:
         summary["reasons"] = [f"the study does not fit a {evidence.kind} record: {misfit}"]
         summary["verdict"] = "invalid"
+    if evidence.outcome == "pass" and summary["verdict"] == "conditional":
+        return "SE4016", summary
     if evidence.outcome == "pass" and summary["verdict"] != "verified":
         return "SE4014", summary
     return None, summary
@@ -767,7 +777,12 @@ def run_audit(
         if state.status in ("revoked", "superseded"):
             study_code = None  # withdrawn: its study no longer speaks for the claim
         if study_code is not None:
-            if study_code == "SE4014" and judged.study is not None:
+            if study_code == "SE4016" and judged.study is not None:
+                why = (
+                    f"recorded pass, but its {judged.study['kind']} study is conditional: "
+                    + "; ".join(judged.study["reasons"])
+                )
+            elif study_code == "SE4014" and judged.study is not None:
                 why = (
                     f"recorded pass, but its {judged.study['kind']} study is "
                     f"{judged.study['verdict']}: " + "; ".join(judged.study["reasons"])
@@ -884,6 +899,8 @@ def run_audit(
                     "trust": evidence.trust,
                     "effective_trust": judged.trust,
                     "applicability": judged.applicability,
+                    # False: one revision is not known, so currency cannot be decided (ADR-0021)
+                    "revision_known": evidence.subject_revision is not None and current is not None,
                     "scope": evidence.to_dict()["scope"],
                     "status": judged.state.status,
                     "disputed": sorted(judged.state.disputed),

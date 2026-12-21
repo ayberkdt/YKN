@@ -57,15 +57,28 @@ about the method, not a region of inputs; they are listed per claim under
 one: the form says what the record shows there, and a passing test at a point
 says nothing about its neighbours. No single coverage percentage is
 reported.
+
+The profile above says *whether* a dimension has a verified record, not *where*: a record
+over part of the claim's scope meets it. The scoped profile (ADR-0021,
+:func:`scoped_assurance`) judges each dimension over the claim's target scope instead:
+``full`` when the union of its counted, current, undisputed passing records covers the
+target exactly (:func:`ykn.evidence.regions.union_coverage`), ``partial``, ``unknown``,
+``open``, ``failing`` (a failing record whose scope meets the target) or ``disputed``, with
+freshness and, for formal assurance, rigor on separate axes, and the rule, policy revision
+and evidence behind every decision. It is reported beside the first profile, which keeps
+its meaning; ``verification assertable --require DIMENSION`` refuses a statement unless
+the named dimensions are ``full`` and current.
 """
 
 from __future__ import annotations
 
+import hashlib
 import itertools
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Final
 
+from ykn.evidence.regions import meets, union_coverage
 from ykn.evidence.scope import contains
 from ykn.evidence.support import obligations
 
@@ -74,6 +87,9 @@ __all__ = [
     "ASSURANCE_DIMENSIONS",
     "FORM_OF_KIND",
     "MAX_SCENARIOS",
+    "SCOPED_POLICY",
+    "SCOPED_RULES",
+    "SCOPED_STATUSES",
     "STATUSES",
     "VV_RUNGS",
     "assertion",
@@ -87,6 +103,7 @@ __all__ = [
     "plan",
     "read_at",
     "scenarios",
+    "scoped_assurance",
     "vv_level",
 ]
 
@@ -362,6 +379,286 @@ def assurance_profile(claim: Mapping[str, Any]) -> dict[str, str]:
     return {name: profile[name] for name in ASSURANCE_DIMENSIONS}
 
 
+#: Revision of the scoped decision rules (ADR-0021); part of every scoped profile and digest.
+SCOPED_POLICY: Final = "scoped-assurance/1"
+#: Statuses of a scoped decision, from the most to the least severe.
+SCOPED_STATUSES: Final = ("failing", "disputed", "unknown", "partial", "open", "full")
+#: The local registry of scoped decision rules (``SA0xx`` decide, ``SA1xx`` annotate).
+SCOPED_RULES: Final = {
+    "SA001": "failing: a counted, current failing record of the dimension whose scope meets "
+    "the target or may meet it",
+    "SA002": "disputed: a counted, current, verified passing record of the dimension is "
+    "under an open dispute",
+    "SA003": "full: the union of the counted, current, undisputed, verified passing records "
+    "of the dimension covers the target scope exactly",
+    "SA004": "partial: some cells of the target are covered, others uncovered or unknown",
+    "SA005": "unknown: no cell is known to be covered, but a record may cover some (a "
+    "dimension it does not state, another unit, a target too large to decide)",
+    "SA006": "open: no counted, current, verified passing record of the dimension covers "
+    "any cell of the target",
+    "SA007": "formal assurance: only independently reviewed records decide; any other "
+    "verified record gives rigor 'claimed'",
+    "SA008": "current validation: the physical validation decision on current records; "
+    "with none, open, and its freshness says whether stale or unknown-revision ones exist",
+    "SA101": "note: a failing record of the dimension under another operating condition "
+    "(its scope and the target share no case)",
+    "SA102": "note: a passing record whose study verdict is conditional on an assumption "
+    "the numbers cannot show (SE4016)",
+    "SA103": "note: stale passing records of the dimension would apply after a re-run",
+    "SA104": "note: the union could not be decided within the cell limit",
+    "SA105": "note: passing records whose revision could not be compared with the subject's "
+    "(applicability unknown); they never make a dimension full or current",
+}
+#: What first reaches each dimension, said as a next step.
+_DIMENSION_HINT: Final = {
+    "code_verification": "an order, metamorphic or invariant study (observe_order, observe_study)",
+    "solution_verification": "a grid, lsq_grid, gauss_richardson or effectivity study",
+    "numerical_reliability": "a precision sweep or mca study",
+    "formal_assurance": "an independently reviewed formal_proof or enclosure record",
+    "uncertainty_calibration": "a coverage, sbc, nees, online_coverage, crps or energy_score study",
+    "physical_validation": "a measured comparison (observe_validation, observe_area, "
+    "validation_set)",
+    "applicability": "a passing record whose scope states every dimension of the target",
+}
+
+
+def _shown(e: Mapping[str, Any]) -> bool:
+    found = e.get("study")
+    if isinstance(found, Mapping):
+        return found.get("verdict") == "verified"
+    return e.get("kind") == "formal_proof"
+
+
+def _conditional(e: Mapping[str, Any]) -> bool:
+    found = e.get("study")
+    return isinstance(found, Mapping) and found.get("verdict") == "conditional"
+
+
+def _measured(e: Mapping[str, Any]) -> bool:
+    return e.get("kind") == "experimental_validation" and (
+        e.get("oracle_kind") not in _SYNTHETIC_ORACLES
+    )
+
+
+def _ids(records: Iterable[Mapping[str, Any]]) -> list[str]:
+    return sorted({str(e.get("evidence_id")) for e in records})
+
+
+def _region_text(region: Mapping[str, Any]) -> str:
+    return json.dumps(region, sort_keys=True, separators=(",", ":"))
+
+
+def _scoped_dimension(
+    dimension: str, target: Mapping[str, Any], records: Sequence[Mapping[str, Any]]
+) -> dict[str, Any]:
+    """One scoped decision (:func:`scoped_assurance`); ``records`` are the claim's rows."""
+    live = [e for e in records if e.get("counted") and e.get("applicability") != "stale"]
+    # only a record made against the subject's known revision is current; without a revision
+    # on either side the audit cannot tell (scope.applicability: "unknown, never applicable")
+    current = [e for e in live if e.get("revision_known") is True]
+
+    def belongs(e: Mapping[str, Any]) -> bool:
+        if dimension == "applicability":
+            return True
+        return _dimension_of(e, dimension)
+
+    def good(e: Mapping[str, Any]) -> bool:  # what may raise the dimension
+        return belongs(e) and (dimension == "applicability" or _shown(e))
+
+    passing = [e for e in current if e.get("outcome") == "pass" and good(e)]
+    clean = [e for e in passing if not e.get("disputed")]
+    # a dispute, like a failure, is about correctness: shown even when the revision is unknown
+    disputed = [e for e in live if e.get("outcome") == "pass" and good(e) and e.get("disputed")]
+    failing = (
+        []
+        if dimension == "applicability"  # a failure is about correctness, not where it applies
+        else [
+            e
+            for e in live  # a failure counts even when its revision is not known
+            if e.get("outcome") == "fail"
+            and (belongs(e) or (dimension == "physical_validation" and _measured(e)))
+        ]
+    )
+    stale = [
+        e
+        for e in records
+        if e.get("counted")
+        and e.get("applicability") == "stale"
+        and e.get("outcome") == "pass"
+        and not e.get("disputed")
+        and good(e)
+    ]
+    conditional = [
+        e for e in current if e.get("outcome") == "pass" and belongs(e) and _conditional(e)
+    ]
+    unverifiable = [
+        e
+        for e in live
+        if e.get("revision_known") is not True
+        and e.get("outcome") == "pass"
+        and not e.get("disputed")
+        and good(e)
+    ]
+    notes: list[dict[str, Any]] = []
+    relevant: list[Mapping[str, Any]] = []
+    elsewhere: list[Mapping[str, Any]] = []
+    for e in failing:
+        try:
+            met = meets(target, e.get("scope") or {})
+        except ValueError:
+            met = "unknown"
+        (elsewhere if met == "false" else relevant).append(e)
+    if elsewhere:
+        notes.append(
+            {
+                "rule": "SA101",
+                "evidence": _ids(elsewhere),
+                "detail": "failing under another operating condition: "
+                + "; ".join(_region_text(e.get("scope") or {}) for e in elsewhere),
+            }
+        )
+    if conditional:
+        notes.append({"rule": "SA102", "evidence": _ids(conditional), "detail": "conditional"})
+    if stale:
+        notes.append({"rule": "SA103", "evidence": _ids(stale), "detail": "re-run to refresh"})
+    if unverifiable:
+        notes.append(
+            {"rule": "SA105", "evidence": _ids(unverifiable), "detail": "revision not comparable"}
+        )
+    rigor = None
+    basis = clean
+    if dimension == "formal_assurance":
+        reviewed = [e for e in clean if e.get("effective_trust") == "independently_reviewed"]
+        rigor = "reviewed" if reviewed else ("claimed" if clean else "none")
+        basis = reviewed
+    union: dict[str, Any] | None = None
+    if basis:
+        try:
+            union = union_coverage(target, [e.get("scope") or {} for e in basis])
+        except ValueError as exc:
+            union = {"decision": "unknown", "covered": 0, "unknown": 1, "limit": str(exc)}
+        if union.get("limit"):
+            notes.append({"rule": "SA104", "evidence": _ids(basis), "detail": union["limit"]})
+    if relevant:
+        status, rule = "failing", "SA001"
+    elif disputed:
+        status, rule = "disputed", "SA002"
+    elif union is None or (union["covered"] == 0 and union["unknown"] == 0):
+        # a record of unknown revision may hold: unknown, not open
+        status, rule = ("unknown", "SA005") if unverifiable else ("open", "SA006")
+    elif union["decision"] == "true":
+        status, rule = "full", "SA003"
+    elif union["covered"]:
+        status, rule = "partial", "SA004"
+    else:
+        status, rule = "unknown", "SA005"
+    if dimension == "formal_assurance" and rule in ("SA003", "SA004", "SA005", "SA006"):
+        rule = "SA007" if rigor == "claimed" else rule
+    freshness = (
+        "current" if passing else ("stale" if stale else ("unknown" if unverifiable else "none"))
+    )
+    uncovered = [] if union is None else union.get("uncovered_regions", [])
+    unknown = [] if union is None else union.get("unknown_regions", [])
+    if status == "failing":
+        step = "investigate the failing record(s) " + ", ".join(_ids(relevant))
+    elif status == "disputed":
+        step = "resolve the dispute on " + ", ".join(_ids(disputed))
+    elif status == "full":
+        step = None
+    elif rigor == "claimed" and status == "open":
+        step = "an independent review of " + ", ".join(_ids(clean))
+    elif stale and status == "open":
+        step = "re-run the stale record(s) " + ", ".join(_ids(stale))
+    elif status == "unknown" and union is None:
+        step = "re-run the record(s) against the current catalog: " + ", ".join(_ids(unverifiable))
+    elif status == "unknown":
+        step = "state every dimension of the target, in its unit, in the records' scopes"
+    elif status == "partial":
+        step = "new evidence over the uncovered region(s): " + "; ".join(
+            _region_text(r) for r in (uncovered or unknown)[:3]
+        )
+    else:
+        step = _DIMENSION_HINT[dimension] + " over the target scope"
+    decision: dict[str, Any] = {
+        "status": status,
+        "rule": rule,
+        "freshness": freshness,
+        "evidence": _ids(basis),
+        "basis": [
+            {"evidence_id": str(e.get("evidence_id")), "scope": e.get("scope") or {}}
+            for e in sorted(basis, key=lambda r: str(r.get("evidence_id")))
+        ],
+        "failing": [
+            {"evidence_id": str(e.get("evidence_id")), "scope": e.get("scope") or {}}
+            for e in sorted(relevant, key=lambda r: str(r.get("evidence_id")))
+        ],
+        "cells": None if union is None else union.get("cells"),
+        "covered_cells": None if union is None else union.get("covered"),
+        "uncovered_regions": uncovered,
+        "unknown_regions": unknown,
+        "notes": notes,
+        "next": step,
+    }
+    if rigor is not None:
+        decision["rigor"] = rigor
+    return decision
+
+
+def scoped_assurance(claim: Mapping[str, Any]) -> dict[str, Any]:
+    """Each assurance dimension of one audit claim row, judged over its target scope.
+
+    Statuses (:data:`SCOPED_STATUSES`): ``failing`` (rule ``SA001``) when a counted, current
+    failing record of the dimension has a scope that meets the target or may meet it (a
+    failure under another operating condition is a note, ``SA101``); ``disputed``
+    (``SA002``); otherwise the union of the counted, current, undisputed passing records
+    whose study was verified decides: ``full`` (``SA003``) when it covers the target scope
+    exactly, ``partial`` (``SA004``) when it covers some cells, ``unknown`` (``SA005``) when
+    it may cover some, ``open`` (``SA006``) when it covers none. Applicability uses every
+    such passing record and is never ``failing``. Formal assurance is decided by
+    independently reviewed records only, with ``rigor`` ``claimed``, ``reviewed`` or
+    ``none`` (``SA007``; ``checked``, a proof YKN rechecks, does not exist yet). Current
+    validation is physical validation on current records (``SA008``). A record is current
+    only when the audit compared its revision with the subject's (``revision_known``); a
+    passing record whose revision could not be compared makes an otherwise open dimension
+    ``unknown`` (note ``SA105``) and never ``full``. ``freshness`` is ``current``, ``stale``
+    (only stale passing records), ``unknown`` (only such records) or ``none``; ``v1`` is the
+    label of
+    :func:`assurance_profile` for comparison. ``digest`` is the SHA-256 of the canonical
+    JSON of the policy, target and decisions: the same rows give the same digest whatever
+    their order.
+    """
+    target = claim.get("scope") or {}
+    # the same record given twice is one record: the decision does not change
+    unique = {json.dumps(e, sort_keys=True, default=str): e for e in claim.get("evidence", ())}
+    records = sorted(
+        unique.values(),
+        key=lambda e: (str(e.get("evidence_id")), json.dumps(e, sort_keys=True, default=str)),
+    )
+    old = assurance_profile(claim)
+    dimensions: dict[str, dict[str, Any]] = {}
+    for dimension in ASSURANCE_DIMENSIONS:
+        if dimension == "current_validation":
+            physical = dimensions["physical_validation"]
+            decision = dict(physical)
+            if physical["freshness"] != "current" and physical["status"] not in (
+                "failing",
+                "disputed",
+            ):
+                decision.update(status="open", evidence=[], basis=[], cells=None)
+                decision.update(covered_cells=None)
+                decision.update(uncovered_regions=[], unknown_regions=[])
+            decision["rule"] = {"failing": "SA001", "disputed": "SA002"}.get(
+                decision["status"], "SA008"
+            )
+        else:
+            decision = _scoped_dimension(dimension, target, records)
+        decision["v1"] = old[dimension]
+        dimensions[dimension] = decision
+    body = {"policy": SCOPED_POLICY, "target": target, "dimensions": dimensions}
+    text = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return {**body, "digest": "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()}
+
+
 def _missing(
     requirement: Any, records: Sequence[Mapping[str, Any]], scenario: Mapping[str, Any]
 ) -> list[list[str]] | None:
@@ -445,6 +742,7 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
         "considered": len(regional),
         "vv": vv_level(claim),
         "assurance": assurance_profile(claim),
+        "assurance_scoped": scoped_assurance(claim),
     }
 
 
@@ -853,7 +1151,39 @@ def _point(target: Mapping[str, Any], name: str, value: Any) -> dict[str, Any] |
     return None  # any, version_range, quantity or a value of the wrong type: not decided here
 
 
-def assertion(row: Mapping[str, Any], at: Mapping[str, Any]) -> dict[str, Any]:
+def _required_problem(
+    row: Mapping[str, Any], dimension: str, request: Mapping[str, Any]
+) -> str | None:
+    """Why ``dimension`` of a coverage row is not ``full`` and current where asked, or None."""
+    profile = row.get("assurance_scoped")
+    decision = (
+        profile.get("dimensions", {}).get(dimension) if isinstance(profile, Mapping) else None
+    )
+    if not isinstance(decision, Mapping):
+        return f"{dimension}: no scoped decision"
+    status, rule = decision.get("status"), decision.get("rule")
+    if status in ("failing", "disputed") or decision.get("freshness") != "current":
+        return f"{dimension} is {status} ({rule}, freshness {decision.get('freshness')})"
+    if status == "full":
+        return None
+    if not request:
+        return f"{dimension} is {status} over the target ({rule})"
+    # restricted to the asked point: the same records, a smaller target
+    target = dict(row.get("target") or {})
+    target.update(request)
+    basis = [b.get("scope") or {} for b in decision.get("basis", ())]
+    try:
+        found = union_coverage(target, basis)["decision"] if basis else "false"
+    except ValueError as exc:
+        return f"{dimension} cannot be decided there: {exc}"
+    if found != "true":
+        return f"{dimension} is not full at the asked point ({rule} over the whole target)"
+    return None
+
+
+def assertion(
+    row: Mapping[str, Any], at: Mapping[str, Any], require: Sequence[str] = ()
+) -> dict[str, Any]:
     """May the claim of a coverage ``row`` be stated as established, here or at all?
 
     ``at`` fixes some dimensions to one value each (empty: the whole target). The verdict is
@@ -868,8 +1198,19 @@ def assertion(row: Mapping[str, Any], at: Mapping[str, Any]) -> dict[str, Any]:
     - ``not_established``: anything else (uncovered, unknown, stale, a requirement not met,
       a dimension the target does not mention).
 
+    ``require`` names assurance dimensions (:data:`ASSURANCE_DIMENSIONS`) whose scoped
+    decision (:func:`scoped_assurance`) must be ``full`` and current at ``at``; any other
+    status turns ``established`` and ``established_here`` into ``not_established``
+    (ADR-0021: unknown, partial, stale or disputed never opens a release assertion).
+    Raises :class:`ValueError` for a dimension that does not exist.
+
     ``say`` is a sentence that states no more than the verdict allows.
     """
+    unknown_names = sorted(set(require) - set(ASSURANCE_DIMENSIONS))
+    if unknown_names:
+        raise ValueError(
+            f"unknown assurance dimension(s) {unknown_names}; one of {list(ASSURANCE_DIMENSIONS)}"
+        )
     claim_id = row["claim_id"]
     target = row.get("target") or {}
     support = row.get("support")
@@ -941,6 +1282,15 @@ def assertion(row: Mapping[str, Any], at: Mapping[str, Any]) -> dict[str, Any]:
     else:
         verdict = "not_established"
         reasons.append(f"every scenario is covered, but the audit says {support}")
+    if verdict in ("established", "established_here"):
+        lacking = [
+            problem
+            for name in sorted(set(require))
+            if (problem := _required_problem(row, name, request)) is not None
+        ]
+        if lacking:
+            verdict = "not_established"
+            reasons.extend(f"required assurance: {p}" for p in lacking)
     forms = sorted({f for s in inside for f in s.get("forms", [])})
     say = {
         "established": f"{claim_id} is supported at {where} ({', '.join(forms)}).",
@@ -964,5 +1314,6 @@ def assertion(row: Mapping[str, Any], at: Mapping[str, Any]) -> dict[str, Any]:
         "statuses": {k: statuses.count(k) for k in STATUSES if statuses.count(k)},
         "forms": forms,
         "reasons": reasons,
+        "required": sorted(set(require)),
         "say": say,
     }

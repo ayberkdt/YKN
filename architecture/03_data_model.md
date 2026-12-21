@@ -142,6 +142,7 @@ stateDiagram-v2
 | `SE4013` | `independently_reviewed` kaydın inceleme belgesi yok ya da uyuşmuyor (inceleyen, iddia, tür, sonuç ya da sürüm farklı); kayıt `self_declared` sayılır |
 | `SE4014` | `pass` diyen kaydın doğrulama çalışması bunu göstermiyor: yeniden hesaplanan mertebe, GCI ya da kapsama doğrulanmadı, ya da çalışma kaydın türüne ve oracle'ına uymuyor; kayıt sayılmaz ([ADR-0018](../decisions/ADR-0018-order-verification.md)) |
 | `SE4015` | Doğrulama çalışması gereken kayıtta (`convergence_study` ya da `manufactured_universe` oracle'ı) koşu dosyasında çalışma verisi yok; `release` altında kayıt sayılmaz |
+| `SE4016` | Geçen kaydın çalışma hükmü `conditional`: sayıların gösteremediği bir varsayım (hataların bağımsızlığı, NEES örneklerinin bağımsız koşulardan gelmesi) beyan edilmemiş; `release` altında kayıt sayılmaz ([ADR-0021](../decisions/ADR-0021-scoped-assurance.md)) |
 | `SE5001` | İz eksik; soy kümesi alt sınır değil üst sınır olarak raporlandı |
 | `SE5002` | Değer tutamacı başka bir oturuma ait |
 | `SE6001` | Sertifika aritmetiği ya da yapısı geçersiz |

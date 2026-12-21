@@ -189,6 +189,7 @@ from ykn.citations.store import json_depth, load_references
 from ykn.citations.verify import DEFAULT_MAX_AGE_DAYS, Transport, verify_references
 from ykn.evidence.audit import AuditIncomplete, run_audit
 from ykn.evidence.coverage import (
+    ASSURANCE_DIMENSIONS,
     STATUSES,
     assertion,
     coverage,
@@ -1207,7 +1208,7 @@ def _cmd_verification_assertable(args: argparse.Namespace) -> _Reply:
     for row in found["claims"]:
         if "error" in row:
             raise _CommandError(row["error"], kind="target_too_large")
-        answers.append(assertion(row, read_at(row.get("target") or {}, raw)))
+        answers.append(assertion(row, read_at(row.get("target") or {}, raw), args.require or ()))
     # A record the audit cannot read is not counted, and it may be the one that failed here:
     # with any audit error nothing is established.
     if errors:
@@ -1436,6 +1437,14 @@ def _cmd_verification_coverage(args: argparse.Namespace) -> _Reply:
             weak = [d for d in profile if profile[d] == state]
             if weak:  # one dimension per line keeps the output within 80 columns
                 lines.extend(f"    {state}: {d}" for d in weak)
+        scoped = claim["assurance_scoped"]["dimensions"]
+        full = sum(d["status"] == "full" and d["freshness"] == "current" for d in scoped.values())
+        lines.append(
+            f"  assurance over the target scope, records combined: {full}/{len(scoped)} full"
+        )
+        for name, decision in scoped.items():
+            if decision["status"] not in ("full", "open"):
+                lines.append(f"    {decision['status']}: {name} ({decision['rule']})")
         if not claim["target_declared"]:
             lines.append("  no target scope declared: every record covers it trivially")
         shown = sorted(
@@ -2951,6 +2960,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         metavar="NAME=VALUE",
         help="the case the answer is about (repeatable; default: the whole target)",
+    )
+    sub.add_argument(
+        "--require",
+        action="append",
+        choices=ASSURANCE_DIMENSIONS,
+        metavar="DIMENSION",
+        help="an assurance dimension that must be full and current over the target "
+        "(repeatable; ADR-0021)",
     )
     plain(sub, "verification assertable", _cmd_verification_assertable)
 

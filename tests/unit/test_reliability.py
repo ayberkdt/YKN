@@ -69,15 +69,20 @@ def test_precision_compares_a_double_at_its_exact_binary_value() -> None:
     errors = found["values"]["relative_errors"]
     assert errors["53"] == pytest.approx(5.551115123125783e-17, rel=1e-12, abs=0)
     assert errors["24"] == pytest.approx(1.4901161193847656e-08, rel=1e-12, abs=0)
+    # the float32 result at production fails the tolerance (ADR-0021: a sweep keeps both)
     worse = _check(
-        "precision", reference="0.1", results=results[:1], production_bits=24, tolerance=1e-15
+        "precision", reference="0.1", results=results, production_bits=24, tolerance=1e-15
     )
     assert worse["verdict"] == "not_verified"
 
 
 def test_a_long_result_is_read_as_the_decimal_it_states() -> None:
     reference = "3.14159265358979323846264338327950288"
-    results = [{"bits": 113, "value": "3.141592653589793238462643383279503"}]
+    # a 53-bit row makes it a sweep (ADR-0021); only production and the highest are judged
+    results = [
+        {"bits": 53, "value": "3.141592653589793"},
+        {"bits": 113, "value": "3.141592653589793238462643383279503"},
+    ]
     found = _check(
         "precision", reference=reference, results=results, production_bits=113, tolerance=1e-30
     )
@@ -148,7 +153,10 @@ def test_nees_of_a_consistent_and_an_overconfident_filter() -> None:
     # smaller gives 2500, far above it
     sample = {"error": [0.1, -0.2], "covariance": [[0.04, 0.0], [0.0, 0.04]]}
     found = _check("nees", statistic="nees", samples=[sample] * 20, confidence=0.95)
-    assert found["verdict"] == "verified"
+    # ADR-0021: twenty copies of one sample are not twenty independent draws; the sum
+    # passes, the verdict is conditional (it was verified before)
+    assert found["verdict"] == "conditional"
+    assert "repeat another exactly" in found["reasons"][0]
     assert found["values"]["sum"] == pytest.approx(25.0)
     small = {"error": [0.1, -0.2], "covariance": [[0.0004, 0.0], [0.0, 0.0004]]}
     found = _check("nees", statistic="nees", samples=[small] * 20, confidence=0.95)
@@ -166,8 +174,12 @@ def test_nees_matches_a_numpy_solve_for_a_full_covariance() -> None:
         covariance = a @ a.T + 0.5 * numpy.eye(3)
         error = rng.multivariate_normal(numpy.zeros(3), covariance)
         total += float(error @ numpy.linalg.solve(covariance, error))
-        samples.append({"error": error.tolist(), "covariance": covariance.tolist()})
-    found = _check("nees", statistic="nis", samples=samples, confidence=0.9)
+        samples.append(
+            {"error": error.tolist(), "covariance": covariance.tolist(), "run": len(samples)}
+        )
+    found = _check(
+        "nees", statistic="nis", samples=samples, confidence=0.9, independence="independent_runs"
+    )
     assert found["values"]["sum"] == pytest.approx(total, rel=1e-9)
     low, high = stats.chi2.ppf([0.05, 0.95], 90)
     assert found["values"]["interval"] == pytest.approx([low, high], rel=1e-9)
@@ -304,11 +316,11 @@ def test_validation_across_conditions_finds_a_systematic_model_error() -> None:
     # hand derivation: E = 0.2 and 0.3, u_val = 0.15 at both; both intervals exclude zero on
     # the same side, the reach is 0.35 and 0.45
     points = [_point("Re=1e4", 10.2, 10.0), _point("Re=1e5", 5.3, 5.0)]
-    found = _check("validation_set", points=points, required=0.5)
+    found = _check("validation_set", points=points, required=0.5, independence="declared")
     assert found["verdict"] == "verified"
     assert found["values"]["systematic_model_error"] is True
     assert found["values"]["worst_reach"] == pytest.approx(0.45)
-    found = _check("validation_set", points=points, required=0.4)
+    found = _check("validation_set", points=points, required=0.4, independence="declared")
     assert found["verdict"] == "not_verified"
     assert "Re=1e5" in found["reasons"][0]
 
@@ -496,7 +508,10 @@ def test_encode_keeps_numpy_integers_and_decimals() -> None:
     found = _check(
         "precision",
         reference="3.14159265358979323846264338327950288",
-        results=[{"bits": 113, "value": long}],
+        results=[
+            {"bits": 53, "value": numpy.float64(3.141592653589793)},
+            {"bits": 113, "value": long},
+        ],
         production_bits=113,
         tolerance=1e-30,
     )

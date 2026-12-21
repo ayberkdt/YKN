@@ -230,7 +230,7 @@ def test_a_ci_pass_supports_the_claim_under_both_policies(tmp_path: Path) -> Non
         ]
         body = report.to_dict()
         assert body["summary"]["support"] == {"supported": 1}
-        assert len(body["policy_table"]) == len(POLICY_TABLE) == 11
+        assert len(body["policy_table"]) == len(POLICY_TABLE) == 12  # SE4016 (ADR-0021)
 
 
 def test_severity_table() -> None:
