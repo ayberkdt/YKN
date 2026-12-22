@@ -181,7 +181,7 @@ ykn evidence checkpoint                             # head sha256:...
 ykn evidence audit --policy release --expect-head sha256:...
 ```
 
-Her kayıtlı koşu sonunda bir bildirim yazar ([ADR-0037](../decisions/ADR-0037-run-manifest.md)): `runs/RUN-<16 hex>.json`. Bildirim işaretli her testin ne olduğunu söyler; `-k` ile dışarıda kalan, atlanan, koşu yarıda kesildiği için çalışmayan testler ve toplanamayan dosyalar dahil. Desteklenen bir iddianın böyle bir testi varsa ve hiçbir koşu onu bugünkü kodda çalıştırmadıysa denetim `SE4024` verir. Bildirim hiçbir iddiayı desteklemez.
+Her kayıtlı koşu sonunda bir bildirim yazar ([ADR-0037](../decisions/ADR-0037-run-manifest.md)): `runs/RUN-<16 hex>.json`. Bildirim işaretli her testin ne olduğunu ve hangi test dosyalarının bütünüyle toplandığını söyler. Desteklenen bir iddianın bugünkü kodda hüküm vermemiş bir testi varsa denetim `SE4024` verir: test atlanmış, `-k` ile dışarıda kalmış, dosyasıyla birlikte üzerinden geçilmiş ya da yazılıp hiç kaydedilmemiş olabilir. Bildirim hiçbir iddiayı desteklemez.
 
 Baş makalede, sürüm notunda ya da CI değişkeninde durabilir. Çekme isteğinde hedef dalın başları kullanılabilir: hedef dalın temiz bir kopyasında `ykn evidence audit --json` çıktısının `log.heads` alanı, birleştirilecek dalın denetimine `--expect-head` ile verilir. Hazır GitHub Actions işleri [şablonda](../templates/04_evidence_ci.md) durur. Bir olayın silinmesi gerçekten gerekiyorsa (örneğin içine gizli bilgi yazıldıysa) kontrol noktaları da silinip yeniden başlanır; eski baş artık bulunmaz ve bu, başı saklayan herkese görünür.
 

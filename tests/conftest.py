@@ -24,6 +24,14 @@ def _no_user_scan_cache(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("YKN_SCAN_CACHE", "off")
 
 
+@pytest.fixture(autouse=True)
+def _no_bytecode(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test module that is rewritten within a second and keeps its size runs as it was: older
+    versions of pytest find its bytecode by time and size."""
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")
+
+
 @pytest.fixture(scope="session")
 def symlink_support(tmp_path_factory: pytest.TempPathFactory) -> None:
     """Probe the test volume once. Unexpected I/O errors remain failures (V-108)."""

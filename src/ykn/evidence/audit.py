@@ -169,7 +169,7 @@ from ykn.evidence.attestation import key_from_environ, verify
 from ykn.evidence.checkpoints import LogCheck, check_log
 from ykn.evidence.composition import evaluate, joint_confidence
 from ykn.evidence.doubts import UNSETTLED, judge, read_doubts
-from ykn.evidence.manifests import left_out, marked_tests, not_collected, run_notes
+from ykn.evidence.manifests import TestFiles, left_out, run_notes
 from ykn.evidence.monitoring import expires
 from ykn.evidence.order import check_study, encode, fits, scope_misfit
 from ykn.evidence.records import TESTED_KINDS, Claim, Evidence, ranged_dimensions
@@ -433,7 +433,7 @@ class AuditReport:
                         "finished_at": run.finished_at,
                         "restricted_to": run.restriction() or None,
                         "marked_tests": len(run.tests),
-                        "not_collected": list(run.document["not_collected"]),
+                        "not_collected": dict(run.document["not_collected"]),
                     }
                     for run in self.log_check.runs
                 ],
@@ -1367,10 +1367,8 @@ def run_audit(
 
     # Claims, one by one.
     claim_rows: list[dict[str, Any]] = []
-    marked = marked_tests(integrity.runs)
-    for path, file in not_collected(integrity.runs):
-        why = f"{file} could not be collected: which claims its tests are marked for is not known"
-        _report(found, chosen, "SE4024", path, None, why)
+    test_files = TestFiles(integrity.runs, config.root, read)
+    marked, never_recorded = test_files.marked_tests(), test_files.never_recorded()
     calls = static_index(config, inputs)
     revisions = {
         key: subject_revision(entry, root=config.root, calls=calls, known=read)
@@ -1648,11 +1646,15 @@ def run_audit(
                             claim_id,
                             f"{kind} required: {', '.join(codes[code])} {messages[code]}",
                         )
-        judged_tests = {
-            str(j.test)
-            for j in tried
-            if j.evidence.outcome in ("pass", "fail") and j.evidence.subject_revision == current
-        }
+        # the records of this code and of the tests as they are now
+        present = [
+            j for j in tried if j.evidence.subject_revision == current and j.outdated is None
+        ]
+        judged_tests = test_files.named(
+            {str(j.test) for j in present if j.evidence.outcome in ("pass", "fail")}
+        )
+        recorded = {t.partition("[")[0] for t in test_files.named({str(j.test) for j in present})}
+        written = [t for t in never_recorded.get(claim_id, ()) if t.test not in recorded]
         claim_rows.append(
             {
                 "claim_id": claim_id,
@@ -1672,7 +1674,7 @@ def run_audit(
                 # holds it whole but every part has all it needs (ADR-0032)
                 "joined": _joined_support(parts, passes) if joined else None,
                 # tests marked for the claim that have no verdict on the current code (ADR-0037)
-                "left_out": left_out(marked.get(claim_id, ()), current, judged_tests),
+                "left_out": left_out(marked.get(claim_id, ()), current, judged_tests, written),
                 "evidence": rows,
             }
         )
@@ -1705,6 +1707,14 @@ def run_audit(
             more = f" and {len(told) - 3} more" if len(told) > 3 else ""
             why = f"no verdict on the current code from {'; '.join(told[:3])}{more}"
             _report(found, chosen, "SE4024", str(row["path"]), str(row["claim_id"]), why)
+    # A test that no run has shown cannot be named; the file that may hold it can.
+    unseen_files = test_files.unseen()
+    supported = {row["claim_id"] for row in claim_rows if row["support"] == "supported"}
+    for file in unseen_files:
+        # a claim without support is no claim that could be misread
+        if file.marked and (file.claims & supported if file.claims else supported):
+            why = f"{file.what}: which claims its tests are marked for is not known"
+            _report(found, chosen, "SE4024", file.path, None, why)
     compositions = _compositions(config, claim_rows, methods, chosen, found)
     for row in compositions:
         held = _hold(row, str(row["composition_id"]), doubts, chosen, found)
@@ -1746,7 +1756,8 @@ def run_audit(
         notes.append("failing records withdrawn by a later event: " + "; ".join(sorted(undone)))
     if chosen == "release":
         notes.extend(_blind_spots(contents, integrity, expected_heads))
-        notes.extend(run_notes(integrity.runs, sessions, attestation_key))
+        skipped_files = [file for file in unseen_files if not file.marked]
+        notes.extend(run_notes(integrity.runs, sessions, attestation_key, skipped_files))
         if accepted_doubts:
             notes.append("doubts that a person left standing: " + "; ".join(accepted_doubts))
         if unseen:

@@ -723,16 +723,25 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 
 #### V-137 · Koşu bildirimi (ADR-0037) · `verified in scope`
 
-23 Aralık 2026, Linux x86-64, Python 3.13. Aynı dört durum fb98879 ve bu değişiklikle, `release` altında, tasdikli gerçek pytest koşularıyla çalıştırıldı:
+23 Aralık 2026, Linux x86-64, Python 3.13. Aynı durumlar fb98879 ve bu değişiklikle, `release` altında, tasdikli gerçek pytest koşularıyla çalıştırıldı. fb98879 her birinde çıkış 0 ve tanısız `supported` verdi.
 
-| Durum | fb98879 | Şimdi |
-|---|---|---|
-| Kalan test `-k` ile dışarıda | çıkış 0, `supported`, tanı yok | çıkış 1, `SE4024` |
-| Kalan testin dosyası toplanamıyor | çıkış 0, `supported`, tanı yok | çıkış 1, `SE4024` |
-| Koşu `-x` ile iki işaretli testin arasında duruyor | çıkış 0, `supported`, tanı yok | çıkış 1, `SE4024` |
-| Kalan kayıt ham dosyasıyla birlikte silinmiş | çıkış 0, `supported`, tanı yok | çıkış 1, `review_required`, `SE4019` |
+| Durum | Şimdi |
+|---|---|
+| Kalan test `-k` ile dışarıda | çıkış 1, `SE4024` |
+| Kalan testin dosyası toplanamıyor | çıkış 1, `SE4024` |
+| Kalan testin dosyası `importorskip` ile kendini atlıyor | çıkış 1, `SE4024` |
+| Koşu `-x` ile iki işaretli testin arasında duruyor | çıkış 1, `SE4024` |
+| Kod değişti, yalnızca geçen test yeniden koştu | çıkış 1, `SE4024` |
+| Test sıkılaştırıldı ve `-k` ile dışarıda bırakıldı | çıkış 1, `SE4024` |
+| Yeni bir test yazıldı, kalıyor, hiç kaydedilmedi | çıkış 1, `SE4024` |
+| Atlanan testten sonraki koşu `--ignore` ile, alt dizinden ya da `collect_ignore` ile dosyanın üzerinden geçti | çıkış 1, `SE4024` |
+| Kalan kayıt ham dosyasıyla birlikte silinmiş | çıkış 1, `review_required`, `SE4019` |
 
-`tests/integration/test_run_manifests.py` bunlara bölünmüş takımı, silinen testi, değiştirilen bildirimi, kontrol noktasını ve tasdiki ekler. `pytest-xdist` ile elle bir deneme yapıldı (iki işçi, 13 test): `-m "not slow"` koşusundan sonra dışarıda kalan test `SE4024` aldı, bütün takım koşunca tanı kalktı.
+`tests/integration/test_run_manifests.py` bunlara bölünmüş takımı, silinen testi, değiştirilen bildirimi, kontrol noktasını ve tasdiki ekler. `tests/unit/test_marks.py` metinden okunan işaretleri pytest'in `iter_markers` ile verdikleriyle karşılaştırır: 18 işaretin hepsi aynı. Bütün takım pytest 8.0.0 ile de geçti. `pytest-xdist` ile elle bir deneme yapıldı (iki işçi, 13 test): `-m "not slow"` koşusundan sonra dışarıda kalan test `SE4024` aldı, bütün takım koşunca tanı kalktı.
+
+Formül mutasyonu: `manifests.py` 134 mutantın 122'sini, `marks.py` 40 mutantın 36'sını testler yakaladı. Kalan 16'sı dosya boyu sınırları, JSON biçimi, gösterilen ad sayısı ve sonucu değiştirmeyen önbellek ile bildirim ayarlarıdır.
+
+Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir eklentiyle geldiği halde 24 satırın hepsi adıyla ve atlama nedeniyle yazıldı. Tam kaydın denetimi bu sürümle aynı 9.248 hükmü verdi.
 
 #### V-138 · Şüphenin kapsamı (ADR-0030) · `verified in scope`
 

@@ -10,11 +10,13 @@ import pytest
 
 from ykn._core.canonical import digest
 from ykn._core.config import load_config
+from ykn.cli import ExitCode, main
 from ykn.evidence.attestation import ENV_KEY, ENV_KEY_ID, key_from_environ, sign, verify
 from ykn.evidence.audit import AuditReport, run_audit
 from ykn.evidence.checkpoints import add_checkpoint, check_log
-from ykn.evidence.manifests import read_runs
+from ykn.evidence.manifests import NO_SELECTION, read_runs
 from ykn.evidence.store import EvidenceLog
+from ykn.evidence.subject import file_digests
 from ykn.evidence.worktree import WorkTreeState
 
 pytest_plugins = ["pytester"]
@@ -45,6 +47,7 @@ def double(x):
 HEAD = "import pytest\n\n@pytest.mark.ykn_claim('pkg.arith.double#exact')\n"
 GOOD = HEAD + "def test_good():\n    pass\n"
 BAD = HEAD + "def test_bad():\n    assert 1 == 2\n"
+SKIPPED = HEAD + "def test_tool():\n    pytest.skip('no tool')\n"
 
 
 @pytest.fixture
@@ -62,11 +65,20 @@ def project(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     (root / "test_good.py").write_text(GOOD, encoding="utf-8")
     monkeypatch.chdir(root)
+    clock = iter(f"2026-12-23T10:00:{second:02}Z" for second in range(60))
+    monkeypatch.setattr("ykn.evidence.pytest_plugin._now", lambda: next(clock))
     return root
 
 
 def _audit(root: Path, policy: str = "development") -> AuditReport:
     return run_audit(load_config(cwd=root), policy=policy, work_tree=CLEAN)
+
+
+def _left_out(root: Path) -> str | None:
+    """What the audit says about a test without a verdict; the claim is supported all the same."""
+    report = _audit(root)
+    assert report.claims[0]["support"] == "supported"
+    return " | ".join(d.message for d in report.diagnostics if d.code == "SE4024") or None
 
 
 def _found(report: AuditReport) -> dict[str, tuple[str, str]]:
@@ -103,8 +115,10 @@ def test_every_marked_test_is_named_with_what_became_of_it(
         "test_bad.py::test_skipped": ("not_run", "no tool here"),
         "test_good.py::test_good": ("pass", None),
     }
-    assert document["selection"] == {"targets": [], "keyword": "", "markers": ""}
-    assert document["not_collected"] == []
+    assert document["selection"] == NO_SELECTION
+    assert (document["rootdir"], document["not_collected"]) == (".", {})
+    names = ["test_bad.py", "test_good.py"]
+    assert document["collected"] == file_digests(project, names)
     log = EvidenceLog(project)
     records = {e.evidence_id: e.evidence for _, e in log.read().events}
     for row in document["tests"]:
@@ -120,12 +134,9 @@ def test_every_marked_test_is_named_with_what_became_of_it(
 @pytest.mark.parametrize(
     ("argv", "selection"),
     [
-        (("-k", "good"), {"targets": [], "keyword": "good", "markers": ""}),
-        (("-m", "not slow"), {"targets": [], "keyword": "", "markers": "not slow"}),
-        (
-            ("--deselect", "test_more.py::test_slow"),
-            {"targets": [], "keyword": "", "markers": ""},
-        ),
+        (("-k", "good"), {**NO_SELECTION, "keyword": "good"}),
+        (("-m", "not slow"), {**NO_SELECTION, "markers": "not slow"}),
+        (("--deselect", "test_more.py::test_slow"), NO_SELECTION),
     ],
 )
 def test_a_deselected_test_is_named(
@@ -149,14 +160,50 @@ def test_a_run_of_one_file_says_so_and_a_broken_file_is_named(
     pytester.runpytest("test_good.py", *PLUGIN)
     document = _only(project)
     assert document["selection"]["targets"] == ["test_good.py"]
-    assert document["not_collected"] == []
+    assert (list(document["collected"]), document["not_collected"]) == (["test_good.py"], {})
     pytester.runpytest(*PLUGIN, "--continue-on-collection-errors")
     document = _only(project)
-    assert document["not_collected"] == ["test_broken.py"]
+    assert document["not_collected"] == {"test_broken.py": None}
+    assert list(document["collected"]) == ["test_good.py"]
     assert _outcomes(document) == {"test_good.py::test_good": ("pass", None)}
     # an absolute path does not carry the folders of the machine into the log
     pytester.runpytest(str(project / "test_good.py") + "::test_good", *PLUGIN)
-    assert _only(project)["selection"]["targets"] == ["test_good.py::test_good"]
+    document = _only(project)
+    assert document["selection"]["targets"] == ["test_good.py::test_good"]
+    assert document["collected"] == {}  # of this file the run saw one test
+
+
+def test_what_the_run_was_restricted_to_is_written_down(
+    project: Path, pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (project / "sub").mkdir()
+    (project / "sub" / "test_more.py").write_text(GOOD.replace("good", "more"), encoding="utf-8")
+
+    def ran(*argv: str) -> tuple[dict[str, Any], list[str]]:
+        pytester.runpytest(*argv, *PLUGIN)
+        document = _only(project)
+        return document["selection"], sorted(document["collected"])
+
+    both = ["sub/test_more.py", "test_good.py"]
+    assert ran() == (NO_SELECTION, both)
+    assert ran(".") == (NO_SELECTION, both)
+    assert ran("sub") == ({**NO_SELECTION, "targets": ["sub"]}, both[:1])
+    asked = ["sub", "test_good.py::test_good"]
+    assert ran(*asked) == ({**NO_SELECTION, "targets": asked}, both[:1])
+    for option, told in (
+        ("--ignore=sub", "--ignore sub"),
+        ("--ignore-glob=s*", "--ignore-glob s*"),
+    ):
+        assert ran(option) == ({**NO_SELECTION, "options": [told]}, both[1:])
+    assert ran("--noconftest") == ({**NO_SELECTION, "options": ["--noconftest"]}, [])
+    monkeypatch.chdir(project / "sub")
+    assert ran("--rootdir", str(project)) == ({**NO_SELECTION, "targets": ["sub"]}, both[:1])
+    monkeypatch.chdir(project)
+    with (project / "pyproject.toml").open("a", encoding="utf-8") as config:
+        config.write('testpaths = ["sub"]\n')
+    assert ran() == (NO_SELECTION, both[:1])
+    assert ran("sub") == (NO_SELECTION, both[:1])  # that is the whole suite here
+    assert ran("test_good.py")[0]["targets"] == ["test_good.py"]
 
 
 def test_a_run_that_stops_early_names_the_tests_it_did_not_reach(
@@ -230,7 +277,10 @@ def test_a_skip_that_support_does_not_need_shows_with_its_reason(
 def test_a_file_that_was_not_collected_shows(project: Path, pytester: pytest.Pytester) -> None:
     """Which claims its tests are about is not known, so it is said of the whole log."""
     broken = project / "test_bad.py"
-    broken.write_text("import no_such_module\n" + BAD, encoding="utf-8")
+    hidden = BAD.replace(
+        "@pytest.mark.ykn_claim", "mark = pytest.mark\n@getattr(mark, 'ykn_claim')"
+    )
+    broken.write_text("import no_such_module\n" + hidden, encoding="utf-8")
     pytester.runpytest(*PLUGIN, "--continue-on-collection-errors")
     report = _audit(project)
     assert report.claims[0]["support"] == "supported"
@@ -240,34 +290,206 @@ def test_a_file_that_was_not_collected_shows(project: Path, pytester: pytest.Pyt
     # a run that shows the file, or one of the whole suite, answers it; another one does not
     pytester.runpytest("test_good.py", *PLUGIN)
     assert "SE4024" in _found(_audit(project))
-    broken.write_text(BAD.replace("1 == 2", "2 == 2"), encoding="utf-8")
+    broken.write_text(hidden.replace("1 == 2", "2 == 2"), encoding="utf-8")
     pytester.runpytest("test_bad.py", *PLUGIN)
     assert _found(_audit(project)) == {}
 
 
-def test_new_code_asks_for_new_verdicts_and_old_manifests_are_silent(
+@pytest.mark.parametrize("manifests", [True, False])
+def test_a_test_that_no_run_has_had_shows_by_its_text(
+    manifests: bool, project: Path, pytester: pytest.Pytester
+) -> None:
+    """It was written, it failed, and nobody recorded it."""
+    pytester.runpytest(*PLUGIN)
+    if not manifests:  # a log from before there were any
+        for path in (project / ".science/evidence/runs").iterdir():
+            path.unlink()
+    assert _left_out(project) is None
+    (project / "test_new.py").write_text(BAD.replace("bad", "new"), encoding="utf-8")
+    assert _left_out(project) == (
+        "no verdict on the current code from test_new.py::test_new (not run: no recorded run "
+        "had it)"
+    )
+    pytester.runpytest("test_new.py", *PLUGIN)
+    assert _audit(project).claims[0]["support"] == "review_required"
+
+
+def test_the_plan_runs_a_test_that_is_there_before_it_asks_for_a_new_one(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["verification", "plan"]) == ExitCode.OK
+    said = capsys.readouterr().out
+    assert "1. RUN SKIPPED  pkg.arith.double#exact\n     test_good.py::test_good\n" in said
+    assert "no verdict yet (no recorded run had it): run it with --ykn-evidence" in said
+    assert "NEW EVIDENCE" not in said
+
+
+def test_a_new_test_in_a_known_file_shows_by_its_text(
     project: Path, pytester: pytest.Pytester
 ) -> None:
+    pytester.runpytest(*PLUGIN)
+    more = BAD.split("\n", 2)[2].replace("def test_bad", "class TestMore:\n    def test_new")
+    more = more.replace("():\n    assert", "(self):\n        assert")
+    (project / "test_good.py").write_text(GOOD + more, encoding="utf-8")
+    pytester.runpytest("test_good.py::test_good", *PLUGIN)
+    said = _left_out(project)
+    assert said is not None
+    assert "from test_good.py::TestMore::test_new (not run: no recorded run had it)" in said
+    assert "no run has collected test_good.py whole as it is now: which claims" in said
+
+
+def test_a_mark_whose_claim_is_computed_names_the_file(
+    project: Path, pytester: pytest.Pytester
+) -> None:
+    pytester.runpytest(*PLUGIN)
+    text = BAD.replace("'pkg.arith.double#exact'", "'pkg.arith.double#' + 'exact'")
+    (project / "test_new.py").write_text(text, encoding="utf-8")
+    assert _left_out(project) == (
+        "no run has collected test_new.py: which claims its tests are marked for is not known"
+    )
+    pytester.runpytest("test_new.py", *PLUGIN)
+    assert "SE4024" not in _found(_audit(project))
+
+
+def test_a_claim_without_support_is_not_told_twice(
+    project: Path, pytester: pytest.Pytester
+) -> None:
+    """After a change every record is stale; the plan still knows which tests there are."""
     (project / "test_bad.py").write_text(BAD, encoding="utf-8")
     pytester.runpytest(*PLUGIN, "-k", "not bad")
     source = project / "src" / "pkg" / "arith.py"
     source.write_text(source.read_text("utf-8").replace("2 * x", "x * 2"), encoding="utf-8")
-    claim = _audit(project).claims[0]
-    assert (claim["support"], claim["left_out"]) == ("unsupported", [])
+    report = _audit(project)
+    (claim,) = report.claims
+    assert claim["support"] == "unsupported"
+    assert "SE4024" not in _found(report)
+    assert [t["test"] for t in claim["left_out"]] == [
+        "test_bad.py::test_bad",
+        "test_good.py::test_good",
+    ]
 
 
-def test_a_test_that_is_gone_is_not_asked_for(
+def test_a_test_that_is_gone_is_not_asked_for(project: Path, pytester: pytest.Pytester) -> None:
+    more = project / "test_more.py"
+    more.write_text(SKIPPED + GOOD.replace(HEAD, HEAD.split("\n", 2)[2]), encoding="utf-8")
+    pytester.runpytest(*PLUGIN)
+    assert _left_out(project) == (
+        "no verdict on the current code from test_more.py::test_tool (not run: no tool)"
+    )
+    text = more.read_text(encoding="utf-8")
+    more.write_text(GOOD.replace("good", "still"), encoding="utf-8")
+    pytester.runpytest("test_more.py", *PLUGIN)  # it saw the whole file, and the test is gone
+    assert _left_out(project) is None
+    more.write_text(text, encoding="utf-8")
+    assert _left_out(project) is not None
+    more.unlink()
+    assert _left_out(project) is None
+
+
+@pytest.mark.parametrize(
+    "way", ["--ignore", "subdirectory", "--lf", "conftest", "testpaths", "-k", "one test"]
+)
+def test_a_run_that_passes_over_a_file_does_not_say_that_its_tests_are_gone(
+    way: str, project: Path, pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (project / "test_tool.py").write_text(SKIPPED, encoding="utf-8")
+    (project / "sub").mkdir()
+    more = project / "sub" / "test_more.py"
+    more.write_text(BAD.replace("bad", "more"), encoding="utf-8")
+    pytester.runpytest(*PLUGIN)  # the failure is what --lf comes back to
+    more.write_text(BAD.replace("bad", "more").replace("1 == 2", "2 == 2"), encoding="utf-8")
+    argv: tuple[str, ...] = ()
+    if way == "--ignore":
+        argv = ("--ignore=test_tool.py",)
+    elif way == "subdirectory":
+        monkeypatch.chdir(project / "sub")
+        argv = ("--rootdir", str(project))
+    elif way == "conftest":
+        (project / "conftest.py").write_text("collect_ignore = ['test_tool.py']\n", "utf-8")
+    elif way == "testpaths":
+        with (project / "pyproject.toml").open("a", encoding="utf-8") as config:
+            config.write('testpaths = ["sub"]\n')
+    elif way == "one test":
+        argv = ("sub", "test_tool.py::test_tool")
+    else:
+        argv = (way,) if way == "--lf" else (way, "more")
+    pytester.runpytest(*argv, *PLUGIN)
+    said = _left_out(project)
+    assert said is not None
+    assert "no verdict on the current code from test_tool.py::test_tool (" in said
+    # --lf is the one way in which pytest reports a file that it did not look into
+    assert ("no run has collected sub/test_more.py whole" in said) == (way == "--lf")
+
+
+def test_new_code_needs_the_verdict_of_every_test_that_is_still_there(
+    project: Path, pytester: pytest.Pytester
+) -> None:
+    (project / "test_more.py").write_text(GOOD.replace("good", "more"), encoding="utf-8")
+    pytester.runpytest(*PLUGIN)
+    source = project / "src" / "pkg" / "arith.py"
+    source.write_text(source.read_text("utf-8").replace("2 * x", "x * 2"), encoding="utf-8")
+    pytester.runpytest("test_good.py", *PLUGIN)
+    assert _left_out(project) == (
+        "no verdict on the current code from test_more.py::test_more "
+        "(not run: its last recorded run was on other code)"
+    )
+    pytester.runpytest("test_more.py", *PLUGIN)
+    assert _left_out(project) is None
+
+
+def test_a_verdict_of_an_older_test_is_none_of_the_present_one(
+    project: Path, pytester: pytest.Pytester
+) -> None:
+    """The test was made stricter, fails now, and was left out."""
+    (project / "test_more.py").write_text(GOOD.replace("good", "more"), encoding="utf-8")
+    pytester.runpytest(*PLUGIN)
+    (project / "test_more.py").write_text(BAD.replace("bad", "more"), encoding="utf-8")
+    assert _left_out(project) == (
+        "no run has collected test_more.py whole as it is now: which claims its tests are marked "
+        "for is not known"
+    )
+    pytester.runpytest(*PLUGIN, "-k", "good")
+    assert _left_out(project) == (
+        "no verdict on the current code from test_more.py::test_more (deselected)"
+    )
+
+
+def test_a_file_that_skips_itself_shows(
     project: Path, pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    clock = iter(f"2026-12-23T10:00:0{second}Z" for second in range(9))
-    monkeypatch.setattr("ykn.evidence.pytest_plugin._now", lambda: next(clock))
-    (project / "test_more.py").write_text(GOOD.replace("good", "more"), encoding="utf-8")
-    pytester.runpytest(*PLUGIN, "-k", "good")
-    (project / "test_more.py").unlink()
-    pytester.runpytest(*PLUGIN, "-k", "good")  # this run was restricted: it proves nothing
-    assert "SE4024" in _found(_audit(project))
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.setenv(ENV_KEY, "a key that nobody but this test knows")
+    needs = "import pytest\npytest.importorskip('no_such_module')\n"
+    (project / "test_np.py").write_text(needs + BAD, encoding="utf-8")
+    (project / "test_plain.py").write_text(
+        needs + "def test_plain():\n    pass\n", encoding="utf-8"
+    )
     pytester.runpytest(*PLUGIN)
-    assert _found(_audit(project)) == {}
+    said = _left_out(project)
+    assert said is not None
+    assert said.startswith("test_np.py was skipped as a whole (could not import 'no_such_module'")
+    assert not any("test_plain.py" in d.message for d in _audit(project).diagnostics)
+    (note,) = (n for n in _audit(project, "release").notes if "skipped as a whole" in n)
+    assert note.startswith("test_plain.py was skipped as a whole (could not import")
+
+
+def test_a_conftest_that_fails_hides_its_directory(
+    project: Path, pytester: pytest.Pytester
+) -> None:
+    (project / "sub").mkdir()
+    (project / "sub" / "test_bad.py").write_text(BAD, encoding="utf-8")
+    broken = project / "sub" / "conftest.py"
+    broken.write_text("import no_such_module\n", encoding="utf-8")
+    pytester.runpytest(*PLUGIN, "--continue-on-collection-errors")
+    said = _left_out(project)
+    assert said is not None
+    assert said.startswith("sub could not be collected: ")
+    pytester.runpytest("test_good.py", *PLUGIN)
+    assert _left_out(project) == said
+    broken.write_text("", encoding="utf-8")
+    pytester.runpytest("sub", *PLUGIN)
+    assert "SE4024" not in _found(_audit(project))
+    assert _audit(project).claims[0]["support"] == "review_required"  # the test it hid fails
 
 
 def test_a_failure_cannot_be_deleted_with_its_artifact(

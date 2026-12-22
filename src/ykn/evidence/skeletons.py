@@ -555,7 +555,7 @@ def _blocks(
             " --ykn-evidence",
         ),
         "run_skipped": (
-            "These tests did not run"
+            "These tests have no verdict yet"
             + (f" ({'; '.join(step['why'])})" if step.get("why") else "")
             + ". Run them where what they need is installed:",
             " --ykn-evidence",

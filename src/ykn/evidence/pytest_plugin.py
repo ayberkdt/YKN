@@ -123,9 +123,9 @@ and the audit recomputes the verdict from them
           slope_basis="notes, eq. 7", evaluation_error=1e-15)
 
 At the end of the run the recorder writes one manifest (ADR-0037, :mod:`ykn.evidence.manifests`):
-every marked test that was collected, what became of it, and the tests that ``-k``, ``-m`` or
-an import error left out. The audit reports a claim whose tests have no verdict on the
-current code.
+every marked test that was collected and what became of it, the tests that ``-k`` or ``-m`` left
+out, the test files it saw whole, and those that failed or were skipped as a whole. The audit
+reports a claim whose tests have no verdict on the current code.
 
 Each writes its numbers, floats as decimal strings, to the run artifact under
 ``study`` and checks at once what the audit will read (``ValueError`` when the
@@ -146,7 +146,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Final
 
 from ykn._core.canonical import canonical_bytes
@@ -157,7 +157,8 @@ from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.evidence.attestation import key_from_environ, sign
 from ykn.evidence.cover import MAX_POINTS, refinement
 from ykn.evidence.falsification import candidates, read_search
-from ykn.evidence.manifests import write_run
+from ykn.evidence.manifests import NO_SELECTION, write_run
+from ykn.evidence.marks import MARKER
 from ykn.evidence.order import check_study, encode, fits, scope_misfit
 from ykn.evidence.records import (
     ORACLE_KINDS,
@@ -193,8 +194,8 @@ __all__ = [
     "parse_marker",
 ]
 
-#: The marker name.
-MARKER: Final = "ykn_claim"
+#: Options under which pytest passes over a file, or its marks, without a word.
+_BLINDING: Final = ("lf", "noconftest")
 _KINDS: Final = frozenset(k.value for k in EvidenceKind)
 _TRUE: Final = frozenset({"1", "true", "yes", "on"})
 _PLUGIN_NAME: Final = "ykn-evidence-recorder"
@@ -733,18 +734,28 @@ def _skip_reason(report: Any) -> str | None:
 def _selection(config: Any) -> dict[str, Any]:
     """What the run was asked for: ``targets`` is empty when it is the whole test suite."""
     root = Path(str(config.rootpath)).resolve()
+    start = Path(str(config.invocation_params.dir)).resolve()
 
-    def shown(target: str) -> str:
-        path, mark, rest = target.partition("::")
-        where = Path(str(config.invocation_params.dir), path).resolve()
+    def shown(target: object, base: Path = start) -> str:
+        path, mark, rest = str(target).partition("::")
+        where = Path(base, path).resolve()
         inside = where == root or root in where.parents
         return (where.relative_to(root).as_posix() if inside else where.name) + mark + rest
 
-    named = getattr(getattr(config, "args_source", None), "name", "ARGS") == "ARGS"
+    # without arguments pytest collects ``testpaths``, or the directory it was started in
+    source = getattr(getattr(config, "args_source", None), "name", "ARGS")
+    targets = [] if source == "TESTPATHS" else [shown(target) for target in config.args]
+    suite = {shown(path, root) for path in config.getini("testpaths")} or {"."}
+    if "." in targets or suite <= set(targets):
+        targets = []
+    options = [f"--ignore {shown(path)}" for path in config.getoption("ignore", None) or ()]
+    options += [f"--ignore-glob {shown(p)}" for p in config.getoption("ignore_glob", None) or ()]
+    options += [f"--{name}" for name in _BLINDING if config.getoption(name, False)]
     return {
-        "targets": [shown(str(target)) for target in config.args] if named else [],
+        "targets": targets,
         "keyword": str(config.getoption("keyword", None) or ""),
         "markers": str(config.getoption("markexpr", None) or ""),
+        "options": options,
     }
 
 
@@ -757,14 +768,21 @@ class Recorder:
         directory: str,
         *,
         environ: Mapping[str, str],
-        selection: Mapping[str, Any] | None = None,
+        rootpath: Path | None = None,
+        selection: Mapping[str, Any] = NO_SELECTION,
     ) -> None:
         self.project = project
         self.log = EvidenceLog(project.root, directory)
         self.session = secrets.token_hex(16)
-        self.selection = selection or {"targets": [], "keyword": "", "markers": ""}
+        self.selection = selection
+        root = project.root.resolve()
+        start = root if rootpath is None else rootpath.resolve()
+        inside = start == root or root in start.parents
+        self.rootdir = start.relative_to(root).as_posix() if inside else None
+        self.read: Digests = {}  # the test files as they were collected, each read once
+        self.collected: dict[str, str] = {}
+        self.not_collected: dict[str, str | None] = {}
         self.deselected: dict[str, list[ClaimMark]] = {}
-        self.not_collected: list[str] = []
         self.manifest: str | None = None
         self.tests: dict[str, _Test] = {}
         self.written: list[str] = []
@@ -814,14 +832,15 @@ class Recorder:
 
     def pytest_collection_modifyitems(self, items: list[Any]) -> None:
         # Markers are read at collection, so a test skipped before setup is still recorded.
-        read: Digests = {}  # the modules as they are now, each read once
         for item in items:
             if any(True for _ in item.iter_markers(name=MARKER)):
                 try:
                     test = _Test(_marks(item))
                 except MarkerError as exc:
                     test = _Test([], exc)
-                test.test_file, test.test_file_problem = _test_file(self.project.root, item, read)
+                test.test_file, test.test_file_problem = _test_file(
+                    self.project.root, item, self.read
+                )
                 self.tests[item.nodeid] = test
 
     def pytest_deselected(self, items: Sequence[Any]) -> None:
@@ -835,8 +854,25 @@ class Recorder:
                 self.deselected[item.nodeid] = marks
 
     def pytest_collectreport(self, report: Any) -> None:
-        if report.failed:
-            self.not_collected.append(str(report.nodeid) or "the test session")
+        file, inner, _ = str(report.nodeid).partition("::")
+        if report.outcome == "failed":
+            self.not_collected[file or "."] = None
+        elif report.outcome == "skipped":  # importorskip, or a skip outside any test
+            self.not_collected.setdefault(file or ".", _skip_reason(report) or "no reason given")
+        elif self.rootdir is not None and not inner and self._asked_whole(file):
+            place = (PurePosixPath(self.rootdir) / file).as_posix()
+            found = file_digests(self.project.root, [place], self.read)
+            if found is not None:  # a directory is a collector too
+                self.collected[file] = found[place]
+
+    def _asked_whole(self, file: str) -> bool:
+        """Whether every test of this file was asked for."""
+        asked = self.selection["targets"]
+        if any(f"--{name}" in self.selection["options"] for name in _BLINDING):
+            return False
+        return not any("::" in target for target in asked) or any(
+            target == file or file.startswith(f"{target}/") for target in asked
+        )
 
     def pytest_runtest_setup(self, item: Any) -> None:
         test = self.tests.get(item.nodeid)
@@ -881,8 +917,14 @@ class Recorder:
         document = {
             "session": self.session,
             "finished_at": _now(),
+            "rootdir": self.rootdir,
             "selection": dict(self.selection),
-            "not_collected": sorted(set(self.not_collected)),
+            "collected": {
+                file: held
+                for file, held in self.collected.items()
+                if file not in self.not_collected
+            },
+            "not_collected": self.not_collected,
             "tests": sorted(rows, key=lambda r: (r["test"], r["claim_id"], r["kind"])),
         }
         try:
@@ -893,7 +935,7 @@ class Recorder:
         silent = sum(r["outcome"] not in ("pass", "fail") for r in rows)
         self.manifest = f"{run_id}: {len(rows)} marked test(s), {silent} without a verdict"
         if self.not_collected:
-            self.manifest += f", {len(document['not_collected'])} file(s) not collected"
+            self.manifest += f", {len(self.not_collected)} file(s) not collected"
 
     def _row(
         self,
@@ -1082,7 +1124,9 @@ def pytest_configure(config: Any) -> None:
                 "--ykn-evidence=DIR with an evidence directory"
             )
     try:
-        recorder = Recorder(project, chosen, environ=os.environ, selection=_selection(config))
+        recorder = Recorder(
+            project, chosen, environ=os.environ, rootpath=root, selection=_selection(config)
+        )
     except ConfigError as exc:
         raise _usage_error(f"ykn: {exc}") from None
     config.pluginmanager.register(recorder, _PLUGIN_NAME)

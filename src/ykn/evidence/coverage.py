@@ -1210,8 +1210,8 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         a passing record of a missing kind holds these scenarios and does not count, for a
         ``reason`` that can be mended (:data:`MENDS`, ADR-0036): a new test would not help.
     ``run_skipped``
-        the test of a missing kind exists and was skipped or left out of the run (``tests``,
-        ``why``): run it where what it needs is installed.
+        the test of a missing kind exists and was skipped, left out of the run or never
+        recorded (``tests``, ``why``): run it where what it needs is installed.
     ``state_scope``
         records may cover these scenarios but do not state every dimension:
         re-record them with the dimension written down (no new run if the

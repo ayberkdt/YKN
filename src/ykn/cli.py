@@ -1433,7 +1433,8 @@ def _cmd_verification_plan(args: argparse.Namespace) -> _Reply:
                 lines.append(f"     it passed and does not count: {step['hint']}")
             elif step["action"] == "run_skipped":
                 said = f" ({'; '.join(step['why'][:3])})" if step["why"] else ""
-                lines.append(f"     it did not run{said}: run it where what it needs is installed")
+                lines.append(f"     no verdict yet{said}: run it with --ykn-evidence, where")
+                lines.append("     what it needs is installed")
         elif step["action"] == "new_evidence":
             lines.append(f"     {' + '.join(step['kinds'])} ({step['scenarios']} scenario(s))")
             lines.append(f"     over {scenario_text(step['scope'])}")
@@ -1755,7 +1756,7 @@ def _cmd_verification_gaps(args: argparse.Namespace) -> _Reply:
             lines.append(f"    a passing record does not count here: {', '.join(reasons)}")
         elif row.get("skipped"):
             why = sorted({e["reason"] for e in row["skipped"] if e["reason"]})
-            lines.append("    its test did not run" + (f": {'; '.join(why[:3])}" if why else ""))
+            lines.append("    its test has no verdict" + (f": {'; '.join(why[:3])}" if why else ""))
         if left := [region_text(region) for region in row.get("open_regions", ())]:
             lines.append(f"    of which this is open: {'; '.join(left[:3])}")
     if len(rows) > _DIFF_LINES * 5:

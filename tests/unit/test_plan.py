@@ -211,7 +211,7 @@ def test_a_module_of_skeletons_says_what_to_mend_and_writes_no_test() -> None:
     claim = _claim(_record(outcome="not_run"))
     source, count = compile_tests(coverage([claim]), [claim], {})
     assert count == 0
-    assert "These tests did not run. Run them where what they need is installed:" in source
+    assert "These tests have no verdict yet. Run them where what they need is installed:" in source
 
 
 def test_every_step_has_its_place_in_the_order() -> None:
