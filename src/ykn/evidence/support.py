@@ -81,7 +81,8 @@ def validate_requirement(requirement: object, *, known_kinds: bool = False, dept
         if form in requirement:
             parts = requirement[form]
             # An empty conjunction would be vacuously satisfied: support with no evidence.
-            if not (isinstance(parts, list) and parts):
+            # A frozen claim holds its lists as tuples (ykn.evidence.records).
+            if not (isinstance(parts, list | tuple) and parts):
                 raise ValueError(f"'{form}' is a nonempty list of requirements")
             for part in parts:
                 validate_requirement(part, known_kinds=known_kinds, depth=depth + 1)

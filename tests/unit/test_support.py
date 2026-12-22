@@ -6,6 +6,7 @@ The first block is ported unchanged from ``prototypes/test_prototypes.py``
 
 from __future__ import annotations
 
+from types import MappingProxyType
 from typing import Any
 
 import pytest
@@ -119,6 +120,23 @@ def test_a_disputed_pass_needs_review() -> None:
     )
     # A disputed pass that does not matter for an unmet requirement changes nothing.
     assert claim_status(REQ, [item])[0] == "unsupported"
+
+
+def test_a_frozen_requirement_is_read_like_the_document() -> None:
+    """A claim record keeps its requirement in read-only mappings and tuples."""
+    document = {"any_of": [{"kind": "code_test"}, {"all_of": [{"kind": "benchmark"}]}]}
+    frozen = MappingProxyType(
+        {
+            "any_of": (
+                MappingProxyType({"kind": "code_test"}),
+                MappingProxyType({"all_of": (MappingProxyType({"kind": "benchmark"}),)}),
+            )
+        }
+    )
+    assert leaf_kinds(frozen) == leaf_kinds(document) == ["benchmark", "code_test"]
+    assert claim_status(frozen, []) == claim_status(document, [])
+    with pytest.raises(ValueError, match="nonempty list"):
+        validate_requirement({"any_of": ()})
 
 
 def test_known_kinds_and_depth_limit() -> None:

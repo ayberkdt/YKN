@@ -244,6 +244,43 @@ def test_a_ci_pass_supports_the_claim_under_both_policies(tmp_path: Path) -> Non
         assert len(body["policy_table"]) == len(POLICY_TABLE) == 17  # SE4021 (ADR-0029)
 
 
+@pytest.mark.parametrize("origin", ["contract", "claim_file"])
+def test_a_claim_with_a_compound_requirement_is_audited(tmp_path: Path, origin: str) -> None:
+    """``all_of`` and ``any_of`` (SSS-PRV-005) used to end the audit with a ValueError."""
+    requirement = {
+        "all_of": [
+            {"kind": "code_test"},
+            {"any_of": [{"kind": "benchmark"}, {"kind": "convergence_study"}]},
+        ]
+    }
+    toml = 'claims = ["claims/*.json"]\n'
+    root = _project(tmp_path, _module(requirement=json.dumps(requirement)), toml=toml)
+    if origin == "claim_file":
+        claim = {
+            "schema_version": "1.0",
+            "claim_id": CLAIM,
+            "subject": {"kind": "method", "id": METHOD},
+            "proposition": "doubles exactly",
+            "scope": {},
+            "requirement": requirement,
+        }
+        (root / "claims").mkdir()
+        (root / "claims" / "c.json").write_text(json.dumps(claim), encoding="utf-8")
+    assert _support(_audit(root, "release")) == "unsupported"
+    _record(root)
+    report = _audit(root, "release")
+    assert _support(report) == "unsupported"
+    assert report.claims[0]["required_evidence"] == [
+        "benchmark: missing",
+        "convergence_study: missing",
+    ]
+    _record(root, kind="benchmark")
+    report = _audit(root, "release")
+    assert (_support(report), _codes(report)) == ("supported", {})
+    _record(root, outcome="fail", tag="bad")
+    assert _support(_audit(root, "release")) == "review_required"
+
+
 def test_severity_table() -> None:
     assert severity("SE2003", "development") == "warning"
     assert severity("SE2003", "release") == "error"
