@@ -99,6 +99,13 @@ def _plan(capsys: pytest.CaptureFixture[str], policy: str) -> list[dict[str, Any
     return [s for s in steps if s["action"] != "raise_level"]
 
 
+def _audit(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
+    capsys.readouterr()
+    main(["evidence", "audit", "--policy", "release", "--json"])
+    rows: list[dict[str, Any]] = json.loads(capsys.readouterr().out)["claims"][0]["evidence"]
+    return rows
+
+
 def _text(capsys: pytest.CaptureFixture[str], *argv: str) -> str:
     capsys.readouterr()
     main([*argv])
@@ -114,7 +121,7 @@ def test_an_undeclared_oracle_is_declared_and_no_test_is_written(
     make("independent_numerical_test", HAND)
     assert _plan(capsys, "development") == []  # there it counts, with a warning
     (step,) = _plan(capsys, "release")
-    assert (step["action"], step["reason"]) == ("mend_record", "independence")
+    assert (step["action"], step["reasons"]) == ("mend_record", ["independence"])
     said = _text(capsys, "verification", "plan", "--policy", "release")
     assert said.startswith("1 step(s) to close the evidence gaps\n")
     assert f"MEND RECORD  {CLAIM}" in said
@@ -131,12 +138,33 @@ def test_an_undeclared_oracle_is_declared_and_no_test_is_written(
     )
 
 
+def test_a_record_with_two_faults_is_mended_once(
+    make: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The second fault used to show only after the first one was mended and the test had run."""
+    make("independent_numerical_test", HAND, ci=False)
+    (step,) = _plan(capsys, "release")
+    assert (step["action"], step["reasons"]) == ("mend_record", ["independence", "trust"])
+    said = _text(capsys, "verification", "plan", "--policy", "release")
+    assert "it passed and does not count: say in the marker what its oracle shares" in said
+    assert "\n     and also: record it in CI with the attestation key" in said
+    gap = _text(capsys, "verification", "gaps", "--policy", "release")
+    assert "a passing record does not count here: independence, trust\n" in gap
+    (row,) = _audit(capsys)
+    assert (row["excluded_by"], row["excluded_also"]) == ("independence", ["trust"])
+    assert row["excluded"].startswith("independence: ")
+    # a record that was withdrawn has no other fault worth telling
+    assert main(["evidence", "revoke", row["evidence_id"], "--reason", "a typo"]) == ExitCode.OK
+    (row,) = _audit(capsys)
+    assert (row["excluded_by"], row["excluded_also"]) == ("revoked", [])
+
+
 def test_a_record_of_a_developer_is_made_again_in_ci(
     make: Any, capsys: pytest.CaptureFixture[str]
 ) -> None:
     make("code_test", {"kind": "none", "revision": None}, ci=False)
     (step,) = _plan(capsys, "release")
-    assert (step["action"], step["reason"]) == ("mend_record", "trust")
+    assert (step["action"], step["reasons"]) == ("mend_record", ["trust"])
     make("code_test", {"kind": "none", "revision": None})
     assert _plan(capsys, "release") == []
 
@@ -146,7 +174,7 @@ def test_a_study_that_was_not_reported_is_reported(
 ) -> None:
     make("convergence_study", {"kind": "exact_solution", "revision": "textbook"})
     (step,) = _plan(capsys, "release")
-    assert (step["action"], step["reason"]) == ("mend_record", "study")
+    assert (step["action"], step["reasons"]) == ("mend_record", ["study"])
 
 
 def test_a_skipped_test_is_run_where_it_can(make: Any, capsys: pytest.CaptureFixture[str]) -> None:

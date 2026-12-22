@@ -751,6 +751,10 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 
 23 Aralık 2026, Python 3.13, git 2 ve bash. `tests/integration/test_ci_recipe.py` iki betiği [şablondan](templates/04_evidence_ci.md) okuyup geçici bir Git deposunda koşturdu: geçen koşu `ci_attested` kayıt ve kontrol noktasıyla `release` denetiminden geçti; kalan koşu da kaydedildi ve adım 1 ile bitti; bir dalın başarısızlığı, kontrol noktalarıyla ve bildirimlerle birlikte silmesi `SE4019` verdi; satır sonlarını değiştiren bir kopya kaydı bozmadı. İş akışı GitHub'da çalıştırılmadı.
 
+#### V-140 · Bir kaydın bütün eksikleri (ADR-0036) · `verified in scope`
+
+23 Aralık 2026, Python 3.13. Geliştirici makinesinde beyansız kaydedilen bağımsız test `release` altında tek adımda iki neden alır (`independence`, `trust`); 6082173 yalnızca ilkini veriyordu. Geri çekilen kayıt başka neden taşımaz. Onarılamayan ikinci bir nedeni olan kayıt için plan yeni kanıt ister. `tests/unit/test_plan.py` ve `tests/integration/test_mending_records.py`.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

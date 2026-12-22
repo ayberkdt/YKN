@@ -29,6 +29,7 @@ def _record(identity: str = "EV-1", **fields: Any) -> dict[str, Any]:
         "counted": True,
         "excluded": None,
         "excluded_by": None,
+        "excluded_also": [],
         "disputed": [],
         "oracle_kind": "none",
         "shared_dependencies": None,
@@ -67,8 +68,8 @@ def test_a_passing_record_that_does_not_count_is_mended_not_repeated(reason: str
     assert step == {
         "claim_id": CLAIM,
         "action": "mend_record",
-        "reason": reason,
-        "hint": MENDS[reason],
+        "reasons": [reason],
+        "hints": [MENDS[reason]],
         "evidence": ["EV-1"],
         "scenarios": [{"n": {"points": [1]}}, {"n": {"points": [2]}}],
     }
@@ -78,6 +79,30 @@ def test_a_passing_record_that_does_not_count_is_mended_not_repeated(reason: str
 def test_what_cannot_be_mended_asks_for_new_evidence(reason: str) -> None:
     (step,) = _steps(_record(excluded_by=reason))
     assert (step["action"], step["scenarios"]) == ("new_evidence", 2)
+    # nor does it help to mend something else about such a record
+    (step,) = _steps(_record(excluded_by="study", excluded_also=["trust", reason]))
+    assert (step["action"], step["scenarios"]) == ("new_evidence", 2)
+    skipped = _record(outcome="not_run", excluded_by="trust", excluded_also=[reason])
+    assert _steps(skipped)[0]["action"] == "new_evidence"
+
+
+def test_everything_that_is_wrong_with_a_record_is_told_at_once() -> None:
+    both = _record("EV-1", excluded_by="independence", excluded_also=["trust"])
+    alone = _record("EV-2", excluded_by="trust")
+    claim = _claim(both, alone)
+    first, second = plan(coverage([claim]))
+    assert (first["reasons"], first["evidence"]) == (["independence", "trust"], ["EV-1"])
+    assert first["hints"] == [MENDS["independence"], MENDS["trust"]]
+    assert (second["reasons"], second["evidence"]) == (["trust"], ["EV-2"])
+    source, _ = compile_tests(coverage([claim]), [claim], {})
+    said = " ".join(line.removeprefix("#").strip() for line in source.splitlines())
+    assert "then run the test again; and record it in CI with the attestation key" in said
+    # the values of a test would still not cover a range, whatever else is mended
+    wide = {"n": {"interval": [1, 9]}}
+    kind = "independent_numerical_test"
+    ranged = _record(excluded_by="independence", excluded_also=["range"], kind=kind, scope=wide)
+    (step,) = _steps(ranged, requirement={"kind": kind}, scope=wide)
+    assert step["action"] == "new_evidence"
 
 
 def test_every_reason_is_listed_and_used() -> None:
@@ -114,14 +139,14 @@ def test_the_values_of_a_test_never_mend_a_range() -> None:
     kind = "independent_numerical_test"
     old = _record(excluded_by="range", kind=kind, scope={"n": {"interval": [1, 9]}})
     (step,) = _steps(old, requirement={"kind": kind})
-    assert (step["action"], step["reason"]) == ("mend_record", "range")
+    assert (step["action"], step["reasons"]) == ("mend_record", ["range"])
     wide = {"n": {"interval": [1, 9]}}
     (step,) = _steps(old, requirement={"kind": kind}, scope=wide)
     assert (step["action"], step["points_only"]) == ("new_evidence", [kind])
     # what is wrong with a bound over a range can be mended
     bound = _record(excluded_by="study", kind="certified_numeric_bound", scope=wide)
     (step,) = _steps(bound, requirement={"kind": "certified_numeric_bound"}, scope=wide)
-    assert (step["action"], step["reason"]) == ("mend_record", "study")
+    assert (step["action"], step["reasons"]) == ("mend_record", ["study"])
 
 
 def test_a_skipped_test_is_run_before_a_new_one_is_written() -> None:
@@ -186,13 +211,13 @@ def test_the_cheapest_way_comes_first() -> None:
 def test_a_review_that_does_not_count_is_mended_too() -> None:
     review = _record(kind="equation_review", scope={}, excluded_by="trust")
     (step,) = _steps(review, _record("EV-2"), requirement={"kind": "equation_review"})
-    assert (step["action"], step["reason"]) == ("mend_record", "trust")
+    assert (step["action"], step["reasons"]) == ("mend_record", ["trust"])
 
 
 def test_the_gaps_name_what_is_there_already() -> None:
     rows = gaps(coverage([_claim(_record(excluded_by="study"))]))
     assert [r["uncounted"] for r in rows if "uncounted" in r] == [
-        [{"evidence_id": "EV-1", "kind": "code_test", "reason": "study"}]
+        [{"evidence_id": "EV-1", "kind": "code_test", "reasons": ["study"]}]
     ] * 2
     rows = gaps(coverage([_claim(_record(outcome="not_run"))]))
     test = "tests/test_double.py::test_EV-1"

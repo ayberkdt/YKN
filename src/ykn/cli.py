@@ -1417,9 +1417,10 @@ def _cmd_verification_plan(args: argparse.Namespace) -> _Reply:
     if closing < len(steps):
         lines[0] += f"; {len(steps) - closing} claim(s) without a gap have a next level"
     if len(steps) > limit:  # too many to read one by one: what kinds of work there are
-        tally = Counter((step["action"], step.get("reason")) for step in steps)
-        for (action, reason), count in tally.items():
-            why = f" ({reason}): {MENDS[reason]}" if reason else ""
+        tally = Counter((step["action"], *step.get("reasons", ())) for step in steps)
+        for (action, *reasons), count in tally.items():
+            hints = "; and ".join(MENDS[reason] for reason in reasons)
+            why = f" ({', '.join(reasons)}): {hints}" if reasons else ""
             lines.append(f"  {count} x {action.replace('_', ' ')}{why}")
     for number, step in enumerate(steps[:limit], start=1):
         # the claim on the step line, what to do under it: ids are long, keep lines short
@@ -1430,7 +1431,8 @@ def _cmd_verification_plan(args: argparse.Namespace) -> _Reply:
             lines.append(f"     {', '.join(step.get('tests') or step['evidence'])}")
             lines.append(f"     at {where}" + (f" and {more} more" if more > 0 else ""))
             if step["action"] == "mend_record":
-                lines.append(f"     it passed and does not count: {step['hint']}")
+                lines.append(f"     it passed and does not count: {step['hints'][0]}")
+                lines.extend(f"     and also: {hint}" for hint in step["hints"][1:])
             elif step["action"] == "run_skipped":
                 said = f" ({'; '.join(step['why'][:3])})" if step["why"] else ""
                 lines.append(f"     no verdict yet{said}: run it with --ykn-evidence, where")
@@ -1752,7 +1754,7 @@ def _cmd_verification_gaps(args: argparse.Namespace) -> _Reply:
     for row in rows[: _DIFF_LINES * 5]:
         where = f" {scenario_text(row['scenario'])}" if "scenario" in row else ""
         lines.append(f"  {row['claim_id']}: {row['gap']}{where}")
-        if reasons := sorted({e["reason"] for e in row.get("uncounted", ())}):
+        if reasons := sorted({why for e in row.get("uncounted", ()) for why in e["reasons"]}):
             lines.append(f"    a passing record does not count here: {', '.join(reasons)}")
         elif row.get("skipped"):
             why = sorted({e["reason"] for e in row["skipped"] if e["reason"]})

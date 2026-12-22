@@ -19,9 +19,9 @@ ADR-0015'teki `refresh_stale` adımı aynı dersin ilk örneğidir: o zaman da b
 
 ## Karar
 
-1. **Nedenin adı.** Denetim, saymadığı kaydın satırına `excluded_by` alanını ekler. Değer sabit bir listeden gelir (`ykn.evidence.audit.EXCLUSIONS`): `artifact`, `study`, `independence`, `range`, `oracle_revision`, `alignment`, `trust`, `withdrawn`, `revoked`, `superseded`. `excluded` alanındaki açıklama metni değişmedi.
+1. **Nedenin adı.** Denetim, saymadığı kaydın satırına `excluded_by` alanını ekler. Değer sabit bir listeden gelir (`ykn.evidence.audit.EXCLUSIONS`): `artifact`, `study`, `independence`, `range`, `oracle_revision`, `alignment`, `trust`, `withdrawn`, `revoked`, `superseded`. `excluded` alanındaki açıklama metni değişmedi. Kaydın başka eksikleri de varsa adları `excluded_also` alanında durur (23 Aralık 2026'da eklendi). İlk sürüm yalnızca ilk nedeni tutuyordu; ikinci eksik, birincisi giderilip test yeniden koşunca görünüyordu.
 
-2. **`mend_record` adımı.** Eksik türden bir kayıt o senaryoda geçmiş ama sayılmıyorsa plan yeni kanıt istemez; kaydın adını, nedenini ve ne yapılacağını verir. Geri çekilen, yerine yenisi konan ya da geri çekilmiş bir varsayıma dayanan kayıt onarılamaz ve yeni kanıt istenir. Aralık yazdığı için sayılmayan bir testin koştuğu değerler yazılsa bile aralık kapsanmaz; hedef aralıksa yine yeni kanıt istenir.
+2. **`mend_record` adımı.** Eksik türden bir kayıt o senaryoda geçmiş ama sayılmıyorsa plan yeni kanıt istemez; kaydın adını, bütün nedenlerini ve ne yapılacağını verir. Nedenlerden biri bile onarılamıyorsa yeni kanıt istenir. Geri çekilen, yerine yenisi konan ya da geri çekilmiş bir varsayıma dayanan kayıt onarılamaz ve yeni kanıt istenir. Aralık yazdığı için sayılmayan bir testin koştuğu değerler yazılsa bile aralık kapsanmaz; hedef aralıksa yine yeni kanıt istenir.
 
 3. **`run_skipped` adımı.** Eksik türden bir test atlanmışsa plan onu koşulabileceği yerde koşmayı söyler.
 
@@ -39,12 +39,11 @@ ADR-0015'teki `refresh_stale` adımı aynı dersin ilk örneğidir: o zaman da b
 
 ## Kapsam dışı ve açık kalanlar (`pending`)
 
-- Denetim bir kaydı saymamak için bulduğu ilk nedeni tutar. İki eksiği olan kayıtta ikincisi, birincisi giderilip test yeniden koşunca görünür.
 - Bir testin neden atlandığı koşu dosyasında yazılı değildi; [ADR-0037](ADR-0037-run-manifest.md) ile yazılıyor ve planda görünüyor.
 
 ## Geri alma
 
-`excluded_by`, `uncounted` ve `skipped` alanları ile iki eylem ekleme niteliğindedir; silinirse plan eski adımlarına döner.
+`excluded_by`, `excluded_also`, `uncounted` ve `skipped` alanları ile iki eylem ekleme niteliğindedir; silinirse plan eski adımlarına döner.
 
 ## Doğrulama
 

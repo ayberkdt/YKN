@@ -551,7 +551,8 @@ def _blocks(
         return [_comment(f"No gap is left. The next level is {step['next']}: {step['hint']}")]
     why, options = {
         "mend_record": (
-            f"These records passed and do not count. To mend them, {step.get('hint')}:",
+            "These records passed and do not count. To mend them, "
+            f"{'; and '.join(step.get('hints', ()))}:",
             " --ykn-evidence",
         ),
         "run_skipped": (

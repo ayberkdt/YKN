@@ -677,6 +677,8 @@ class _Judged:
     path: str
     excluded: str | None = None  # why the record does not count, or None
     excluded_by: str | None = None  # the same as one word of a fixed list (:data:`EXCLUSIONS`)
+    also: list[str] = field(default_factory=list)  # what else would keep it from counting
+    settled: bool = False  # it was withdrawn: nothing else matters
     code: str | None = None  # the leaf code that exclusion maps to
     applicability: str = "unknown"
     trust: str = "self_declared"  # effective trust after the reviewer check
@@ -688,9 +690,17 @@ class _Judged:
     found: tuple[str, ...] = ()  # dependencies the audit found shared, beside the stated ones
     failed_at: list[dict[str, Any]] | None = None  # scopes of the counterexamples of a search
 
-    def exclude(self, by: str, why: str, code: str | None = None) -> None:
-        """Do not count the record; ``by`` is one of :data:`EXCLUSIONS`."""
-        self.excluded, self.excluded_by, self.code = why, by, code
+    def exclude(self, by: str, why: str, code: str | None = None, *, final: bool = False) -> None:
+        """Do not count the record; ``by`` is one of :data:`EXCLUSIONS`.
+
+        The first reason is told in full, and later ones by their word, so that whoever mends
+        the record mends all of it at once.
+        """
+        if final or self.excluded is None:
+            self.excluded, self.excluded_by, self.code = why, by, code
+            self.also, self.settled = [], final
+        elif not self.settled and by not in (self.excluded_by, *self.also):
+            self.also.append(by)
 
 
 def _stated(evidence: Evidence) -> tuple[str, ...]:
@@ -1290,7 +1300,7 @@ def run_audit(
             _report(found, chosen, study_code, where, evidence.claim_id, f"{evidence_id}: {why}")
         silent = None if state.status in ("revoked", "superseded") else _undeclared(evidence)
         if silent is not None:
-            if chosen == "release" and judged.excluded is None:
+            if chosen == "release":
                 judged.exclude("independence", f"independence: {silent}", "SE4017")
             _report(
                 found,
@@ -1307,8 +1317,7 @@ def run_audit(
                 f"states a range for {', '.join(ranged)}, and a test covers the values it ran; "
                 "which ones is not recorded, so it shows none (write points or set, SSS-PRV-006)"
             )
-            if judged.excluded is None:
-                judged.exclude("range", f"scope: it {why}", "SE4023")
+            judged.exclude("range", f"scope: it {why}", "SE4023")
             _report(
                 found, chosen, "SE4023", judged.path, evidence.claim_id, f"{evidence_id}: {why}"
             )
@@ -1347,10 +1356,11 @@ def run_audit(
                 )
             judged.formal_review = unreviewed is None and evidence.kind == "formal_proof"
         if state.status == "revoked":
-            judged.exclude("revoked", "revoked: " + "; ".join(sorted(state.revoked)), "SE4007")
+            why = "revoked: " + "; ".join(sorted(state.revoked))
+            judged.exclude("revoked", why, "SE4007", final=True)
         elif state.status == "superseded":
             by = ", ".join(sorted(state.superseded_by))
-            judged.exclude("superseded", f"superseded by {by}", judged.code)
+            judged.exclude("superseded", f"superseded by {by}", judged.code, final=True)
 
     # One spelling per shared dependency, so the same cause has the same name in every claim.
     spelling: dict[str, str] = {}
@@ -1395,20 +1405,19 @@ def run_audit(
         tried = sorted(by_claim.get(claim_id, []), key=lambda j: j.evidence.outcome == "fail")
         for judged in tried:
             evidence = judged.evidence
-            if judged.excluded is None:
-                expected = claim.oracle
-                if (
-                    expected is not None
-                    and expected.revision is not None
-                    and evidence.oracle.kind == expected.kind
-                    and evidence.oracle.revision != expected.revision
-                ):
-                    judged.exclude(
-                        "oracle_revision",
-                        f"oracle revision {evidence.oracle.revision!r}, "
-                        f"the claim names {expected.revision!r}",
-                        "SE4006",
-                    )
+            expected = claim.oracle
+            if (
+                expected is not None
+                and expected.revision is not None
+                and evidence.oracle.kind == expected.kind
+                and evidence.oracle.revision != expected.revision
+            ):
+                judged.exclude(
+                    "oracle_revision",
+                    f"oracle revision {evidence.oracle.revision!r}, "
+                    f"the claim names {expected.revision!r}",
+                    "SE4006",
+                )
             searched = _searched(judged.study)
             judged.applicability = applicability(
                 evidence.scope,
@@ -1455,8 +1464,7 @@ def run_audit(
                 unseen.add(str(judged.test))
             counts_by_trust = _trust_counts(evidence.kind, judged.trust, chosen)
             if (
-                judged.excluded is None
-                and evidence.kind == "formal_proof"
+                evidence.kind == "formal_proof"
                 and evidence.outcome == "pass"
                 and not judged.formal_review
             ):
@@ -1465,13 +1473,13 @@ def run_audit(
                 )
             # trust is asked of evidence that supports: a failing run counts against the claim
             # whoever recorded it (ADR-0022), so release never accepts what development flags
-            if judged.excluded is None and not counts_by_trust and evidence.outcome != "fail":
+            if not counts_by_trust and evidence.outcome != "fail":
                 judged.exclude(
                     "trust", f"trust {judged.trust} does not satisfy {evidence.kind} under release"
                 )
             shared = {assumption_key(n) for n in (*_stated(evidence), *judged.found)}
             gone = sorted((shared | condition_keys) & withdrawn.keys())
-            if judged.excluded is None and gone and evidence.outcome == "pass":
+            if gone and evidence.outcome == "pass":
                 judged.exclude(
                     "withdrawn", f"rests on the withdrawn assumption {withdrawn[gone[0]]!r}"
                 )
@@ -1511,6 +1519,7 @@ def run_audit(
                     "counted": judged.excluded is None,
                     "excluded": judged.excluded,
                     "excluded_by": judged.excluded_by,
+                    "excluded_also": judged.also,
                     "oracle_kind": evidence.to_dict()["oracle"]["kind"],
                     # what the oracle shares with the tested code (ADR-0023): stated by the
                     # record (null: it says nothing), and found by the audit

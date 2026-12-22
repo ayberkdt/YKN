@@ -840,6 +840,12 @@ MENDS: Final = {
 }
 
 
+def _reasons(record: Mapping[str, Any]) -> list[str]:
+    """Why the audit does not count a record, the first reason first."""
+    first = record.get("excluded_by")
+    return [] if first is None else [first, *record.get("excluded_also", ())]
+
+
 def _would_hold(record: Mapping[str, Any], scenario: Mapping[str, Any]) -> bool:
     return record.get("kind") not in FORM_OF_KIND or _contained(record, scenario) == "true"
 
@@ -851,15 +857,16 @@ def _uncounted(claim: Mapping[str, Any], scenario: Mapping[str, Any]) -> list[di
         {
             "evidence_id": str(e.get("evidence_id")),
             "kind": str(e.get("kind")),
-            "reason": e["excluded_by"],
+            "reasons": why,
         }
         for e in claim.get("evidence", ())
-        if e.get("excluded_by") in MENDS
+        if (why := _reasons(e))
+        and MENDS.keys() >= set(why)  # one reason that cannot be mended is enough
         and e.get("outcome") == "pass"
         and e.get("applicability") != "stale"
         and _would_hold(e, scenario)
         # the values that a test ran would still not cover a range
-        and not (ranged and e["excluded_by"] == "range")
+        and not (ranged and "range" in why)
     ]
 
 
@@ -877,7 +884,7 @@ def _skipped(claim: Mapping[str, Any], scenario: Mapping[str, Any]) -> list[dict
         if e.get("outcome") == "not_run"
         and e.get("applicability") != "stale"
         # who recorded a skip is no matter: it has to run either way
-        and (e.get("counted") or e.get("excluded_by") in MENDS)
+        and MENDS.keys() >= set(_reasons(e))
         and _would_hold(e, scenario)
     ]
     # a test that a run left out has no record, so where it would hold is not known (ADR-0037)
@@ -1207,8 +1214,8 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         against another revision of the code or its test changed: re-run it
         (found on Uncertis, F7, where every gap was of this kind).
     ``mend_record``
-        a passing record of a missing kind holds these scenarios and does not count, for a
-        ``reason`` that can be mended (:data:`MENDS`, ADR-0036): a new test would not help.
+        a passing record of a missing kind holds these scenarios and does not count, for
+        ``reasons`` that can all be mended (:data:`MENDS`, ADR-0036): a new test would not help.
     ``run_skipped``
         the test of a missing kind exists and was skipped, left out of the run or never
         recorded (``tests``, ``why``): run it where what it needs is installed.
@@ -1265,7 +1272,7 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         needs: dict[tuple[str, ...], list[dict[str, Any]]] = {}
         reviews: set[str] = set()
         refresh: dict[str, list[dict[str, Any]]] = {}
-        mend: dict[str, dict[str, list[dict[str, Any]]]] = {}
+        mend: dict[tuple[str, ...], dict[str, list[dict[str, Any]]]] = {}
         idle_tests: dict[tuple[str, ...], list[dict[str, Any]]] = {}
         for r in rows:
             if r["status"] in ("failed", "unknown") or not r["missing"]:
@@ -1278,7 +1285,7 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
                 for evidence_id in stale:
                     refresh.setdefault(evidence_id, []).append(r["scenario"])
                 for e in [] if stale else broken:
-                    ids = mend.setdefault(e["reason"], {})
+                    ids = mend.setdefault(tuple(e["reasons"]), {})
                     ids.setdefault(e["evidence_id"], []).append(r["scenario"])
                 for e in [] if stale or broken else idle:
                     named = tuple(str(e[k] or "") for k in ("evidence_id", "test", "reason"))
@@ -1312,9 +1319,15 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         again: list[tuple[dict[str, Any], dict[str, list[dict[str, Any]]]]] = [
             ({"action": "refresh_stale"}, refresh),
             *(
-                ({"action": "mend_record", "reason": why, "hint": MENDS[why]}, mend[why])
-                for why in MENDS
-                if why in mend
+                (
+                    {
+                        "action": "mend_record",
+                        "reasons": list(why),
+                        "hints": [MENDS[word] for word in why],
+                    },
+                    mend[why],
+                )
+                for why in sorted(mend, key=lambda why: [list(MENDS).index(w) for w in why])
             ),
             (
                 {
