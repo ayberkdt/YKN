@@ -345,8 +345,8 @@
       "authors": "A. Corso, R. J. Moss, M. Koren, R. Lee, M. J. Kochenderfer",
       "url": "https://arxiv.org/pdf/2005.02979",
       "id": "arXiv:2005.02979",
-      "used_in": "ADR-0022 (karşı örnek)",
-      "read": "bölüm 2.3 ve 3.2–3.4, metin çıkarma aracının aktarımından",
+      "used_in": "ADR-0022 (karşı örnek), ADR-0024 (yanlışlama)",
+      "read": "bölüm 2.3, 3.2 ve 3.4 (denklem 3, 5, 16–23), metin çıkarma aracının aktarımından",
       "bytes": null,
       "sha256": null
     },

@@ -558,6 +558,15 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * Knight–Leveson'ın Tablo 1'inden aktarılan sayılarla `z = 100,21` bulundu; makaledeki değer 100,51. Farkın kaynağı bilinmiyor.
 * Tam takım 3.13'te 2748 geçti, 22 atlandı; 3.11'de 2735 geçti, 35 atlandı. `ruff check`, `ruff format --check`, `mypy --strict src` ve `tools/check_blueprint.py` çıkış 0 verdi.
 
+#### V-120 · Yanlışlama koşucusu (ADR-0024) · `verified in scope`
+
+22 Aralık 2026, Linux x86-64, Python 3.13.
+
+* Tek yanlı sınır `N = 100` ve %95 güvende 0,0295; Hoeffding sınırı 0,1358. 59 girdi %5'lik oranı %95 güvenle gösteriyor, 58 girdi göstermiyor.
+* `10⁻⁴` yarıçaplı bir başarısızlık bölgesini 60 rastgele girdi kaçırdı, 140 yönlendirilmiş girdi buldu.
+* `x − x³/6` yaklaşıklığının `[0, 1]` üzerindeki `10⁻³` iddiası bir pytest koşusuyla uçtan uca sınandı: karşı örnek iddiayı `contradicted` yaptı. Kalan marjları silinip `pass` yazılan aynı kayıt `SE4014` aldı ve sayılmadı.
+* Tam takım çıkış 0 verdi: 2781 geçti, 22 atlandı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

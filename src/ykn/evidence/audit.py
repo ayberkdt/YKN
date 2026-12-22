@@ -468,6 +468,7 @@ class _Judged:
     test_change: str | None = None  # why the test module of a run is not the one that ran
     study: dict[str, Any] | None = None  # the recomputed verdict of its verification study
     found: tuple[str, ...] = ()  # dependencies the audit found shared, beside the stated ones
+    failed_at: list[dict[str, Any]] | None = None  # scopes of the counterexamples of a search
 
 
 def _stated(evidence: Evidence) -> tuple[str, ...]:
@@ -558,6 +559,34 @@ def _study_check(
     if evidence.outcome == "pass" and summary["verdict"] != "verified":
         return "SE4014", summary
     return None, summary
+
+
+def _failed_at(evidence: Evidence, data: bytes | None) -> list[dict[str, Any]] | None:
+    """The scopes of the inputs at which a failing ``falsification`` study failed (ADR-0024)."""
+    study = run_study(data) if data is not None and evidence.outcome == "fail" else None
+    if not isinstance(study, Mapping) or study.get("kind") != "falsification":
+        return None
+    stated = evidence.to_dict()["scope"]
+    found = check_study(study)["values"].get("counterexamples") or ()
+    return [
+        {**stated, **{name: {"points": [value]} for name, value in row["point"].items()}}
+        for row in found
+    ] or None
+
+
+def _searched(study: Mapping[str, Any] | None) -> set[str]:
+    """The dimensions a ``falsification`` study drew inputs from."""
+    if study is None or study["kind"] != "falsification":
+        return set()
+    return set(study["values"].get("box") or ())
+
+
+def _worst_place(target: Mapping[str, Any], scopes: Sequence[Mapping[str, Any]]) -> str:
+    """Whether one of several failures lies in ``target``: one that does is enough."""
+    answers = {refutes(target, scope) for scope in scopes}
+    if "true" in answers:
+        return "true"
+    return "unknown" if "unknown" in answers else "false"
 
 
 def _test_change(root: Path, path: str, recorded: str) -> str | None:
@@ -864,6 +893,7 @@ def run_audit(
                 )
                 continue
         study_code, judged.study = _study_check(evidence, data, config.root)
+        judged.failed_at = _failed_at(evidence, data)
         if state.status in ("revoked", "superseded"):
             study_code = None  # withdrawn: its study no longer speaks for the claim
         if study_code is not None:
@@ -982,6 +1012,7 @@ def run_audit(
                         f"the claim names {expected.revision!r}",
                         "SE4006",
                     )
+            searched = _searched(judged.study)
             judged.applicability = applicability(
                 evidence.scope,
                 claim.scope,
@@ -989,8 +1020,15 @@ def run_audit(
                 subject_revision=current,
             )
             lies: str | None = None
+            if (
+                evidence.outcome != "fail"
+                and judged.applicability == "unknown"
+                and searched & set(claim.scope)
+            ):
+                judged.applicability = "out_of_scope"  # drawn inputs cover no stated range
             if evidence.outcome == "fail":
-                lies = refutes(claim.scope, evidence.scope)
+                places: Sequence[Mapping[str, Any]] = judged.failed_at or (evidence.scope,)
+                lies = _worst_place(claim.scope, places)
                 if current is not None and evidence.subject_revision == current:
                     # one failing case in the target refutes the claim (ADR-0022): where a
                     # record failed matters, not whether it covers the target
@@ -1038,6 +1076,8 @@ def run_audit(
                     "applicability": judged.applicability,
                     # for a fail: does the failing case lie in the claim's target? (ADR-0022)
                     "refutes": lies,
+                    # where a search found it failing (ADR-0024); null: only its scope is known
+                    "failed_at": judged.failed_at,
                     # False: one revision is not known, so currency cannot be decided (ADR-0021)
                     "revision_known": evidence.subject_revision is not None and current is not None,
                     "scope": evidence.to_dict()["scope"],

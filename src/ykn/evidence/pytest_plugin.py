@@ -110,6 +110,10 @@ and the audit recomputes the verdict from them
     observe_study("metamorphic", relation="rotating the frame rotates the orbit",
                   cases=[{"expected": e, "observed": o} for e, o in pairs], tolerance=1e-9)
     observe_study("nees", statistic="nees", samples=samples, confidence=0.95)
+    # search a box for an input where the margin is negative (ADR-0024)
+    falsify(lambda e, n: 1e-9 - error(e, n), statement="the error stays below 1e-9",
+            box={"e": [0.0, 0.9], "n": {"integer": [8, 64]}}, trials=300, directed=100,
+            max_failure_rate=0.01, confidence=0.95)
 
 Each writes its numbers, floats as decimal strings, to the run artifact under
 ``study`` and checks at once what the audit will read (``ValueError`` when the
@@ -122,10 +126,11 @@ The plugin does not import pytest: it only defines hook functions, so the
 
 from __future__ import annotations
 
+import math
 import os
 import platform
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -137,6 +142,7 @@ from ykn._core.enums import EvidenceKind
 from ykn._core.errors import EvidenceMismatch, SchemaError
 from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.evidence.attestation import key_from_environ, sign
+from ykn.evidence.falsification import candidates, read_search
 from ykn.evidence.order import check_study, encode, fits
 from ykn.evidence.records import (
     ORACLE_KINDS,
@@ -155,6 +161,7 @@ __all__ = [
     "MARKER",
     "MarkerError",
     "Recorder",
+    "falsify",
     "narrow_scope",
     "narrow_scopes",
     "observe",
@@ -444,6 +451,63 @@ def observe_study(kind: str, **fields: Any) -> None:
     if "kind" in fields:
         raise ValueError("pass the study kind as the first argument, not as a field")
     _study({"kind": kind, **fields})
+
+
+def falsify(
+    margin: Callable[..., Any],
+    *,
+    statement: str,
+    box: Mapping[str, Any],
+    trials: int,
+    max_failure_rate: float,
+    confidence: float,
+    directed: int = 0,
+    seed: int | None = None,
+) -> dict[str, Any]:
+    """Search ``box`` for an input at which ``margin(**input)`` is negative (ADR-0024).
+
+    ``margin`` returns how far the property is from failing: ``tolerance - error``, say. The
+    search is reported as a ``falsification`` study (:mod:`ykn.evidence.falsification`), so
+    the audit draws the same inputs again. A failing input raises :class:`AssertionError`
+    after the whole budget was spent: the failures seen also say how rare they are. Without
+    one the computed values are returned. A margin that is not finite is a failure, plus
+    infinity excepted.
+    """
+    study: dict[str, Any] = {
+        "kind": "falsification",
+        "statement": statement,
+        "box": dict(box),
+        "trials": trials,
+        "directed": directed,
+        "max_failure_rate": max_failure_rate,
+        "confidence": confidence,
+    }
+    if seed is not None:
+        study["seed"] = seed
+    plan = read_search(encode(study))
+    search = candidates(plan.box, plan.seed, plan.trials, plan.directed)
+    margins: list[float | None] = []
+    point = next(search)
+    stated = {name for mark in (_RUNNING[-1].marks if _RUNNING else ()) for name in mark.scope}
+    for name in sorted(stated & point.keys()):
+        # the test ran drawn values, not the listed ones: the record must not claim those
+        observe(name, point[name] if isinstance(point[name], int) else repr(point[name]))
+    while True:
+        found = float(margin(**point))
+        if found == math.inf:
+            found = sys.float_info.max
+        margins.append(found if math.isfinite(found) else None)
+        try:
+            point = search.send(margins[-1])
+        except StopIteration:
+            break
+    study["margins"] = margins
+    _study(study)
+    judged = check_study(encode(study))
+    if any(m is None or m < 0.0 for m in margins):
+        raise AssertionError(judged["reasons"][0])
+    values: dict[str, Any] = judged["values"]
+    return values
 
 
 def _listed(constraint: Any) -> str | None:

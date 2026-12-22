@@ -1497,6 +1497,16 @@ def _cmd_verification_coverage(args: argparse.Namespace) -> _Reply:
         )
         if forms:
             lines.append(f"  covered by: {', '.join(forms)}")
+        for looked in claim["searches"]:
+            tried = f"{looked['trials']} random and {looked['directed']} directed input(s)"
+            if looked["outcome"] == "fail":
+                lines.append(f"  search of {tried}: fails in {looked['failures']} random")
+            else:
+                rate, level = float(looked["failure_rate_upper"]), float(looked["confidence"])
+                lines.append(f"  search of {tried}: no failure found")
+                lines.append(
+                    f"    failure rate in its box <= {rate:.2g} at {level:g}; not coverage"
+                )
         for name in (claim.get("rests_on") or {}).get("unaccepted") or ():
             lines.append(f"  no record would show an error in {name} (shared with the oracle)")
         vv = claim["vv"]

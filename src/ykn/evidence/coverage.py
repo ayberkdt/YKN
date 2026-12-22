@@ -150,19 +150,69 @@ def scenarios(target: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [dict(combo) for combo in itertools.product(*axes)]
 
 
+def _box(record: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The box a ``falsification`` study of the record drew its inputs from (ADR-0024)."""
+    found = record.get("study")
+    if not isinstance(found, Mapping) or found.get("kind") != "falsification":
+        return {}
+    box = (found.get("values") or {}).get("box")
+    return box if isinstance(box, Mapping) else {}
+
+
 def _contained(record: Mapping[str, Any], scenario: Mapping[str, Any]) -> str:
     try:
-        return contains(record.get("scope") or {}, scenario)
+        verdict = contains(record.get("scope") or {}, scenario)
     except ValueError:
         return "unknown"
+    # inputs drawn at random are not the values a scenario lists, and cover no range of them
+    return "false" if verdict == "unknown" and _box(record).keys() & scenario.keys() else verdict
+
+
+def _searches(records: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """What the counted searches of a claim looked at and found (ADR-0024): never coverage."""
+    out = []
+    for record in records:
+        if not _box(record):
+            continue
+        values = record["study"]["values"]
+        out.append(
+            {
+                "evidence_id": str(record.get("evidence_id")),
+                "outcome": record.get("outcome"),
+                "verdict": record["study"].get("verdict"),
+                **{
+                    name: values.get(name)
+                    for name in (
+                        "statement",
+                        "box",
+                        "trials",
+                        "directed",
+                        "failures",
+                        "failure_rate_upper",
+                        "confidence",
+                        "min_margin",
+                        "at",
+                    )
+                },
+            }
+        )
+    return sorted(out, key=lambda row: row["evidence_id"])
 
 
 def _failure_lies(record: Mapping[str, Any], scenario: Mapping[str, Any]) -> str:
-    """Whether the failing case of a failing ``record`` lies in the scenario (ADR-0022)."""
-    try:
-        return refutes(scenario, record.get("scope") or {})
-    except ValueError:
-        return "unknown"
+    """Whether the failing case of a failing ``record`` lies in the scenario (ADR-0022).
+
+    A search knows where it failed (``failed_at``, ADR-0024): one such input is enough.
+    """
+    answers = set()
+    for scope in record.get("failed_at") or [record.get("scope") or {}]:
+        try:
+            answers.add(refutes(scenario, scope))
+        except ValueError:
+            answers.add("unknown")
+    if "true" in answers:
+        return "true"
+    return "unknown" if "unknown" in answers else "false"
 
 
 def _usable(claim: Mapping[str, Any]) -> list[Mapping[str, Any]]:
@@ -767,6 +817,11 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
         "counts": counts,
         "region_free": region_free,
         "considered": len(regional),
+        "searches": _searches(
+            e
+            for e in claim.get("evidence", ())
+            if e.get("counted") and e.get("applicability") != "stale"
+        ),
         "rests_on": claim.get("rests_on"),
         "vv": vv_level(claim),
         "assurance": assurance_profile(claim),

@@ -90,6 +90,8 @@ quantity, not how small it must be, unless noted. Sources and how far each was r
                   at ``confidence`` over ``|limit|`` is at most ``error_bound``.
 ``diversity``     how often implementations fail on the same input
                   (:mod:`ykn.evidence.diversity`, ADR-0023).
+``falsification`` a search of a box for a counterexample, its inputs drawn again by the audit
+                  (:mod:`ykn.evidence.falsification`, ADR-0024).
 
 Pure and standard-library only.
 """
@@ -108,6 +110,7 @@ from statistics import NormalDist
 from typing import Any, Final
 
 from ykn.evidence.diversity import judge_diversity
+from ykn.evidence.falsification import judge_falsification
 from ykn.evidence.studybase import (
     ASSUMPTIONS,
     BISECTIONS,
@@ -997,6 +1000,7 @@ JUDGES: Final[dict[str, Judge]] = {
     "validation_set": _judge_validation_set,
     "gauss_richardson": _judge_gauss_richardson,
     "diversity": judge_diversity,
+    "falsification": judge_falsification,
 }
 #: The study kinds dispatched from here.
 STUDY_KINDS: Final = tuple(JUDGES)
@@ -1029,6 +1033,7 @@ FITS: Final[dict[str, tuple[tuple[frozenset[str], frozenset[str] | None], ...]]]
     "validation_set": ((_MEASURED, frozenset({"experimental"})),),
     "gauss_richardson": ((frozenset({"convergence_study"}), _ANY),),
     "diversity": ((_NUMERIC, _ANY),),
+    "falsification": ((_NUMERIC, _ANY),),
 }
 
 
