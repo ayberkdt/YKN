@@ -4,6 +4,7 @@
 
 ### Gerçek projede deneme ve açık kalan noktalar (22 Aralık 2026, gece)
 
+- **Güvence vakası GSN standardına uyuyor** ([ADR-0030](decisions/ADR-0030-assurance-case.md)). Standardın metni bir stratejiyi yalnızca hedefle destekliyor; vaka ise kayıtları doğrudan stratejiye bağlıyordu, çünkü kuralları daha gevşek olan gsn2x'ten alınmıştı. Araya her kanıt türü için bir alt hedef girdi. Eksik kanıt artık geliştirilmemiş bir iddia cümlesi olarak duruyor ve her açık nokta ilgili iddianın kimliğini taşıyor.
 - **Bütün proje çıktısı okunur kaldı.** Uncertis'te `verification coverage` 55.509, `matrix` 9.252, `case` 101.643 satır basıyordu. Bir iddia adı verilmeden 2.000 satırı aşan çıktı yerine artık iddia, boşluk ve satır sayısı ile nasıl daraltılacağı yazılıyor. `--claim`, `--about`, `--output` ve `--json` her şeyi vermeyi sürdürüyor.
 - **Demo güncel.** `examples/demo` defterinin çıktıları 13 Aralık'tan kalmıştı; bugünkü sürümle yeniden koşturuldu. README'deki ve defterdeki `verification coverage` çıktısını bir test artık komutun yazdığıyla karşılaştırıyor.
 - **Düzeltme: dağıtımdaki derlenmiş dosyalar.** Wheel, derleme makinesinin yollarını taşıyan 99 `.pyc` dosyasıyla çıkıyordu; `sdist` de geliştiricinin ağacındaki `resources/__pycache__` dizinini alıyordu. İkisi de artık yalnızca kaynak taşıyor (wheel 1,7 MB yerine 0,6 MB) ve `tools/check_install.py` derlenmiş dosyalı bir arşivi reddediyor.

@@ -19,7 +19,10 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "Yedinci tur
 | Bloomfield ve Rushby, Assurance 2.0, arXiv:2004.10474 | Şüphe (defeater) ve karşı vaka bölümleri; metin çıkarma aracının aktarımından | Şüphelerin bir tehlike günlüğü gibi kaydedilip çözülmesi; doğrulama yanlılığına karşı karşı kanıt aramak |
 | Bloomfield ve Rushby, Assessing Confidence with Assurance 2.0, arXiv:2205.04522 | Bölüm 1.3, 1.4, 2.1 ve 2.1.1; aktarım | Çözülmemiş şüphe varken üst iddianın doğru sayılmaması; kalan riskin ayrıca belirtilmesi |
 | gsn2x belgeleri ve doğrulama kodu (GitHub, 9effad8) | `doc/src/checks.md`, `doc/src/yaml_syntax.md`, `doc/src/ext_dialectic.md`, `src/gsn/validation.rs`, `src/gsn/check.rs`; özgün metin | GSN öğeleri, aralarında izin verilen bağlar, karşı hedef |
-| GSN Community Standard, sürüm 3 | açılmadı (yayımcı otomatik erişimi kapatmış) | Öğelerin tanımı gsn2x belgelerinden alındı |
+| GSN Community Standard, sürüm 1 (2011) | Bölüm 1.2.4, 1.2.5, 1.3 ve 1.4; aktarım | Öğelerin tanımı ve izin verilen bağların listesi |
+| Hawkins ve Kelly, A Software Safety Argument Pattern Catalogue | Ek A.1, s. 29; sayfanın kendisi | Hedeflerin alt iddialara bölünüp en sonda kanıta bağlanması |
+| Astah System Safety el kitabı | "Model Elements in GSN" sayfası; sayfanın kendisi | Aynı bağ listesinin bir aracın belgesindeki karşılığı |
+| GSN Community Standard, sürüm 3 | açılmadı (yayımcı otomatik erişimi kapatmış) | – |
 
 ## Karar
 
@@ -37,7 +40,9 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "Yedinci tur
 
 2. **Kapsamsız açık şüphe her yerde geçerlidir.** Böyle bir şüphesi olan iddia, sınanmış bir noktada bile `established_here` olmaz. Aynı kural eksik olduğu bilinen günlük için de uygulanır ([ADR-0028](ADR-0028-log-checkpoints.md)). Okunamayan bir şüphe dosyası açık şüphe içeriyor olabilir; bu durumda hiçbir iddia `supported` olmaz.
 
-3. **Güvence vakası.** `ykn verification case [--about ID] [--output DOSYA]` denetim raporundan GSN öğeleriyle bir gerekçe üretir: hedef (iddia ya da bileşim), strateji (gereksinim ya da varsay–güvence toplamı), çözüm (sayılan geçen kayıtlar), bağlam (kapsam, sürüm, hiçbir kaydın göstermediği güvence boyutları), varsayım (yöntem koşulları, oracle ile paylaşılan bağımlılık, eşitsizliğin iddiayı doğru aktardığı) ve karşı hedef (kalan kayıt, `conditional` hüküm, ortak neden, eksik günlük, şüphe).
+3. **Güvence vakası.** `ykn verification case [--about ID] [--output DOSYA]` denetim raporundan GSN öğeleriyle bir gerekçe üretir: hedef (iddia ya da bileşim), strateji (gereksinim ya da varsay–güvence toplamı), stratejinin altında her kanıt türü için bir alt hedef, çözüm (o türden sayılan geçen kayıtlar), bağlam (kapsam, sürüm, hiçbir kaydın göstermediği güvence boyutları), varsayım (yöntem koşulları, oracle ile paylaşılan bağımlılık, eşitsizliğin iddiayı doğru aktardığı) ve karşı hedef (kalan kayıt, `conditional` hüküm, ortak neden, eksik günlük, şüphe).
+
+    Bağlar okunan kaynakların en darına uyar. Standardın birinci sürümünde bir strateji yalnızca hedefle desteklenir, kanıta bağlanan her zaman bir hedeftir (bölüm 1.2.5). gsn2x stratejiden doğrudan çözüme bağı da kabul eder. 23 Aralık 2026'ya kadar vaka bu ikinci yapıyı kullanıyordu; kanıt türü başına alt hedef o gün eklendi. Eksik kanıt da artık bir iddia cümlesiyle, geliştirilmemiş alt hedef olarak yazılır: "bu iddia hedefinin tamamında `code_test` ile gösterilmiştir". Neyin eksik olduğunu açık noktalar listesi söyler ve her açık nokta ilgili iddianın kimliğini taşır.
 
 4. **Vaka görünümdür.** Yeni hüküm vermez ve kanıt eklemez. Başında açık kalan noktalar, ardından bir kişinin bilerek açık bıraktığı şüpheler ve denetimin bakmadıkları gelir. Desteklenmeyen her iddianın vakasında en az bir açık nokta bulunur. Tek bir güven puanı üretilmez.
 
@@ -52,7 +57,8 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "Yedinci tur
 
 ## Kapsam dışı ve açık kalanlar (`pending`)
 
-- Üretilen dosya gsn2x ile çalıştırılmadı (`not validated`). Belgelenmiş kuralları (V01–V06, V10, V12, C01–C04, C08, C13, C14) testlerde yeniden yazılan bir denetleyiciyle sınandı.
+- Üretilen dosya gsn2x ile çalıştırılmadı (`not validated`). Belgelenmiş kuralları (V01–V06, V10, V12, C01–C04, C08, C13, C14) testlerde yeniden yazılan bir denetleyiciyle sınandı; denetleyici bağlarda gsn2x'in listesini değil standardın daha dar listesini uygular.
+- Karşı hedef ve karşı çözüm standardın üçüncü sürümündeki bir genişletmedir. Bu sürüm açılmadığı için kuralları yalnızca gsn2x belgelerinden bilinir.
 - GSN'in modüler ve kalıp genişletmeleri kullanılmaz.
 - Vakanın bir jüri ya da hakemle denenmesi.
 

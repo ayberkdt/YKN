@@ -8,7 +8,7 @@ The case is a view of the report. It adds no evidence and judges nothing again; 
 the audit found into the order in which a reader asks for it:
 
 * what is claimed, where, and for which revision;
-* which records support it, and which required kind of evidence is missing;
+* which records support it, by the kind of evidence, and which required kind is missing;
 * what it assumes: the conditions of the method, what the oracle shares with the tested code,
   that an inequality of a composition says what the claim says;
 * what nobody showed: the assurance dimensions (ADR-0021) no record covers over the target;
@@ -17,6 +17,11 @@ the audit found into the order in which a reader asks for it:
 
 ``open`` lists what a reader still has to deal with and ``standing`` the doubts a person has
 left standing. There is no confidence score.
+
+The links are the ones that the text of the GSN Community Standard lists (version 1, section
+1.2.5): a goal rests on goals, strategies and solutions, a strategy on goals only. Between the
+strategy of a claim and its records there is therefore one goal for each kind of evidence. The
+gsn2x tool also takes a strategy that rests on solutions; this case never needs it.
 
 :func:`to_gsn` gives the element map of the gsn2x tool. It is written as JSON, which is YAML
 1.2 as well.
@@ -31,7 +36,7 @@ from ykn.evidence.composition import scope_text
 from ykn.evidence.coverage import scoped_assurance
 from ykn.evidence.doubts import UNSETTLED
 from ykn.evidence.scope import scenario_text
-from ykn.evidence.support import PARTIAL
+from ykn.evidence.support import PARTIAL, leaf_kinds
 from ykn.reporting.markdown import md_escape
 
 __all__ = ["CASE_SCHEMA", "UnknownSubject", "build_case", "case_markdown", "to_gsn"]
@@ -94,10 +99,11 @@ class _Case:
             self.open.append({"element": name, "about": target, "text": text})
         return name
 
-    def missing(self, parent: str, text: str) -> None:
-        name = self.add("Goal", text, undeveloped=True)
-        self.link(parent, "supported_by", name)
-        self.open.append({"element": name, "about": parent, "text": text})
+    def missing(self, plan: str, about: str, claimed: str, found: str) -> None:
+        """A goal under ``plan`` that nothing supports yet; ``found`` says what is there."""
+        name = self.add("Goal", claimed, undeveloped=True)
+        self.link(plan, "supported_by", name)
+        self.open.append({"element": name, "about": about, "text": found})
 
     # --- claims -------------------------------------------------------------------------------
 
@@ -123,6 +129,7 @@ class _Case:
             )
         plan = self.add("Strategy", how)
         self.link(goal, "supported_by", plan)
+        backing: dict[str, list[Mapping[str, Any]]] = {}
         for record in row["evidence"]:
             if not record["counted"]:
                 continue
@@ -130,9 +137,17 @@ class _Case:
                 if record["applicability"] in ("applicable", "unknown"):
                     self._failure(goal, record)
             elif record["supports"]:
-                self._solution(plan, record)
-        for line in row["required_evidence"]:
-            self.missing(plan, f"Evidence is missing: {line}")
+                backing.setdefault(record["kind"], []).append(record)
+        asked = leaf_kinds(row["requirement"])
+        for kind, records in sorted(backing.items()):
+            whole = any(record["applicability"] != PARTIAL for record in records)
+            shown = self.add("Goal", _kind_text(claim_id, kind, kind in asked, whole))
+            self.link(plan, "supported_by", shown)
+            for record in records:
+                self._solution(shown, record)
+        for line in dict.fromkeys(row["required_evidence"]):
+            claimed = _kind_text(claim_id, line.partition(":")[0], True, True)
+            self.missing(plan, goal, claimed, f"Evidence is missing: {line}")
         for name in row["rests_on"]["unaccepted"]:
             self.against(goal, f"An error in {name} would show in no record that counts")
         for why in row["held"]:
@@ -174,18 +189,19 @@ class _Case:
                 text += " (accepted by the project)"
             self.link(goal, "in_context_of", self.shared("Assumption", text))
 
-    def _solution(self, plan: str, record: Mapping[str, Any]) -> None:
+    def _solution(self, shown: str, record: Mapping[str, Any]) -> None:
         study = record["study"]
-        text = f"{record['evidence_id']}: {record['kind']} passed, {record['effective_trust']}"
+        text = f"Record {record['evidence_id']}: passing {record['kind']}"
         if record["applicability"] == PARTIAL:
             held = ", ".join(
                 f"{name} within {scope_text(c)}" for name, c in sorted(record["scope"].items())
             )
-            text += f", for {held}"
+            text += f" for {held}"
+        text += f", {record['effective_trust']}"
         if study is not None:
-            text += f"; its {study['kind']} study is {study['verdict']}"
+            text += f", with a {study['kind']} study ({study['verdict']})"
         name = self.add("Solution", text, about=record["evidence_id"])
-        self.link(plan, "supported_by", name)
+        self.link(shown, "supported_by", name)
         if study is not None and study["verdict"] == "conditional":
             self.against(name, "Its numbers pass, but: " + "; ".join(study["reasons"]))
         for reason in record["disputed"]:
@@ -240,14 +256,14 @@ class _Case:
         for shown in row["guarantee"]:
             for bound in shown["bounds"]:
                 parts = " + ".join(f"{s['times']} x ({s['of']})" for s in bound["from"])
-                text = f"{bound['bound']} = {parts}" if parts else bound["bound"]
+                text = f"{bound['bound']} follows from {parts}" if parts else bound["bound"]
                 self.link(plan, "in_context_of", self.shared("Justification", text))
         for part in row["components"]:
             claim_id = part["claim_id"]
             if claim_id in self.claims:
                 self.link(plan, "supported_by", self.claim(claim_id))
             else:
-                self.missing(plan, f"No claim {claim_id} is known")
+                self.missing(plan, goal, f"{claim_id} holds", f"No claim {claim_id} is known")
             reading = f"{claim_id} says: {'; '.join(part['guarantee'])}"
             self.link(plan, "in_context_of", self.shared("Assumption", reading))
             if part["silent_on"]:
@@ -260,6 +276,12 @@ class _Case:
                 self.against(goal, reason)
         self._doubts(goal, row["doubts"])
         return goal
+
+
+def _kind_text(claim_id: str, kind: str, asked: bool, whole: bool) -> str:
+    what = kind if asked else f"{kind}, which its requirement does not ask for,"
+    where = "over its whole target" if whole else "over parts of its target"
+    return f"{claim_id} is shown by {what} {where}"
 
 
 def _requirement_text(requirement: Mapping[str, Any]) -> str:
@@ -342,6 +364,15 @@ def case_markdown(case: Mapping[str, Any]) -> str:
         shown = f" [{', '.join(marks)}]" if marks else ""
         return f"**{name}**{shown} {md_escape(element['text'], _TEXT)}"
 
+    def points(listed: Sequence[Mapping[str, str]]) -> list[str]:
+        out = []
+        for point in listed:
+            subject = elements[point["about"]].get("about")
+            place = point["about"] + (f", {md_escape(str(subject), _TEXT)}" if subject else "")
+            text = md_escape(point["text"], _TEXT)
+            out.append(f"- **{point['element']}** (about {place}): {text}")
+        return out
+
     lines = [
         "# Assurance case",
         "",
@@ -353,16 +384,10 @@ def case_markdown(case: Mapping[str, Any]) -> str:
         f"## Open points ({len(case['open'])})",
         "",
     ]
-    lines += [
-        f"- **{p['element']}** (about {p['about']}): {md_escape(p['text'], _TEXT)}"
-        for p in case["open"]
-    ] or ["None of the points the audit looks at is open."]
+    lines += points(case["open"]) or ["None of the points the audit looks at is open."]
     if case["standing"]:
         lines += ["", f"## Doubts left standing ({len(case['standing'])})", ""]
-        lines += [
-            f"- **{p['element']}** (about {p['about']}): {md_escape(p['text'], _TEXT)}"
-            for p in case["standing"]
-        ]
+        lines += points(case["standing"])
     if case["notes"]:
         lines += ["", "What the audit did not check:", ""]
         lines += [f"- {md_escape(note, _TEXT)}" for note in case["notes"]]

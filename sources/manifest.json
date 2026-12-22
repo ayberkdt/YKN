@@ -601,6 +601,42 @@
       "read": "bölüm 2.1, 3.1, 4.1 ve 4.2, metin çıkarma aracının aktarımından",
       "bytes": null,
       "sha256": null
+    },
+    {
+      "key": "gsn-2011-community-standard-v1",
+      "file": "pdf/gsn-2011-community-standard-v1.pdf",
+      "title": "GSN Community Standard, Version 1",
+      "authors": "GSN User Community (Origin Consulting)",
+      "url": "https://www.faa.gov/about/office_org/headquarters_offices/ang/redac/redac-sas-201503-gsn-community-standard-v1.pdf",
+      "id": "sürüm 1, Kasım 2011",
+      "used_in": "ADR-0030 (vakada izin verilen bağlar)",
+      "read": "bölüm 1.2.4, 1.2.5, 1.3 ve 1.4, metin çıkarma aracının saklı kopyasından; adres 23 Aralık 2026'da 404 veriyordu",
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "key": "hawkins-kelly-pattern-catalogue",
+      "file": "pdf/hawkins-kelly-pattern-catalogue.pdf",
+      "title": "A Software Safety Argument Pattern Catalogue",
+      "authors": "R. Hawkins, T. Kelly",
+      "url": "https://www-users.york.ac.uk/~rdh2/papers/patternCatalogue.pdf",
+      "id": "York Üniversitesi, bilgisayar bilimleri raporu",
+      "used_in": "ADR-0030 (hedeflerin kanıta bağlanması)",
+      "read": "Ek A.1, s. 29, sayfa görüntüsünden",
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "key": "astah-gsn-elements",
+      "file": "text/astah-gsn-elements.txt",
+      "title": "Model Elements in GSN (Astah System Safety & SysML Manual)",
+      "authors": "Change Vision, Inc.",
+      "url": "https://astah.net/manual/sysml-and-system-safety/reference/gsn_related_function/gsn_basic_element.html",
+      "id": "23 Aralık 2026'daki sayfa",
+      "used_in": "ADR-0030 (vakada izin verilen bağlar)",
+      "read": "tamamı, sayfanın kendisinden",
+      "bytes": null,
+      "sha256": null
     }
   ]
 }

@@ -2,6 +2,8 @@
 
 The case is checked against the validation rules that gsn2x documents (``doc/src/checks.md``
 and ``src/gsn/validation.rs``, commit 9effad8), written again here. The tool itself was not run.
+Where the GSN Community Standard (version 1, section 1.2.5) lists fewer links than gsn2x takes,
+the shorter list is used: a strategy rests on goals only.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from ykn.evidence.store import EvidenceLog
 from ykn.evidence.subject import subject_revision
 from ykn.evidence.worktree import WorkTreeState
 from ykn.reporting.case import UnknownSubject, build_case, case_markdown, to_gsn
+from ykn.reporting.markdown import md_escape
 
 CLEAN = WorkTreeState("clean", (), "0" * 40, None)
 FIELD, ORBIT, WHOLE = "lunar.field#accuracy", "lunar.orbit#growth", "lunar.position"
@@ -307,7 +310,7 @@ def test_a_doubt_that_cannot_be_read_may_be_an_open_one(project: Path) -> None:
 
 
 def _check_gsn(nodes: dict[str, dict[str, Any]]) -> None:
-    """The rules V01-V06, V10, V12 and C01-C04, C08, C13, C14 of gsn2x."""
+    """The rules V01-V06, V10, V12 and C01-C04, C08, C13, C14 of gsn2x, links as in the standard."""
     prefixes = ("CG", "G", "CSn", "Sn", "S", "C", "A", "J")  # as gsn2x tries them
 
     def kind(name: str) -> str:
@@ -315,8 +318,8 @@ def _check_gsn(nodes: dict[str, dict[str, Any]]) -> None:
 
     allowed = {
         "supportedBy": {
-            "G": {"G", "CG", "Sn", "CSn", "S"},
-            "S": {"G", "CG", "Sn", "CSn", "S"},
+            "G": {"G", "S", "Sn"},
+            "S": {"G"},
             "CG": {"CG", "CSn"},
         },
         "inContextOf": {"G": {"J", "A", "C"}, "S": {"J", "A", "C"}},
@@ -378,7 +381,9 @@ def test_a_case_with_nothing_open(project: Path) -> None:
     )
     assert f"{ORBIT} says: dr - 0.5*da <= 0.2" in assumed
     assert f"altitude does not matter to {ORBIT}" in assumed
-    assert any(t.startswith("dr <= 0.7 = 0.5 x (") for t in _texts(case, "Justification"))
+    assert any(
+        t.startswith("dr <= 0.7 follows from 0.5 x (") for t in _texts(case, "Justification")
+    )
     lines = case_markdown(case).splitlines()
     assert "None of the points the audit looks at is open." in lines
     assert f"commit {'0' * 40} (work tree clean)" in lines[2]
@@ -391,12 +396,27 @@ def test_a_case_with_nothing_open(project: Path) -> None:
     depth = {
         n: len(x) - len(x.lstrip())
         for x in lines
-        for n in ("G1", "S1", "G2", "S2", "Sn1")
+        for n in ("G1", "S1", "G2", "S2", "G3", "Sn1")
         if f"- **{n}**" in x
     }
-    assert depth == {"G1": 0, "S1": 2, "G2": 4, "S2": 6, "Sn1": 8}
+    assert depth == {"G1": 0, "S1": 2, "G2": 4, "S2": 6, "G3": 8, "Sn1": 10}
     asked = "certified_numeric_bound and (code_test or benchmark)"
     assert f"By the evidence its requirement asks for: ({asked})" in _texts(case, "Strategy")
+    by_kind = {
+        e["text"]: [case["elements"][_place(case, name)]["about"] for name in e["supported_by"]]
+        for e in case["elements"]
+        if e["type"] == "Goal" and "about" not in e
+    }
+    assert by_kind == {
+        f"{FIELD} is shown by certified_numeric_bound over its whole target": [field],
+        f"{ORBIT} is shown by certified_numeric_bound over its whole target": [bound],
+        f"{ORBIT} is shown by code_test over its whole target": [test],
+    }
+    assert f"Record {test}: passing code_test, self_declared" in _texts(case, "Solution")
+
+
+def _place(case: dict[str, Any], name: str) -> int:
+    return next(i for i, e in enumerate(case["elements"]) if e["id"] == name)
 
 
 def test_what_speaks_against_a_claim_is_in_its_case(project: Path) -> None:
@@ -425,9 +445,24 @@ def test_what_speaks_against_a_claim_is_in_its_case(project: Path) -> None:
     text = case_markdown(case)
     assert "## Open points (3)" in text
     assert "## Doubts left standing (1)" in text
+    # a point names the claim or composition it is about, not only an element of the argument
+    about = {e["id"]: e.get("about") for e in case["elements"]}
+    listed = [line for line in text.splitlines() if " (about " in line]
+    assert len(listed) == len(case["open"]) + len(case["standing"])
+    for line, point in zip(listed, [*case["open"], *case["standing"]], strict=True):
+        subject = md_escape(str(about[point["about"]]), 100)
+        assert line.startswith(f"- **{point['element']}** (about {point['about']}, {subject}): ")
     root = next(line for line in text.splitlines() if line.startswith("- **G1**"))
     assert "[open]" in root
-    assert any(line.startswith("  - _against it_ **CG") for line in text.splitlines())
+    indent = {
+        name: len(line) - len(line.lstrip())
+        for line in text[text.index("## Argument") :].splitlines()
+        for name in about
+        if line.lstrip().startswith((f"- **{name}**", f"- _against it_ **{name}**"))
+    }
+    challenged = {e["id"]: e["challenges"] for e in case["elements"] if "challenges" in e}
+    assert challenged
+    assert all(indent[name] == indent[target] + 2 for name, target in challenged.items())
     assert "<b>" not in text  # text of the project is escaped
     assert "\\| \\*holds\\* &lt;b&gt;" in text
 
@@ -475,9 +510,60 @@ def test_missing_evidence_is_an_undeveloped_goal(project: Path) -> None:
     _record(project, ORBIT, "certified_numeric_bound")
     case = build_case(_report(project), [ORBIT])
     _check_gsn(to_gsn(case))
-    missing = [e["text"] for e in case["elements"] if e.get("undeveloped") and e["type"] == "Goal"]
-    assert any("code_test" in text for text in missing)
-    assert len(missing) == len(case["open"])
+    missing = {e["id"]: e["text"] for e in case["elements"] if e.get("undeveloped")}
+    assert set(missing.values()) == {
+        f"{ORBIT} is shown by code_test over its whole target",
+        f"{ORBIT} is shown by benchmark over its whole target",
+    }
+    assert {(p["element"], p["about"], p["text"]) for p in case["open"]} == {
+        (name, case["root"], f"Evidence is missing: {text.split()[4]}: missing")
+        for name, text in missing.items()
+    }
+
+
+def test_evidence_that_was_not_asked_for_and_parts_are_said(project: Path) -> None:
+    _supported(project)
+    report = _report(project)
+    row = next(c for c in report["claims"] if c["claim_id"] == ORBIT)
+    row["requirement"] = {"all_of": [{"kind": "certified_numeric_bound"}]}
+    row["joined"] = {"parts": 2}
+    bound, test = (r for r in row["evidence"] if r["supports"])
+    if bound["kind"] != "certified_numeric_bound":
+        bound, test = test, bound
+    bound["applicability"] = "partial"
+    case = build_case(report, [ORBIT])
+    _check_gsn(to_gsn(case))
+    (plan,) = _texts(case, "Strategy")
+    assert plan == (
+        "By the evidence its requirement asks for: certified_numeric_bound. No record holds the "
+        "whole target: each of its 2 parts is shown by the records that hold it"
+    )
+    texts = _texts(case, "Goal")
+    assert f"{ORBIT} is shown by certified_numeric_bound over parts of its target" in texts
+    unasked = "code_test, which its requirement does not ask for,"
+    assert f"{ORBIT} is shown by {unasked} over its whole target" in texts
+    assert any(
+        t.startswith(f"Record {bound['evidence_id']}: passing certified_numeric_bound for da")
+        for t in _texts(case, "Solution")
+    )
+    second = json.loads(json.dumps(bound))
+    second["applicability"] = "applicable"
+    row["evidence"].append(second)
+    texts = _texts(build_case(report, [ORBIT]), "Goal")
+    assert f"{ORBIT} is shown by certified_numeric_bound over its whole target" in texts
+
+
+def test_a_part_without_a_claim_is_an_undeveloped_goal(project: Path) -> None:
+    _supported(project)
+    report = _report(project)
+    report["claims"] = [c for c in report["claims"] if c["claim_id"] != ORBIT]
+    case = build_case(report, [WHOLE])
+    _check_gsn(to_gsn(case))
+    (lost,) = [e for e in case["elements"] if e.get("undeveloped")]
+    assert lost["text"] == f"{ORBIT} holds"
+    assert {"element": lost["id"], "about": "G1", "text": f"No claim {ORBIT} is known"} in case[
+        "open"
+    ]
 
 
 def test_a_settled_doubt_is_defeated_by_its_answer(project: Path) -> None:
