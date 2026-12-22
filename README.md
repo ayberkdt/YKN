@@ -277,7 +277,7 @@ The design documents are currently written in Turkish. Identifiers, field names,
 | [research/02_experiments.md](research/02_experiments.md) | Experiments E1–E5 |
 | [research/03_paper.md](research/03_paper.md) | Publication targets and claim register |
 | [research/04_literature_2026-12.md](research/04_literature_2026-12.md) | December 2026 survey: what worked and what did not in provenance, verification and agent tools; what YKN took from it |
-| [sources/README.md](sources/README.md) | Local archive of the cited sources: manifest with URL, sections read and SHA-256; the PDFs stay out of the repository (`python tools/sources.py verify`) |
+| [sources/README.md](sources/README.md) | Local archive of the cited sources: manifest with URL, sections read and SHA-256; the files stay out of the repository (`python tools/sources.py verify`) |
 | [research/05_blind_experiment_protocol.md](research/05_blind_experiment_protocol.md) | Protocol for a paired, repeated, blind study with at least 100 new questions (not run) |
 | [research/06_assurance_baseline_2026-12.md](research/06_assurance_baseline_2026-12.md) | Baseline review of the Scientific Assurance Roadmap package (SA-WP00–SA-WP10) against commit 76004f8 |
 | [adoption/01_migration.md](adoption/01_migration.md) | Migrating an existing library |

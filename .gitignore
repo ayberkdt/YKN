@@ -46,3 +46,4 @@ Thumbs.db
 
 # Kaynak arşivi: PDF'ler yerel kalır (yeniden dağıtım hakları denetlenmedi); liste sources/manifest.json
 sources/pdf/
+sources/text/

@@ -337,6 +337,18 @@
       "read": "bölüm 5.2.1–5.2.5, denklem 13–16 (basılı s. 21–23)",
       "bytes": 1888806,
       "sha256": "41bbf068fbc0d7986c98691b2d1af6680cb3044f6a1a89b3560933ed9ef9626c"
+    },
+    {
+      "key": "corso-2021-black-box-validation",
+      "file": "pdf/corso-2021-black-box-validation.pdf",
+      "title": "A Survey of Algorithms for Black-Box Safety Validation of Cyber-Physical Systems",
+      "authors": "A. Corso, R. J. Moss, M. Koren, R. Lee, M. J. Kochenderfer",
+      "url": "https://arxiv.org/pdf/2005.02979",
+      "id": "arXiv:2005.02979",
+      "used_in": "ADR-0022 (karşı örnek)",
+      "read": "bölüm 2.3 ve 3.2–3.4, metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
     }
   ]
 }
