@@ -734,6 +734,10 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 
 `tests/integration/test_run_manifests.py` bunlara bölünmüş takımı, silinen testi, değiştirilen bildirimi, kontrol noktasını ve tasdiki ekler. `pytest-xdist` ile elle bir deneme yapıldı (iki işçi, 13 test): `-m "not slow"` koşusundan sonra dışarıda kalan test `SE4024` aldı, bütün takım koşunca tanı kalktı.
 
+#### V-138 · Şüphenin kapsamı (ADR-0030) · `verified in scope`
+
+23 Aralık 2026, Python 3.13. `tests/unit/test_doubts.py`: kapsamı hedefle kesişen, kesişmeyen ve karşılaştırılamayan şüphe; karara bağlanmış şüphe kapsamından etkilenmez. `tests/integration/test_case_command.py`: 150–200 km hakkındaki açık şüphe 50 km'deki cümleye izin verir, 150 ve 170 km'dekine vermez; hedefin dışındaki şüphe iddiayı tutmaz.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

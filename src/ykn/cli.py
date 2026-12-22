@@ -221,6 +221,7 @@ from ykn.evidence.mutation import OPERATORS as MUTATION_OPERATORS
 from ykn.evidence.mutation import mutants as make_mutants
 from ykn.evidence.regions import region_text
 from ykn.evidence.runs import unrecorded_failures
+from ykn.evidence.scope import scenario_text
 from ykn.evidence.skeletons import compile_tests
 from ykn.evidence.store import (
     DEFAULT_EVIDENCE_DIR,
@@ -1106,19 +1107,6 @@ def _audit(args: argparse.Namespace) -> tuple[Any, Any]:
         ) from None
 
 
-def _scenario_text(scenario: Mapping[str, Any]) -> str:
-    if not scenario:
-        return "(whole scope)"
-    parts = []
-    for name, constraint in scenario.items():
-        kind, value = next(iter(constraint.items()))
-        if kind in ("set", "points") and isinstance(value, list) and len(value) == 1:
-            parts.append(f"{name}={value[0]}")
-        else:
-            parts.append(f"{name} {kind} {json.dumps(value)}")
-    return ", ".join(parts)
-
-
 def _audit_claims(
     args: argparse.Namespace,
 ) -> tuple[list[dict[str, Any]], list[str], list[str]]:
@@ -1211,7 +1199,7 @@ def _cmd_verification_explain(args: argparse.Namespace) -> _Reply:
     explained = [explain(claim, r["scenario"]) for r in rows[:_DIFF_LINES]]
     lines: list[str] = []
     for item, row in zip(explained, rows, strict=False):
-        lines.append(f"{_scenario_text(item['scenario'])}: {row['status'].upper()}, {_need(item)}")
+        lines.append(f"{scenario_text(item['scenario'])}: {row['status'].upper()}, {_need(item)}")
         for record in item["records"]:
             lies = record["refutes"]  # a fail is judged by where it lies (ADR-0022)
             if not record["counted"]:
@@ -1437,7 +1425,7 @@ def _cmd_verification_plan(args: argparse.Namespace) -> _Reply:
         # the claim on the step line, what to do under it: ids are long, keep lines short
         lines.append(f"  {number}. {step['action'].replace('_', ' ').upper()}  {step['claim_id']}")
         if "evidence" in step:
-            where = "; ".join(_scenario_text(s) for s in step["scenarios"][:3])
+            where = "; ".join(scenario_text(s) for s in step["scenarios"][:3])
             more = len(step["scenarios"]) - 3
             lines.append(f"     {', '.join(step.get('tests') or step['evidence'])}")
             lines.append(f"     at {where}" + (f" and {more} more" if more > 0 else ""))
@@ -1448,7 +1436,7 @@ def _cmd_verification_plan(args: argparse.Namespace) -> _Reply:
                 lines.append(f"     it did not run{said}: run it where what it needs is installed")
         elif step["action"] == "new_evidence":
             lines.append(f"     {' + '.join(step['kinds'])} ({step['scenarios']} scenario(s))")
-            lines.append(f"     over {_scenario_text(step['scope'])}")
+            lines.append(f"     over {scenario_text(step['scope'])}")
             if left := [region_text(region) for region in step["open_regions"]]:
                 lines.append(f"     of which this is open: {'; '.join(left[:3])}")
             if step["points_only"]:
@@ -1652,7 +1640,7 @@ def _cmd_verification_graph(args: argparse.Namespace) -> _Reply:
         for node in found["nodes"]:
             label = node["id"]
             if node["kind"] == "scenario":
-                label = f"{_scenario_text(node['scope'])} ({node['status']})"
+                label = f"{scenario_text(node['scope'])} ({node['status']})"
             lines.append(f"  {_dot_id(node['id'])} [label={_dot_id(label)}];")
         for edge in found["edges"]:
             style = _DOT_STYLE.get(edge["relation"], "solid")
@@ -1743,7 +1731,7 @@ def _cmd_verification_coverage(args: argparse.Namespace) -> _Reply:
             if row["requirement_met"] is False:
                 notes.append("needs " + " or ".join("+".join(a) for a in row["missing"]))
             lines.append(
-                f"  {row['status'].upper()}: {_scenario_text(row['scenario'])}"
+                f"  {row['status'].upper()}: {scenario_text(row['scenario'])}"
                 + (f"  ({'; '.join(notes)})" if notes else "")
             )
         if len(shown) > _DIFF_LINES:
@@ -1761,7 +1749,7 @@ def _cmd_verification_gaps(args: argparse.Namespace) -> _Reply:
     rows = gaps(found)
     lines = [f"{len(rows)} evidence gap(s) in {len(found['claims'])} claim(s)"]
     for row in rows[: _DIFF_LINES * 5]:
-        where = f" {_scenario_text(row['scenario'])}" if "scenario" in row else ""
+        where = f" {scenario_text(row['scenario'])}" if "scenario" in row else ""
         lines.append(f"  {row['claim_id']}: {row['gap']}{where}")
         if reasons := sorted({e["reason"] for e in row.get("uncounted", ())}):
             lines.append(f"    a passing record does not count here: {', '.join(reasons)}")

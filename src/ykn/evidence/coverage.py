@@ -975,6 +975,7 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
         "support": claim.get("support"),
         # what keeps the whole claim from being relied on, whatever a scenario says (ADR-0030)
         "held": list(claim.get("held", ())),
+        "held_over": list(claim.get("held_over", ())),
         "target": target,
         "target_declared": bool(target),
         "dimensions": sorted(target),
@@ -1624,9 +1625,17 @@ def assertion(
     else:
         verdict = "not_established"
         reasons.append(f"every scenario is covered, but the audit says {support}")
-    if verdict in ("established", "established_here") and row.get("held"):
+    held = row.get("held") or ()
+    over = row.get("held_over") or [None] * len(held)
+    # a doubt about some cases keeps nobody from relying on what was shown at the others
+    here = [
+        why
+        for why, scope in zip(held, over, strict=True)
+        if not (scope and request) or meets(scope, request) != "false"
+    ]
+    if here and verdict in ("established", "established_here", "not_established"):
         verdict = "not_established"
-        reasons.extend(row["held"])
+        reasons.extend(here)
     if verdict in ("established", "established_here"):
         lacking = [
             problem

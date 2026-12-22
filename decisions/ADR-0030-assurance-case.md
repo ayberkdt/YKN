@@ -33,7 +33,9 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "Yedinci tur
 
     Bir kaydın şüpheyi gerçekten yanıtlayıp yanıtlamadığı `answered_by` alanındaki kişinin hükmüdür; denetim yalnızca kaydın hâlâ sayıldığına bakar.
 
-2. **Açık şüphe her yerde geçerlidir.** Açık şüphesi olan bir iddia, sınanmış bir noktada bile `established_here` olmaz. Aynı kural eksik olduğu bilinen günlük için de uygulanır ([ADR-0028](ADR-0028-log-checkpoints.md)). Okunamayan bir şüphe dosyası açık şüphe içeriyor olabilir; bu durumda hiçbir iddia `supported` olmaz.
+    Şüphe yalnızca bazı durumlarla ilgiliyse bunu iddia kapsamının biçimiyle `scope` alanında söyler (23 Aralık 2026'da eklendi). İddia bütün hedefi hakkında olduğu için yine `supported` olmaz. Şüphenin dışında kalan bir noktada ise gösterilene güvenilebilir: `ykn verification assertable --at` o noktada `established_here` diyebilir. Hedefi şüpheli bölgenin dışına daraltmak şüpheyi iddiadan ayırır; şüphe kayıtta ve notlarda kalır. Bileşim hakkındaki şüphe kapsamına bakılmadan bütünü tutar.
+
+2. **Kapsamsız açık şüphe her yerde geçerlidir.** Böyle bir şüphesi olan iddia, sınanmış bir noktada bile `established_here` olmaz. Aynı kural eksik olduğu bilinen günlük için de uygulanır ([ADR-0028](ADR-0028-log-checkpoints.md)). Okunamayan bir şüphe dosyası açık şüphe içeriyor olabilir; bu durumda hiçbir iddia `supported` olmaz.
 
 3. **Güvence vakası.** `ykn verification case [--about ID] [--output DOSYA]` denetim raporundan GSN öğeleriyle bir gerekçe üretir: hedef (iddia ya da bileşim), strateji (gereksinim ya da varsay–güvence toplamı), çözüm (sayılan geçen kayıtlar), bağlam (kapsam, sürüm, hiçbir kaydın göstermediği güvence boyutları), varsayım (yöntem koşulları, oracle ile paylaşılan bağımlılık, eşitsizliğin iddiayı doğru aktardığı) ve karşı hedef (kalan kayıt, `conditional` hüküm, ortak neden, eksik günlük, şüphe).
 
@@ -52,7 +54,6 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "Yedinci tur
 
 - Üretilen dosya gsn2x ile çalıştırılmadı (`not validated`). Belgelenmiş kuralları (V01–V06, V10, V12, C01–C04, C08, C13, C14) testlerde yeniden yazılan bir denetleyiciyle sınandı.
 - GSN'in modüler ve kalıp genişletmeleri kullanılmaz.
-- Bir şüphenin yalnızca hedefin bir bölümüyle ilgili olduğu söylenemez; şüphe bütün iddiayı tutar.
 - Vakanın bir jüri ya da hakemle denenmesi.
 
 ## Geri alma

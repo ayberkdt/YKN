@@ -223,6 +223,45 @@ def test_an_open_doubt_keeps_a_claim_and_what_rests_on_it_open(
     assert report["compositions"][0]["reasons"] == [why]
 
 
+def test_a_doubt_about_some_cases_leaves_the_others_alone(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _supported(project)
+    ask = ["verification", "assertable", "--claim", FIELD]
+    high = {"altitude": {"interval": [150, 200]}}
+    _doubt(project, {**_open(FIELD), "scope": high})
+    row = next(c for c in _report(project)["claims"] if c["claim_id"] == FIELD)
+    assert (row["support"], row["held_over"]) == (
+        "review_required",  # the claim is about every altitude, the doubtful ones included
+        [high],
+    )
+    assert main([*ask, "--at", "altitude=50"]) == ExitCode.OK
+    capsys.readouterr()
+    for at in (["--at", "altitude=150"], ["--at", "altitude=170"], []):
+        assert main([*ask, *at]) == ExitCode.POLICY_VIOLATION
+        assert "doubt D-1 is open at altitude interval [150, 200]" in capsys.readouterr().out
+    assert main(["verification", "case", "--about", FIELD]) == ExitCode.OK
+    said = capsys.readouterr().out
+    assert "the points lie on the grid at altitude interval" in said
+
+    # one about cases that the claim does not speak of is only noted
+    _doubt(project, {**_open(FIELD), "scope": {"altitude": {"interval": [300, 400]}}})
+    report = _report(project)
+    assert (_state(report)[FIELD], _codes(report)) == ("supported", {})
+    assert (
+        "doubts about cases outside the target of their claim: "
+        f"D-1 about {FIELD} at altitude interval [300, 400]"
+    ) in report["notes"]
+    capsys.readouterr()
+    assert main(["verification", "case", "--about", FIELD]) == ExitCode.OK
+    said = capsys.readouterr().out
+    assert "D-1 about" in said  # among the notes
+    assert "the points lie on the grid" not in said  # and not against the claim
+    # a doubt about a composition speaks of the whole, whatever it names
+    _doubt(project, {**_open(WHOLE), "scope": {"altitude": {"interval": [300, 400]}}})
+    assert _state(_report(project))[WHOLE] == "open"
+
+
 def test_an_answer_lasts_as_long_as_its_evidence(project: Path) -> None:
     _, _, test = _supported(project)
     answer = {"answer": "random points agree", "answered_by": "owner"}

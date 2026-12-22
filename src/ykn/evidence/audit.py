@@ -185,7 +185,7 @@ from ykn.evidence.runs import (
     run_test_id,
     unrecorded_failures,
 )
-from ykn.evidence.scope import applicability, contains
+from ykn.evidence.scope import applicability, contains, scenario_text
 from ykn.evidence.store import (
     DEFAULT_EVIDENCE_DIR,
     EvidenceLog,
@@ -543,6 +543,7 @@ def _doubts(
         for record in claim["evidence"]
         if record["supports"]
     }
+    targets = {str(claim["claim_id"]): claim["scope"] for claim in claims}
     seen: set[str] = set()
     unread: list[str] = []
     out: dict[str, list[dict[str, Any]]] = {}
@@ -558,7 +559,9 @@ def _doubts(
                 if doubt["id"] in seen:
                     raise Invalid(f"doubt {doubt['id']} is recorded twice")
                 seen.add(doubt["id"])
-                out.setdefault(doubt["about"], []).append({"path": rel, **judge(doubt, counting)})
+                about = doubt["about"]
+                judged = judge(doubt, counting, targets.get(about))
+                out.setdefault(about, []).append({"path": rel, **judged})
         except Invalid as exc:
             unread.append(rel)
             found.append(Diagnostic("SE1001", "error", rel, None, str(exc)))
@@ -1688,6 +1691,9 @@ def run_audit(
     for row in claim_rows:
         held = _hold(row, str(row["claim_id"]), doubts, chosen, found)
         row["held"] = everywhere + held
+        # which cases each reason is about; null: every one
+        scopes = [d.get("scope") for d in row["doubts"] if d["state"] in UNSETTLED]
+        row["held_over"] = [None] * len(everywhere) + scopes
         if row["held"] and row["support"] == "supported":
             row["support"], row["reasons"] = "review_required", list(row["held"])
         if row["left_out"] and row["support"] == "supported":
@@ -1728,6 +1734,14 @@ def run_audit(
                 "supported": all_supported and unknown == [],
             }
         )
+    beside = sorted(
+        f"{d['id']} about {row['claim_id']} at {scenario_text(d['scope'])}"
+        for row in claim_rows
+        for d in row["doubts"]
+        if d["state"] == "outside"
+    )
+    if beside:
+        notes.append("doubts about cases outside the target of their claim: " + "; ".join(beside))
     if undone:
         notes.append("failing records withdrawn by a later event: " + "; ".join(sorted(undone)))
     if chosen == "release":

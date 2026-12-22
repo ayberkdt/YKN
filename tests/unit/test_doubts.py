@@ -46,6 +46,33 @@ def test_the_three_states_and_the_fourth() -> None:
     assert {"open", "reopened"} == UNSETTLED
 
 
+NARROW = {**OPEN, "scope": {"x": {"interval": [8, 9]}}}
+
+
+def test_a_doubt_may_be_about_some_cases() -> None:
+    assert read_doubts(_document(NARROW)) == [NARROW]
+    said = "doubt D-1 is open at x interval [8, 9]: the points lie on the grid"
+    for target in (
+        None,
+        {},
+        {"x": {"interval": [0, 9]}},
+        {"x": {"points": [8]}},
+        {"y": {"any": True}},
+    ):
+        found = judge(NARROW, (), target)
+        assert (found["state"], found["why"]) == ("open", said), target
+    for target in ({"x": {"interval": [0, 7]}}, {"x": {"points": [1, 2]}, "y": {"points": [3]}}):
+        found = judge(NARROW, (), target)
+        assert (found["state"], found["why"]) == ("outside", None), target
+    # what a person decided stays decided, wherever it lies
+    for doubt in (ACCEPTED, ANSWERED):
+        narrow = {**doubt, "scope": NARROW["scope"]}
+        assert judge(narrow, {EV}, {"x": {"points": [1]}})["state"] == doubt["status"]
+    reopened = {**ANSWERED, "scope": {"x": {"points": [8]}}}
+    assert "is open again at x=8, because EV-" in judge(reopened, ())["why"]
+    assert judge(reopened, (), {"x": {"points": [1]}})["state"] == "outside"
+
+
 @pytest.mark.parametrize(
     ("document", "why"),
     [
@@ -68,6 +95,10 @@ def test_the_three_states_and_the_fourth() -> None:
         (_document({**OPEN, "raised_by": 3}), "raised_by must be a text"),
         (_document({**OPEN, "about": "x" * 1001}), "about must be a text"),
         (_document({**OPEN, "id": "D 1"}), "id must be a short name"),
+        (_document({**OPEN, "scope": {}}), "scope is empty"),
+        (_document({**OPEN, "scope": {"x": 3}}), "scope is no scope"),
+        (_document({**OPEN, "scope": {"x": {"interval": [9, 8]}}}), "scope is no scope"),
+        (_document({**OPEN, "scope": None}), "scope is no scope"),
     ],
 )
 def test_a_malformed_file_of_doubts_is_refused(document: Any, why: str) -> None:

@@ -19,6 +19,15 @@ written down and stays with the claim until it is dealt with::
 stale or is revoked, the doubt is open again. ``accepted`` is for a doubt that a person leaves
 standing, with the reason. While a doubt is open the claim is not ``supported`` (``SE4022``).
 
+A doubt about some cases only says so in ``scope``, written like the scope of a claim::
+
+    "scope": {"altitude": {"quantity": {"interval": [100, 200], "unit": "km"}}}
+
+A claim is about every case of its target, so it is still not ``supported`` while the doubt is
+open; but at a point outside the scope the doubt keeps nobody from relying on what was shown.
+A doubt whose scope shares no case with the target of the claim no longer concerns it
+(``outside``): narrowing the claim to where it was shown is an answer.
+
 Whether a record answers the doubt is that person's judgement; the audit only checks that the
 record still counts.
 """
@@ -29,6 +38,8 @@ import re
 from collections.abc import Collection, Mapping
 from typing import Any, Final
 
+from ykn.evidence.regions import meets
+from ykn.evidence.scope import scenario_text, validate_scope
 from ykn.evidence.studybase import Invalid
 
 __all__ = ["DOUBTS_SCHEMA", "UNSETTLED", "judge", "read_doubts"]
@@ -62,8 +73,14 @@ def read_doubts(document: object) -> list[dict[str, Any]]:
         if not isinstance(status, str) or status not in _FIELDS:
             raise Invalid(f"{at}.status must be one of {', '.join(_FIELDS)}")
         wanted = {*_ASKED, *_FIELDS[status]}
-        if set(item) != wanted:
+        if set(item) - {"scope"} != wanted:
             raise Invalid(f"{at} is {status}, so it has the fields {', '.join(sorted(wanted))}")
+        try:
+            validate_scope(item.get("scope", {"any": {"any": True}}))
+        except ValueError as exc:
+            raise Invalid(f"{at}.scope is no scope: {exc}") from None
+        if item.get("scope", True) == {}:
+            raise Invalid(f"{at}.scope is empty: leave it out for a doubt about every case")
         for name in sorted(wanted - {"evidence"}):
             if not isinstance(item[name], str) or not 0 < len(item[name].strip()) <= 1000:
                 raise Invalid(f"{at}.{name} must be a text of at most 1000 characters")
@@ -79,18 +96,25 @@ def read_doubts(document: object) -> list[dict[str, Any]]:
     return list(document["doubts"])
 
 
-def judge(doubt: Mapping[str, Any], counting: Collection[str]) -> dict[str, Any]:
+def judge(
+    doubt: Mapping[str, Any], counting: Collection[str], target: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
     """The doubt with its ``state`` and, while it is unsettled, ``why``.
 
-    ``counting`` are the ids of the passing records the audit counts for some claim.
+    ``counting`` are the ids of the passing records the audit counts for some claim, ``target``
+    is the scope of the claim it is about (``None``: it is about no claim).
     """
     state, why = str(doubt["status"]), None
+    scope = doubt.get("scope")
+    where = f" at {scenario_text(scope)}" if scope else ""
     if state == "open":
-        why = f"doubt {doubt['id']} is open: {doubt['doubt']}"
+        why = f"doubt {doubt['id']} is open{where}: {doubt['doubt']}"
     elif state == "answered" and (gone := sorted(set(doubt["evidence"]) - set(counting))):
         state = "reopened"
         why = (
-            f"doubt {doubt['id']} is open again, because {', '.join(gone)} no longer counts: "
-            f"{doubt['doubt']}"
+            f"doubt {doubt['id']} is open again{where}, because {', '.join(gone)} no longer "
+            f"counts: {doubt['doubt']}"
         )
+    if state in UNSETTLED and scope and target is not None and meets(target, scope) == "false":
+        state, why = "outside", None
     return {**doubt, "state": state, "why": why}

@@ -30,6 +30,7 @@ from typing import Any, Final
 from ykn.evidence.composition import scope_text
 from ykn.evidence.coverage import scoped_assurance
 from ykn.evidence.doubts import UNSETTLED
+from ykn.evidence.scope import scenario_text
 from ykn.evidence.support import PARTIAL
 from ykn.reporting.markdown import md_escape
 
@@ -205,7 +206,10 @@ class _Case:
 
     def _doubts(self, goal: str, doubts: Sequence[Mapping[str, Any]]) -> None:
         for doubt in doubts:
-            text = f"{doubt['doubt']} ({doubt['id']}, raised by {doubt['raised_by']})"
+            if doubt["state"] == "outside":
+                continue  # it is about cases that the claim does not speak of
+            where = f" at {scenario_text(doubt['scope'])}" if doubt.get("scope") else ""
+            text = f"{doubt['doubt']}{where} ({doubt['id']}, raised by {doubt['raised_by']})"
             if doubt["state"] in UNSETTLED:
                 reopened = f": reopened, {doubt['why']}" if doubt["state"] == "reopened" else ""
                 self.against(goal, text + reopened)

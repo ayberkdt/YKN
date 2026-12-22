@@ -281,7 +281,8 @@ def test_a_failure_cannot_be_deleted_with_its_artifact(
     for path, event in log.read().events:
         if event.evidence is not None and event.evidence.outcome == "fail":
             (project / path).unlink()
-            assert "SE4020" in _found(_audit(project))  # its artifact still tells
+            found = _found(_audit(project))  # its artifact still tells
+            assert ("SE4020" in found, "SE4019" in found) == (True, False)
             (project / str(event.evidence.artifact_uri)).unlink()
     report = _audit(project)
     assert report.claims[0]["support"] == "review_required"
@@ -354,6 +355,11 @@ def test_release_says_what_the_manifests_leave_open(
             file.unlink()
     pytester.runpytest(*PLUGIN)
     assert notes() == []
+    pytester.runpytest("test_good.py", *PLUGIN)  # one run of the whole suite is enough
+    assert notes() == []
+    for file in (*folder.iterdir(), *(project / ".science/evidence/events").iterdir()):
+        file.unlink()
+    pytester.runpytest(*PLUGIN)
     # a manifest that CI did not sign could leave a test out
     (path,) = folder.iterdir()
     document = json.loads(path.read_text("utf-8")) | {"attestation": None}

@@ -40,6 +40,7 @@ Ported from ``prototypes/scope.py`` (ROADMAP P3.2).
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections.abc import Mapping, Sequence
@@ -56,6 +57,7 @@ __all__ = [
     "contains",
     "parse_version",
     "range_of",
+    "scenario_text",
     "validate_scope",
 ]
 
@@ -157,6 +159,20 @@ def range_of(constraint: Mapping[str, Any]) -> list[Any] | None:
     if "interval" in constraint and constraint["interval"][0] < constraint["interval"][1]:
         return list(constraint["interval"])
     return None
+
+
+def scenario_text(scope: Mapping[str, Any]) -> str:
+    """A scope in one line: ``n=3, x interval [0, 9]``, or ``(whole scope)`` when it is empty."""
+    if not scope:
+        return "(whole scope)"
+    parts = []
+    for name, constraint in scope.items():
+        kind, value = next(iter(constraint.items()))
+        if kind in ("set", "points") and isinstance(value, list | tuple) and len(value) == 1:
+            parts.append(f"{name}={value[0]}")
+        else:
+            parts.append(f"{name} {kind} {json.dumps(value)}")
+    return ", ".join(parts)
 
 
 def validate_scope(scope: object) -> None:
