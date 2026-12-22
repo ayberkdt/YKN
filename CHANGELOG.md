@@ -4,6 +4,7 @@
 
 ### Gerçek projede deneme ve açık kalan noktalar (22 Aralık 2026, gece)
 
+- **Yeni çalışma türleri gerçek fonksiyonlarda** ([deneme](adoption/uncertis_full_audit.md)). Uncertis'in bir kopyasında `cover`, `falsify`, iskelet ve bileşim üç gerçek fonksiyonla kullanıldı; bileşim gerçek bir kapsam açığını buldu. `verification compile` binlerce iddialı projede 12 MB'lık modülü artık ekrana basmıyor ve kataloğu bir kez kuruyor (44 s yerine 23 s).
 - **Eğimin dayanağı bir varsayım** ([ADR-0035](decisions/ADR-0035-cover-study.md)). `cover` çalışmasında denetimin sınayamadığı tek şey eğim sınırıdır. Nereden geldiği artık iddianın varsayımları arasında listeleniyor, `--without` ile sorulabiliyor ve `withdrawn-assumptions` ile geri çekilebiliyor.
 - **Rust çekirdeği bağımsızlık beyanını istiyor** ([ADR-0023](decisions/ADR-0023-common-causes.md)). Bellek deposunda `release` altında, oracle'ının sınanan kodla ne paylaştığını söylemeyen bağımsız test artık sayılmıyor; Python denetimi bunu `SE4017` ile zaten yapıyordu. Karar politikasının özeti `ykn-local/4` oldu.
 - **Bir kaydın bütün eksikleri** ([ADR-0036](decisions/ADR-0036-mend-first.md)). Denetim sayılmayan kaydın yalnızca ilk nedenini söylüyordu; geliştirici makinesinde beyansız kaydedilen bir bağımsız test önce beyan, ancak yeniden koştuktan sonra CI tasdiki istiyordu. Plan artık hepsini birlikte yazıyor. Eksiklerden biri onarılamıyorsa onarım önermiyor, yeni kanıt istiyor.

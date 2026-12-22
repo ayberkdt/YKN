@@ -68,7 +68,7 @@ Doğrusal eşitsizliklerde çıkarımın çarpanlarla (Farkas, Motzkin) gösteri
 - Geri beslemeli bileşim: çıktısı kendi girdisini etkileyen parçalar için zaman içinde tümevarım gerekir.
 - Doğrusal olmayan garanti. Lipschitz sabiti gibi bir doğrusal sınırla yazılır.
 - Garantinin önermeyle eşleşmesi incelenmemiş bir insan beyanıdır; formel ispatlardaki gibi bir inceleme belgesi istenmez.
-- Gerçek bir projede denenmedi.
+- Uncertis'in iki fonksiyonuyla denendi ve gerçek bir kapsam açığını buldu ([deneme](../adoption/uncertis_full_audit.md)). Bir projenin kendi yazdığı bileşim yoktur.
 
 ## Geri alma
 

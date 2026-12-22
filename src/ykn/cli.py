@@ -1110,7 +1110,12 @@ def _audit(args: argparse.Namespace) -> tuple[Any, Any]:
 def _audit_claims(
     args: argparse.Namespace,
 ) -> tuple[list[dict[str, Any]], list[str], list[str]]:
-    report, config = _audit(args)
+    return _asked_claims(args, *_audit(args))
+
+
+def _asked_claims(
+    args: argparse.Namespace, report: Any, config: Any
+) -> tuple[list[dict[str, Any]], list[str], list[str]]:
     claims = [c for c in report.claims if args.claim is None or c["claim_id"] == args.claim]
     if args.claim is not None and not claims:
         raise _CommandError(f"no claim {args.claim!r} in the audit", kind="unknown_claim")
@@ -1289,12 +1294,9 @@ def _cmd_verification_compositions(args: argparse.Namespace) -> _Reply:
 
 
 def _cmd_verification_compile(args: argparse.Namespace) -> _Reply:
-    claims, errors, warnings = _audit_claims(args)
-    config = _config(args)
-    inputs = collect_inputs(config)  # the audit has just read the same files
-    built = build_catalog(inputs.sources, settings=inputs.settings, sidecars=inputs.sidecars)
-    methods = {m["method_id"]: m for m in built.catalog["methods"]} if built.catalog else {}
-    source, count = compile_tests(coverage(claims), claims, methods)
+    report, config = _audit(args)
+    claims, errors, warnings = _asked_claims(args, report, config)
+    source, count = compile_tests(coverage(claims), claims, report.entries)
     lines = source.splitlines() or ["no evidence gap is open"]
     written = None
     if args.output is not None and count:
@@ -1318,6 +1320,12 @@ def _cmd_verification_compile(args: argparse.Namespace) -> _Reply:
         ]
     elif args.output is not None:
         lines.append(f"no gap asks for a new test: {args.output} was not written")
+    elif len(lines) > _LONG_MODULE and args.claim is None:
+        lines = [
+            f"{count} test skeleton(s) in {len(lines)} lines are too many to read here",
+            "name a claim with --claim ID ('ykn verification plan' lists them), or write the "
+            "module with --output FILE",
+        ]
     payload = {
         "command": "verification compile",
         "audit_errors": errors,
@@ -2194,6 +2202,8 @@ def _load_trace(
 
 #: Most per-output lines ``trace diff`` prints (``--json`` lists every output).
 _DIFF_LINES: Final = 20
+#: The most lines of test skeletons that are printed for a whole project: about fifty tests.
+_LONG_MODULE: Final = 2000
 
 
 def _cmd_trace_diff(args: argparse.Namespace) -> _Reply:

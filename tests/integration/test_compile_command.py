@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 
+from ykn import cli
 from ykn._core.config import load_config
 from ykn.cli import ExitCode, main
 from ykn.evidence.attestation import ENV_KEY, ENV_KEY_ID
@@ -522,6 +523,28 @@ def test_the_command_writes_a_new_file_and_only_a_new_one(
     assert main([*COMPILE, "--output", "pyproject.toml/test_gaps.py"]) == ExitCode.INCOMPLETE
     assert "could not be written" in capsys.readouterr().err
     assert main([*COMPILE, "--claim", "pkg.arith.double#other"]) == ExitCode.USAGE_ERROR
+
+
+def test_a_module_too_long_to_read_is_not_printed(
+    make: Make, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Uncertis has 9,228 gaps without its records: 12 MB of skeletons on the terminal."""
+    root = make({"kind": "code_test"}, POINTS)
+    monkeypatch.setattr(cli, "_LONG_MODULE", 5)
+    assert main([*COMPILE]) == ExitCode.OK
+    first, second = capsys.readouterr().out.splitlines()
+    assert first.startswith("1 test skeleton(s) in ")
+    assert first.endswith(" lines are too many to read here")
+    assert "--claim ID" in second
+    assert "--output FILE" in second
+    # whoever asks for one claim, for a file or for JSON gets all of it
+    assert main([*COMPILE, "--claim", CLAIM]) == ExitCode.OK
+    printed = capsys.readouterr().out
+    assert "def test_" in printed
+    assert main([*COMPILE, "--json"]) == ExitCode.OK
+    assert json.loads(capsys.readouterr().out)["source"] == printed
+    assert main([*COMPILE, "--output", OUT]) == ExitCode.OK
+    assert (root / OUT).read_text(encoding="utf-8") == printed
 
 
 def test_nothing_is_open(

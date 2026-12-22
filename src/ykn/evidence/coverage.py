@@ -1247,7 +1247,7 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
     for claim in report.get("claims", ()):
         if "error" in claim:
             continue
-        cid = claim["claim_id"]
+        cid, before = claim["claim_id"], len(steps)
         rows = claim["scenarios"]
         failed = [r for r in rows if r["status"] == "failed"]
         if failed:
@@ -1357,7 +1357,7 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
                 {"claim_id": cid, "action": "separate_oracle", "dependencies": list(common)}
             )
         vv = claim.get("vv")
-        closed = not any(s["claim_id"] == cid for s in steps)
+        closed = len(steps) == before
         if closed and claim.get("considered") and isinstance(vv, Mapping) and vv.get("next"):
             steps.append(
                 {

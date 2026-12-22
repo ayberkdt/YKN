@@ -763,12 +763,16 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 
 23 Aralık 2026, Python 3.13. `tests/integration/test_cover_records.py`: eğimin dayanağı iddianın tek hata noktası olarak listelenir, `--without` iddianın desteğini yitirdiğini söyler, geri çekilince iddia `unsupported` olur. Eğimi gösteren başka bir iddianın kaydı bir şüpheyle bağlandı; o kayıt geri çekilince aralık iddiası `review_required` oldu.
 
+#### V-143 · Yeni çalışma türleri gerçek fonksiyonlarda · `verified in scope`
+
+23 Aralık 2026, Python 3.12, Uncertis `a23d718` kopyası. `ykn verification compile --claim` iskeletleri dolduruldu, dört kayıt alındı ve denetlendi: `cover` 167 ve 19 noktayla, `falsify` 300 denemeyle `verified`. Bileşim 0 m'den başlayan cümleyi `not_shown` (çıkış 1), 1 m'den başlayanı `holds` (çıkış 0) buldu. Beş kod bozmasından dördü görüldü; beşincisi yazılan iddiayı bozmuyordu. Ayrıntı ve sınırlar [deneme raporunda](adoption/uncertis_full_audit.md).
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
 |---|---|
 | Güvence vakasının gsn2x ile çizilmesi (ADR-0030) | Çalıştırılmadı; yalnızca belgelenmiş kuralları testte yeniden yazıldı |
-| ADR-0022–ADR-0036'nın gerçek bir projede kullanımı | Denetim, plan ve kayıt Uncertis'in tam kaydında denendi (V-135). Yeni çalışma türleri (`falsify`, `cover`, sertifikalar, izleme) gerçek bir projede kullanılmadı |
+| ADR-0022–ADR-0037'nin gerçek bir projede kullanımı | Denetim, plan ve kayıt Uncertis'in tam kaydında (V-135), `cover`, `falsify`, iskelet ve bileşim üç fonksiyonunda denendi (V-143). Sertifikalar, izleme, `goal` ve `diversity` gerçek bir projede kullanılmadı; bir projenin sahibi hiçbirini henüz kullanmadı |
 | Kozmos, RPL ve Toporlogy'nin güncel durumu, Uncertis'in pilot dışı kapsamı | Uncertis için V-111 ve V-135 kapsamı incelendi |
 | İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |
 | V-02, V-03, V-06 kayıtlarının bibliyografik alanları | Sayfalar okunamadı |

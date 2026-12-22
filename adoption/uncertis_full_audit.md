@@ -45,11 +45,38 @@ Boş liste "hiçbir şey paylaşmıyor" demektir ve yazarın sözüdür. Elle t�
 | Denetim metni okunamayacak kadar uzundu | 18.369 satır (`development`), 25.722 satır (`release`) | 166 ve 217 satır, kod başına sayılarla |
 | Denetim aynı dosyaları defalarca özetliyordu | 54 s (`b19c44a`), 49–59 s (`f1e3f2a`) | 26 s (`development`), 31 s (`release`); JSON çıktısı aynı |
 | Kayıt eklentisi pytest'in açılışını geciktiriyordu | +34 s (`b19c44a`) | +12 s |
+| `verification compile` bütün iddiaların iskeletini ekrana basıyordu | 9.228 test, 275.470 satır, 44 s | iki satırlık yanıt, 23 s; `--claim` ve `--output` eksiksiz verir |
 
 Süreler tek makinede birer koşudur; `development` denetimi iki kez ölçüldü (25,9 ve 25,5 s).
+
+## Yeni çalışma türleri gerçek fonksiyonlarda
+
+23 Aralık 2026'da üçüncü bir kopyada, Uncertis'in `ascent.py` dosyasındaki üç fonksiyon için üç iddia ve bir bileşim yazıldı. İddiaları ve testleri bu denemeyi yapan ajan yazdı; Uncertis'in kendi iddiaları değildir. Test dosyasının iskeletini `ykn verification compile --claim` üretti, eğimleri ajan elle türetti.
+
+| İddia | Çalışma | Sonuç |
+|---|---|---|
+| Geometrik yükseklik, 0–84 km jeopotansiyel yükseklikte `H − 1 m` ile `1,0136 H + 1 m` arasındadır | `cover`; eğim en çok 0,027 | 167 noktayla `verified`, `supported` |
+| Standart atmosferde sıcaklık 0–86 km arasında en az 180 K'dir | `cover`; eğim en çok 6,5 K/km | 19 noktayla `verified`, `supported`; noktalar eğim sınırının %99,9'unu kullanıyor |
+| İki kademeli yakışın hız artışı tek yakışınkine 1e-12 bağıl farkla eşittir | `falsify`, 300 bağımsız ve 100 yönlü deneme | `verified`, `supported` ve `SE4018`: iki taraf da aynı fonksiyonu çağırıyor |
+| Aynı iddia, 50 basamaklı `decimal` ile iki durumda | bağımsız test | `SE4018` kalktı |
+
+**Bileşim.** "Jeopotansiyel yükseklik 0–84 km iken sıcaklık en az 180 K'dir" cümlesi ilk iki iddiadan kuruldu. `ykn verification compositions` bunu `not_shown` buldu: birinci iddianın garantisi yüksekliğin −1 m olmasına izin veriyor, sıcaklık iddiası ise 0'dan başlıyor. `atmosphere` negatif yükseklikte `ValueError` verir; açık gerçekti. Cümle 1 m'den başlatılınca hüküm `holds` oldu.
+
+**Bozulan kod.** Fonksiyonlar kopyada beş ayrı biçimde bozuldu ve testler yeniden kaydedildi:
+
+| Bozma | Testler | İddia |
+|---|---|---|
+| Yükseklik dönüşümünde `r0 − H` yerine `r0 + H` | 1 kaldı | `contradicted`; bileşim `open` |
+| Sıcaklık değişimi iki katı | 1 kaldı | `contradicted`; bileşim `open` |
+| Hız artışında kütle farkı `m0`'a bölündü | 2 kaldı | `contradicted` |
+| `g0` = 9,81 | arama geçti, bağımsız test kaldı | `review_required` |
+| Katman içinde jeopotansiyel yerine geometrik yükseklik | hepsi geçti | `supported` |
+
+Dördüncü satır `SE4018`'in neden sorulduğunu gösterir: kendisiyle karşılaştırılan kod yanlış sabiti belli etmedi. Beşinci satırdaki yanlış, yazılan iddiayı bozmuyor; sıcaklık yine 180 K'nin üstünde kalıyor. İddia ne kadar az şey söylüyorsa testi de o kadar az şey yakalar.
 
 ## Ölçülmeyenler
 
 - Uncertis'in kendi CI'ındaki süre ve bellek.
 - Lean ve Matplotlib kurulu bir ortamda atlanan 70 iddianın hükmü.
-- Yeni çalışma türlerinin (`cover`, `falsify`, sertifikalar) Uncertis'te kullanımı. Kopyada yazılmış bir örnek yoktur.
+- Sertifikaların, izlemenin, `goal` ve `diversity` çalışmalarının Uncertis'te kullanımı.
+- Yeni çalışma türlerinin projenin sahibi tarafından, kendi iddiaları için kullanılması.

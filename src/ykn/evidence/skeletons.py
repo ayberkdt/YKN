@@ -586,9 +586,11 @@ def compile_tests(
     Without a skeleton the source holds comments only, or is empty when nothing is open.
     """
     module = _Module()
-    steps = plan(report)
+    steps: dict[str, list[dict[str, Any]]] = {}
+    for step in plan(report):
+        steps.setdefault(step["claim_id"], []).append(step)
     broken = {c["claim_id"]: c["error"] for c in report["claims"] if "error" in c}
-    calling = {step["claim_id"] for step in steps if _calls(step)}
+    calling = {cid for cid, listed in steps.items() if any(_calls(step) for step in listed)}
     for claim in claims:  # imports take their names first, so that no dimension hides one
         if claim["claim_id"] in calling:
             module.implementation(methods.get(str(claim["method_id"])))
@@ -602,9 +604,8 @@ def compile_tests(
         ]
         if cid in broken:
             blocks.append(_comment(f"No skeleton: {broken[cid]}."))
-        for step in steps:
-            if step["claim_id"] == cid:
-                blocks += _blocks(module, claim, step, entry)
+        for step in steps.get(cid, ()):
+            blocks += _blocks(module, claim, step, entry)
         if blocks:
             title = [*_comment(f"--- {cid} ---"), *_comment(claim["proposition"])]
             module.blocks += [title, *blocks]

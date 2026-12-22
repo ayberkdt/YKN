@@ -57,10 +57,11 @@ Ghostwriter'ın `fuzz` testi yalnızca geçerli girdinin beklenmeyen bir istisna
 
 ## Kapsam dışı ve açık kalanlar (`pending`)
 
-- **Çok durumlu iddianın çalışmayla desteklenmesi.** Üç dış merkezlik için birer mertebe çalışması yapan yazar bugün tek bir iddiada destek alamaz; tek çalışma koşup kapsama üç değeri yazan ise alır. İki yol da 22 Aralık'ta çalıştırıldı ve sonuç b19c44a ile aynıydı: üç ayrı çalışma `unsupported`, tek çalışma `supported`. Kural dürüst yazarı değil, fazla beyan edeni ödüllendiriyor. Çözümü senaryo başına birleşimdir ([ADR-0021](ADR-0021-scoped-assurance.md)'de güvence profili bunu yapıyor) ve ayrı bir karar ister.
+- **Çok durumlu iddianın çalışmayla desteklenmesi.** [ADR-0032](ADR-0032-joined-support.md) ile kapandı. Üç dış merkezlik için birer mertebe çalışması yapan yazar tek bir iddiada destek alamıyordu; tek çalışma koşup kapsama üç değeri yazan ise alıyordu. Artık her durumu kendi kaydıyla gösteren iddia da desteklenir.
 - **`independent_numerical_test` kaydında aralık.** [ADR-0033](ADR-0033-tested-ranges.md) ile kapandı: bu tür de aralık yazamaz.
 - Dizi veren yöntemlerde norm seçimi iskelette yoktur; kişi yazar.
-- Bir iskeletin gerçek bir projede doldurulması denenmedi.
+- İskelet Uncertis'in üç fonksiyonu için üretilip dolduruldu ([deneme](../adoption/uncertis_full_audit.md)). Bir projenin sahibi henüz kullanmadı.
+- Çok iddialı projede iskeletler ekrana basılmaz: 2000 satırı aşan modül için komut `--claim` ya da `--output` ister (23 Aralık 2026'da eklendi).
 
 ## Geri alma
 

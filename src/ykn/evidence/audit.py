@@ -386,6 +386,8 @@ class AuditReport:
     evidence_dir: str = DEFAULT_EVIDENCE_DIR
     notes: list[str] = field(default_factory=list)
     as_of: str | None = None
+    #: The catalog entries it was made with, by method id; no part of :meth:`to_dict`.
+    entries: Mapping[str, Mapping[str, Any]] = field(default_factory=dict, repr=False)
 
     @property
     def errors(self) -> int:
@@ -1825,6 +1827,7 @@ def run_audit(
         evidence_dir=directory,
         notes=notes,
         as_of=None if as_of is None else as_of.isoformat(),
+        entries=methods,
     )
 
 
