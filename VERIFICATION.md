@@ -767,6 +767,15 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 
 23 Aralık 2026, Python 3.12, Uncertis `a23d718` kopyası. `ykn verification compile --claim` iskeletleri dolduruldu, dört kayıt alındı ve denetlendi: `cover` 167 ve 19 noktayla, `falsify` 300 denemeyle `verified`. Bileşim 0 m'den başlayan cümleyi `not_shown` (çıkış 1), 1 m'den başlayanı `holds` (çıkış 0) buldu. Beş kod bozmasından dördü görüldü; beşincisi yazılan iddiayı bozmuyordu. Ayrıntı ve sınırlar [deneme raporunda](adoption/uncertis_full_audit.md).
 
+#### V-144 · Dağıtım, atıf dosyası ve başvuru kitaplıkları · `verified in scope`
+
+23 Aralık 2026, Linux x86-64, Python 3.13.
+
+* `python -m build` (build 1.6.1) ve `twine check --strict` (7.0.0): iki arşiv de geçti. Kontrol sırasında wheel'in 99, `sdist`'in 11 derlenmiş dosya taşıdığı görüldü. Düzeltmeden sonra ikisinde de yok; wheel 1.730.533 yerine 642.858 bayt. `tools/check_install.py` eski arşivleri reddediyor, yenileriyle çıkış 0 veriyor.
+* `cffconvert --validate` (2.0.0): `CITATION.cff` CFF 1.2.0 şemasına uygun.
+* Sınıflandırmaların hepsi `trove-classifiers` listesinde var.
+* CI'daki yeni `reference` işi numpy 2.5.5, scipy 1.18.1 ve pytest 8.0.0 ile geçti ([koşu 51188083894](https://github.com/ayberkdt/YKN/actions/runs/51188083894), 6082173). V-128'de atlandığı yazılan karşılaştırmalar artık her itmede koşuyor.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
@@ -776,16 +785,14 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 | Kozmos, RPL ve Toporlogy'nin güncel durumu, Uncertis'in pilot dışı kapsamı | Uncertis için V-111 ve V-135 kapsamı incelendi |
 | İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |
 | V-02, V-03, V-06 kayıtlarının bibliyografik alanları | Sayfalar okunamadı |
-| numpy ve scipy ile karşılaştırma testlerinin CI'da koşması | 14 test bu kütüphaneler olmadan atlanıyor ve hiçbir CI işi onları kurmuyor. Yerelde geçtiler (V-128). CI'a iş eklemek inceleme ister ([SSS-REL-001](standards/04_release_security.md)) |
-| [Şablondaki](templates/01_bootstrap.md) CI iş akışı | Çalıştırılmadı. Bu deponun CI'ı `checkout@v7` ve `setup-python@v7` etiketlerini 3.11–3.13 ile kullandı; şablonun 3.14–3.15 hücreleri, `upload-artifact@v7` ve derleme işi denenmedi |
-| `CITATION.cff` | YAML olarak ayrıştı; CFF şemasına karşı doğrulanmadı |
+| [Şablondaki](templates/01_bootstrap.md) CI iş akışı | Şablon olarak çalıştırılmadı. Bu deponun CI'ı aynı eylem sürümlerini 3.11–3.15 ile, derleme işini ve `upload-artifact@v7`'yi kullanıyor |
+| [Kanıt tarifi](templates/04_evidence_ci.md) iş akışı | GitHub'da çalıştırılmadı; iki betiği geçici bir depoda koşturuldu (V-139) |
 | README rozetleri ve GitHub görünümü | Depo gönderildi; sayfa tarayıcıda açılıp bakılmadı |
 | Bellek katmanının faydası | Ölçülmedi. Not çekirdeği, M1 komutları, M2 dizini ile araması ve M3 bağlam paketi yalnızca yedi notluk yapay örnekle ve test verisiyle sınandı; gerçek notla M0 ölçümü yapılmadı |
 | `memory/04_deferred.md` içindeki süre ölçümleri | Özgün paketin referans koduyla tek makinede tek koşu; yinelenmedi, 6 saniyelik aykırı değerin nedeni araştırılmadı |
 | Kùzu deposunun arşiv durumu | Bir alt ajanın getirdiği sayfadan; sayfa doğrudan görülmedi |
 | Özgün bellek paketinin 23 kaynağı | Açılıp okunmadı; `REFERENCES.md` içine alınmadı |
 | `assets/banner.svg` görünümü | Edge ile yerelde çizdirilip bakıldı; GitHub'daki görünüm ve Segoe UI olmayan sistemlerdeki yazı tipi denenmedi |
-| `twine check` | Kurulu değil; koşulmadı |
 | PyPI adının alınabilirliği | 404 yalnızca kayıtlı proje olmadığını gösterir; benzer ad kuralları ve marka denetlenmedi |
 | P7 etki çözümlemesinin yararı | Yalnızca sentetik eklenmiş hata kümesinde ölçüldü (V-101); gerçek proje ve test takımıyla değerlendirme P8'e kaldı |
 | Hata sınırının Python ile eşlemesi | Yineleme V-106'da denetlendi. Python denetleyicisinin sağlamlık ispatı ve gerçek girdilere eşleme bekliyor |

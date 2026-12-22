@@ -5,6 +5,7 @@
 ### Gerçek projede deneme ve açık kalan noktalar (22 Aralık 2026, gece)
 
 - **Düzeltme: dağıtımdaki derlenmiş dosyalar.** Wheel, derleme makinesinin yollarını taşıyan 99 `.pyc` dosyasıyla çıkıyordu; `sdist` de geliştiricinin ağacındaki `resources/__pycache__` dizinini alıyordu. İkisi de artık yalnızca kaynak taşıyor (wheel 1,7 MB yerine 0,6 MB) ve `tools/check_install.py` derlenmiş dosyalı bir arşivi reddediyor.
+- **Paketin kendini anlatması.** `CITATION.cff`, `SECURITY.md` ve README rozeti depoyu hâlâ tasarım paketi olarak tanıtıyordu. Üçü de ön alfa paketi diyor; atıf sürümü paketin sürümüyle aynı ve yayımlanmamış bir sürüm için tarih vermiyor. Sınıflandırmaya CI'da koşan 3.14 ve 3.15 eklendi.
 - **ADR-0015 kabul edildiği metne döndü.** ADR-0032 ve ADR-0036 işlenirken kabul edilmiş karar yerinde düzenlenmişti; kural bunu yasaklıyor. Değişen cümleleri artık yeni kararlar söylüyor.
 - **Yeni çalışma türleri gerçek fonksiyonlarda** ([deneme](adoption/uncertis_full_audit.md)). Uncertis'in bir kopyasında `cover`, `falsify`, iskelet ve bileşim üç gerçek fonksiyonla kullanıldı; bileşim gerçek bir kapsam açığını buldu. `verification compile` binlerce iddialı projede 12 MB'lık modülü artık ekrana basmıyor ve kataloğu bir kez kuruyor (44 s yerine 23 s).
 - **Eğimin dayanağı bir varsayım** ([ADR-0035](decisions/ADR-0035-cover-study.md)). `cover` çalışmasında denetimin sınayamadığı tek şey eğim sınırıdır. Nereden geldiği artık iddianın varsayımları arasında listeleniyor, `--without` ile sorulabiliyor ve `withdrawn-assumptions` ile geri çekilebiliyor.

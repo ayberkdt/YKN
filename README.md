@@ -11,7 +11,7 @@
   <a href="https://github.com/ayberkdt/YKN/actions/workflows/ci.yml"><img src="https://github.com/ayberkdt/YKN/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-BSD--3--Clause-blue.svg" alt="License: BSD-3-Clause"></a>
   <img src="https://img.shields.io/badge/python-3.11%2B-blue.svg" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/status-design%20%2B%20executable%20spec-orange.svg" alt="Status: design and executable specification">
+  <img src="https://img.shields.io/badge/status-pre--alpha-orange.svg" alt="Status: pre-alpha">
 </p>
 
 ---

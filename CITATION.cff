@@ -2,14 +2,13 @@ cff-version: 1.2.0
 message: "Bu paketi kullanırsanız lütfen aşağıdaki kayıtla atıf yapın."
 title: "YKN: You Know Nothing"
 type: software
-version: "0.2"
-date-released: "2026-12-10"
+version: "0.0.1.dev0"
 license: BSD-3-Clause
 repository-code: "https://github.com/ayberkdt/YKN"
 authors:
   - name: "ayberkdt"
 abstract: >-
-  Aksiyomatik araştırma belleği: her not dayandığı notları sürümüyle anar,
-  boşluklar gizlenmez, durum türetilir. Bilimsel Python için kimlikli bir
-  kural seti (SSS) ve kanıt modeliyle birlikte. Tasarım paketi ve çalıştırılmış
-  belirtimdir; çalışan bir SDK değildir.
+  Aksiyomatik araştırma belleği ve bilimsel Python için kanıt denetimi: her not
+  dayandığı notları sürümüyle anar, boşluklar gizlenmez, durum türetilir.
+  Yöntem katalogu, iddialar, test kayıtları ve denetimi aynı pakettedir. Ön alfa
+  aşamasında bir Python paketidir; henüz bir sürümü yayımlanmadı.
