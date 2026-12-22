@@ -207,7 +207,7 @@ def test_every_pair_of_values_runs_in_one_record(
     assert [r["scope"] for r in claim["evidence"]] == [scope]
 
 
-def test_cases_in_separate_records_are_no_gapless_support(
+def test_cases_in_separate_records_support_the_claim_together(
     make: Make, pytester: pytest.Pytester, capsys: pytest.CaptureFixture[str]
 ) -> None:
     root = make({"kind": "code_test"}, POINTS)
@@ -215,47 +215,39 @@ def test_cases_in_separate_records_are_no_gapless_support(
         "import pytest\n"
         "from pkg.arith import double\n"
         "from ykn.evidence.pytest_plugin import observe\n\n"
-        '@pytest.mark.parametrize("x", [1, 2, 3])\n'
+        '@pytest.mark.parametrize("x", [1, 2])\n'
         f'@pytest.mark.ykn_claim("{CLAIM}", scope={POINTS!r})\n'
         "def test_each(x):\n"
         '    observe("x", x)\n'
         "    assert double(x) == x + x\n",
         encoding="utf-8",
     )
-    pytester.runpytest(*PLUGIN, "test_known.py", "--ykn-evidence").assert_outcomes(passed=3)
-    assert _claim(root)["support"] == "unsupported"  # the audit never joins records
+    pytester.runpytest(*PLUGIN, "test_known.py", "--ykn-evidence").assert_outcomes(passed=2)
+    before = _claim(root)
+    assert (before["support"], before["joined"]) == ("unsupported", None)
+    assert {row["applicability"] for row in before["evidence"]} == {"partial"}
 
-    capsys.readouterr()
-    assert main(["verification", "gaps", "--json"]) == ExitCode.OK
-    (gap,) = json.loads(capsys.readouterr().out)["gaps"]
-    assert gap["gap"] == "no_single_record"
-    assert main(["verification", "plan", "--json"]) == ExitCode.OK
-    (step,) = json.loads(capsys.readouterr().out)["steps"]
-    assert (step["action"], step["kinds"], step["scope"]) == ("one_record", ["code_test"], POINTS)
-    assert main(["verification", "plan"]) == ExitCode.OK
-    assert "none holds\n     all 3, and the audit never joins records" in capsys.readouterr().out
-
-    _compiled(capsys, "--output", OUT)
+    source = _compiled(capsys, "--output", OUT)["source"]
+    assert "    for x in [3]:" in source  # only the case that is left
     _fill(root, **ANSWERS["code_test"])
     pytester.runpytest(*PLUGIN, OUT, "--ykn-evidence").assert_outcomes(passed=1)
-    assert _claim(root)["support"] == "supported"
+    after = _claim(root)
+    assert (after["support"], after["joined"]["parts"]) == ("supported", 3)
+    assert _compiled(capsys)["skeletons"] == 0
 
 
-def test_a_study_of_several_cases_says_that_they_stay_apart(
+def test_a_study_of_each_case_supports_the_claim(
     make: Make, pytester: pytest.Pytester, capsys: pytest.CaptureFixture[str]
 ) -> None:
     root = make({"kind": "convergence_study"}, {**POINTS, "times": {"points": [2]}})
-    said = "The claim is supported only when each case is a claim of its own."
-    assert said in _flat(_compiled(capsys, "--output", OUT)["source"])
+    _compiled(capsys, "--output", OUT)
     _fill(root, **ANSWERS["convergence_study"])
     pytester.runpytest(*PLUGIN, OUT, "--ykn-evidence").assert_outcomes(passed=3)
     claim = _claim(root)
     cases = sorted(r["scope"]["x"]["points"] for r in claim["evidence"])
     assert cases == [[1], [2], [3]]  # one study each, and none claims the others
-    assert claim["support"] == "unsupported"
-    document = _compiled(capsys)
-    assert document["skeletons"] == 0
-    assert said in _flat(document["source"])
+    assert claim["support"] == "supported"
+    assert _compiled(capsys)["skeletons"] == 0
 
 
 def test_a_written_skeleton_catches_a_wrong_implementation(
@@ -353,7 +345,6 @@ def test_a_bound_over_a_range_asks_for_an_enclosure(
     assert '"enclosure"' in source
     assert '"certificate"' not in source
     assert '"x": {"interval": [0, 9]},' in source  # such a record may state the range
-    assert "a test reports one study" in source  # one for each value of times
     pytester.runpytest(*PLUGIN, OUT, "--ykn-evidence").assert_outcomes(skipped=2)
 
 
@@ -399,7 +390,6 @@ def test_a_failure_comes_first_and_names_its_test(
     assert source.index("This failed. Look at it") < source.index("def test_double_exact")
     assert _command(source) == ["test_known.py::test_known"]
     assert "    for x in [4]:" in source  # the failing case gets no new test
-    assert "supported by one test that runs all its cases" in _flat(source)
     pytester.runpytest(*PLUGIN, *_command(source)).assert_outcomes(failed=1)
 
 
@@ -662,15 +652,26 @@ def test_gaps_that_no_one_scope_holds_get_a_test_each() -> None:
     assert "def test_one_right_code_test_2():" in source
 
 
-def test_covered_by_the_wrong_kind_is_not_covered_in_pieces() -> None:
+def test_covered_by_the_wrong_kind_is_still_a_gap() -> None:
     row = _row("a.one", POINTS, "formal_proof")
     row["evidence"] = [_record(x, {"x": {"points": [x]}}) for x in (1, 2, 3)]
     report = coverage([row])
     assert report["claims"][0]["counts"]["covered"] == 3
     assert [step["action"] for step in plan(report)] == ["new_evidence"]
     row["requirement"] = {"any_of": [{"kind": "formal_proof"}, {"kind": "code_test"}]}
-    (step,) = plan(coverage([row]))
-    assert (step["action"], step["kinds"]) == ("one_record", ["code_test"])
+    assert [step["action"] for step in plan(coverage([row]))] == ["raise_level"]
+
+
+def test_what_is_left_of_a_range_is_said() -> None:
+    row = _row("a.one", {"x": {"interval": [0, 9]}}, "certified_numeric_bound")
+    row["evidence"] = [
+        _record(1, {"x": {"interval": [0, 3]}}, kind="certified_numeric_bound"),
+        _record(2, {"x": {"interval": [5, 9]}}, kind="certified_numeric_bound"),
+    ]
+    source, count = compile_tests(coverage([row]), [row], {})
+    _checked(source)
+    assert count == 1
+    assert "leave this open: x in (3, 5)." in _flat(source)
 
 
 def test_a_record_without_a_test_is_named_by_its_id() -> None:

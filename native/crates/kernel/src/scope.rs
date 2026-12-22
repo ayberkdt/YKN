@@ -6,9 +6,9 @@
 //! `version_range` or `quantity` (provenance/04_evidence.md, "Kapsam cebiri").
 //! The answer is three-valued and malformed input is an error, never a wider
 //! answer.
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use std::cmp::Ordering;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 /// Whether the evidence scope covers every case the request asks about.
@@ -484,6 +484,157 @@ pub fn contains(evidence: &Value, request: &Value) -> Result<Coverage, ScopeErro
     } else {
         Coverage::Unknown
     })
+}
+
+/// Most cells one target is cut into, and most cell visits, before [`parts`]
+/// gives up (`ykn.evidence.regions`).
+const MAX_CELLS: usize = 65_536;
+const MAX_WORK: usize = 2_000_000;
+
+// The pieces of one target dimension, each as a request for that dimension.
+// Every bound and listed number of the records is a breakpoint, so a record
+// covers a piece whole or not at all; the open interval between two breakpoints
+// is asked as the closed one, which a record covers exactly when it covers the
+// open one, because only a range can cover either.
+fn pieces(target: &Value, records: &[Option<&Value>]) -> Answer<Vec<Value>> {
+    let kind = constraint_kind(target)?;
+    let same_unit = |r: &Value| r["quantity"]["unit"] == target["quantity"]["unit"];
+    let wrap = |lo: &Value, hi: &Value| match kind {
+        Kind::Quantity => {
+            json!({"quantity":{"interval":[lo, hi],"unit":target["quantity"]["unit"]}})
+        }
+        _ => json!({"interval":[lo, hi]}),
+    };
+    let ends = match kind {
+        Kind::Any => return Ok(vec![target.clone()]),
+        Kind::Set | Kind::Points => {
+            let mut out: Vec<Value> = Vec::new();
+            for v in listed(target, kind) {
+                if !member(&v, &out) {
+                    out.push(v);
+                }
+            }
+            return Ok(out.into_iter().map(|v| json!({"points":[v]})).collect());
+        }
+        Kind::VersionRange => {
+            let (low, high) = (&target["version_range"][0], &target["version_range"][1]);
+            let (first, last) = (parse_version(low), parse_version(high));
+            let mut cuts: BTreeMap<Vec<u64>, Value> = BTreeMap::new();
+            for record in records.iter().flatten() {
+                if constraint_kind(record)? != Kind::VersionRange {
+                    continue;
+                }
+                for bound in array(record, "version_range") {
+                    let Some(v) = parse_version(&bound) else {
+                        continue; // no upper end
+                    };
+                    let below = high.is_null() || Some(&v) < last.as_ref();
+                    if Some(&v) > first.as_ref() && below {
+                        cuts.insert(v, bound);
+                    }
+                }
+            }
+            let mut bounds = vec![low.clone()];
+            bounds.extend(cuts.into_values());
+            bounds.push(high.clone());
+            return Ok(bounds
+                .windows(2)
+                .map(|w| json!({"version_range":[w[0], w[1]]}))
+                .collect());
+        }
+        Kind::Quantity => array(&target["quantity"], "interval"),
+        Kind::Interval => array(target, "interval"),
+    };
+    let (lo, hi) = pair(&Value::Array(ends.clone()));
+    let mut cuts = ends;
+    for record in records.iter().flatten() {
+        let found = constraint_kind(record)?;
+        cuts.extend(match (kind, found) {
+            (Kind::Quantity, Kind::Quantity) if same_unit(record) => {
+                array(&record["quantity"], "interval")
+            }
+            (Kind::Interval, Kind::Interval) => array(record, "interval"),
+            (Kind::Interval, Kind::Set | Kind::Points) => listed(record, found),
+            _ => Vec::new(),
+        });
+    }
+    let mut points: Vec<(Num, Value)> = cuts
+        .into_iter()
+        .filter_map(|v| num(&v).map(|n| (n, v)))
+        .filter(|(n, _)| le(lo, *n) && le(*n, hi))
+        .collect();
+    points.sort_by(|a, b| cmp(a.0, b.0));
+    points.dedup_by(|a, b| cmp(a.0, b.0) == Ordering::Equal);
+    let mut out = Vec::new();
+    for (i, (_, p)) in points.iter().enumerate() {
+        out.push(wrap(p, p));
+        if let Some((_, next)) = points.get(i + 1) {
+            out.push(wrap(p, next));
+        }
+    }
+    Ok(out)
+}
+
+/// The target cut into parts by which of `scopes` cover them: the distinct sets
+/// of indices, each in order, an empty one for what none covers (ADR-0032,
+/// `ykn.evidence.regions.parts`). `None` when the target is too large to cut.
+pub fn parts(
+    target: &Value,
+    scopes: &[&Value],
+) -> Result<Option<BTreeSet<Vec<usize>>>, ScopeError> {
+    let target = validate(target)?;
+    let mut known = Vec::new();
+    for (index, scope) in scopes.iter().enumerate() {
+        let scope = validate(scope)?;
+        // a scope that restricts what the target leaves open covers no case for sure
+        let mut fits = true;
+        for (name, constraint) in scope {
+            fits &= target.contains_key(name) || constraint_kind(constraint)? == Kind::Any;
+        }
+        if fits {
+            known.push((index, scope));
+        }
+    }
+    // for every dimension, for every piece, the known scopes that cover it
+    let mut axes: Vec<Vec<BTreeSet<usize>>> = Vec::new();
+    let mut cells = 1usize;
+    for (name, constraint) in target {
+        let records: Vec<Option<&Value>> = known.iter().map(|(_, s)| s.get(name)).collect();
+        let mut axis = Vec::new();
+        for piece in pieces(constraint, &records)? {
+            let mut by = BTreeSet::new();
+            for ((index, _), record) in known.iter().zip(&records) {
+                if dimension(*record, Some(&piece))? == Coverage::True {
+                    by.insert(*index);
+                }
+            }
+            axis.push(by);
+        }
+        cells = cells.saturating_mul(axis.len());
+        axes.push(axis);
+    }
+    let work = known.iter().fold(0usize, |sum, (index, _)| {
+        let held = axes.iter().fold(1usize, |size, axis| {
+            size.saturating_mul(axis.iter().filter(|by| by.contains(index)).count())
+        });
+        sum.saturating_add(held)
+    });
+    if cells > MAX_CELLS || work > MAX_WORK {
+        return Ok(None);
+    }
+    // a cell is one piece of every dimension, covered by the scopes that cover each
+    let everyone: BTreeSet<usize> = known.iter().map(|(index, _)| *index).collect();
+    let mut out = BTreeSet::from([everyone.into_iter().collect::<Vec<usize>>()]);
+    for axis in axes {
+        out = out
+            .iter()
+            .flat_map(|held| {
+                axis.iter()
+                    .map(move |by| held.iter().copied().filter(|i| by.contains(i)).collect())
+            })
+            .collect();
+    }
+    Ok(Some(out))
 }
 
 fn listed(c: &Value, kind: Kind) -> Vec<Value> {

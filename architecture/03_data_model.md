@@ -32,7 +32,7 @@ Bir yöntemin üç ayrı kimlik katmanı vardır. `method_id` kavramsal matemati
   "match": ["compatible", "conditional", "incompatible"],
   "evidence_kind": ["reference_existence", "source_text_review", "equation_to_code_review", "analytic_derivation", "formal_proof", "code_test", "independent_numerical_test", "convergence_study", "certified_numeric_bound", "experimental_validation", "benchmark", "data_license_review"],
   "outcome": ["pass", "fail", "inconclusive", "not_run", "unavailable"],
-  "applicability": ["applicable", "stale", "out_of_scope", "unknown"],
+  "applicability": ["applicable", "partial", "stale", "out_of_scope", "unknown"],
   "support": ["supported", "unsupported", "contradicted", "review_required"],
   "trust": ["self_declared", "ci_attested", "independently_reviewed"],
   "lifecycle": ["experimental", "stable", "deprecated"],
@@ -71,14 +71,14 @@ Bir kanıt kaydı üç bağımsız soruyu yanıtlar ve yanıtlar ayrı alanlarda
 
 Hiçbir şema `verified` gibi bir alan içermez; `method.schema.json` ek alanları reddeder. `support` her zaman türetilir:
 
-| Gereksinim uygulanabilir `pass` kayıtlarıyla karşılanıyor | Hedefte `fail` var | `support` |
+| Gereksinim hedefin her parçasında `pass` kayıtlarıyla karşılanıyor | Hedefte `fail` var | `support` |
 |---|---|---|
 | evet | hayır | `supported` |
 | evet | evet ya da belki | `review_required` |
 | hayır | evet | `contradicted` |
 | hayır | hayır ya da belki | `unsupported` |
 
-`applicability` şu sırayla hesaplanır: kanıtın `subject_revision` değeri sorulan uygulama özetinden farklıysa `stale`; değilse kapsam içerme sonucu `true` ise `applicable`, `false` ise `out_of_scope`, `unknown` ise `unknown`. Kalan kayıtta (`fail`) içerme yerine başarısızlığın hedefin içinde olup olmadığı sorulur (`refutes`, [ADR-0022](../decisions/ADR-0022-refuting-failures.md)): tek bir noktada kalan test aralığı içermez ama aralık üzerindeki iddiayı çürütür. Kapsam içerme kuralları [provenance/04_evidence.md](../provenance/04_evidence.md) belgesindedir; çalışan karşılığı `src/ykn/evidence/scope.py` ve `src/ykn/evidence/support.py` dosyalarıdır (P3'te prototiplerden taşındı). Bir kaydın ya da sorulan yöntemin sürümü bilinmiyorsa (`null`) sonuç `unknown`dır, hiçbir zaman `applicable` değildir.
+`applicability` şu sırayla hesaplanır: kanıtın `subject_revision` değeri sorulan uygulama özetinden farklıysa `stale`; değilse kapsam içerme sonucu `true` ise `applicable`, `false` ise `out_of_scope`, `unknown` ise `unknown`. Hedefin bütününü değil, en az bir parçasını kesin olarak tutan geçen kayıt `partial` olur; iddia, her parçası kendi kayıtlarıyla gösterilince desteklenir ([ADR-0032](../decisions/ADR-0032-joined-support.md)). Kalan kayıtta (`fail`) içerme yerine başarısızlığın hedefin içinde olup olmadığı sorulur (`refutes`, [ADR-0022](../decisions/ADR-0022-refuting-failures.md)): tek bir noktada kalan test aralığı içermez ama aralık üzerindeki iddiayı çürütür. Kapsam içerme kuralları [provenance/04_evidence.md](../provenance/04_evidence.md) belgesindedir; çalışan karşılığı `src/ykn/evidence/scope.py` ve `src/ykn/evidence/support.py` dosyalarıdır (P3'te prototiplerden taşındı). Bir kaydın ya da sorulan yöntemin sürümü bilinmiyorsa (`null`) sonuç `unknown`dır, hiçbir zaman `applicable` değildir.
 
 ## Olgunluk tek bir merdiven değildir
 

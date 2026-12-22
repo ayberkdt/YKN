@@ -314,6 +314,7 @@ def test_the_confidences_behind_the_components_add_up() -> None:
             "counted": True,
             "outcome": "pass",
             "applicability": "applicable",
+            "supports": not changes,  # neither stale nor left out by the audit
             "study": {"values": values},
             **changes,
         }
@@ -337,6 +338,7 @@ def test_one_claim_may_be_used_twice() -> None:
             "counted": True,
             "outcome": "pass",
             "applicability": "applicable",
+            "supports": True,
             "study": {"values": {"confidence": "0.95"}},
         }
     ]

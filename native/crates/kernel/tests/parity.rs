@@ -3,8 +3,8 @@
 //! `src/ykn/evidence/scope.py` and `support.py`; `tests/unit/test_native_parity.py`
 //! checks the same files against Python.
 use serde_json::{json, Value};
-use ykn_kernel::decide;
-use ykn_kernel::scope::{applicability, contains, refutes, ScopeError};
+use ykn_kernel::decide_in_parts;
+use ykn_kernel::scope::{applicability, contains, parts, refutes, ScopeError};
 
 const SCOPE: &str = include_str!("../../../tests/parity/scope_cases.json");
 const DECISION: &str = include_str!("../../../tests/parity/decision_cases.json");
@@ -17,15 +17,21 @@ fn cases(text: &str) -> Vec<Value> {
 fn scope_answer(case: &Value) -> Value {
     let (ev, req) = (&case["evidence"], &case["request"]);
     let answer = match case["op"].as_str() {
-        Some("contains") => contains(ev, req).map(|c| c.as_str()),
+        // the distinct sets of scopes that cover a part of the target (ADR-0032)
+        Some("parts") => {
+            let scopes: Vec<&Value> = case["scopes"].as_array().expect("scopes").iter().collect();
+            parts(&case["target"], &scopes).map(|found| json!(found))
+        }
+        Some("contains") => contains(ev, req).map(|c| json!(c.as_str())),
         // the request is the claim's target, the evidence the failing record
-        Some("refutes") => refutes(req, ev).map(|c| c.as_str()),
+        Some("refutes") => refutes(req, ev).map(|c| json!(c.as_str())),
         Some("applicability") => applicability(
             ev,
             req,
             case["evidence_revision"].as_str(),
             case["subject_revision"].as_str(),
-        ),
+        )
+        .map(|a| json!(a)),
         other => panic!("unknown op {other:?}"),
     };
     match answer {
@@ -66,7 +72,11 @@ fn decision_table_matches_the_reference() {
         .iter()
         .filter_map(|case| {
             let evidence = case["evidence"].as_array().expect("evidence list");
-            let got = match decide(&case["requirement"], evidence) {
+            let covering: Vec<Vec<usize>> = match case.get("parts") {
+                Some(parts) => serde_json::from_value(parts.clone()).expect("parts"),
+                None => Vec::new(),
+            };
+            let got = match decide_in_parts(&case["requirement"], evidence, &covering) {
                 Ok(out) => {
                     json!({"expected": {"status": out["status"], "reasons": out["reasons"]}})
                 }

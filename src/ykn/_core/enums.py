@@ -133,6 +133,7 @@ class Applicability(StrEnum):
     """Whether evidence applies to the asked revision and scope (derived)."""
 
     APPLICABLE = "applicable"
+    PARTIAL = "partial"  # a pass that holds some parts of the claim's scope, not all (ADR-0032)
     STALE = "stale"
     OUT_OF_SCOPE = "out_of_scope"
     UNKNOWN = "unknown"

@@ -33,21 +33,33 @@ case. A ``fail`` whose applicability is ``unknown`` may lie in the target. It ne
 makes a claim ``contradicted``, but a claim that would be ``supported`` is
 ``review_required`` until someone finds out where it failed.
 
+The other half of the same reading (ADR-0032): a claim about every case of its target is
+shown when the target is cut into parts and each part has everything the requirement asks
+for. A counted ``pass`` whose scope holds some parts and not the whole target is
+``partial``; :func:`claim_status` is given the parts and the records that cover each
+(:func:`ykn.evidence.regions.parts`). Within one part nothing is joined: a record covers a
+part in every dimension or does not cover it.
+
 Ported from ``prototypes/claims.py`` (ROADMAP P3.3).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any, Final
 
 from ykn._core.enums import EvidenceKind
+from ykn.evidence.regions import parts as cut_target
 
 __all__ = [
     "MAX_DEPTH",
+    "PARTIAL",
     "Requirement",
     "claim_status",
     "leaf_kinds",
+    "met_by",
+    "met_in_parts",
+    "met_over",
     "obligations",
     "satisfied",
     "validate_requirement",
@@ -106,6 +118,8 @@ def leaf_kinds(requirement: Requirement) -> list[str]:
     return sorted(out)
 
 
+#: Applicability of a passing record that holds some parts of the target, not all of it.
+PARTIAL: Final = "partial"
 #: Applicability of a record whose place relative to the target is not known. The native
 #: kernel says ``scope_unknown`` where the scopes cannot be compared.
 _PLACE_UNKNOWN: Final = frozenset({"unknown", "scope_unknown"})
@@ -147,6 +161,48 @@ def satisfied(
     """
     validate_requirement(requirement)
     return _satisfied(requirement, evidence)
+
+
+def met_by(requirement: Requirement, kinds: Collection[str]) -> bool:
+    """Whether applicable passes of exactly these ``kinds`` meet a (validated) requirement."""
+    if "kind" in requirement:
+        return requirement["kind"] in kinds
+    if "all_of" in requirement:
+        return all(met_by(r, kinds) for r in requirement["all_of"])
+    return any(met_by(r, kinds) for r in requirement["any_of"])
+
+
+def met_in_parts(
+    requirement: Requirement,
+    evidence: Sequence[Mapping[str, Any]],
+    parts: Sequence[Collection[int]],
+) -> bool:
+    """Whether every part of the target has all the requirement asks for (ADR-0032).
+
+    ``parts`` lists, for each part, the indices of the ``evidence`` items whose scopes cover
+    it. Only passes count. ``False`` when no parts are given: nothing was cut.
+    """
+    validate_requirement(requirement)
+    held = {
+        frozenset(str(evidence[i]["kind"]) for i in part if evidence[i]["outcome"] == "pass")
+        for part in parts
+    }
+    return bool(held) and all(met_by(requirement, kinds) for kinds in held)
+
+
+def met_over(
+    requirement: Requirement, target: Mapping[str, Any], records: Sequence[Mapping[str, Any]]
+) -> tuple[bool, list[str]]:
+    """``(met, unmet leaves)`` for passing ``records`` with a ``scope``, over a ``target``.
+
+    A record labelled ``applicable`` holds the whole target; when those do not suffice, the
+    target is cut into parts and every part is asked (ADR-0032).
+    """
+    met, unmet = satisfied(requirement, records)
+    if not met and target:
+        cut = cut_target(target, [record.get("scope") or {} for record in records])
+        met = met_in_parts(requirement, records, [part["by"] for part in cut["parts"]])
+    return met, [] if met else unmet
 
 
 #: Most alternatives :func:`obligations` keeps (smallest first).
@@ -201,10 +257,19 @@ def obligations(
 
 
 def claim_status(
-    requirement: Requirement, evidence: Sequence[Mapping[str, Any]]
+    requirement: Requirement,
+    evidence: Sequence[Mapping[str, Any]],
+    parts: Sequence[Collection[int]] = (),
 ) -> tuple[str, list[str]]:
-    """Derive ``support``; negative evidence is never hidden by other support."""
+    """Derive ``support``; negative evidence is never hidden by other support.
+
+    ``parts`` are asked only when no applicable record or set of them meets the requirement
+    over the whole target (:func:`met_in_parts`), so they never lower a claim that stands
+    without them.
+    """
     ok, missing = satisfied(requirement, evidence)
+    joined = not ok and met_in_parts(requirement, evidence, parts)
+    ok = ok or joined
     refuted = sorted(e["kind"] for e in evidence if _counts(e) and e["outcome"] == "fail")
     possible = sorted(
         str(e["kind"])
@@ -214,7 +279,9 @@ def claim_status(
     disputed = sorted(
         e["kind"]
         for e in evidence
-        if _counts(e) and e["outcome"] == "pass" and e.get("disputed", False)
+        if (_counts(e) or (joined and e["applicability"] == PARTIAL))
+        and e["outcome"] == "pass"
+        and e.get("disputed", False)
     )
     if refuted and ok:
         return "review_required", [f"{k}: applicable fail" for k in refuted]

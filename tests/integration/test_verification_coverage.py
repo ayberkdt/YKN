@@ -206,7 +206,7 @@ def test_the_text_output_lists_what_is_not_covered(
     assert "  covered by: tested_points" in out
     assert "UNCOVERED: dimension=3, sigma=3  (needs code_test)" in out
     assert "COVERED" not in out.replace("UNCOVERED", "")  # covered rows only with --all
-    assert "records are never combined" in out
+    assert "records are never joined to show a case" in out
     # the scoped profile (ADR-0021) combines records; one point covers part of the target
     assert "  assurance over the target scope, records combined: 0/8 full\n" in out
     assert "    partial: applicability (SA004)\n" in out

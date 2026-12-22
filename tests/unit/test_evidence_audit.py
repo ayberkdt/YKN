@@ -88,6 +88,7 @@ def double(x):
 
 
 def _project(root: Path, module: str | None = None, *, toml: str = "") -> Path:
+    root.mkdir(parents=True, exist_ok=True)
     (root / "pyproject.toml").write_text(
         '[tool.ykn]\nroots = ["src"]\nreferences = ["refs.json"]\n' + toml, encoding="utf-8"
     )
@@ -1596,3 +1597,158 @@ def test_release_names_tests_that_failed_on_earlier_code_and_never_ran_again(
     ]
     _record(root, tag="ran", file=OTHER)
     assert _audit(root, "release", CLEAN, _checkpoint(root)).notes == []
+
+
+# --- support from records that each hold a part of the target (ADR-0032) --------------------------
+
+
+CLAIM_FILES = 'claims = ["claims/*.json"]\n'
+
+
+def _over(root: Path, scope: dict[str, Any], requirement: dict[str, Any]) -> Path:
+    """A project whose one claim is about ``scope`` and asks for ``requirement``."""
+    _project(root, _module(requirement=json.dumps(requirement)), toml=CLAIM_FILES)
+    (root / "claims").mkdir(exist_ok=True)
+    claim = {
+        "schema_version": "1.0",
+        "claim_id": CLAIM,
+        "subject": {"kind": "method", "id": METHOD},
+        "proposition": "doubles exactly",
+        "scope": scope,
+        "requirement": requirement,
+    }
+    (root / "claims" / "double.json").write_text(json.dumps(claim), encoding="utf-8")
+    return root
+
+
+BOUND = {"kind": "certified_numeric_bound"}
+TOOL = {"kind": "certified_bound", "revision": "arb 2.23"}
+
+
+@pytest.mark.parametrize("policy", ["development", "release"])
+def test_three_cases_in_three_records_support_the_claim(tmp_path: Path, policy: str) -> None:
+    root = _over(tmp_path, {"n": {"points": [1, 2, 3]}}, {"kind": "code_test"})
+    ids = {n: _record(root, scope={"n": {"points": [n]}}).evidence_id for n in (1, 2)}
+    report = _audit(root, policy)
+    assert (_support(report), set(_codes(report))) == ("unsupported", {"SE4003"})
+    (said,) = [d.message for d in report.diagnostics if d.code == "SE4003"]
+    assert said.count("(a part of it)") == 2
+    assert said.endswith("; no record covers n = 3")
+    (row,) = report.claims
+    assert row["joined"] is None
+    assert [(e["applicability"], e["supports"]) for e in row["evidence"]] == [
+        ("partial", False)
+    ] * 2
+
+    ids[3] = _record(root, scope={"n": {"points": [3]}}).evidence_id
+    report = _audit(root, policy)
+    assert (_support(report), _codes(report)) == ("supported", {})
+    (row,) = report.claims
+    assert [(e["applicability"], e["supports"]) for e in row["evidence"]] == [("partial", True)] * 3
+    assert (row["required_evidence"], row["obligations"]["alternatives"]) == ([], [[]])
+    assert (row["joined"]["parts"], row["joined"]["confidence"]) == (3, None)
+    shown = {part["regions"][0]["n"]["value"]: part["evidence"] for part in row["joined"]["listed"]}
+    assert shown == {n: [ids[n]] for n in (1, 2, 3)}
+    assert report.methods[0]["supported"] is True
+
+
+def test_two_bounds_support_a_range_only_without_a_hole(tmp_path: Path) -> None:
+    root = _over(tmp_path, {"x": {"interval": [0, 9]}}, BOUND)
+    _record(root, kind=BOUND["kind"], oracle=TOOL, scope={"x": {"interval": [0, 3]}})
+    _record(root, kind=BOUND["kind"], oracle=TOOL, scope={"x": {"interval": [5, 12]}})
+    report = _audit(root, "release")
+    assert _support(report) == "unsupported"
+    (said,) = [d.message for d in report.diagnostics if d.code == "SE4003"]
+    assert said.endswith("; no record covers x in (3, 5)")
+
+    _record(root, kind=BOUND["kind"], oracle=TOOL, scope={"x": {"interval": [3, 5]}})
+    assert _support(_audit(root, "release")) == "supported"
+    # one failing case in any of the parts still refutes the whole (ADR-0022)
+    _record(root, outcome="fail", scope={"x": {"points": [4]}})
+    report = _audit(root, "release")
+    assert (_support(report), set(_codes(report))) == ("review_required", {"SE4010"})
+
+
+def test_a_part_may_be_shown_twice_and_every_part_needs_every_kind(tmp_path: Path) -> None:
+    root = _over(
+        tmp_path,
+        {"n": {"points": [1, 2]}},
+        {"all_of": [{"kind": "code_test"}, {"kind": "benchmark"}]},
+    )
+    _record(root, scope={"n": {"points": [1, 2]}})
+    _record(root, kind="benchmark", scope={"n": {"points": [1]}})
+    _record(root, kind="benchmark", scope={"n": {"points": [1]}}, tag="again")
+    report = _audit(root, "development")
+    assert (_support(report), report.claims[0]["obligations"]["alternatives"]) == (
+        "unsupported",
+        [["benchmark"]],
+    )
+    _record(root, kind="benchmark", scope={"n": {"points": [2]}})
+    report = _audit(root, "development")
+    assert _support(report) == "supported"
+    # the test holds the whole target and is part of the support like the three benchmarks
+    assert [e["applicability"] for e in report.claims[0]["evidence"]].count("partial") == 3
+    assert all(e["supports"] for e in report.claims[0]["evidence"])
+
+
+def test_a_record_that_does_not_count_shows_no_part(tmp_path: Path) -> None:
+    root = _over(tmp_path, {"n": {"points": [1, 2]}}, {"kind": "code_test"})
+    _record(root, scope={"n": {"points": [1]}})
+    _record(root, scope={"n": {"points": [2]}}, trust="self_declared", producer="local")
+    assert _support(_audit(root, "development")) == "supported"
+    report = _audit(root, "release")  # nobody attested the second case
+    assert _support(report) == "unsupported"
+    (row,) = [e for e in report.claims[0]["evidence"] if not e["counted"]]
+    assert (row["applicability"], row["supports"]) == ("out_of_scope", False)
+
+    stale = _record(root, scope={"n": {"points": [2]}}, revision="sha256:" + "0" * 64)
+    report = _audit(root, "release")
+    assert _support(report) == "unsupported"
+    (row,) = [e for e in report.claims[0]["evidence"] if e["evidence_id"] == stale.evidence_id]
+    assert (row["applicability"], row["supports"]) == ("stale", False)
+
+
+def test_a_routine_shared_in_one_part_would_hide_an_error_there(tmp_path: Path) -> None:
+    kind = "independent_numerical_test"
+    root = _over(tmp_path, {"n": {"points": [1, 2]}}, {"kind": kind})
+
+    def compare(n: int, *shared: str) -> None:
+        oracle = {
+            "kind": "independent_implementation",
+            "revision": "scipy 1.17",
+            "shared_dependencies": list(shared),
+        }
+        _record(root, kind=kind, scope={"n": {"points": [n]}}, oracle=oracle)
+
+    compare(1)
+    compare(2, "LAPACK")
+    report = _audit(root, "development")
+    assert (_support(report), _codes(report)) == ("supported", {"SE4018": "warning"})
+    assert report.claims[0]["rests_on"]["single_points"] == ["LAPACK"]
+    compare(2)
+    report = _audit(root, "development")
+    assert (_support(report), _codes(report)) == ("supported", {})
+
+
+def test_a_record_split_by_case_supports_exactly_what_it_did(tmp_path: Path) -> None:
+    """One record of all cases or one record of each: the audit answers the same."""
+    rng = random.Random(20261223)
+    answers = []
+    for trial in range(14):
+        target = {"n": rng.sample([1, 2, 3], rng.randint(1, 3)), "b": ["np", "jax"]}
+        ran = {
+            "n": rng.sample([1, 2, 3], rng.randint(1, 3)),
+            "b": rng.choice([["np", "jax"], ["np"]]),
+        }
+        found = []
+        for split in (False, True):
+            scope = {"n": {"points": target["n"]}, "b": {"set": target["b"]}}
+            root = _over(tmp_path / f"{trial}-{split}", scope, {"kind": "code_test"})
+            whole = [(ran["n"], ran["b"])]
+            cases = [([n], [b]) for n in ran["n"] for b in ran["b"]] if split else whole
+            for n, b in cases:
+                _record(root, scope={"n": {"points": n}, "b": {"set": b}}, tag=f"{n}{b}")
+            found.append(_support(_audit(root, "release")))
+        assert found[0] == found[1], (target, ran)
+        answers.append(found[0])
+    assert set(answers) == {"supported", "unsupported"}

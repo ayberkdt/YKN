@@ -151,12 +151,13 @@ from ykn.citations.store import load_references, read_json_file
 from ykn.evidence.assumptions import INDEPENDENT_KINDS, Support, rests_on
 from ykn.evidence.attestation import key_from_environ, verify
 from ykn.evidence.checkpoints import LogCheck, check_log
-from ykn.evidence.composition import evaluate
+from ykn.evidence.composition import evaluate, joint_confidence
 from ykn.evidence.doubts import UNSETTLED, judge, read_doubts
 from ykn.evidence.monitoring import expires
 from ykn.evidence.order import check_study, encode, fits, scope_misfit
 from ykn.evidence.records import Claim, Evidence
-from ykn.evidence.regions import refutes
+from ykn.evidence.regions import MAX_REGIONS, refutes, region_text
+from ykn.evidence.regions import parts as cut_target
 from ykn.evidence.runs import (
     NOT_A_RUN,
     mismatch,
@@ -176,7 +177,13 @@ from ykn.evidence.store import (
 )
 from ykn.evidence.studybase import Invalid
 from ykn.evidence.subject import closure_notes, file_digests, static_index, subject_revision
-from ykn.evidence.support import claim_status, obligations, satisfied
+from ykn.evidence.support import (
+    PARTIAL,
+    claim_status,
+    met_in_parts,
+    obligations,
+    satisfied,
+)
 from ykn.evidence.worktree import WorkTreeState, work_tree_state
 
 __all__ = [
@@ -473,9 +480,7 @@ def _doubts(
         str(record["evidence_id"])
         for claim in claims
         for record in claim["evidence"]
-        if record["counted"]
-        and record["outcome"] == "pass"
-        and record["applicability"] == "applicable"
+        if record["supports"]
     }
     seen: set[str] = set()
     unread: list[str] = []
@@ -805,6 +810,51 @@ def _worst_place(target: Mapping[str, Any], scopes: Sequence[Mapping[str, Any]])
     if "true" in answers:
         return "true"
     return "unknown" if "unknown" in answers else "false"
+
+
+def _cut(
+    target: Mapping[str, Any], passes: Mapping[int, tuple[_Judged, dict[str, Any], frozenset[str]]]
+) -> tuple[list[dict[str, Any]], str]:
+    """The parts of a claim's target by which counted passes cover them, and its holes.
+
+    ``by`` holds places in the claim's items. Nothing is cut for a claim without a target or
+    one whose passes all hold it whole. The holes are a clause for a message, or empty.
+    """
+    if not target or all(judged.applicability == "applicable" for judged, _, _ in passes.values()):
+        return [], ""
+    places = list(passes)
+    found = cut_target(target, [passes[i][0].evidence.scope for i in places])
+    parts = [{**part, "by": [places[k] for k in part["by"]]} for part in found["parts"]]
+    bare = [part for part in parts if not part["by"]]
+    if len(parts) == len(bare):
+        return parts, ""
+    shown = [region_text(region) for part in bare for region in part["regions"]]
+    if not shown:
+        return parts, ""
+    return parts, f"; no record covers {'; '.join(shown[:3])}" + ("; ..." if shown[3:] else "")
+
+
+def _joined_support(
+    parts: Sequence[Mapping[str, Any]],
+    passes: Mapping[int, tuple[_Judged, dict[str, Any], frozenset[str]]],
+) -> dict[str, Any]:
+    """The ``joined`` block of a claim row: what each part of the target rests on."""
+    listed = [
+        {
+            "regions": part["regions"],
+            "cells": part["cells"],
+            "evidence": sorted(passes[i][0].evidence.evidence_id for i in part["by"]),
+        }
+        for part in parts
+    ]
+    used = sorted({i for part in parts for i in part["by"]})
+    return {
+        "parts": len(listed),
+        "listed": listed[:MAX_REGIONS],
+        # every statistical record is wrong with its own small probability, and all of them
+        # have to be right: the bound of Boole, whatever their dependence
+        "confidence": joint_confidence(passes[i][1] for i in used),
+    }
 
 
 def _test_change(root: Path, path: str, recorded: str) -> str | None:
@@ -1232,8 +1282,9 @@ def run_audit(
         condition_keys = {assumption_key(c) for c in conditions or ()}
         seen_names |= condition_keys
         items: list[dict[str, Any]] = []
-        supports: list[Support] = []
-        backed_by: dict[str, list[str]] = {}
+        # the passes that count, by their place in items; those that hold only a part of the
+        # target are told apart once all are known (ADR-0032)
+        passes: dict[int, tuple[_Judged, dict[str, Any], frozenset[str]]] = {}
         rows: list[dict[str, Any]] = []
         kept: list[str] = []
         # passes first: whether a failure is closed depends on the passes that count
@@ -1316,10 +1367,6 @@ def run_audit(
             if judged.excluded is None and gone and evidence.outcome == "pass":
                 judged.excluded = f"rests on the withdrawn assumption {withdrawn[gone[0]]!r}"
             if judged.excluded is None:
-                if evidence.outcome == "pass" and judged.applicability == "applicable":
-                    supports.append((evidence.kind, frozenset(spelling[k] for k in shared)))
-                    for k in shared:
-                        backed_by.setdefault(spelling[k], []).append(evidence.evidence_id)
                 items.append(
                     {
                         "kind": evidence.kind,
@@ -1336,6 +1383,8 @@ def run_audit(
                     "trust": evidence.trust,
                     "effective_trust": judged.trust,
                     "applicability": judged.applicability,
+                    # whether the support of the claim is built on this record (ADR-0032)
+                    "supports": False,
                     # for a fail: does the failing case lie in the claim's target? (ADR-0022)
                     "refutes": lies,
                     # the pytest id of the test behind it; null: its artifact is no test run
@@ -1361,6 +1410,13 @@ def run_audit(
                     "study": judged.study,
                 }
             )
+            if (
+                judged.excluded is None
+                and evidence.outcome == "pass"
+                and judged.applicability != "stale"
+            ):
+                spelled = frozenset(spelling[k] for k in shared)
+                passes[len(items) - 1] = (judged, rows[-1], spelled)
             lies_here = evidence.outcome == "fail" and judged.applicability in (
                 "applicable",
                 "unknown",
@@ -1378,10 +1434,30 @@ def run_audit(
                     "stopped before writing it; it counts as a failing record",
                 )
         rows.sort(key=lambda row: str(row["evidence_id"]))
-        support, reasons = claim_status(claim.requirement, items)
+        parts, holes = _cut(claim.scope, passes)
+        for index in {i for part in parts for i in part["by"]}:
+            judged, row, _ = passes[index]
+            if judged.applicability != "applicable":
+                judged.applicability = row["applicability"] = PARTIAL
+                items[index]["applicability"] = PARTIAL
+        covering = [part["by"] for part in parts]
+        met, unmet = satisfied(claim.requirement, items)
+        joined = not met and met_in_parts(claim.requirement, items, covering)
+        support, reasons = claim_status(claim.requirement, items, covering)
         reasons.extend(kept)
-        _, unmet = satisfied(claim.requirement, items)
         routes, routes_cut = obligations(claim.requirement, items)
+        if joined:
+            unmet, routes = [], [[]]
+        supports: list[Support] = []
+        backed_by: dict[str, list[str]] = {}
+        place: dict[int, int] = {}
+        for index, (judged, row, spelled) in passes.items():
+            if judged.applicability == "applicable" or (joined and row["applicability"] == PARTIAL):
+                row["supports"] = True
+                place[index] = len(supports)
+                supports.append((judged.evidence.kind, spelled))
+                for name in spelled:
+                    backed_by.setdefault(name, []).append(judged.evidence.evidence_id)
         unmet_kinds = sorted({line.split(":", 1)[0] for line in unmet})
         where = source.path
         if support == "contradicted":
@@ -1393,6 +1469,7 @@ def run_audit(
             supports,
             conditions=conditions,
             accepted={spelling[k] for k in accepted if k in spelling},
+            parts=[[place[i] for i in by] for by in covering] if joined else (),
         )
         for name in basis["unaccepted"]:
             _report(
@@ -1420,8 +1497,12 @@ def run_audit(
                     elif judged.excluded is None and judged.applicability in (
                         "out_of_scope",
                         "unknown",
+                        PARTIAL,
                     ):
-                        codes.setdefault("SE4003", []).append(judged.evidence.evidence_id)
+                        codes.setdefault("SE4003", []).append(
+                            judged.evidence.evidence_id
+                            + (" (a part of it)" if judged.applicability == PARTIAL else "")
+                        )
                 if not codes:
                     seen_states = sorted(
                         {
@@ -1441,7 +1522,8 @@ def run_audit(
                     "SE4006": "recorded against another oracle revision",
                     "SE4002": "stale (recorded against another subject revision, its test file "
                     f"changed or its monitoring ended; current subject revision {current})",
-                    "SE4003": "not applicable to the claim's scope (out of scope or unknown)",
+                    "SE4003": "not applicable to the claim's whole scope (out of scope, unknown "
+                    f"or a part of it){holes}",
                 }
                 for code in LEAF_CODES:
                     if code in codes:
@@ -1468,6 +1550,9 @@ def run_audit(
                 "scope": claim.to_dict()["scope"],
                 "requirement": claim.to_dict()["requirement"],
                 "rests_on": basis,
+                # the parts of the target and what covers each, when no record or set of records
+                # holds it whole but every part has all it needs (ADR-0032)
+                "joined": _joined_support(parts, passes) if joined else None,
                 "evidence": rows,
             }
         )

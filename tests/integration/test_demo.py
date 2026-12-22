@@ -85,7 +85,7 @@ def test_the_missing_scenario():
 
 
 @pytest.mark.parametrize("apart", [False, True])
-def test_the_missing_scenario_supports_the_claim_only_in_the_same_test(
+def test_the_missing_scenario_supports_the_claim_from_either_test(
     apart: bool, demo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     path = demo / "tests" / "test_rules.py"
@@ -100,9 +100,10 @@ def test_the_missing_scenario_supports_the_claim_only_in_the_same_test(
     assert run.returncode == 0, run.stdout + run.stderr
     claim = _json(capsys, "verification", "coverage")["claims"][0]
     assert claim["counts"]["covered"] == 4
-    assert claim["support"] == ("unsupported" if apart else "supported")
+    assert claim["support"] == "supported"  # every scenario is shown by a record (ADR-0032)
+    assert (claim["joined"] or {}).get("parts") == (4 if apart else None)
     (step,) = _json(capsys, "verification", "plan")["steps"]
-    assert step["action"] == ("one_record" if apart else "raise_level")
+    assert step["action"] == "raise_level"
 
 
 def test_the_compiled_skeleton_names_the_scenario_and_is_skipped(

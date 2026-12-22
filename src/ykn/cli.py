@@ -218,6 +218,7 @@ from ykn.evidence.coverage import (
 from ykn.evidence.monitoring import read_time
 from ykn.evidence.mutation import OPERATORS as MUTATION_OPERATORS
 from ykn.evidence.mutation import mutants as make_mutants
+from ykn.evidence.regions import region_text
 from ykn.evidence.runs import unrecorded_failures
 from ykn.evidence.skeletons import compile_tests
 from ykn.evidence.store import (
@@ -1220,6 +1221,8 @@ def _cmd_verification_explain(args: argparse.Namespace) -> _Reply:
                     "false": "fails elsewhere",
                     "unknown": "may fail in it",
                 }[lies]
+            elif record["part"]:
+                why = "contains a part"
             else:
                 why = {
                     "true": "contains",
@@ -1432,14 +1435,11 @@ def _cmd_verification_plan(args: argparse.Namespace) -> _Reply:
         elif step["action"] == "new_evidence":
             lines.append(f"     {' + '.join(step['kinds'])} ({step['scenarios']} scenario(s))")
             lines.append(f"     over {_scenario_text(step['scope'])}")
+            if left := [region_text(region) for region in step["open_regions"]]:
+                lines.append(f"     of which this is open: {'; '.join(left[:3])}")
             if step["points_only"]:
                 kinds = " or ".join(step["points_only"])
                 lines.append(f"     no {kinds} covers a range; a bound or a proof can")
-        elif step["action"] == "one_record":
-            lines.append(
-                f"     {' + '.join(step['kinds'])}: each scenario has a record, none holds"
-            )
-            lines.append(f"     all {step['scenarios']}, and the audit never joins records")
         elif step["action"] == "raise_level":
             lines.append(f"     level {step['level']} ({step['name']}) -> {step['next']}:")
             lines.append(f"     {step['hint']}")
@@ -1717,7 +1717,8 @@ def _cmd_verification_coverage(args: argparse.Namespace) -> _Reply:
         if len(shown) > _DIFF_LINES:
             lines.append(f"  ... {len(shown) - _DIFF_LINES} more (--json lists all)")
     lines.append(
-        "one record covers a scenario; records are never combined; covered is not validated"
+        "records are never joined to show a case; tested points cover no range; "
+        "covered is not validated"
     )
     payload = {"command": "verification coverage", "audit_errors": errors, **found}
     return _Reply(ExitCode.OK, payload, lines, warnings)
@@ -1730,6 +1731,8 @@ def _cmd_verification_gaps(args: argparse.Namespace) -> _Reply:
     for row in rows[: _DIFF_LINES * 5]:
         where = f" {_scenario_text(row['scenario'])}" if "scenario" in row else ""
         lines.append(f"  {row['claim_id']}: {row['gap']}{where}")
+        if left := [region_text(region) for region in row.get("open_regions", ())]:
+            lines.append(f"    of which this is open: {'; '.join(left[:3])}")
     if len(rows) > _DIFF_LINES * 5:
         lines.append(f"  ... {len(rows) - _DIFF_LINES * 5} more (--json lists all)")
     lines.append("evidence gaps only: not literature gaps; ykn scan lists repository gaps")

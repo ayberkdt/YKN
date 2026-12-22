@@ -2,6 +2,10 @@
 
 ## Yayımlanmamış
 
+### Gerçek projede deneme ve açık kalan noktalar (22 Aralık 2026, gece)
+
+- **Davranış değişikliği: hedefin parçaları üzerinden destek** ([ADR-0032](decisions/ADR-0032-joined-support.md), önerildi). Üç durumu üç ayrı testle sınayan iddia `unsupported` kalıyor, işaretine üç değeri de yazan tek test ise onu `supported` yapıyordu. Artık hedefin her parçası kendi kayıtlarıyla gösterilince iddia destekleniyor; durum başına yazılmış testler, yakınsama çalışmaları ve komşu aralıklardaki sınırlar sayılıyor. Kanıt satırlarına `partial` uygulanabilirliği ile `supports`, iddia satırına `joined` eklendi. Eksik parça tanıda ve planda bölgesiyle yazılıyor (`no record covers x in (3, 5)`). Bir parçanın dayandığı ortak varsayım iddianın tamamını düşürüyor. Rust çekirdeği aynı kuralı uyguluyor. ADR-0031'in `no_single_record` boşluğu ile `one_record` adımı kalktı.
+
 ### Güvence iş paketleri (22 Aralık 2026)
 
 - **Davranış değişikliği: hedefin içindeki karşı örnek** ([ADR-0022](decisions/ADR-0022-refuting-failures.md), önerildi). Kalan bir kayıt artık hedefin içinde kaldıysa sayılır; önceden hedefin tamamını örtmesi gerekiyordu. `[0, 9]` üzerindeki bir iddia, `5`'te kalan bir testle `release` altında `supported` kalıyor ve hiçbir tanı verilmiyordu; artık `review_required` ve `SE4010` alıyor. Yeri bilinmeyen başarısızlık da iddiayı desteklenmiş göstermiyor. Kapsam yazmayan sözleşme iddiaları aynı kurala uyuyor. `verification coverage` başarısız kayıtları `failures` alanında kapsamlarıyla listeliyor, `explain` kalan kaydın senaryonun içinde mi dışında mı kaldığını yazıyor. Rust çekirdeği aynı kuralı uyguluyor.

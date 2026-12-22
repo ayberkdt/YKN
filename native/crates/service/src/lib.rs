@@ -2,7 +2,7 @@
 use serde_json::{json, Value};
 use std::{collections::BTreeSet, path::Path};
 use ykn_domain::{invalid, Error, Id, Result};
-use ykn_kernel::{decide, Graph};
+use ykn_kernel::{decide_in_parts, Graph};
 use ykn_storage::Store;
 
 fn text<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
@@ -25,11 +25,16 @@ fn dispatch(path: &Path, v: &Value) -> Result<Value> {
             .ok_or_else(|| Error::Invalid("cases".into()))?;
         let mut results = Vec::new();
         for row in rows {
-            results.push(decide(
+            let covering = match row.get("parts") {
+                None => Vec::new(),
+                Some(parts) => serde_json::from_value(parts.clone())?,
+            };
+            results.push(decide_in_parts(
                 &row["requirement"],
                 row["evidence"]
                     .as_array()
                     .ok_or_else(|| Error::Invalid("evidence".into()))?,
+                &covering,
             )?);
         }
         return Ok(json!(results));

@@ -19,6 +19,8 @@ but neither does alone; two records over ``[0, 0.3]`` and ``[0.6, 0.9]`` leave t
 
 Because every bound is a breakpoint, a record covers an open piece either entirely or not
 at all, and the decision is exact for closed intervals, listed values and version ranges.
+:func:`parts` keeps, for every cell, which records cover it: a requirement that asks for
+several kinds of evidence is decided part by part (ADR-0032).
 Numbers are compared as the binary floats they are; no arithmetic is done on them.
 Past :data:`MAX_CELLS` cells (or :data:`MAX_WORK` cell visits) the answer is ``unknown``:
 a high-dimensional target is not decided by guessing (no convex hull, no sampling).
@@ -40,7 +42,16 @@ from typing import Any, Final
 
 from ykn.evidence.scope import Scope, constraint_kind, contains, parse_version, validate_scope
 
-__all__ = ["MAX_CELLS", "MAX_REGIONS", "MAX_WORK", "meets", "refutes", "union_coverage"]
+__all__ = [
+    "MAX_CELLS",
+    "MAX_REGIONS",
+    "MAX_WORK",
+    "meets",
+    "parts",
+    "refutes",
+    "region_text",
+    "union_coverage",
+]
 
 #: Most cells one target is cut into before the answer is ``unknown``.
 MAX_CELLS: Final = 65_536
@@ -223,6 +234,25 @@ def _cell_text(names: Sequence[str], cell: Sequence[Piece]) -> dict[str, Any]:
     return out
 
 
+def region_text(region: Mapping[str, Any]) -> str:
+    """A region of an answer in words: ``x in (3, 5]``, ``backend = jax``, ``x = 4, y = 1``."""
+    said = []
+    for name in sorted(region):
+        ((tag, value),) = [item for item in region[name].items() if item[0] != "closed"][:1]
+        if tag == "interval":
+            left, right = region[name].get("closed", [True, True])
+            text = f"in {'[' if left else '('}{value[0]}, {value[1]}{']' if right else ')'}"
+        elif tag == "open_interval":
+            text = f"in ({value[0]}, {value[1]})"
+        elif tag == "versions_from":
+            below = region[name]["below"]
+            text = f"at version {value} or later" + (f" and below {below}" if below else "")
+        else:
+            text = "at any value" if tag == "any" else f"= {value}"
+        said.append(f"{name} {text}")
+    return ", ".join(said) or "every case"
+
+
 def _joined(name: str, pieces: list[Piece], flags: list[bool]) -> list[dict[str, Any]]:
     """Runs of adjacent flagged numeric pieces of one dimension, as interval regions."""
     out: list[dict[str, Any]] = []
@@ -339,6 +369,74 @@ def union_coverage(target: Scope, scopes: Sequence[Scope]) -> dict[str, Any]:
         "unknown_regions": unsure_regions[:MAX_REGIONS],
         "limit": None,
     }
+
+
+def parts(target: Scope, scopes: Sequence[Scope]) -> dict[str, Any]:
+    """The target cut into parts by which of ``scopes`` cover them (ADR-0032).
+
+    Every case of the target lies in exactly one part, and each scope covers a part either
+    whole or, for all this function can tell, not at all: a scope that only may cover a case
+    (it is silent on a dimension, or states one the target leaves open) is not listed there.
+    Returns ``parts``, each with ``by`` (the indices of the scopes that cover it, in order;
+    empty for what none covers), its number of ``cells`` and up to :data:`MAX_REGIONS`
+    ``regions``, and ``limit``: a reason when the target was too large to cut (``parts`` is
+    then empty), else ``None``. Malformed scopes raise :class:`ValueError`.
+    """
+    validate_scope(target)
+    for scope in scopes:
+        validate_scope(scope)
+    names = sorted(target)
+    kinds = [constraint_kind(target[name]) for name in names]
+    fit = [
+        not any(n not in target and constraint_kind(scope[n]) != "any" for n in scope)
+        for scope in scopes
+    ]
+    known = [scope for scope, ok in zip(scopes, fit, strict=True) if ok]
+    axes = [_pieces(target[name], [s.get(name) for s in known]) for name in names]
+    cells = 1
+    for axis in axes:
+        cells *= len(axis)
+    if cells > MAX_CELLS:
+        limit = f"the target splits into {cells} cells, more than {MAX_CELLS}"
+        return {"parts": [], "limit": limit}
+    by: dict[tuple[int, ...], list[int]] = {}
+    work = 0
+    for index, (scope, ok) in enumerate(zip(scopes, fit, strict=True)):
+        if not ok:
+            continue
+        sure = [
+            [
+                i
+                for i, piece in enumerate(axis)
+                if _covers(kind, target[name], piece, scope.get(name)) == _TRUE
+            ]
+            for name, kind, axis in zip(names, kinds, axes, strict=True)
+        ]
+        size = 1
+        for row in sure:
+            size *= len(row)
+        work += size
+        if work > MAX_WORK:
+            limit = f"cutting the target needs more than {MAX_WORK} cell visits"
+            return {"parts": [], "limit": limit}
+        for cell in itertools.product(*sure):
+            by.setdefault(cell, []).append(index)
+    groups: dict[tuple[int, ...], list[tuple[int, ...]]] = {}
+    for cell in itertools.product(*(range(len(a)) for a in axes)):
+        groups.setdefault(tuple(by.get(cell, ())), []).append(cell)
+    line = len(names) == 1 and kinds[0] in ("interval", "quantity")
+    out = []
+    for covering, members in groups.items():
+        if line:
+            inside = set(members)
+            regions = _joined(names[0], axes[0], [(i,) in inside for i in range(len(axes[0]))])
+        else:
+            regions = [
+                _cell_text(names, [axes[d][i] for d, i in enumerate(cell)])
+                for cell in members[:MAX_REGIONS]
+            ]
+        out.append({"by": list(covering), "cells": len(members), "regions": regions[:MAX_REGIONS]})
+    return {"parts": out, "limit": None}
 
 
 def _meets_dimension(target: Mapping[str, Any] | None, record: Mapping[str, Any] | None) -> str:

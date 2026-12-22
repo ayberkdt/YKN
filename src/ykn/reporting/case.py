@@ -30,6 +30,7 @@ from typing import Any, Final
 from ykn.evidence.composition import scope_text
 from ykn.evidence.coverage import scoped_assurance
 from ykn.evidence.doubts import UNSETTLED
+from ykn.evidence.support import PARTIAL
 from ykn.reporting.markdown import md_escape
 
 __all__ = ["CASE_SCHEMA", "UnknownSubject", "build_case", "case_markdown", "to_gsn"]
@@ -112,7 +113,14 @@ class _Case:
         self._goals[claim_id] = goal
         self._claim_context(goal, row)
         kinds = _requirement_text(row["requirement"])
-        plan = self.add("Strategy", f"By the evidence its requirement asks for: {kinds}")
+        joined = row.get("joined")
+        how = f"By the evidence its requirement asks for: {kinds}"
+        if joined is not None:
+            how += (
+                f". No record holds the whole target: each of its {joined['parts']} parts is "
+                "shown by the records that hold it"
+            )
+        plan = self.add("Strategy", how)
         self.link(goal, "supported_by", plan)
         for record in row["evidence"]:
             if not record["counted"]:
@@ -120,7 +128,7 @@ class _Case:
             if record["outcome"] == "fail":
                 if record["applicability"] in ("applicable", "unknown"):
                     self._failure(goal, record)
-            elif record["outcome"] == "pass" and record["applicability"] == "applicable":
+            elif record["supports"]:
                 self._solution(plan, record)
         for line in row["required_evidence"]:
             self.missing(plan, f"Evidence is missing: {line}")
@@ -168,6 +176,11 @@ class _Case:
     def _solution(self, plan: str, record: Mapping[str, Any]) -> None:
         study = record["study"]
         text = f"{record['evidence_id']}: {record['kind']} passed, {record['effective_trust']}"
+        if record["applicability"] == PARTIAL:
+            held = ", ".join(
+                f"{name} within {scope_text(c)}" for name, c in sorted(record["scope"].items())
+            )
+            text += f", for {held}"
         if study is not None:
             text += f"; its {study['kind']} study is {study['verdict']}"
         name = self.add("Solution", text, about=record["evidence_id"])

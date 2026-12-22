@@ -649,6 +649,17 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * GitHub Actions, cbc29d8, [51142835327](https://github.com/ayberkdt/YKN/actions/runs/51142835327): 15 işin 15'i başarılı. Linux 3.11–3.15, Windows ve macOS 3.11 ile 3.15, üç platformda Rust, Linux'ta Lean, z3, paket ve RO-Crate. Bir önceki koşuda (4c80cfb, 51140730033) Linux 3.12 işi kaldı: bir `falsify` testi iki koşunun aynı saniyeye düşmesine dayanıyordu. Test düzeltildi; takım, kayıt saatini her çağrıda ilerleten ve donduran iki kipte koşuldu ve saate bağlı başka test bulunmadı.
 * numpy 2.5.5, scipy 1.18.1 ve z3 5.5.0 kurulu temiz bir ortamda takımın 13 testi kaldı; b19c44a'da da aynı 13'ü kalıyor (`cannot load module more than once per process`). `pytester`, iç koşunun ilk kez yüklediği modülü bellekten düşürüyor ve C uzantısı ikinci kez yüklenemiyor. `tests/conftest.py` bu kütüphaneleri artık önceden yüklüyor: 3143 geçti, 5 atlandı, çıkış 0.
 
+#### V-129 · Hedefin parçaları üzerinden destek (ADR-0032) · `verified in scope`
+
+22 Aralık 2026, Linux x86-64, Python 3.13; Rust 1.97.0.
+
+* Aynı dört durum iki sürümde koştu (`release`). b19c44a: durum başına üç test `unsupported`, üç değeri de yazan tek test `supported`, 5'te birleşen iki sınır `unsupported`. Bu değişiklikle üçü de `supported`; (3, 5) boşluğu olan iki sınır iki sürümde de `unsupported`, tanı boşluğu yazıyor.
+* `regions.parts`: üç kapsam türünde 500'er rastgele hedefte her değer tek bir parçada ve onu tutan kayıtların listesiyle bulundu; iki boyutta 200 rastgele hedefte parçalar nokta nokta sayımla aynı çıktı.
+* Kural, tanımın durum durum yeniden yazılmış hâliyle 1500 rastgele gereksinim ve kayıt kümesinde karşılaştırıldı. Parçalı desteğin dayandığı varsayımlar 300 rastgele formülde bütün alt kümelerin denenmesiyle aynı çıktı.
+* Bir kaydı durumlarına bölmek hükmü değiştirmedi (14 rastgele proje, uçtan uca denetim).
+* Rust çekirdeği: 66 bölünme ve 15 karar vakasında Python ile aynı yanıt (`cargo test --workspace` çıkış 0); `cargo clippy -D warnings` çıkış 0; yerel wheel ile `native/tests` 65 geçti, 1 atlandı.
+* Tam takım 3.13'te 3236 geçti, 22 atlandı, çıkış 0.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

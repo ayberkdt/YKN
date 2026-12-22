@@ -20,6 +20,11 @@ They determine each other: a cut set meets every environment, and a minimal cut 
 minimal set that does. A record that rests on nothing gives the environment ``[]`` and
 takes its kind out of every cut set.
 
+When no record holds the whole target and the support comes from records that each hold a
+part of it (ADR-0032), the requirement has to be met in every part: the formula becomes the
+conjunction of one copy per part, each over the records that cover it. An assumption that
+breaks one part breaks the claim.
+
 :func:`holds` and :func:`single_points` evaluate the formula itself and are exact. The two
 lists keep at most :data:`MAX_SETS` sets; a cut list says so, and every set it gives is
 checked against the formula, so a listed set is a minimal one whether or not the list is
@@ -35,7 +40,7 @@ from itertools import product
 from typing import Any, Final
 
 from ykn._core.config import assumption_key
-from ykn.evidence.support import satisfied, validate_requirement
+from ykn.evidence.support import PARTIAL, met_by, met_over, validate_requirement
 
 __all__ = [
     "INDEPENDENT_KINDS",
@@ -63,13 +68,33 @@ def holds(
     requirement: Mapping[str, Any], supports: Iterable[Support], wrong: Collection[str] = ()
 ) -> bool:
     """Whether the records that rest on none of ``wrong`` still meet the requirement."""
+    validate_requirement(requirement, depth=0)  # one level more: a conjunction over parts
     broken = frozenset(wrong)
-    left = [
-        {"kind": kind, "outcome": "pass", "applicability": "applicable"}
-        for kind, assumptions in supports
-        if not assumptions & broken
-    ]
-    return satisfied(requirement, left)[0]
+    return met_by(requirement, {kind for kind, rests in supports if not rests & broken})
+
+
+def _copy(requirement: Mapping[str, Any], mark: str) -> dict[str, Any]:
+    if "kind" in requirement:
+        return {"kind": mark + requirement["kind"]}
+    form = "all_of" if "all_of" in requirement else "any_of"
+    return {form: [_copy(part, mark) for part in requirement[form]]}
+
+
+def _over_parts(
+    requirement: Mapping[str, Any],
+    supports: Sequence[Support],
+    parts: Sequence[Collection[int]],
+) -> tuple[Mapping[str, Any], list[Support]]:
+    """The requirement asked in every part, and each record once per part it covers."""
+    distinct = {frozenset(supports[i] for i in part): None for part in parts}
+    if len(distinct) < 2:
+        return requirement, sorted(*distinct, key=repr) if distinct else list(supports)
+    copies = []
+    records: list[Support] = []
+    for number, held in enumerate(distinct):
+        copies.append(_copy(requirement, f"{number}:"))
+        records += [(f"{number}:{kind}", rests) for kind, rests in sorted(held, key=repr)]
+    return {"all_of": copies}, records
 
 
 def _minimal(sets: Iterable[frozenset[str]]) -> tuple[_Family, bool]:
@@ -137,7 +162,7 @@ def environments(
 
     ``[[]]``: met by records that rest on nothing. ``[]``: not met at all.
     """
-    validate_requirement(requirement)
+    validate_requirement(requirement, depth=0)
     family, cut = _walk(requirement, supports, cuts=False)
     if cut:
         every = frozenset(a for _, assumptions in supports for a in assumptions)
@@ -157,7 +182,7 @@ def cut_sets(
 
     ``[[]]``: it is not met to begin with. ``[]``: no assumption can take the support away.
     """
-    validate_requirement(requirement)
+    validate_requirement(requirement, depth=0)
     family, cut = _walk(requirement, supports, cuts=True)
     if cut:
         family = [
@@ -183,10 +208,13 @@ def rests_on(
     *,
     conditions: Sequence[str] | None = (),
     accepted: Collection[str] = (),
+    parts: Sequence[Collection[int]] = (),
 ) -> dict[str, Any]:
     """The ``rests_on`` block of one audit claim row.
 
-    ``supports`` are the counted, applicable passing records with their shared dependencies;
+    ``supports`` are the counted, applicable passing records with their shared dependencies.
+    When the support is joined from records that hold parts of the target, ``parts`` lists
+    the indices of the ones that cover each part (ADR-0032).
     ``conditions`` the ids of the method's conditions (``None``: not stated). ``unaccepted``
     are the dependencies that alone would hide an error from every record of a kind that
     claims independence (:data:`INDEPENDENT_KINDS`) and that the project has not accepted.
@@ -194,13 +222,15 @@ def rests_on(
     that kind is accepted without a declaration, and stating more must not cost more.
     """
     names = sorted({a for _, assumptions in supports for a in assumptions})
-    met = holds(requirement, supports)
-    environment_sets, cut_a = environments(requirement, supports)
-    cuts, cut_b = cut_sets(requirement, supports) if met else ([], False)
     judged = [
         (kind, assumptions - frozenset(accepted) if kind in INDEPENDENT_KINDS else frozenset())
         for kind, assumptions in supports
     ]
+    asked, held = _over_parts(requirement, supports, parts)
+    asked_judged, held_judged = _over_parts(requirement, judged, parts)
+    met = holds(asked, held)
+    environment_sets, cut_a = environments(asked, held)
+    cuts, cut_b = cut_sets(asked, held) if met else ([], False)
     return {
         "met": met,
         "conditions": None if conditions is None else sorted(conditions),
@@ -208,8 +238,8 @@ def rests_on(
         "accepted": [n for n in names if n in accepted],
         "environments": environment_sets,
         "cut_sets": cuts,
-        "single_points": single_points(requirement, supports),
-        "unaccepted": single_points(requirement, judged),
+        "single_points": single_points(asked, held),
+        "unaccepted": single_points(asked_judged, held_judged),
         "truncated": cut_a or cut_b,
     }
 
@@ -225,23 +255,21 @@ def without(claim: Mapping[str, Any], names: Collection[str]) -> dict[str, Any]:
     asked = {assumption_key(name) for name in names}
     basis = claim.get("rests_on") or {}
     hit = [c for c in basis.get("conditions") or () if assumption_key(c) in asked]
-    kept: list[Support] = []
+    kept: list[Mapping[str, Any]] = []
     lost: list[str] = []
     for row in claim.get("evidence", ()):
         if not (
             row.get("counted")
             and row.get("outcome") == "pass"
-            and row.get("applicability") == "applicable"
+            and row.get("applicability") in ("applicable", PARTIAL)
         ):
             continue
         shared = [*(row.get("shared_dependencies") or ()), *(row.get("found_dependencies") or ())]
         if hit or any(assumption_key(name) in asked for name in shared):
             lost.append(str(row.get("evidence_id")))
         else:
-            kept.append((str(row.get("kind")), frozenset()))
-    requirement = claim["requirement"]
-    left = [{"kind": k, "outcome": "pass", "applicability": "applicable"} for k, _ in kept]
-    met, unmet = satisfied(requirement, left)
+            kept.append(row)
+    met, unmet = met_over(claim["requirement"], claim.get("scope") or {}, kept)
     return {
         "claim_id": claim.get("claim_id"),
         "support": claim.get("support"),

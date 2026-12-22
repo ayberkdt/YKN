@@ -384,20 +384,19 @@ def _whole(document: Mapping[str, Any]) -> _Argument:
     return _Argument(rows, scope, units)
 
 
-def _joint_confidence(claims: Iterable[Mapping[str, Any]]) -> dict[str, Any] | None:
-    """How likely it is at least that every statistical record behind the claims is right.
+def joint_confidence(evidence: Iterable[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """How likely it is at least that every statistical one of these audit rows is right.
 
     Each record is wrong with probability at most one minus its confidence; the sum bounds the
-    probability that any of them is (Boole), whatever their dependence.
+    probability that any of them is (Boole), whatever their dependence. ``None`` when no
+    record states a confidence.
     """
     risk, records = Fraction(0), 0
-    for claim in claims:
-        for record in claim.get("evidence", ()):
-            values = (record.get("study") or {}).get("values") or {}
-            stated = values.get("confidence") if isinstance(values, Mapping) else None
-            counts = record.get("counted") and record.get("outcome") == "pass"
-            if stated is not None and counts and record.get("applicability") == "applicable":
-                risk, records = risk + 1 - _rational(stated, "confidence"), records + 1
+    for record in evidence:
+        values = (record.get("study") or {}).get("values") or {}
+        stated = values.get("confidence") if isinstance(values, Mapping) else None
+        if stated is not None:
+            risk, records = risk + 1 - _rational(stated, "confidence"), records + 1
     if not records:
         return None
     return {"records": records, "at_least": _shown(max(Fraction(0), 1 - risk))}
@@ -502,5 +501,10 @@ def evaluate(
         "guarantee": shown or [{"constraint": s.text, "shown": False, "bounds": []} for s in goals],
         "conditions": sorted({c.id for c in declared}),
         "conditions_not_declared": sorted(name for name, c in stated.items() if c is None),
-        "joint_confidence": _joint_confidence(found.values()),
+        "joint_confidence": joint_confidence(
+            record
+            for claim in found.values()
+            for record in claim.get("evidence", ())
+            if record.get("supports")
+        ),
     }

@@ -28,6 +28,7 @@ from typing import Any, Final
 from ykn.evidence.coverage import plan
 from ykn.evidence.order import SOLUTION_ORACLES
 from ykn.evidence.records import ORACLE_KINDS
+from ykn.evidence.regions import region_text
 from ykn.evidence.scope import range_of
 
 __all__ = ["compile_tests"]
@@ -94,18 +95,6 @@ _NOTE: Final = """\
 Every ``...`` stands for what only a person knows. Until all of them are replaced the test
 is skipped and is no evidence. Take the expected value from a source other than the code,
 and choose the tolerance before you see the result."""
-_ONE_STUDY: Final = (
-    "a test reports one study, so each case has a record of its own, and the audit never joins "
-    "records. The claim is supported only when each case is a claim of its own."
-)
-_REST: Final = (
-    "Other cases of this claim have records of their own, and the audit never joins records. The "
-    "claim is supported by one test that runs all its cases."
-)
-_ONE_DOCUMENT: Final = (
-    "each case has a record of its own, and the audit never joins records. The claim needs one "
-    "record for its whole scope."
-)
 _WIDTH: Final = 96
 _LINE: Final = 88  # what the usual formatters allow
 _STATEMENT: Final = 200
@@ -358,10 +347,7 @@ def _against(
 def _compare(
     module: _Module, claim: Mapping[str, Any], kind: str, scope: Mapping[str, Any], entry: Any
 ) -> list[str]:
-    """One test that compares the implementation with an expected value at every listed case.
-
-    One test, because the audit never joins records: the record of a loop holds all its cases.
-    """
+    """One test that compares the implementation with an expected value at every listed case."""
     listed = _values(scope)
     names = module.parameters(listed)
     lines = [
@@ -447,9 +433,7 @@ def _study(
     helper, body = _STUDIES[form]
     module.plugin.add(helper)
     head, _ = _per_case(module, claim, kind, scope, kind)
-    several = any(len(values) > 1 for values in _values(claim["scope"]).values())
-    note = _comment(f"{kind}: {_ONE_STUDY}") if several else []
-    return [*note, *head, *body]
+    return [*head, *body]
 
 
 def _run_again(claim: Mapping[str, Any], ids: Sequence[str], why: str, options: str) -> list[str]:
@@ -489,24 +473,10 @@ def _blocks(
     """What one step of the plan becomes: a comment, a skeleton or several."""
     action = step["action"]
     if action == "new_evidence":
-        rest = _comment(_REST) if step["scope"] != claim["scope"] else []
+        left = "; ".join(region_text(region) for region in step["open_regions"])
+        note = _comment(f"The records so far leave this open: {left}.") if left else []
         return [
-            [
-                *(rest if kind in _TESTED else []),
-                *_skeleton(module, claim, kind, step["scope"], entry),
-            ]
-            for kind in step["kinds"]
-        ]
-    if action == "one_record":
-        why = (
-            "Every case has a record of its own, and the audit never joins records. The claim is "
-            "supported by one test that runs them all:"
-        )
-        return [
-            [*_comment(why), *_skeleton(module, claim, kind, step["scope"], entry)]
-            if kind in _TESTED
-            else _comment(f"{kind}: {_ONE_STUDY if kind in _STUDIES else _ONE_DOCUMENT}")
-            for kind in step["kinds"]
+            [*note, *_skeleton(module, claim, kind, step["scope"], entry)] for kind in step["kinds"]
         ]
     if action == "separate_oracle":
         shared = ", ".join(step["dependencies"])

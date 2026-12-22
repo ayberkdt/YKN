@@ -93,6 +93,7 @@
         "applicability": {
           "enum": [
             "applicable",
+            "partial",
             "stale",
             "out_of_scope",
             "unknown"

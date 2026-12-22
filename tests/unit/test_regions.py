@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from ykn.evidence import regions
-from ykn.evidence.regions import meets, refutes, union_coverage
+from ykn.evidence.regions import meets, parts, refutes, region_text, union_coverage
 from ykn.evidence.scope import contains
 
 
@@ -335,6 +335,101 @@ def test_what_a_union_leaves_uncovered_agrees_with_membership(domain: str) -> No
             assert [v for v in SAMPLE if any(_in_region(r, v) for r in named)] == holes
         decisions.append(found["decision"])
     assert min(decisions.count("true"), decisions.count("false")) > 50
+
+
+# --- the parts of a target (ADR-0032) ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("domain", ["numbers", "quantity", "versions"])
+def test_every_case_lies_in_one_part_with_the_records_that_hold_it(domain: str) -> None:
+    rng = random.Random(f"parts {domain}")
+    sizes = set()
+    for _ in range(500):
+        target = _constraint(rng, domain)
+        if "any" in target:
+            continue
+        records = [_constraint(rng, domain) for _ in range(rng.randint(0, 4))]
+        found = parts({"d": target}, [{"d": r} for r in records])
+        assert found["limit"] is None
+        for value in (v for v in SAMPLE if _has(target, v)):
+            here = [
+                p for p in found["parts"] if any(_in_region(r["d"], value) for r in p["regions"])
+            ]
+            holding = [
+                i
+                for i, r in enumerate(records)
+                # a range of versions is not cut at a listed one: a release tested alone
+                if _has(r, value)
+                and ("version_range" not in target or "version_range" in r or "any" in r)
+            ]
+            assert [p["by"] for p in here] == [holding], (target, records, value)
+        sizes.add(len(found["parts"]))
+        whole = union_coverage({"d": target}, [{"d": r} for r in records])
+        assert all(p["by"] for p in found["parts"]) == (whole["decision"] == "true")
+        assert sum(p["cells"] for p in found["parts"]) == whole["cells"]
+    assert sizes >= {1, 2, 3, 4}
+
+
+def test_two_dimensions_are_cut_cell_by_cell() -> None:
+    rng = random.Random(32)
+    for _ in range(200):
+        target = {n: _grid_interval(rng) for n in "xy"}
+        records = [{n: _grid_interval(rng) for n in "xy"} for _ in range(rng.randint(1, 4))]
+        axes = [
+            [
+                k / 16
+                for k in range(17)
+                if target[n]["interval"][0] <= k / 16 <= target[n]["interval"][1]
+            ]
+            for n in "xy"
+        ]
+        # sixteenths hold every bound (an eighth) and a point between any two of them
+        expected = {
+            tuple(i for i, r in enumerate(records) if _has(r["x"], x) and _has(r["y"], y))
+            for x, y in itertools.product(*axes)
+        }
+        assert {tuple(p["by"]) for p in parts(target, records)["parts"]} == expected
+
+
+def test_a_scope_that_may_cover_a_case_is_not_listed() -> None:
+    target = {"x": {"points": [1, 2]}}
+    silent, narrower = {}, {"x": {"points": [1, 2]}, "y": {"points": [0]}}
+    (only,) = parts(target, [silent, narrower, {"y": {"any": True}}])["parts"]
+    assert (only["by"], only["cells"]) == ([], 2)
+    open_y = {"x": {"points": [2]}, "y": {"any": True}}
+    assert [p["by"] for p in parts(target, [open_y])["parts"]] == [[], [0]]
+    assert [p["by"] for p in parts({}, [{}, {"y": _iv(0, 1)}])["parts"]] == [[0]]
+
+
+def test_a_target_too_large_to_cut_gives_no_parts(monkeypatch: pytest.MonkeyPatch) -> None:
+    square, whole = {"x": _iv(0, 1), "y": _iv(0, 1)}, {"x": _iv(0, 1), "y": _iv(0, 1)}
+    monkeypatch.setattr(regions, "MAX_CELLS", 8)
+    found = parts(square, [whole])
+    assert (found["parts"], "9 cells" in str(found["limit"])) == ([], True)
+    monkeypatch.undo()
+    monkeypatch.setattr(regions, "MAX_WORK", 17)
+    assert parts(square, [whole])["limit"] is None  # nine visits
+    assert parts(square, [whole, whole])["limit"] is not None  # eighteen
+
+
+def test_regions_are_said_in_words() -> None:
+    line = {"x": _iv(0, 9)}
+    said = [
+        [region_text(r) for r in p["regions"]]
+        for p in parts(line, [{"x": _iv(0, 3)}, {"x": _iv(5, 9)}, {"x": {"points": [4]}}])["parts"]
+    ]
+    assert said == [["x in [0, 3]"], ["x in (3, 4)", "x in (4, 5)"], ["x = 4"], ["x in [5, 9]"]]
+    versions = {"v": {"version_range": ["1.0", None]}}
+    early = {"v": {"version_range": ["1.0", "2.0"]}}
+    assert [region_text(p["regions"][0]) for p in parts(versions, [early])["parts"]] == [
+        "v at version 1.0 or later and below 2.0",
+        "v at version 2.0 or later",
+    ]
+    mixed = {"x": _iv(0, 1), "b": {"set": ["jax"]}, "z": {"any": True}}
+    found = parts(mixed, [{**mixed, "x": {"points": [0]}}])["parts"]
+    assert region_text(found[0]["regions"][0]) == "b = jax, x = 0, z at any value"
+    assert region_text(found[1]["regions"][0]) == "b = jax, x in (0, 1), z at any value"
+    assert region_text({}) == "every case"
 
 
 def test_domains_that_cannot_be_compared_are_unknown() -> None:

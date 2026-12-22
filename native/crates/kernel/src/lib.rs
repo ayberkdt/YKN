@@ -163,6 +163,8 @@ impl<'a> Graph<'a> {
             json!({"key":k,"record":row,"closure":c.pins,"stale":c.stale,"gaps":c.gaps});
         if row.kind == "claim" {
             let mut candidates = Vec::new();
+            // passes that count, by their place, with the scopes they state
+            let mut places: Vec<(usize, &Value)> = Vec::new();
             for edge in self.reverse.get(&k).into_iter().flatten() {
                 let ev = &self.rows[edge];
                 if ev.kind != "evidence"
@@ -229,14 +231,23 @@ impl<'a> Graph<'a> {
                         _ => "scope_unknown",
                     }
                 };
+                if ev.meta["outcome"] == "pass"
+                    && matches!(status, "applicable" | "out_of_scope" | "scope_unknown")
+                    && scope::validate_scope(&ev.meta["scope"]).is_ok()
+                    && (policy != "release" || trusted.contains(edge))
+                {
+                    places.push((candidates.len(), &ev.meta["scope"]));
+                }
                 candidates.push(json!({"id":edge,"kind":ev.meta["kind"],"outcome":ev.meta["outcome"],"applicability":status,"disputed":ev.meta["disputed"]==true}));
             }
+            let covering = covering_parts(&row.meta["scope"], &places, &mut candidates)?;
             details["evidence"] = json!(candidates);
-            details["decision"] = decide(&row.meta["requirement"], &candidates)?;
+            details["decision"] =
+                decide_in_parts(&row.meta["requirement"], &candidates, &covering)?;
             details["policy"] = json!(policy);
             details["policy_digest"] = json!(digest(
                 format!(
-                    "ykn-local/2:{policy}:{}",
+                    "ykn-local/3:{policy}:{}",
                     include_str!("recurrence.json").replace("\r\n", "\n")
                 )
                 .as_bytes()
@@ -244,6 +255,35 @@ impl<'a> Graph<'a> {
         }
         Ok(details)
     }
+}
+
+/// The parts of a claim's target by the counted passes that cover each, as
+/// places in `candidates`; a pass that holds some parts and not the whole target
+/// is marked `partial` (ADR-0032). Empty when nothing has to be cut or the target
+/// is too large.
+fn covering_parts(
+    target: &Value,
+    places: &[(usize, &Value)],
+    candidates: &mut [Value],
+) -> Result<Vec<Vec<usize>>> {
+    let stated = target.as_object().is_some_and(|t| !t.is_empty());
+    if !stated || places.iter().all(|(i, _)| applicable(&candidates[*i])) {
+        return Ok(Vec::new());
+    }
+    let scopes: Vec<&Value> = places.iter().map(|(_, scope)| *scope).collect();
+    let Some(found) = scope::parts(target, &scopes)? else {
+        return Ok(Vec::new());
+    };
+    let covering: Vec<Vec<usize>> = found
+        .into_iter()
+        .map(|by| by.into_iter().map(|i| places[i].0).collect())
+        .collect();
+    for place in covering.iter().flatten() {
+        if !applicable(&candidates[*place]) {
+            candidates[*place]["applicability"] = json!("partial");
+        }
+    }
+    Ok(covering)
 }
 
 /// Deepest requirement nesting accepted; the root is level 1, as in
@@ -390,6 +430,26 @@ fn satisfied(req: &Value, evidence: &[Value]) -> Result<(bool, Vec<String>)> {
 
 const MAY_LIE: &str = "fail that may lie in the target";
 
+// Port of `ykn.evidence.support.met_in_parts`: every part of the target has all
+// the requirement asks for, from the passes that cover the part.
+fn met_in_parts(req: &Value, evidence: &[Value], covering: &[Vec<usize>]) -> Result<bool> {
+    for part in covering {
+        let mut kinds = Pins::new();
+        for place in part {
+            let Some(item) = evidence.get(*place) else {
+                return invalid("a part names no evidence record");
+            };
+            if item["outcome"] == "pass" {
+                kinds.extend(item["kind"].as_str().map(String::from));
+            }
+        }
+        if !unmet(req, &kinds).is_empty() {
+            return Ok(false);
+        }
+    }
+    Ok(!covering.is_empty())
+}
+
 /// Derive `support` as `ykn.evidence.support.claim_status` does.
 ///
 /// Returns `status`, `reasons` (the descriptions of the reference, in its
@@ -398,6 +458,13 @@ const MAY_LIE: &str = "fail that may lie in the target";
 /// one also needs a nonempty string `kind` (stricter than the reference) and
 /// an `outcome`. An outcome other than `pass` or `fail` counts as neither.
 pub fn decide(req: &Value, evidence: &[Value]) -> Result<Value> {
+    decide_in_parts(req, evidence, &[])
+}
+
+/// [`decide`] for a target cut into parts (ADR-0032): `covering` lists, for each
+/// part, the places of the records that cover it. The parts are asked only when
+/// no record of the whole target meets the requirement.
+pub fn decide_in_parts(req: &Value, evidence: &[Value], covering: &[Vec<usize>]) -> Result<Value> {
     validate_requirement(req, 1)?;
     for item in evidence {
         let Some(map) = item.as_object() else {
@@ -412,11 +479,17 @@ pub fn decide(req: &Value, evidence: &[Value]) -> Result<Value> {
             return invalid("evidence kind or outcome");
         }
     }
-    let (ok, missing) = satisfied(req, evidence)?;
+    let (whole, mut missing) = satisfied(req, evidence)?;
+    let joined = !whole && met_in_parts(req, evidence, covering)?;
+    let ok = whole || joined;
+    if joined {
+        missing.clear();
+    }
+    let counts = |e: &Value| applicable(e) || (joined && e["applicability"] == "partial");
     let kinds = |outcome: &str, only_disputed: bool| -> Vec<String> {
         let mut out: Vec<String> = evidence
             .iter()
-            .filter(|e| applicable(e) && e["outcome"] == outcome)
+            .filter(|e| counts(e) && e["outcome"] == outcome)
             .filter(|e| !only_disputed || truthy(e.get("disputed")))
             .filter_map(|e| e["kind"].as_str().map(String::from))
             .collect();
@@ -464,7 +537,12 @@ pub fn decide(req: &Value, evidence: &[Value]) -> Result<Value> {
         .filter(|e| applicable(e) && e["outcome"] == "pass")
         .filter_map(|e| e["kind"].as_str().map(String::from))
         .collect();
-    Ok(json!({"status":status,"missing":unmet(req, &passed),"reasons":reasons}))
+    let left = if joined {
+        Pins::new()
+    } else {
+        unmet(req, &passed)
+    };
+    Ok(json!({"status":status,"missing":left,"reasons":reasons}))
 }
 #[cfg(test)]
 mod tests {
@@ -624,6 +702,44 @@ mod tests {
             assert_eq!(status(&r, "q@1"), state);
             assert_eq!(r["decision"]["status"], support);
         }
+        Ok(())
+    }
+
+    // ADR-0032: two records that each hold one case of the target show the claim
+    // together; under `release` both have to be trusted.
+    #[test]
+    fn records_of_the_parts_support_the_whole_together() -> Result<()> {
+        let (mut rows, current) = trust_graph();
+        let scope = |rows: &mut BTreeMap<String, Record>, key: &str, points: Value| {
+            rows.get_mut(key).expect("a row").meta["scope"] = json!({"n":{"points":points}});
+        };
+        scope(&mut rows, "c@1", json!([1, 2]));
+        scope(&mut rows, "p@1", json!([1]));
+        scope(&mut rows, "q@1", json!([2]));
+        let corrupt = Pins::new();
+        let both = Pins::from(["p@1".to_owned(), "q@1".to_owned()]);
+        {
+            let g = Graph::new(&rows, &current, &corrupt);
+            let r = g.explain("c", "development", &Pins::new())?;
+            assert_eq!(status(&r, "p@1"), "partial");
+            assert_eq!(status(&r, "q@1"), "partial");
+            assert_eq!(r["decision"]["status"], "supported");
+            assert_eq!(r["decision"]["missing"], json!([]));
+            assert_eq!(
+                g.explain("c", "release", &both)?["decision"]["status"],
+                "supported"
+            );
+            let one = Pins::from(["p@1".to_owned()]);
+            let r = g.explain("c", "release", &one)?;
+            assert_eq!(status(&r, "p@1"), "partial");
+            assert_eq!(status(&r, "q@1"), "out_of_scope");
+            assert_eq!(r["decision"]["status"], "unsupported");
+        }
+        scope(&mut rows, "c@1", json!([1, 2, 3]));
+        let g = Graph::new(&rows, &current, &corrupt);
+        let r = g.explain("c", "development", &Pins::new())?;
+        assert_eq!(r["decision"]["status"], "unsupported");
+        assert_eq!(r["decision"]["reasons"], json!(["code_test: pass/partial"]));
         Ok(())
     }
 

@@ -169,56 +169,75 @@ def test_development_never_grants_release_trust(db: Workspace) -> None:
     assert db.explain("c")["decision"]["status"] == "contradicted"
 
 
+REVISION = "sha256:" + "1" * 64
+
+
+def _bounded(scope: dict[str, Any]) -> dict[str, Any]:
+    meta = {
+        "scope": scope,
+        "subject_revision": REVISION,
+        "requirement": {"kind": "certified_numeric_bound"},
+    }
+    return record("c", "claim", meta=meta)
+
+
+def _ran(db: Workspace, key: str, outcome: str, scope: dict[str, Any]) -> dict[str, Any]:
+    """A bound that passed, or a test that failed, over ``scope``."""
+    meta = {
+        "scope": scope,
+        "subject_revision": REVISION,
+        "outcome": outcome,
+        "kind": "certified_numeric_bound" if outcome == "pass" else "code_test",
+        "applicability": "applicable",
+        "oracle": {"kind": "none"},
+        "executed_at": "2026-12-22T00:00:00Z",
+    }
+    artifact = {
+        "schema": "ykn-pytest-artifact/1",
+        "claim_id": "c",
+        **meta,
+        "phases": {
+            p: {"outcome": "failed" if p == "call" and outcome == "fail" else "passed"}
+            for p in ["setup", "call", "teardown"]
+        },
+    }
+    relation = "supports" if outcome == "pass" else "challenges"
+    return record(
+        key,
+        "evidence",
+        artifact=db.put(json.dumps(artifact).encode()),
+        meta=meta,
+        links=[{"relation": relation, "target": "c@1"}],
+    )
+
+
 def test_a_counterexample_at_one_point_of_the_target_is_not_hidden(db: Workspace) -> None:
     # ADR-0022: the failing point covers no interval, but it lies in the claim's target
-    sha = "sha256:" + "1" * 64
     whole = {"n": {"interval": [0, 9]}}
-
-    def row(key: str, outcome: str, scope: dict[str, Any]) -> dict[str, Any]:
-        meta = {
-            "scope": scope,
-            "subject_revision": sha,
-            "outcome": outcome,
-            "kind": "certified_numeric_bound" if outcome == "pass" else "code_test",
-            "applicability": "applicable",
-            "oracle": {"kind": "none"},
-            "executed_at": "2026-12-22T00:00:00Z",
-        }
-        artifact = {
-            "schema": "ykn-pytest-artifact/1",
-            "claim_id": "c",
-            **meta,
-            "phases": {
-                p: {"outcome": "failed" if p == "call" and outcome == "fail" else "passed"}
-                for p in ["setup", "call", "teardown"]
-            },
-        }
-        relation = "supports" if outcome == "pass" else "challenges"
-        return record(
-            key,
-            "evidence",
-            artifact=db.put(json.dumps(artifact).encode()),
-            meta=meta,
-            links=[{"relation": relation, "target": "c@1"}],
-        )
-
-    claim = record(
-        "c",
-        "claim",
-        meta={
-            "scope": whole,
-            "subject_revision": sha,
-            "requirement": {"kind": "certified_numeric_bound"},
-        },
-    )
-    commit(db, [claim, row("bound", "pass", whole)])
+    commit(db, [_bounded(whole), _ran(db, "bound", "pass", whole)])
     assert db.explain("c")["decision"]["status"] == "supported"
-    commit(db, [row("far", "fail", {"n": {"points": [12]}})], "outside the target")
+    commit(db, [_ran(db, "far", "fail", {"n": {"points": [12]}})], "outside the target")
     assert db.explain("c")["decision"]["status"] == "supported"
-    commit(db, [row("bad", "fail", {"n": {"points": [5]}})], "counterexample")
+    commit(db, [_ran(db, "bad", "fail", {"n": {"points": [5]}})], "counterexample")
     decision = db.explain("c")["decision"]
     assert decision["status"] == "review_required"
     assert decision["reasons"] == ["code_test: applicable fail"]
+
+
+def test_records_that_each_hold_a_part_support_a_claim_together(db: Workspace) -> None:
+    """The memory store answers as the audit does (ADR-0032)."""
+
+    def bound(key: str, low: int, high: int) -> dict[str, Any]:
+        return _ran(db, key, "pass", {"n": {"interval": [low, high]}})
+
+    whole = _bounded({"n": {"interval": [0, 9]}})
+    commit(db, [whole, bound("low", 0, 3), bound("high", 5, 9)])
+    found = db.explain("c")
+    assert found["decision"]["status"] == "unsupported"
+    assert {e["applicability"] for e in found["evidence"]} == {"partial"}
+    commit(db, [bound("middle", 3, 5)], "the hole")
+    assert db.explain("c")["decision"]["status"] == "supported"
+    assert db.explain("c", policy="release")["decision"]["status"] == "unsupported"  # no trust
 
 
 def test_exact_kernel_parity() -> None:

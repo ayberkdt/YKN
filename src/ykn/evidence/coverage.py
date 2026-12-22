@@ -17,12 +17,15 @@ or ``quantity`` dimension kept whole. A scenario is
   contain it but some record may (containment ``"unknown"``, for example a dimension the
   record does not state);
 - ``covered`` when a counted passing record's scope contains it
-  (:func:`ykn.evidence.scope.contains` is ``"true"``);
-- ``uncovered`` otherwise.
+  (:func:`ykn.evidence.scope.contains` is ``"true"``), or when the scenario holds a range
+  and passing records together leave no case of it out (ADR-0032);
+- ``uncovered`` otherwise; ``open_regions`` then says what is left when some of a range is
+  covered.
 
-A passing record must contain a scenario to cover it; a failing one need only lie in it.
+A passing record must contain every case it is asked to show; a failing one need only lie in
+the scenario.
 
-Records are never combined: a test at 3 dimensions and 1 sigma and a test at 6
+No case is ever shown by joining records: a test at 3 dimensions and 1 sigma and a test at 6
 dimensions and 3 sigma cover those two scenarios and not 6 dimensions at
 1 sigma. Tested points never cover an interval. Each covering record is given
 its *form*:
@@ -54,10 +57,9 @@ and where it is not, and is never summed into a score. Current validation says t
 physical validation of the code as it is now exists; it watches no sensor, detects no
 drift and lets no confidence decay with time.
 
-The audit supports a claim through one record that holds its whole target, so a claim can
-have every scenario covered and still be ``unsupported``: three parametrized cases give three
-records. ``split`` then names the kinds no single record gives for the whole target
-(ADR-0031).
+A claim is supported when every part of its target has what its requirement asks for, each
+part from records that hold it whole (ADR-0032), so a claim whose scenarios are all covered
+by the kinds it names is supported unless something speaks against it.
 
 Review kinds (reference, source text, equation to code, data licence) are
 about the method, not a region of inputs; they are listed per claim under
@@ -87,9 +89,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Final
 
 from ykn.evidence.records import POINT_KINDS
-from ykn.evidence.regions import meets, refutes, union_coverage
+from ykn.evidence.regions import meets, parts, refutes, union_coverage
 from ykn.evidence.scope import contains, range_of
-from ykn.evidence.support import obligations
+from ykn.evidence.support import met_over, obligations
 
 __all__ = [
     "ASSERTION_VERDICTS",
@@ -538,6 +540,27 @@ def _region_text(region: Mapping[str, Any]) -> str:
     return json.dumps(region, sort_keys=True, separators=(",", ":"))
 
 
+def _together(
+    scenario: Mapping[str, Any], passing: Sequence[Mapping[str, Any]]
+) -> tuple[list[Mapping[str, Any]], list[dict[str, Any]]]:
+    """The records that cover a scenario with a range between them, or what they leave open.
+
+    Only for a scenario no single one of ``passing`` holds. ``([], [])`` when it has no range
+    to divide, when they cover none of it, or when it is too large to cut.
+    """
+    if not any(range_of(c) is not None or "version_range" in c for c in scenario.values()):
+        return [], []
+    try:
+        found = parts(scenario, [e.get("scope") or {} for e in passing])["parts"]
+    except ValueError:
+        return [], []
+    used = sorted({i for part in found for i in part["by"]})
+    bare = [region for part in found if not part["by"] for region in part["regions"]]
+    if not used or bare:
+        return [], bare if used else []
+    return [passing[i] for i in used], []
+
+
 def _scoped_dimension(
     dimension: str, target: Mapping[str, Any], records: Sequence[Mapping[str, Any]]
 ) -> dict[str, Any]:
@@ -765,24 +788,35 @@ def scoped_assurance(claim: Mapping[str, Any]) -> dict[str, Any]:
     return {**body, "digest": "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()}
 
 
+def _part(record: Mapping[str, Any], scenario: Mapping[str, Any]) -> bool:
+    try:
+        found = parts(scenario, [record.get("scope") or {}])["parts"]
+    except ValueError:
+        return False
+    return any(part["by"] for part in found)
+
+
 def _missing(
     requirement: Any, records: Sequence[Mapping[str, Any]], scenario: Mapping[str, Any]
 ) -> list[list[str]] | None:
     """The smallest sets of evidence kinds still missing *at this scenario*.
 
-    A record applies to the scenario when its scope contains it; a review record
-    with an empty scope applies everywhere. ``[[]]`` when the requirement is met
-    there; ``None`` when the claim has no valid requirement.
+    A record applies to the scenario when its scope contains it, or to the part of a range
+    that it holds. ``[[]]`` when the requirement is met there; ``None`` when the claim has no
+    valid requirement.
     """
     items = [
         {
             "kind": e.get("kind"),
             "outcome": e.get("outcome"),
             "applicability": "applicable" if _contained(e, scenario) == "true" else "unknown",
+            "scope": e.get("scope"),
         }
         for e in records
     ]
     try:
+        if met_over(requirement, scenario, items)[0]:
+            return [[]]
         alternatives, _ = obligations(requirement, items)
     except (ValueError, TypeError, KeyError):
         return None
@@ -807,6 +841,11 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
         holding = [e for e in others if _contained(e, scenario) == "true"]
         maybe = [e for e in others if _contained(e, scenario) == "unknown"]
         passed = [e for e in holding if e.get("outcome") == "pass"]
+        left: list[dict[str, Any]] = []
+        joined = False
+        if not passed:
+            passed, left = _together(scenario, [e for e in others if e.get("outcome") == "pass"])
+            joined = bool(passed)
         if suspect:
             maybe = suspect if passed else [*suspect, *maybe]
         if failed:
@@ -846,11 +885,12 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
                     for e in sorted(failed + suspect, key=lambda r: str(r.get("evidence_id")))
                 ],
                 "stale": sorted(f"{e.get('kind')}:{e.get('evidence_id')}" for e in stale),
+                # whether the records in "by" cover it only between them, and what is left of a
+                # range that they cover in part (ADR-0032)
+                "joined": joined,
+                "open_regions": left,
             }
         )
-    # every scenario has what the requirement asks for, but no record holds them all
-    whole = _missing(requirement, counted, target)
-    met = all(r["status"] == "covered" and r["requirement_met"] for r in rows)
     counts = {s: sum(r["status"] == s for r in rows) for s in STATUSES}
     # covered by some record, but not by the kinds the claim's requirement names
     counts["requirement_unmet"] = sum(r["requirement_met"] is False for r in rows)
@@ -865,7 +905,8 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
         "dimensions": sorted(target),
         "scenarios": rows,
         "counts": counts,
-        "split": whole[0] if met and whole else [],
+        # the parts of the target and what covers each, when no record holds it whole
+        "joined": claim.get("joined"),
         "region_free": region_free,
         "considered": len(regional),
         "searches": _searches(
@@ -898,9 +939,9 @@ def coverage(claims: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
             )
     return {
         "claims": rows,
-        "note": "a scenario is covered when one counted record's scope contains it; records "
-        "are never combined, tested points never cover an interval, and a covered scenario "
-        "is not a validated one",
+        "note": "a scenario is covered when a counted record holds each of its cases; no case is "
+        "shown by joining records, tested points never cover an interval, and a covered "
+        "scenario is not a validated one",
     }
 
 
@@ -915,9 +956,8 @@ def gaps(report: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The evidence gaps of a :func:`coverage` report, one row per scenario or claim.
 
     Only *evidence* gaps: a scenario no record covers, one whose coverage is
-    unknown, one a record contradicts, a claim without a target scope or
-    without a record that covers a region, and one whose scenarios are all covered
-    but by no single record. They are not literature gaps; a
+    unknown, one a record contradicts, and a claim without a target scope or
+    without a record that covers a region. They are not literature gaps; a
     missing record says nothing about what is known elsewhere.
     """
     out: list[dict[str, Any]] = []
@@ -952,15 +992,7 @@ def gaps(report: Mapping[str, Any]) -> list[dict[str, Any]]:
                     "gap": kind,
                     "scenario": row["scenario"],
                     "evidence": row["by"] or row["maybe"],
-                }
-            )
-        if claim["split"]:
-            out.append(
-                {
-                    "claim_id": cid,
-                    "gap": "no_single_record",
-                    "detail": "every scenario is covered, but no single record of "
-                    f"{', '.join(claim['split'])} holds them all, and records are never joined",
+                    "open_regions": row["open_regions"],
                 }
             )
     return out
@@ -990,7 +1022,8 @@ def explain(claim: Mapping[str, Any], scenario: Mapping[str, Any]) -> dict[str, 
     Per record: whether the audit counts it (and why not), and per dimension of
     the scenario and the record whether the record's scope contains it
     (``true``, ``false``, ``unknown``; a dimension the record does not state is
-    ``unknown``). For a failing record ``refutes`` says whether its failing case lies in
+    ``unknown``). ``part`` says that a passing record holds some of its cases and not all. For
+    a failing record ``refutes`` says whether its failing case lies in
     the scenario (ADR-0022); it is ``None`` for any other record.
     """
     rows = []
@@ -1018,6 +1051,8 @@ def explain(claim: Mapping[str, Any], scenario: Mapping[str, Any]) -> dict[str, 
                 if usable
                 else (e.get("excluded") or e.get("applicability") or "not counted"),
                 "contains": verdict,
+                # it holds some cases of the scenario and not all: it shows those (ADR-0032)
+                "part": verdict != "true" and e.get("outcome") == "pass" and _part(e, scenario),
                 "refutes": _failure_lies(e, scenario) if e.get("outcome") == "fail" else None,
                 "dimensions": dimensions,
             }
@@ -1076,7 +1111,6 @@ PLAN_ACTIONS: Final = (
     "refresh_stale",
     "state_scope",
     "new_evidence",
-    "one_record",
     "review",
     "separate_oracle",
     "raise_level",
@@ -1098,13 +1132,10 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         artifact shows the value).
     ``new_evidence``
         no record covers these scenarios: one record of these kinds over this
-        scope (scenarios merged into the fewest scopes, never into a range). ``points_only``
-        lists the kinds that can never do so, because the scope holds a range and their
-        records hold tested values: the claim or its requirement has to change.
-    ``one_record``
-        every scenario has a record of these kinds, but no record holds the whole target and
-        the audit never joins records: run the cases in one test, or make a claim of each case
-        when a record can hold only one, as a study does (ADR-0031).
+        scope (scenarios merged into the fewest scopes, never into a range), or one for each
+        case. ``points_only`` lists the kinds that can never do so, because the scope holds a
+        range and their records hold tested values: the claim or its requirement has to
+        change. ``open_regions`` is what is left of a range that records cover in part.
     ``review``
         a region-free kind the requirement still needs (a review, a reference).
     ``separate_oracle``
@@ -1176,18 +1207,14 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
                         "points_only": sorted(POINT_KINDS.intersection(kinds))
                         if any(range_of(c) is not None for c in scope.values())
                         else [],
+                        "open_regions": [
+                            region
+                            for r in rows
+                            if r["scenario"] in listed and contains(scope, r["scenario"]) == "true"
+                            for region in r["open_regions"]
+                        ],
                     }
                 )
-        if claim["split"]:
-            steps.append(
-                {
-                    "claim_id": cid,
-                    "action": "one_record",
-                    "kinds": list(claim["split"]),
-                    "scope": claim["target"],
-                    "scenarios": len(rows),
-                }
-            )
         if refresh:
             listed = [s for ids in refresh.values() for s in ids]
             steps.append(
@@ -1227,9 +1254,10 @@ def graph(report: Mapping[str, Any], claims: Iterable[Mapping[str, Any]]) -> dic
 
     Nodes are ``method:``, ``claim:``, ``scenario:<claim>#<n>`` and ``evidence:``.
     Edges: ``asserts`` (method to claim), ``targets`` (claim to scenario),
-    ``covers`` / ``contradicts`` / ``may_cover`` (evidence to scenario, from one
-    record's own scope), ``supports_method`` (a region-free record to its
-    claim). Records are never combined, so an edge never stands for two.
+    ``covers`` / ``covers_part`` / ``contradicts`` / ``may_cover`` (evidence to scenario,
+    from one record's own scope), ``supports_method`` (a region-free record to its
+    claim). An edge never stands for two records: those that cover a range between them each
+    get a ``covers_part`` edge.
     """
     nodes: dict[str, dict[str, Any]] = {}
     edges: list[dict[str, str]] = []
@@ -1257,7 +1285,8 @@ def graph(report: Mapping[str, Any], claims: Iterable[Mapping[str, Any]]) -> dic
             for e in source.get("evidence", ()):
                 outcome[str(e.get("evidence_id"))] = e.get("outcome")
             for eid in row["by"]:
-                relation = "contradicts" if outcome.get(eid) == "fail" else "covers"
+                shown = "covers_part" if row["joined"] else "covers"
+                relation = "contradicts" if outcome.get(eid) == "fail" else shown
                 edges.append({"from": f"evidence:{eid}", "to": scenario_node, "relation": relation})
             for eid in row["maybe"]:
                 edges.append(

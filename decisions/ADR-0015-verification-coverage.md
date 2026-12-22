@@ -28,7 +28,7 @@ Eksik olan, hedef kapsamı senaryolara bölüp her senaryoyu hangi kaydın, hang
    - `unknown`: kapsadığı bilinen kayıt yoktur, ama kapsıyor olabilecek bir kayıt vardır (örneğin kaydın belirtmediği bir boyut);
    - `uncovered`: hiçbiri.
 
-   Kayıtlar hiçbir zaman birleştirilmez. Bayat kayıtlar ve denetimin saymadığı kayıtlar hiçbir senaryoyu kapsamaz.
+   Kayıtlar hiçbir zaman birleştirilmez ([ADR-0032](ADR-0032-joined-support.md), önerildi: bir aralığı aralarında boşluk bırakmadan tutan kayıtlar onu birlikte kapsar; sınanmamış kombinasyon yine kapsanmaz). Bayat kayıtlar ve denetimin saymadığı kayıtlar hiçbir senaryoyu kapsamaz.
 3. **Kanıt biçimi.** Kapsayan her kaydın türü bir biçime eşlenir:
 
    | Biçim | Kanıt türleri |
