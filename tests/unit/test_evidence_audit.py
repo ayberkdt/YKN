@@ -973,3 +973,82 @@ def test_formal_mapping_pins_proposition_and_proof(tmp_path: Path) -> None:
     _project(tmp_path, module, toml='reviewers = ["alice"]\n')
     (root / uri).write_bytes(b"changed")
     assert _support(_audit(root, "development")) == "unsupported"
+
+
+# --- a counterexample in the target (ADR-0022) ------------------------------------------------
+
+
+def _interval_claim(root: Path) -> None:
+    (root / "claims").mkdir()
+    (root / "claims" / "double.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "claim_id": CLAIM,
+                "subject": {"kind": "method", "id": METHOD},
+                "proposition": "doubles exactly",
+                "scope": {"x": {"interval": [0, 9]}},
+                "requirement": {"kind": "certified_numeric_bound"},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+@pytest.mark.parametrize(
+    ("scope", "support", "development", "release", "applicability"),
+    [
+        # one failing point covers no interval, but it lies in it: before ADR-0022 the claim
+        # was "supported" under both policies, without a diagnostic
+        ({"x": {"points": [5]}}, "review_required", "warning", "error", "applicable"),
+        ({"x": {"points": [5, 12]}}, "review_required", "warning", "error", "unknown"),
+        ({}, "review_required", "warning", "error", "unknown"),
+        ({"x": {"points": [12]}}, "supported", None, None, "out_of_scope"),
+    ],
+)
+def test_a_failure_in_the_target_is_never_hidden_by_a_covering_pass(
+    tmp_path: Path,
+    scope: dict[str, Any],
+    support: str,
+    development: str | None,
+    release: str | None,
+    applicability: str,
+) -> None:
+    root = _project(
+        tmp_path,
+        _module(requirement='{"kind": "certified_numeric_bound"}'),
+        toml='claims = ["claims/*.json"]\n',
+    )
+    _interval_claim(root)
+    _record(
+        root,
+        kind="certified_numeric_bound",
+        scope={"x": {"interval": [0, 9]}},
+        oracle={"kind": "certified_bound", "revision": "tool 1"},
+    )
+    bad = _record(root, outcome="fail", scope=scope, tag="counterexample")
+    for policy, severity_ in (("development", development), ("release", release)):
+        report = _audit(root, policy)
+        assert _support(report) == support
+        assert _codes(report).get("SE4010") == severity_
+        rows = {r["evidence_id"]: r for c in report.claims for r in c["evidence"]}
+        assert rows[bad.evidence_id]["applicability"] == applicability
+
+
+def test_a_located_failure_refutes_a_contract_claim_that_states_no_scope(tmp_path: Path) -> None:
+    # required_claims carry no scope: the claim is made everywhere, so n = 5 is in it
+    root = _project(tmp_path)
+    _record(root)
+    _record(root, outcome="fail", scope={"n": {"points": [5]}}, tag="bad")
+    report = _audit(root, "release")
+    assert _support(report) == "review_required"
+    assert _codes(report)["SE4010"] == "error"
+
+
+def test_a_failure_of_older_code_still_does_not_count(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    _record(root)
+    _record(root, outcome="fail", revision="sha256:" + "0" * 64, tag="old")
+    report = _audit(root, "release")
+    assert _support(report) == "supported"
+    assert report.diagnostics == []

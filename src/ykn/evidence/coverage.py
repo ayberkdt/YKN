@@ -10,14 +10,17 @@ split into scenarios: every combination of the listed values of its ``set``
 and ``points`` dimensions, with each ``interval``, ``any``, ``version_range``
 or ``quantity`` dimension kept whole. A scenario is
 
+- ``failed`` when a counted record failed in it: a failing case lies in the scenario
+  (:func:`ykn.evidence.regions.refutes`, ADR-0022), so a counterexample at one point
+  fails the interval that holds it;
+- ``unknown`` when a counted record may have failed in it, or when no record is known to
+  contain it but some record may (containment ``"unknown"``, for example a dimension the
+  record does not state);
 - ``covered`` when a counted passing record's scope contains it
-  (:func:`ykn.evidence.scope.contains` is ``"true"``) and no counted record
-  that contains it failed;
-- ``failed`` when a counted record that contains it failed;
-- ``unknown`` when no record is known to contain it but some record may
-  (containment ``"unknown"``, for example a dimension the record does not
-  state);
+  (:func:`ykn.evidence.scope.contains` is ``"true"``);
 - ``uncovered`` otherwise.
+
+A passing record must contain a scenario to cover it; a failing one need only lie in it.
 
 Records are never combined: a test at 3 dimensions and 1 sigma and a test at 6
 dimensions and 3 sigma cover those two scenarios and not 6 dimensions at
@@ -78,7 +81,7 @@ import json
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Final
 
-from ykn.evidence.regions import meets, union_coverage
+from ykn.evidence.regions import meets, refutes, union_coverage
 from ykn.evidence.scope import contains
 from ykn.evidence.support import obligations
 
@@ -150,6 +153,14 @@ def scenarios(target: Mapping[str, Any]) -> list[dict[str, Any]]:
 def _contained(record: Mapping[str, Any], scenario: Mapping[str, Any]) -> str:
     try:
         return contains(record.get("scope") or {}, scenario)
+    except ValueError:
+        return "unknown"
+
+
+def _failure_lies(record: Mapping[str, Any], scenario: Mapping[str, Any]) -> str:
+    """Whether the failing case of a failing ``record`` lies in the scenario (ADR-0022)."""
+    try:
+        return refutes(scenario, record.get("scope") or {})
     except ValueError:
         return "unknown"
 
@@ -693,12 +704,20 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
     region_free = sorted({str(e.get("kind")) for e in counted if e.get("kind") not in FORM_OF_KIND})
     rows = []
     for scenario in scenarios(target):
-        holding = [e for e in regional if _contained(e, scenario) == "true"]
-        maybe = [e for e in regional if _contained(e, scenario) == "unknown"]
-        failed = [e for e in holding if e.get("outcome") == "fail"]
+        broken = [e for e in regional if e.get("outcome") == "fail"]
+        lies = {id(e): _failure_lies(e, scenario) for e in broken}
+        failed = [e for e in broken if lies[id(e)] == "true"]
+        suspect = [e for e in broken if lies[id(e)] == "unknown"]
+        others = [e for e in regional if e.get("outcome") != "fail"]
+        holding = [e for e in others if _contained(e, scenario) == "true"]
+        maybe = [e for e in others if _contained(e, scenario) == "unknown"]
         passed = [e for e in holding if e.get("outcome") == "pass"]
+        if suspect:
+            maybe = suspect if passed else [*suspect, *maybe]
         if failed:
             status = "failed"
+        elif suspect:
+            status = "unknown"  # a failure that may lie here outweighs a pass
         elif passed:
             status = "covered"
         elif maybe:
@@ -723,6 +742,14 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
                 "forms": sorted({FORM_OF_KIND[str(e["kind"])] for e in passed}),
                 "by": sorted(str(e.get("evidence_id")) for e in passed + failed),
                 "maybe": sorted(str(e.get("evidence_id")) for e in maybe),
+                "failures": [
+                    {
+                        "evidence_id": str(e.get("evidence_id")),
+                        "scope": e.get("scope") or {},
+                        "refutes": lies[id(e)],
+                    }
+                    for e in sorted(failed + suspect, key=lambda r: str(r.get("evidence_id")))
+                ],
                 "stale": sorted(f"{e.get('kind')}:{e.get('evidence_id')}" for e in stale),
             }
         )
@@ -846,7 +873,8 @@ def explain(claim: Mapping[str, Any], scenario: Mapping[str, Any]) -> dict[str, 
     Per record: whether the audit counts it (and why not), and per dimension of
     the scenario and the record whether the record's scope contains it
     (``true``, ``false``, ``unknown``; a dimension the record does not state is
-    ``unknown``).
+    ``unknown``). For a failing record ``refutes`` says whether its failing case lies in
+    the scenario (ADR-0022); it is ``None`` for any other record.
     """
     rows = []
     for e in claim.get("evidence", ()):
@@ -873,6 +901,7 @@ def explain(claim: Mapping[str, Any], scenario: Mapping[str, Any]) -> dict[str, 
                 if usable
                 else (e.get("excluded") or e.get("applicability") or "not counted"),
                 "contains": verdict,
+                "refutes": _failure_lies(e, scenario) if e.get("outcome") == "fail" else None,
                 "dimensions": dimensions,
             }
         )
@@ -1181,6 +1210,25 @@ def _required_problem(
     return None
 
 
+def _failed_elsewhere(inside: Sequence[Mapping[str, Any]], request: Mapping[str, Any]) -> list[str]:
+    """The failures of the failed scenarios, when none of them can lie at the asked point.
+
+    Empty without a request, or when some failure lies or may lie at the point.
+    """
+    if not request:
+        return []
+    out = []
+    for item in inside:
+        if item["status"] != "failed":
+            continue
+        point = {**item["scenario"], **request}
+        for failure in item.get("failures", ()):
+            if failure["refutes"] == "true" and _failure_lies(failure, point) != "false":
+                return []
+            out.append(f"{failure['evidence_id']} at {_region_text(failure['scope'])}")
+    return out
+
+
 def assertion(
     row: Mapping[str, Any], at: Mapping[str, Any], require: Sequence[str] = ()
 ) -> dict[str, Any]:
@@ -1192,7 +1240,9 @@ def assertion(
       ``supported``;
     - ``established_here``: every scenario at ``at`` is covered, but the claim as a whole
       is not supported; only the restricted statement may be made;
-    - ``contradicted``: a counted record failed at one of the scenarios;
+    - ``contradicted``: a counted record failed in one of the scenarios, at ``at`` when it
+      is given (a counterexample elsewhere in the same scenario gives ``not_established``:
+      the records over that scenario are refuted inside it, ADR-0022);
     - ``outside_target``: ``at`` lies outside the claim's target scope, which says nothing
       there (an extrapolation, not a gap);
     - ``not_established``: anything else (uncovered, unknown, stale, a requirement not met,
@@ -1251,6 +1301,14 @@ def assertion(
         verdict = "outside_target"
         reasons.append(
             f"no scenario of the target {json.dumps(target, sort_keys=True)} is at {where}"
+        )
+    elif "failed" in statuses and (elsewhere := _failed_elsewhere(inside, request)):
+        # the records over this scenario are refuted inside it, so they no longer show that
+        # the claim holds at the asked point; nothing is known to fail there either
+        verdict = "not_established"
+        reasons.append(
+            "a failing record lies elsewhere in the scenario that holds "
+            f"{where}: " + "; ".join(elsewhere)
         )
     elif "failed" in statuses:
         verdict = "contradicted"

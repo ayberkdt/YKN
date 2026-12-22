@@ -198,6 +198,14 @@ impl<'a> Graph<'a> {
                     "stale"
                 } else if ev.meta["applicability"] != "applicable" {
                     "unknown"
+                } else if ev.meta["outcome"] == "fail" {
+                    // One failing case in the target refutes the claim: where the
+                    // record failed decides, not what it covers (ADR-0022).
+                    match scope::refutes(&row.meta["scope"], &ev.meta["scope"]) {
+                        Ok(scope::Coverage::True) => "applicable",
+                        Ok(scope::Coverage::False) => "out_of_scope",
+                        _ => "scope_unknown",
+                    }
                 } else {
                     // The reference applicability. A missing claim revision was
                     // already `stale` above (stricter than Python's `unknown`).
@@ -303,6 +311,15 @@ fn applicable(item: &Value) -> bool {
     item["applicability"] == "applicable"
 }
 
+// A record whose place relative to the target is not known; `scope_unknown`
+// is this kernel's name for scopes that cannot be compared.
+fn placeless(item: &Value) -> bool {
+    matches!(
+        item["applicability"].as_str(),
+        Some("unknown" | "scope_unknown")
+    )
+}
+
 // Python's str() for the values a reason quotes. Floats and containers keep
 // their JSON text, which differs from Python's repr.
 fn py_str(v: &Value) -> String {
@@ -371,6 +388,8 @@ fn satisfied(req: &Value, evidence: &[Value]) -> Result<(bool, Vec<String>)> {
     Ok((ok, missing))
 }
 
+const MAY_LIE: &str = "fail that may lie in the target";
+
 /// Derive `support` as `ykn.evidence.support.claim_status` does.
 ///
 /// Returns `status`, `reasons` (the descriptions of the reference, in its
@@ -409,18 +428,36 @@ pub fn decide(req: &Value, evidence: &[Value]) -> Result<Value> {
     };
     let refuted = kinds("fail", false);
     let disputed = kinds("pass", true);
+    // A failure that may lie in the target never contradicts the claim, but
+    // the claim is not supported until someone finds out where it failed.
+    let mut possible: Vec<String> = evidence
+        .iter()
+        .filter(|e| placeless(e) && e["outcome"] == "fail")
+        .map(|e| py_str(&e["kind"]))
+        .collect();
+    possible.sort();
     let (status, reasons) = if !refuted.is_empty() && ok {
         ("review_required", said(refuted, "applicable fail"))
     } else if !refuted.is_empty() {
         let mut reasons = said(refuted, "applicable fail");
         reasons.extend(missing);
         ("contradicted", reasons)
-    } else if ok && !disputed.is_empty() {
-        ("review_required", said(disputed, "disputed pass"))
+    } else if ok && !(possible.is_empty() && disputed.is_empty()) {
+        let mut reasons = said(possible, MAY_LIE);
+        reasons.extend(said(disputed, "disputed pass"));
+        ("review_required", reasons)
     } else if ok {
         ("supported", Vec::new())
     } else {
-        ("unsupported", missing)
+        // an unmet leaf already lists its own fail/unknown records
+        let listed: BTreeSet<String> = missing
+            .iter()
+            .filter_map(|line| line.split_once(": ").map(|(k, _)| k.to_string()))
+            .collect();
+        possible.retain(|k| !listed.contains(k));
+        let mut reasons = said(possible, MAY_LIE);
+        reasons.extend(missing);
+        ("unsupported", reasons)
     };
     let passed: Pins = evidence
         .iter()
@@ -556,6 +593,37 @@ mod tests {
         assert_eq!(status(&r, "p@1"), "applicable");
         assert_eq!(r["evidence"][0]["outcome"], "fail");
         assert_eq!(status(&r, "q@1"), "unknown");
+        Ok(())
+    }
+
+    // ADR-0022: before it, a failure at one point of an interval was
+    // `out_of_scope` and the claim stayed `supported`.
+    #[test]
+    fn a_counterexample_inside_the_target_is_never_out_of_scope() -> Result<()> {
+        let (mut rows, current) = trust_graph();
+        let whole = json!({"n":{"interval":[0,9]}});
+        rows.get_mut("c@1").expect("c").meta["scope"] = whole.clone();
+        rows.get_mut("p@1").expect("p").meta["scope"] = whole;
+        let q = rows.get_mut("q@1").expect("q");
+        q.meta["outcome"] = json!("fail");
+        let corrupt = Pins::new();
+        for (scope, state, support) in [
+            (json!({"n":{"points":[5]}}), "applicable", "review_required"),
+            (json!({"n":{"points":[12]}}), "out_of_scope", "supported"),
+            (
+                json!({"n":{"points":[5,12]}}),
+                "scope_unknown",
+                "review_required",
+            ),
+            (json!({}), "scope_unknown", "review_required"),
+        ] {
+            rows.get_mut("q@1").expect("q").meta["scope"] = scope;
+            let g = Graph::new(&rows, &current, &corrupt);
+            let r = g.explain("c", "development", &Pins::new())?;
+            assert_eq!(status(&r, "p@1"), "applicable");
+            assert_eq!(status(&r, "q@1"), state);
+            assert_eq!(r["decision"]["status"], support);
+        }
         Ok(())
     }
 

@@ -38,6 +38,7 @@ Durum sözcükleri paketin istediği beşlidir: `not started`, `implemented`, `t
 | İş paketi | Konu | Durum | YKN'de yeniden kullanılabilir olan |
 |---|---|---|---|
 | SA-WP00 | Kapsamlı güvence, yanlış yeşilin önlenmesi | `tested in scope` ([ADR-0021](../decisions/ADR-0021-scoped-assurance.md), önerildi) | Kapsam denetimi, senaryo kapsaması, v1 profili |
+| — | Hedefin içindeki karşı örnek (SA-WP01 taban incelemesinde bulundu) | `tested in scope` ([ADR-0022](../decisions/ADR-0022-refuting-failures.md), önerildi) | Kapsam cebiri, `meets` |
 | SA-WP01 | Oracle kaynağı ve ortak hata riski | `not started` | `oracle_kind`, `effective_trust`, `SE4009`, `SE4013` |
 | SA-WP02 | Bileşimsel varsay–güvence | `not started` | Kapsam ve koşul çözücü ([ADR-0013](../decisions/ADR-0013-condition-solver.md)) |
 | SA-WP03 | Yanlışlama koşucusu | `not started` | Mutasyon yeterliliği ([ADR-0016](../decisions/ADR-0016-mutation-adequacy.md)) |

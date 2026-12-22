@@ -1168,8 +1168,15 @@ def _cmd_verification_explain(args: argparse.Namespace) -> _Reply:
     for item, row in zip(explained, rows, strict=False):
         lines.append(f"{_scenario_text(item['scenario'])}: {row['status'].upper()}, {_need(item)}")
         for record in item["records"]:
+            lies = record["refutes"]  # a fail is judged by where it lies (ADR-0022)
             if not record["counted"]:
                 why = f"not counted ({record['not_counted_because']})"
+            elif lies is not None:
+                why = {
+                    "true": "fails in it",
+                    "false": "fails elsewhere",
+                    "unknown": "may fail in it",
+                }[lies]
             else:
                 why = {
                     "true": "contains",
@@ -1179,7 +1186,7 @@ def _cmd_verification_explain(args: argparse.Namespace) -> _Reply:
             dims = ", ".join(f"{n} {v}" for n, v in record["dimensions"].items() if v != "true")
             lines.append(
                 f"  {record['evidence_id']} {record['kind']} {record['outcome']}: {why}"
-                + (f" ({dims})" if dims and record["counted"] else "")
+                + (f" ({dims})" if dims and record["counted"] and lies is None else "")
             )
         if not item["records"]:
             lines.append("  no record for this claim")

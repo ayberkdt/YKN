@@ -71,14 +71,14 @@ Bir kanıt kaydı üç bağımsız soruyu yanıtlar ve yanıtlar ayrı alanlarda
 
 Hiçbir şema `verified` gibi bir alan içermez; `method.schema.json` ek alanları reddeder. `support` her zaman türetilir:
 
-| Gereksinim uygulanabilir `pass` kayıtlarıyla karşılanıyor | Uygulanabilir `fail` var | `support` |
+| Gereksinim uygulanabilir `pass` kayıtlarıyla karşılanıyor | Hedefte `fail` var | `support` |
 |---|---|---|
 | evet | hayır | `supported` |
-| evet | evet | `review_required` |
+| evet | evet ya da belki | `review_required` |
 | hayır | evet | `contradicted` |
-| hayır | hayır | `unsupported` |
+| hayır | hayır ya da belki | `unsupported` |
 
-`applicability` şu sırayla hesaplanır: kanıtın `subject_revision` değeri sorulan uygulama özetinden farklıysa `stale`; değilse kapsam içerme sonucu `true` ise `applicable`, `false` ise `out_of_scope`, `unknown` ise `unknown`. Kapsam içerme kuralları [provenance/04_evidence.md](../provenance/04_evidence.md) belgesindedir; çalışan karşılığı `src/ykn/evidence/scope.py` ve `src/ykn/evidence/support.py` dosyalarıdır (P3'te prototiplerden taşındı). Bir kaydın ya da sorulan yöntemin sürümü bilinmiyorsa (`null`) sonuç `unknown`dır, hiçbir zaman `applicable` değildir.
+`applicability` şu sırayla hesaplanır: kanıtın `subject_revision` değeri sorulan uygulama özetinden farklıysa `stale`; değilse kapsam içerme sonucu `true` ise `applicable`, `false` ise `out_of_scope`, `unknown` ise `unknown`. Kalan kayıtta (`fail`) içerme yerine başarısızlığın hedefin içinde olup olmadığı sorulur (`refutes`, [ADR-0022](../decisions/ADR-0022-refuting-failures.md)): tek bir noktada kalan test aralığı içermez ama aralık üzerindeki iddiayı çürütür. Kapsam içerme kuralları [provenance/04_evidence.md](../provenance/04_evidence.md) belgesindedir; çalışan karşılığı `src/ykn/evidence/scope.py` ve `src/ykn/evidence/support.py` dosyalarıdır (P3'te prototiplerden taşındı). Bir kaydın ya da sorulan yöntemin sürümü bilinmiyorsa (`null`) sonuç `unknown`dır, hiçbir zaman `applicable` değildir.
 
 ## Olgunluk tek bir merdiven değildir
 

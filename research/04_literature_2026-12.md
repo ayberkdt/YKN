@@ -136,6 +136,12 @@ Güvence yol haritası paketinin ilk iş paketi için ([ADR-0021](../decisions/A
 - **V&V 20 ayrışımı.** Coleman, "An Overview of ASME V&V 20" **[slayt 13–14, 19, 22]**. Karşılaştırma hatası model hatası ile girdi, sayısal ve deney hatalarının toplamına ayrışır; deney hatası eksi işaretle girer. `u_input` biçimi benzetim ve deney ortak değişken taşımadığında geçerlidir; ilişkili sistematik hatalar ayrı bir durum olarak ele alınır. Standardın kendi ilişkili formülü okunmadı.
 - **NEES.** Chen ve diğerleri, arXiv:1807.08855 **[bölüm II-B, s. 2–3]**. Ortalama NEES, her zaman adımında `N` bağımsız Monte Carlo koşusu üzerinden alınır (denklem 20); aynı örneğin kopyaları bu koşulu sağlamaz.
 
+### Yedinci tur: güvence iş paketleri (22 Aralık)
+
+Güvence yol haritasının SA-WP01–SA-WP10 iş paketleri için. Bu turdaki kaynakların çoğu bir metin çıkarma aracının sayfadan aktardığı bölümlerden okundu; **[aktarım]** etiketi bunu belirtir. Sayfanın kendisi görülmedi ve yerel kopya alınmadı. Denklem numaraları aktarılan metindendir.
+
+- **Yanlışlama.** Corso, Moss, Koren, Lee ve Kochenderfer, "A Survey of Algorithms for Black-Box Safety Validation of Cyber-Physical Systems", arXiv:2005.02979 **[aktarım, bölüm 2.3 ve 3.2–3.4]**. Yanlışlama, güvenlik özelliğini bozan bir bozucu yörünge bulma problemidir (denklem 3); başarısızlık olasılığının kestirimi ayrı bir problemdir (denklem 5). Özellik için tanımlanan gürbüzlük ölçüsü negatifse özellik bozulmuştur (bölüm 3.2). [ADR-0022](../decisions/ADR-0022-refuting-failures.md) ilk ayrımı kullanır: hedefin içindeki tek bir karşı örnek iddiayı çürütür.
+
 ## Kullanıcının istediği altı geliştirme
 
 | Geliştirme | Durum | Nerede |

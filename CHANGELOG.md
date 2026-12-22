@@ -2,6 +2,10 @@
 
 ## Yayımlanmamış
 
+### Güvence iş paketleri (22 Aralık 2026)
+
+- **Davranış değişikliği: hedefin içindeki karşı örnek** ([ADR-0022](decisions/ADR-0022-refuting-failures.md), önerildi). Kalan bir kayıt artık hedefin içinde kaldıysa sayılır; önceden hedefin tamamını örtmesi gerekiyordu. `[0, 9]` üzerindeki bir iddia, `5`'te kalan bir testle `release` altında `supported` kalıyor ve hiçbir tanı verilmiyordu; artık `review_required` ve `SE4010` alıyor. Yeri bilinmeyen başarısızlık da iddiayı desteklenmiş göstermiyor. Kapsam yazmayan sözleşme iddiaları aynı kurala uyuyor. `verification coverage` başarısız kayıtları `failures` alanında kapsamlarıyla listeliyor, `explain` kalan kaydın senaryonun içinde mi dışında mı kaldığını yazıyor. Rust çekirdeği aynı kuralı uyguluyor.
+
 ### Kapsamlı güvence ve deney tasarımı (21 Aralık 2026)
 
 - **Kapsamlı güvence profili** ([ADR-0021](decisions/ADR-0021-scoped-assurance.md), önerildi). `verification coverage` her boyut için hedef kapsam üzerinde ayrı bir karar verir: `full`, `partial`, `unknown`, `open`, `failing` ya da `disputed`; örtülmeyen bölgeleri ve kararın kuralını (SA001–SA104) yazar. Kayıt kapsamlarının birleşimi tam hesaplanır: iki kayıt hedefi birlikte örtüyorsa örtülmüş sayılır, bir noktalık boşluk da görünür. Eski profil (`assurance`) değişmedi.

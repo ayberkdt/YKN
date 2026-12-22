@@ -142,6 +142,14 @@ Depo sahibinin verdiği "Scientific Assurance Roadmap v1.0" paketinin ilk iş pa
 | Etkin örnek boyutu, metamorfik tasarım alanları, onaylı eşik sürümü, Rust eşdeğeri | pending | ADR-0021 "Kapsam dışı" |
 | SA-WP01–SA-WP10 | pending | Sırayla, her biri ayrı karar ve sahibin kabulüyle |
 
+### Güvence iş paketleri (22 Aralık 2026)
+
+Her satır ayrı bir ADR'dir ve sahibin kabulünü bekler. Açıklar b19c44a üzerinde betikle yeniden üretildi. Kaynaklar [literatür notunun](research/04_literature_2026-12.md) "Yedinci tur" bölümünde.
+
+| Madde | Durum | Kanıt ya da açık koşul |
+|---|---|---|
+| Hedefin içindeki karşı örnek iddiayı çürütür ([ADR-0022](decisions/ADR-0022-refuting-failures.md)) | verified in scope | `tests/unit/test_refutation.py`: `refutes` 600 rastgele kapsam çiftinde bağımsız bir sayımla karşılaştırıldı; Rust çekirdeği aynı tabloyla. Denetim testlerinin dördü b19c44a'da kalıyor |
+
 ## Fazlar
 
 | Faz | Teslim | Sürüm | Tür |

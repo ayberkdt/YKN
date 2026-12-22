@@ -537,6 +537,17 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * `ruff check` ve `ruff format --check` (CI yolları), `mypy --strict src` hem 2.1.0 hem 2.5.0 ile, `mypy --strict native/python/ykn_workspace` (2.5.0, `MYPYPATH=src`), `python tools/check_blueprint.py` (73 belge, 0 kusur) ve `python tools/sources.py verify` (28/28) çıkış 0 verdi.
 * Koşulmayanlar: Rust (`cargo test`), Lean, paket derlemesi, z3 işi. Rust çekirdeğinde güvence profili olmadığı için değişiklik oraya taşınmadı.
 
+#### V-118 · Hedefin içindeki karşı örnek (ADR-0022) · `verified in scope`
+
+22 Aralık 2026, Linux x86-64, taban b19c44a.
+
+* Tabanda `python -m pytest -q` (3.13) çıkış 0 verdi: 2601 geçti, 22 atlandı.
+* Tabanın kodu üzerinde kurulan geçici projede `e = 5`'te kalan kayıt, `[0, 9]` üzerindeki iddiayı iki politikada da `supported` ve tanısız bıraktı. Aynı betik bu değişiklikle `review_required` ve `SE4010` veriyor.
+* Tam takım beş sürümde çıkış 0 verdi: 3.11'de 2669 geçti, 35 atlandı; 3.12, 3.13, 3.14 ve 3.15'te 2682 geçti, 22 atlandı.
+* Yeni denetim testlerinin dördü tabanın `src/` ağacıyla kalıyor.
+* Rust 1.97.0 ile `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` ve `cargo test --workspace --locked` çıkış 0 verdi (29 test). CI 1.91.1 kullanır; bu makineden o sürüm indirilemedi.
+* Yerel wheel ile `native/tests`: 64 geçti, 1 atlandı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from ykn.evidence.regions import refutes
 from ykn.evidence.scope import applicability, contains
 from ykn.evidence.support import claim_status
 
@@ -42,6 +43,8 @@ def _outcome(call: Any) -> dict[str, Any]:
 def _answer(case: dict[str, Any]) -> dict[str, Any]:
     if case["op"] == "contains":
         return _outcome(lambda: contains(case["evidence"], case["request"]))
+    if case["op"] == "refutes":  # the request is the claim's target (ADR-0022)
+        return _outcome(lambda: refutes(case["request"], case["evidence"]))
     assert case["op"] == "applicability", case["id"]
     return _outcome(
         lambda: applicability(

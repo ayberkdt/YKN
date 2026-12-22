@@ -25,7 +25,9 @@ a high-dimensional target is not decided by guessing (no convex hull, no samplin
 
 :func:`meets` answers whether a record's scope and the target share any case; the
 scoped assurance profile uses it to tell a failure inside the target from one under
-another operating condition.
+another operating condition. :func:`refutes` asks more: whether the *failing case* of a
+record lies in the target (ADR-0022). A record that ran ``n = 1, 10, 100`` and failed says
+that one of the three failed, not which.
 
 Pure and standard-library only.
 """
@@ -38,7 +40,7 @@ from typing import Any, Final
 
 from ykn.evidence.scope import Scope, constraint_kind, contains, parse_version, validate_scope
 
-__all__ = ["MAX_CELLS", "MAX_REGIONS", "MAX_WORK", "meets", "union_coverage"]
+__all__ = ["MAX_CELLS", "MAX_REGIONS", "MAX_WORK", "meets", "refutes", "union_coverage"]
 
 #: Most cells one target is cut into before the answer is ``unknown``.
 MAX_CELLS: Final = 65_536
@@ -408,3 +410,30 @@ def meets(target: Scope, scope: Scope) -> str:
     if "false" in answers:
         return "false"
     return "true" if all(a == "true" for a in answers) else "unknown"
+
+
+def refutes(target: Scope, scope: Scope) -> str:
+    """Whether a failure recorded over ``scope`` is a failure inside ``target`` (ADR-0022).
+
+    A claim is a statement about every case of its target, so one failing case in it refutes
+    the claim. A failing record says that some case of its scope failed, not which one:
+
+    - ``"true"`` when every case it ran lies in the target (wherever it failed, it failed
+      inside), or when its scope contains the whole target (the rule for every record before
+      ADR-0022, kept for a record over more than the target);
+    - ``"false"`` when its scope and the target share no case (:func:`meets`);
+    - ``"unknown"`` otherwise: the two overlap only in part, or a dimension of the target is
+      not stated, is in another unit or is in another domain.
+
+    A dimension the target leaves open holds every value. Malformed scopes raise
+    :class:`ValueError`.
+    """
+    if meets(target, scope) == "false":
+        return "false"
+    if contains(scope, target) == "true":
+        return "true"
+    inside = all(
+        name in scope and contains({name: constraint}, {name: scope[name]}) == "true"
+        for name, constraint in target.items()
+    )
+    return "true" if inside else "unknown"

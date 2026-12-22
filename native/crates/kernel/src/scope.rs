@@ -486,6 +486,135 @@ pub fn contains(evidence: &Value, request: &Value) -> Result<Coverage, ScopeErro
     })
 }
 
+fn listed(c: &Value, kind: Kind) -> Vec<Value> {
+    array(c, if kind == Kind::Set { "set" } else { "points" })
+}
+
+fn overlap(x: (Num, Num), y: (Num, Num)) -> Coverage {
+    if le(x.0, y.1) && le(y.0, x.1) {
+        Coverage::True
+    } else {
+        Coverage::False
+    }
+}
+
+fn hit(found: bool) -> Coverage {
+    if found {
+        Coverage::True
+    } else {
+        Coverage::False
+    }
+}
+
+// Port of `ykn.evidence.regions._meets_dimension`.
+fn meets_dimension(target: Option<&Value>, record: Option<&Value>) -> Answer<Coverage> {
+    use Coverage::{True, Unknown};
+    let Some(target) = target else {
+        return Ok(True); // the target leaves the dimension open
+    };
+    let Some(record) = record else {
+        return Ok(Unknown); // where the record ran is not stated
+    };
+    let (tk, rk) = (constraint_kind(target)?, constraint_kind(record)?);
+    if tk == Kind::Any || rk == Kind::Any {
+        return Ok(True);
+    }
+    if tk == Kind::Quantity || rk == Kind::Quantity {
+        if tk != rk || target["quantity"]["unit"] != record["quantity"]["unit"] {
+            return Ok(Unknown);
+        }
+        return Ok(overlap(
+            pair(&target["quantity"]["interval"]),
+            pair(&record["quantity"]["interval"]),
+        ));
+    }
+    if tk == Kind::VersionRange && rk == Kind::VersionRange {
+        let (t, r) = (&target["version_range"], &record["version_range"]);
+        let below =
+            |low: &Value, high: &Value| high.is_null() || parse_version(low) < parse_version(high);
+        return Ok(hit(below(&r[0], &t[1]) && below(&t[0], &r[1])));
+    }
+    if tk == Kind::VersionRange || rk == Kind::VersionRange {
+        let (range, other, kind) = if tk == Kind::VersionRange {
+            (&target["version_range"], record, rk)
+        } else {
+            (&record["version_range"], target, tk)
+        };
+        if !matches!(kind, Kind::Set | Kind::Points) {
+            return Ok(Unknown); // numbers and versions are different domains
+        }
+        let answers: Vec<Option<bool>> = listed(other, kind)
+            .iter()
+            .map(|v| in_versions(v, &range[0], &range[1]))
+            .collect();
+        if answers.contains(&None) {
+            return Ok(Unknown);
+        }
+        return Ok(hit(answers.contains(&Some(true))));
+    }
+    if tk == Kind::Interval && rk == Kind::Interval {
+        return Ok(overlap(
+            pair(&target["interval"]),
+            pair(&record["interval"]),
+        ));
+    }
+    if tk == Kind::Interval || rk == Kind::Interval {
+        let (range, other, kind) = if tk == Kind::Interval {
+            (pair(&target["interval"]), record, rk)
+        } else {
+            (pair(&record["interval"]), target, tk)
+        };
+        return Ok(hit(listed(other, kind)
+            .iter()
+            .filter_map(num)
+            .any(|v| le(range.0, v) && le(v, range.1))));
+    }
+    let given = listed(record, rk);
+    Ok(hit(listed(target, tk).iter().any(|v| member(v, &given))))
+}
+
+/// `True` if the two scopes share a case, `False` if they cannot, `Unknown`
+/// when it cannot be decided (`ykn.evidence.regions.meets`).
+pub fn meets(target: &Value, record: &Value) -> Result<Coverage, ScopeError> {
+    let t = validate(target)?;
+    let r = validate(record)?;
+    let names: BTreeSet<&String> = t.keys().chain(r.keys()).collect();
+    let mut all_true = true;
+    for name in names {
+        match meets_dimension(t.get(name), r.get(name))? {
+            Coverage::False => return Ok(Coverage::False),
+            Coverage::Unknown => all_true = false,
+            Coverage::True => {}
+        }
+    }
+    Ok(if all_true {
+        Coverage::True
+    } else {
+        Coverage::Unknown
+    })
+}
+
+/// Whether a failure recorded over `record` is a failure inside `target`
+/// (`ykn.evidence.regions.refutes`, ADR-0022). One failing case in its target
+/// refutes a claim, so a failing record is judged by where it lies, not by
+/// what it covers.
+pub fn refutes(target: &Value, record: &Value) -> Result<Coverage, ScopeError> {
+    if meets(target, record)? == Coverage::False {
+        return Ok(Coverage::False);
+    }
+    if contains(record, target)?.covered() {
+        return Ok(Coverage::True);
+    }
+    let (t, r) = (validate(target)?, validate(record)?);
+    for (name, constraint) in t {
+        match r.get(name) {
+            Some(ran) if dimension(Some(constraint), Some(ran))?.covered() => {}
+            _ => return Ok(Coverage::Unknown),
+        }
+    }
+    Ok(Coverage::True)
+}
+
 /// The reference `applicability`: a revision mismatch dominates and makes the
 /// evidence `stale`; a revision unknown on either side gives `unknown`, never
 /// `applicable`. The native workspace adds its own, stricter staleness on top

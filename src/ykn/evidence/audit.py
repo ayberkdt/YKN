@@ -40,6 +40,12 @@ independent NEES samples, independent V&V 20 errors; ADR-0021) is ``SE4016``: a 
 under ``development``, where the record still counts towards support but raises no
 assurance dimension, and an error under ``release``, where it is not counted.
 
+A ``fail`` is judged by where it lies, not by what it covers (ADR-0022,
+:func:`ykn.evidence.regions.refutes`): a claim is about every case of its target, so a
+failing case inside it is an applicable ``fail`` even though one point covers no interval.
+A failure that may lie in the target (a dimension not stated, a scope that only overlaps)
+is ``unknown`` and keeps the claim from being ``supported``.
+
 Integrity findings are errors under both policies: a changed or missing
 artifact file (``SE4001``), a record with an invalid unit (``SE4008``), an
 applicable ``fail`` that leaves the requirement unmet (``SE4004``). Under
@@ -100,6 +106,7 @@ from ykn.citations.store import load_references, read_json_file
 from ykn.evidence.attestation import key_from_environ, verify
 from ykn.evidence.order import check_study, encode, fits
 from ykn.evidence.records import Claim, Evidence
+from ykn.evidence.regions import refutes
 from ykn.evidence.runs import NOT_A_RUN, mismatch, run_study, run_test_file
 from ykn.evidence.scope import applicability
 from ykn.evidence.store import (
@@ -200,6 +207,13 @@ POLICY_TABLE: Final = (
 LEAF_CODES: Final = ("SE4007", "SE4006", "SE4002", "SE4003", "SE4005")
 
 _MAX_CLAIM_FILES: Final = 10_000
+
+#: The applicability of a failing record, by where its failing case lies (ADR-0022).
+_FAILURE_APPLICABILITY: Final[Mapping[str, str]] = {
+    "true": "applicable",
+    "false": "out_of_scope",
+    "unknown": "unknown",
+}
 
 
 def severity(code: str, policy: str) -> str | None:
@@ -868,6 +882,13 @@ def run_audit(
                 evidence_revision=evidence.subject_revision,
                 subject_revision=current,
             )
+            lies: str | None = None
+            if evidence.outcome == "fail":
+                lies = refutes(claim.scope, evidence.scope)
+                if current is not None and evidence.subject_revision == current:
+                    # one failing case in the target refutes the claim (ADR-0022): where a
+                    # record failed matters, not whether it covers the target
+                    judged.applicability = _FAILURE_APPLICABILITY[lies]
             if judged.test_change is not None:
                 judged.applicability = "stale"  # the evidence revision includes the test file
             counts_by_trust = _trust_counts(evidence.kind, judged.trust, chosen)
@@ -899,6 +920,8 @@ def run_audit(
                     "trust": evidence.trust,
                     "effective_trust": judged.trust,
                     "applicability": judged.applicability,
+                    # for a fail: does the failing case lie in the claim's target? (ADR-0022)
+                    "refutes": lies,
                     # False: one revision is not known, so currency cannot be decided (ADR-0021)
                     "revision_known": evidence.subject_revision is not None and current is not None,
                     "scope": evidence.to_dict()["scope"],

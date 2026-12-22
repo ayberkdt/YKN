@@ -4,7 +4,7 @@
 //! checks the same files against Python.
 use serde_json::{json, Value};
 use ykn_kernel::decide;
-use ykn_kernel::scope::{applicability, contains, ScopeError};
+use ykn_kernel::scope::{applicability, contains, refutes, ScopeError};
 
 const SCOPE: &str = include_str!("../../../tests/parity/scope_cases.json");
 const DECISION: &str = include_str!("../../../tests/parity/decision_cases.json");
@@ -18,6 +18,8 @@ fn scope_answer(case: &Value) -> Value {
     let (ev, req) = (&case["evidence"], &case["request"]);
     let answer = match case["op"].as_str() {
         Some("contains") => contains(ev, req).map(|c| c.as_str()),
+        // the request is the claim's target, the evidence the failing record
+        Some("refutes") => refutes(req, ev).map(|c| c.as_str()),
         Some("applicability") => applicability(
             ev,
             req,

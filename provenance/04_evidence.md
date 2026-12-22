@@ -47,18 +47,19 @@ C1, uygulama bağı kurulmadan C2'yi vermez; C2, C3 hakkında bir şey söylemez
 - MUST: Hiçbir kayıt `verified` ya da eşdeğeri bir alan taşımaz. `support` sorgu anında, kanıt gereksinimi ile uygulanabilir kanıtlardan hesaplanır.
 - MUST: Kanıt gereksinimi açık ve sürümlüdür: yaprak bir kanıt türüdür; `all_of` ve `any_of` iç içe kullanılabilir. İkisi de boş olamaz: boş bir `all_of` hiç kanıt olmadan karşılanmış sayılırdı. Şema ve `ykn.evidence.support` boş listeyi reddeder. Bir düğüm tek bir biçim taşır: `kind` ile `all_of` birlikte yazılırsa biri sessizce yok sayılırdı, bu yüzden birden çok anahtar hata verir.
 - MUST: Uygulanabilir olumsuz kanıt, başka destek bulunsa da görünür kalır. Gereksinim karşılanıyor ve uygulanabilir bir `fail` varsa durum `review_required`dir; `supported` değildir.
+- MUST: Başarısızlık, kaydın hedefi örtüp örtmediğine göre değil, hedefin içinde olup olmadığına göre sayılır ([ADR-0022](../decisions/ADR-0022-refuting-failures.md)). Hedefte kalmış olabilecek ama yeri bilinmeyen bir `fail` iddiayı `supported` bırakmaz.
 - MUST: `pass`, `fail` ya da `inconclusive` sonuçlu kayıt konu sürümünü, dosya özetini, üreteni ve zamanı taşır; şema bunu zorlar.
 
 ```json
 {"all_of": [{"kind": "independent_numerical_test"}, {"any_of": [{"kind": "formal_proof"}, {"kind": "analytic_derivation"}]}]}
 ```
 
-Türetim tablosu [veri modelindedir](../architecture/03_data_model.md); çalışan karşılığı `src/ykn/evidence/support.py` dosyasıdır (P3'te `prototypes/claims.py` dosyasından taşındı). Sınanmış sonuçlar: bayat bir `pass` gereksinimi karşılamaz ve nedeni `independent_numerical_test: pass/stale` olarak raporlanır; kapsam dışı bir `fail` desteği bozmaz; uygulanabilir bir `fail` desteği `review_required`e, destek yoksa `contradicted`e çevirir. Açık itirazı (`disputed` olayı) olan uygulanabilir bir `pass` gereksinimi karşılamaya katılır, ama iddiayı `review_required` yapar.
+Türetim tablosu [veri modelindedir](../architecture/03_data_model.md); çalışan karşılığı `src/ykn/evidence/support.py` dosyasıdır (P3'te `prototypes/claims.py` dosyasından taşındı). Sınanmış sonuçlar: bayat bir `pass` gereksinimi karşılamaz ve nedeni `independent_numerical_test: pass/stale` olarak raporlanır; hedefin dışında kalan bir `fail` desteği bozmaz; yeri bilinmeyen bir `fail` desteği `review_required`e çevirir; uygulanabilir bir `fail` desteği `review_required`e, destek yoksa `contradicted`e çevirir. Açık itirazı (`disputed` olayı) olan uygulanabilir bir `pass` gereksinimi karşılamaya katılır, ama iddiayı `review_required` yapar.
 
 ### SSS-PRV-006: Sürümü ya da kapsamı uymayan kanıt sayılmaz
 
 - MUST: Kanıtın `subject_revision` değeri sorulan uygulama özetinden farklıysa kanıt `stale`dir. Eşdeğerlik ya da aktarım gerekçesi onaylanmadıkça sayılmaz.
-- MUST: Kapsam içerme korumacıdır ve üç değerlidir: `true`, `false`, `unknown`. Yalnızca `true` kanıtı `applicable` yapar.
+- MUST: Kapsam içerme korumacıdır ve üç değerlidir: `true`, `false`, `unknown`. Yalnızca `true` kanıtı `applicable` yapar. Kural geçen kayıt içindir; kalan kayıtta `refutes` yanıtı kullanılır (aşağıda).
 - MUST: Sınanmış noktalar sürekli bir aralığı kapsamaz. Aralık kapsamı yalnızca teorem ya da doğrulanmış kapsama (enclosure) kanıtından gelir.
 - MUST: `code_test` ve `benchmark` kaydı yalnızca koştuğu değerleri kapsar: kapsamında `interval` ya da `quantity` bulunamaz. [evidence.schema.json](../schemas/evidence.schema.json), `ykn.evidence.records` doğrulayıcısı ve `ykn_claim` işareti böyle bir kaydı reddeder; noktalar `points` ya da `set` ile yazılır.
 - MUST: Bağımlılık değişikliği, etkisi gösterilene kadar kanıtı bayatlatır ([07_revalidation.md](07_revalidation.md)).
@@ -105,6 +106,16 @@ Sürüm, noktayla ayrılmış ondalık tamsayılardır (`1.2.0`); sayısal karş
 | `quantity` | başka birim ya da birimsiz kısıt | `unknown` |
 
 Boyutların birleşimi: herhangi biri `false` ise sonuç `false`; hepsi `true` ise `true`; aksi hâlde `unknown`. Kanıtın söz etmediği bir boyut `unknown` üretir, çünkü sessizlik kapsama değildir. Bu tablo `src/ykn/evidence/scope.py` içinde uygulanmış ve `tests/unit/test_scope.py` ile sınanmıştır (P3'te `prototypes/scope.py` dosyasından taşındı). Sürüm aralığı ve birimli aralık P3'te eklendi; iç içe kapsamlar eklenmedi ve açık iştir.
+
+`refutes(hedef, kayıt)` kalan bir kaydın hedefe göre yerini verir. Kayıt, koştuğu durumlardan en az birinin bozulduğunu söyler, hangisinin bozulduğunu söylemez.
+
+| Koşul | Sonuç |
+|---|---|
+| Kaydın koştuğu her durum hedefin içinde, ya da `contains(kayıt, hedef)` `true` | `true` |
+| Kaydın kapsamı ile hedefin ortak durumu yok | `false` |
+| Kısmi örtüşme; hedefin bir boyutu kayıtta yok, başka birimde ya da başka türde | `unknown` |
+
+Hedefin yazmadığı boyut her değeri tutar. Kural `src/ykn/evidence/regions.py` içinde uygulanmış ve `tests/unit/test_refutation.py` ile sınanmıştır.
 
 ## Biçimsel ispatın bağlanması
 

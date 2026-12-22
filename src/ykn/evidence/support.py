@@ -12,12 +12,12 @@ ignored, and an empty conjunction would be satisfied by no evidence at all.
 Support is derived, never stored (architecture/03_data_model.md):
 
 =================================================  ===========================  ===================
-requirement met by applicable ``pass`` records     applicable ``fail`` exists   ``support``
+requirement met by applicable ``pass`` records     ``fail`` in the target       ``support``
 =================================================  ===========================  ===================
 yes                                                no                           ``supported``
-yes                                                yes                          ``review_required``
+yes                                                yes, or perhaps              ``review_required``
 no                                                 yes                          ``contradicted``
-no                                                 no                           ``unsupported``
+no                                                 no, or perhaps               ``unsupported``
 =================================================  ===========================  ===================
 
 An evidence item here is a mapping with ``kind``, ``outcome`` and
@@ -25,6 +25,13 @@ An evidence item here is a mapping with ``kind``, ``outcome`` and
 dispute event. A disputed applicable ``pass`` still counts towards the
 requirement, but a claim it helps to satisfy is ``review_required``: positive
 and negative signals conflict and a person has to decide.
+
+The ``applicability`` of a ``fail`` says whether the failure lies in the claim's
+target, not whether the record covers it (ADR-0022;
+:func:`ykn.evidence.regions.refutes`): one failing case refutes a claim about every
+case. A ``fail`` whose applicability is ``unknown`` may lie in the target. It never
+makes a claim ``contradicted``, but a claim that would be ``supported`` is
+``review_required`` until someone finds out where it failed.
 
 Ported from ``prototypes/claims.py`` (ROADMAP P3.3).
 """
@@ -96,6 +103,11 @@ def leaf_kinds(requirement: Requirement) -> list[str]:
 
     walk(requirement)
     return sorted(out)
+
+
+#: Applicability of a record whose place relative to the target is not known. The native
+#: kernel says ``scope_unknown`` where the scopes cannot be compared.
+_PLACE_UNKNOWN: Final = frozenset({"unknown", "scope_unknown"})
 
 
 def _counts(item: Mapping[str, Any]) -> bool:
@@ -190,9 +202,14 @@ def obligations(
 def claim_status(
     requirement: Requirement, evidence: Sequence[Mapping[str, Any]]
 ) -> tuple[str, list[str]]:
-    """Derive ``support``; applicable negative evidence is never hidden by other support."""
+    """Derive ``support``; negative evidence is never hidden by other support."""
     ok, missing = satisfied(requirement, evidence)
     refuted = sorted(e["kind"] for e in evidence if _counts(e) and e["outcome"] == "fail")
+    possible = sorted(
+        str(e["kind"])
+        for e in evidence
+        if e["applicability"] in _PLACE_UNKNOWN and e.get("outcome") == "fail"
+    )
     disputed = sorted(
         e["kind"]
         for e in evidence
@@ -202,8 +219,12 @@ def claim_status(
         return "review_required", [f"{k}: applicable fail" for k in refuted]
     if refuted:
         return "contradicted", [f"{k}: applicable fail" for k in refuted] + missing
-    if ok and disputed:
-        return "review_required", [f"{k}: disputed pass" for k in disputed]
+    placeless = [f"{k}: fail that may lie in the target" for k in possible]
+    if ok and (possible or disputed):
+        return "review_required", placeless + [f"{k}: disputed pass" for k in disputed]
     if ok:
         return "supported", []
-    return "unsupported", missing
+    # an unmet leaf already lists its own fail/unknown records
+    listed = {line.partition(": ")[0] for line in missing}
+    extra = [line for k, line in zip(possible, placeless, strict=True) if k not in listed]
+    return "unsupported", extra + missing
