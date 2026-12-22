@@ -243,14 +243,12 @@ def judge_falsification(study: Mapping[str, Any]) -> tuple[list[str], dict[str, 
 
     replay = candidates(search.box, search.seed, trials, search.directed)
     points = [next(replay)]
-    ended = False
     for margin in margins:
         try:
             points.append(replay.send(margin))
         except StopIteration:
-            ended = True
             break
-    if not ended or len(points) != len(margins):
+    if len(points) != len(margins):  # the search ends at the last margin, not before or after
         raise Invalid(
             f"the search defined by this study does not end after {len(margins)} evaluations: "
             "a margin is missing or added"

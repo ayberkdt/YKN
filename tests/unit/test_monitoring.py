@@ -104,6 +104,31 @@ def test_a_change_is_found_soon_and_named(shift: float, spread: float, shows: st
     assert named > 0.9 * len(delays)
 
 
+def test_the_alarm_is_the_first_step_the_definition_gives() -> None:
+    """The sum over all starting points written out: S = sum_i sum_k prod(factor_i(z_k..z_n))."""
+    rng = random.Random(7)
+    factors = 2 * len(SHIFTS) + len(SPREADS)
+    late = 0
+    for _ in range(120):
+        bias, run = rng.choice([0.0, 0.3, 1.0]), rng.choice([10.0, 80.0, 1000.0])
+        stream = [rng.gauss(rng.choice([0.0, 1.2, -1.2]), 1.0) for _ in range(40)]
+        first = None
+        for n in range(len(stream)):
+            total = 0.0
+            for i in range(factors):
+                product = 1.0
+                for k in range(n, -1, -1):  # the change began at k
+                    product *= math.exp(_logs(stream[k], bias)[i][1])
+                    total += product
+            if total >= run * factors:
+                first = n
+                break
+        alarm = watch(stream, bias, run)
+        assert (alarm and alarm["step"]) == first
+        late += first is not None and first > 3
+    assert late > 30
+
+
 # --- the interval --------------------------------------------------------------------------------
 
 
@@ -157,16 +182,39 @@ def test_a_steady_model_is_verified_and_a_drifting_one_is_not() -> None:
 def test_few_steps_do_not_show_that_the_bias_is_small() -> None:
     found = check_study(_study([0.0] * 5))
     assert found["verdict"] == "not_verified"
-    assert "not shown to be within max_bias" in found["reasons"][0]
+    half = _half(5)
+    said = f"after 5 steps the mean residual lies in [{-half:.4g}, {half:.4g}], not shown to be"
+    assert said in found["reasons"][0]
+    assert found["values"]["false_alarm_probability"] == 5 / 2000
+    assert check_study(_study([0.0] * 50, false_alarm_run=10))["values"][
+        "false_alarm_probability"
+    ] == pytest.approx(1.0)
+
+
+def test_the_verdict_does_not_depend_on_the_unit_of_the_residual() -> None:
+    rng = random.Random(4)
+    drifting = [rng.gauss(0.0, 1.0) + (0.0 if i < 60 else 2.0) for i in range(120)]
+    metres = check_study(_study(drifting))
+    millimetres = check_study(_study([1024 * r for r in drifting], sigma=1024.0, max_bias=1024.0))
+    assert metres["values"]["alarm"] == millimetres["values"]["alarm"]
+    assert metres["values"]["alarm"]["step"] > 60
+    low, high = metres["values"]["interval"]
+    assert millimetres["values"]["interval"] == pytest.approx([1024 * low, 1024 * high])
 
 
 def test_a_gap_in_the_measurements_is_reported() -> None:
+    # steps a day apart and a gap of at most one day allowed
+    daily = check_study(_study([0.0] * 100, max_gap_days=1))
+    assert daily["verdict"] == "verified"
+    assert daily["values"]["from"] == START.isoformat()
+    assert daily["values"]["last"] == (START + timedelta(days=99)).isoformat()
     study = _study([0.0] * 100)
     late = START + timedelta(days=130)
     study["steps"].append({"time": late.isoformat(), "residual": "0.0"})
     found = check_study(study)
     assert found["verdict"] == "not_verified"
     assert "no measurement for 31 days" in found["reasons"][0]
+    assert found["values"]["longest_gap_days"] == 31
 
 
 def test_steps_outside_the_domain_are_counted_and_not_used() -> None:
@@ -182,6 +230,19 @@ def test_steps_outside_the_domain_are_counted_and_not_used() -> None:
     assert check_study({**study, "max_outside": "0.1"})["verdict"] == "verified"
     del steps[3]["at"]
     assert "the study has a domain" in check_study({**study, "steps": steps})["reasons"][0]
+
+
+def test_one_condition_outside_puts_the_step_outside() -> None:
+    steps = _study([0.0] * 100)["steps"]
+    for i, step in enumerate(steps):
+        # the ends of a range belong to it, and a range may be one value
+        step["at"] = {"mach": (0.6, 0.9)[i % 2], "fuel": 7}
+    domain: dict[str, Any] = {"mach": [0.6, 0.9], "fuel": [7, 7]}
+    study = _study([0.0] * 100, steps=steps, domain=domain)
+    assert check_study(study)["values"]["outside"] == 0
+    steps[5]["at"]["fuel"] = 8
+    steps[6]["at"] = {"mach": 0.95, "fuel": 7}
+    assert check_study({**study, "steps": steps})["values"]["outside"] == 2
 
 
 def test_unstated_noise_is_conditional() -> None:
@@ -206,7 +267,14 @@ def test_when_the_study_expires() -> None:
         ({"max_outside": 1}, "max_outside"),
         ({"noise": "normal"}, "sub_gaussian"),
         ({"valid_days": 1e12}, "too large"),
+        ({"valid_days": 0}, "valid_days"),
+        ({"max_gap_days": 0}, "max_gap_days"),
+        ({"false_alarm_run": 0}, "positive"),
         ({"domain": {"mach": [0.9, 0.6]}}, "low <= high"),
+        ({"domain": {"mach": [0.9]}}, "a low and a high value"),
+        ({"domain": {"mach": 0.9}}, "a low and a high value"),
+        ({"domain": {}}, "1 to 32 conditions"),
+        ({"domain": [0.6, 0.9]}, "1 to 32 conditions"),
         ({"steps": [{"time": "2026-01-01", "residual": 0}]}, "steps"),
         (
             {
@@ -215,6 +283,10 @@ def test_when_the_study_expires() -> None:
                     {"time": "2026-01-01", "residual": 0},
                 ]
             },
+            "must increase",
+        ),
+        (
+            {"steps": [{"time": f"2026-01-0{day}", "residual": 0} for day in (1, 2, 2, 3)]},
             "must increase",
         ),
         ({"steps": [{"time": "yesterday", "residual": 0}] * 2}, "ISO 8601"),

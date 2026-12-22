@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from ykn.evidence import regions
-from ykn.evidence.regions import meets, union_coverage
+from ykn.evidence.regions import meets, refutes, union_coverage
 from ykn.evidence.scope import contains
 
 
@@ -227,3 +227,151 @@ def test_a_target_of_no_dimension_is_not_covered_by_a_narrower_record() -> None:
     assert union_coverage({}, [{}])["decision"] == "true"
     assert union_coverage({}, [{"b": {"any": True}}])["decision"] == "true"
     assert union_coverage({}, [])["decision"] == "false"
+
+
+# --- every kind of constraint against membership written out ----------------------------------
+
+
+def _number(text: Any) -> float:
+    """A version "k.5" or "k" as the number k.5 or k, so that both domains share one oracle."""
+    return float(text)
+
+
+def _has(constraint: dict[str, Any], value: float) -> bool:
+    if "any" in constraint:
+        return True
+    if "version_range" in constraint:
+        low, high = constraint["version_range"]
+        return _number(low) <= value and (high is None or value < _number(high))
+    if "quantity" in constraint:
+        constraint = constraint["quantity"]
+    if "interval" in constraint:
+        return bool(constraint["interval"][0] <= value <= constraint["interval"][1])
+    return value in [_number(v) for v in constraint.get("points", constraint.get("set"))]
+
+
+#: Bounds and listed values are whole; every range also holds a half between two of them.
+SAMPLE = [k / 2 for k in range(11)]
+
+
+def _constraint(rng: random.Random, domain: str) -> dict[str, Any]:
+    if rng.random() < 0.1:
+        return {"any": True}
+    if domain == "quantity":
+        low = rng.randint(0, 4)
+        return {"quantity": {"interval": [low, rng.randint(low, 5)], "unit": "m"}}
+    listed: list[Any] = rng.sample(range(6), rng.randint(1, 3))
+    if domain == "versions":
+        if rng.random() < 0.4:
+            return {rng.choice(["points", "set"]): [str(v) for v in listed]}
+        low = rng.randint(0, 4)
+        high = rng.choice([None, str(rng.randint(low + 1, 5))])
+        return {"version_range": [str(low), high]}
+    if rng.random() < 0.4:
+        return {rng.choice(["points", "set"]): listed}
+    low = rng.randint(0, 4)
+    return _iv(low, rng.randint(low, 5))
+
+
+@pytest.mark.parametrize("domain", ["numbers", "quantity", "versions"])
+def test_meets_and_refutes_agree_with_membership(domain: str) -> None:
+    rng = random.Random(f"22 December {domain}")
+    seen: set[tuple[str, str]] = set()
+    for _ in range(500):
+        target, record = _constraint(rng, domain), _constraint(rng, domain)
+        claimed = [v for v in SAMPLE if _has(target, v)]
+        ran = [v for v in SAMPLE if _has(record, v)]
+        shared = set(claimed) & set(ran)
+        assert meets({"d": target}, {"d": record}) == ("true" if shared else "false")
+        inside, whole = set(ran) <= set(claimed), set(claimed) <= set(ran)
+        if "any" in record and "any" not in target:
+            inside = False  # the sample is finite and the dimension is not
+        if "any" in target and "any" not in record:
+            whole = False
+        expected = "false" if not shared else "true" if inside or whole else "unknown"
+        assert refutes({"d": target}, {"d": record}) == expected, (target, record)
+        seen.add((next(iter(target)), expected))
+    assert {answer for _, answer in seen} == {"true", "false", "unknown"}
+
+
+def _in_region(region: dict[str, Any], value: float) -> bool:
+    if "point" in region or "value" in region:
+        return value == _number(region.get("point", region.get("value")))
+    if "versions_from" in region:
+        below = region["below"]
+        return _number(region["versions_from"]) <= value and (
+            below is None or value < _number(below)
+        )
+    low, high = region["interval"]
+    from_low, to_high = region["closed"]
+    return (low < value or (from_low and value == low)) and (
+        value < high or (to_high and value == high)
+    )
+
+
+@pytest.mark.parametrize("domain", ["numbers", "quantity", "versions"])
+def test_what_a_union_leaves_uncovered_agrees_with_membership(domain: str) -> None:
+    rng = random.Random(f"union {domain}")
+    decisions = []
+    for _ in range(500):
+        target = _constraint(rng, domain)
+        if "any" in target:
+            continue
+        records = [_constraint(rng, domain) for _ in range(rng.randint(0, 4))]
+        found = union_coverage({"d": target}, [{"d": r} for r in records])
+        claimed = [v for v in SAMPLE if _has(target, v)]
+        # a range of versions is not cut at a listed one: a release tested alone stays in it
+        ranges = [
+            r
+            for r in records
+            if "version_range" not in target or "version_range" in r or r == {"any": True}
+        ]
+        holes = [v for v in claimed if not any(_has(r, v) for r in ranges)]
+        assert found["decision"] == ("false" if holes else "true"), (target, records)
+        assert found["covered"] + found["uncovered"] == found["cells"]
+        assert found["unknown_regions"] == []
+        if found["uncovered"] <= regions.MAX_REGIONS:
+            named = [r["d"] for r in found["uncovered_regions"]]
+            assert [v for v in SAMPLE if any(_in_region(r, v) for r in named)] == holes
+        decisions.append(found["decision"])
+    assert min(decisions.count("true"), decisions.count("false")) > 50
+
+
+def test_domains_that_cannot_be_compared_are_unknown() -> None:
+    metres = {"quantity": {"interval": [0, 1], "unit": "m"}}
+    versions, numbers = {"version_range": ["1", "2"]}, _iv(0, 3)
+    for one, other in ((metres, numbers), (versions, numbers), (metres, versions)):
+        assert meets({"d": one}, {"d": other}) == "unknown"
+        assert meets({"d": other}, {"d": one}) == "unknown"
+        assert union_coverage({"d": one}, [{"d": other}])["decision"] == "unknown"
+        assert union_coverage({"d": other}, [{"d": one}])["decision"] == "unknown"
+    assert meets({"d": versions}, {"d": {"set": ["1.5", "numpy"]}}) == "unknown"
+    # a unit is compared for this record alone: the other one still covers
+    both = union_coverage({"d": metres}, [{"d": numbers}, {"d": metres}])
+    assert (both["decision"], both["unknown"]) == ("true", 0)
+    # what is not known is listed as such, beside what is not covered
+    part = union_coverage({"d": _iv(0, 2)}, [{"d": _iv(0, 1)}, {}])
+    assert part["unknown_regions"] == [{"d": {"interval": [1, 2], "closed": [False, True]}}]
+    assert part["uncovered_regions"] == []
+    # words among the listed values are no numbers, and one dimension may be left unknown
+    words = union_coverage({"d": _iv(0, 1)}, [{"d": {"set": ["low", 1]}}])
+    assert (words["decision"], words["covered"]) == ("false", 1)
+    assert meets({"a": _iv(0, 1), "b": _iv(0, 1)}, {"a": _iv(0, 1)}) == "unknown"
+    alone = union_coverage({"d": _iv(1, 1)}, [])
+    assert alone["uncovered_regions"] == [{"d": {"point": 1}}]
+
+
+def test_a_limit_counts_every_cell_as_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    target = {"x": _iv(0, 1), "y": _iv(0, 1)}
+    records = [{"x": _iv(0, 0.5), "y": _iv(0, 0.5)}, {"x": _iv(0, 1), "y": _iv(0, 1)}]
+    whole = union_coverage(target, records)
+    assert (whole["decision"], whole["cells"], whole["limit"]) == ("true", 25, None)
+    # nine cells of the small square twice (sure, perhaps), then all twenty-five twice
+    for name, enough in (("MAX_CELLS", 25), ("MAX_WORK", 2 * 9 + 2 * 25)):
+        with monkeypatch.context() as patch:
+            patch.setattr(regions, name, enough)
+            assert union_coverage(target, records) == whole
+            patch.setattr(regions, name, enough - 1)
+            cut = union_coverage(target, records)
+        assert (cut["decision"], cut["covered"], cut["uncovered"]) == ("unknown", 0, 0)
+        assert (cut["unknown"], cut["limit"] is None) == (25, False)

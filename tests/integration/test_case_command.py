@@ -463,7 +463,9 @@ def test_a_claim_that_is_not_supported_has_an_open_point(project: Path) -> None:
         if rng.random() < 0.5:
             made = list(_supported(project))
         else:
-            (project / "claims" / "p.composition.json").write_text(json.dumps(COMPOSITION))
+            (project / "claims" / "p.composition.json").write_text(
+                json.dumps(COMPOSITION), encoding="utf-8"
+            )
             made = []
         for _ in range(rng.randint(0, 4)):
             claim = rng.choice([FIELD, ORBIT])

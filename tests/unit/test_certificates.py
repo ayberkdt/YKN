@@ -9,12 +9,13 @@ from __future__ import annotations
 import itertools
 import math
 import random
+import sys
 from fractions import Fraction
 from typing import Any
 
 import pytest
 
-from ykn.evidence.certificates import leading_minors_positive
+from ykn.evidence.certificates import _above, _up, leading_minors_positive
 from ykn.evidence.order import check_study, encode, fits, scope_misfit
 
 
@@ -103,6 +104,40 @@ def test_the_declared_bound_is_compared_exactly() -> None:
     assert Fraction(under["values"]["error"]) >= bound  # rounded up for the report
 
 
+def test_one_bad_row_of_the_inverse_is_enough_to_show_nothing() -> None:
+    # I - R A has the row sums 0 and 2: the norm is the largest, not the smallest
+    system: dict[str, Any] = {
+        "matrix": [[1, 0], [0, 1]],
+        "rhs": [2, 4],
+        "solution": [2, 4],
+        "error_bound": 1,
+    }
+    found = _check("linear_system", **system, inverse=[[1, 0], [0, 3]])
+    assert found["verdict"] == "not_verified"
+    assert "||I - R A|| is 2, not below 1" in found["reasons"][0]
+    # at exactly one the theorem does not apply either
+    found = _check("linear_system", **system, inverse=[[1, 0], [0, 0]])
+    assert "||I - R A|| is 1, not below 1" in found["reasons"][0]
+
+
+def test_the_relative_error_is_relative_to_the_largest_component() -> None:
+    found = _check(
+        "linear_system",
+        matrix=[[1, 0], [0, 1]],
+        rhs=[2, 4],
+        solution=[2, "17/4"],
+        inverse=[[1, 0], [0, 1]],
+        error_bound=1,
+    )
+    assert found["values"]["error"] == 0.25
+    assert found["values"]["relative_error"] == pytest.approx(0.25 / 4.25, rel=1e-15)
+    assert "within 0.25 of the exact one in every component" in found["values"]["shows"]
+    zero = _check(
+        "linear_system", matrix=[[1]], rhs=[0], solution=[0], inverse=[[1]], error_bound=1
+    )
+    assert (zero["verdict"], zero["values"]["relative_error"]) == ("verified", None)
+
+
 def test_no_inverse_certifies_a_singular_matrix() -> None:
     rng = random.Random(7)
     singular = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]]
@@ -172,7 +207,11 @@ def test_a_lower_bound_of_the_spectrum() -> None:
     assert _check("positive_definite", matrix=matrix)["verdict"] == "verified"
     below = _check("positive_definite", matrix=matrix, lower_bound=0.999)
     assert below["values"]["shows"].endswith("every eigenvalue above 0.999")
-    assert _check("positive_definite", matrix=matrix, lower_bound=1)["verdict"] == "not_verified"
+    at = _check("positive_definite", matrix=matrix, lower_bound=1)
+    assert at["verdict"] == "not_verified"
+    assert at["reasons"] == ["the leading minor of order 2 of the matrix minus 1 I is not positive"]
+    indefinite = _check("positive_definite", matrix=[[1, 2], [2, 1]])
+    assert indefinite["reasons"] == ["the leading minor of order 2 of the matrix is not positive"]
     asymmetric = _check("positive_definite", matrix=[[1.0, 0.1], [0.2, 1.0]])
     assert asymmetric["verdict"] == "invalid"
     assert "not symmetric at (1, 0)" in asymmetric["reasons"][0]
@@ -196,6 +235,10 @@ def test_a_lyapunov_matrix_places_the_eigenvalues() -> None:
             _check("stability", matrix=a, lyapunov=p, time="continuous", rate=rate)["verdict"]
             == verdict
         )
+    shown = _check("stability", matrix=a, lyapunov=p, time="continuous", rate="1/8")
+    assert shown["values"]["shows"] == "every eigenvalue has a real part below -0.125"
+    negative = _check("stability", matrix=a, lyapunov=p, time="continuous", rate=-1)
+    assert negative["verdict"] == "invalid"
     # an unstable system has no Lyapunov matrix, whatever is offered
     unstable = [[0, 1], [2, 1]]  # eigenvalues -1 and 2
     rng = random.Random(3)
@@ -220,10 +263,9 @@ def test_a_discrete_system_inside_a_radius() -> None:
     tight = _check("stability", matrix=a, lyapunov=identity, time="discrete", rate=0.899)
     assert tight["verdict"] == "not_verified"
     assert _check("stability", matrix=a, lyapunov=identity, time="weekly")["verdict"] == "invalid"
-    assert (
-        _check("stability", matrix=a, lyapunov=identity, time="discrete", rate=2)["verdict"]
-        == "invalid"
-    )
+    for rate in (2, 0):
+        wrong = _check("stability", matrix=a, lyapunov=identity, time="discrete", rate=rate)
+        assert (wrong["verdict"], "lies in (0, 1]" in wrong["reasons"][0]) == ("invalid", True)
 
 
 # --- eigenvalues ----------------------------------------------------------------------------------
@@ -246,6 +288,24 @@ def test_a_residual_encloses_an_eigenvalue() -> None:
         )
         nearest = min(abs(value - e) for e in eigenvalues)
         assert nearest <= found["values"]["error"] * (1 + 1e-9)
+    # A v - z v = (0.5, -0.5) for v = (2, 3) and |v|^2 = 13: the distance is sqrt(0.5 / 13)
+    case: dict[str, Any] = {"matrix": [[2, 1], [1, 2]], "vector": [2, 3], "value": "13/4"}
+    v = [Fraction(2), Fraction(3)]
+    off = [2 * v[0] + v[1] - Fraction(13, 4) * v[0], v[0] + 2 * v[1] - Fraction(13, 4) * v[1]]
+    distance = math.sqrt((off[0] ** 2 + off[1] ** 2) / 13)
+    at = _check("eigenvalue", **case, error_bound=distance * (1 + 1e-12))
+    assert at["verdict"] == "verified"
+    assert at["values"]["error"] == pytest.approx(distance, rel=1e-15)
+    assert abs(3 - 13 / 4) <= at["values"]["error"]  # 3 is an eigenvalue
+    below = _check("eigenvalue", **case, error_bound=distance * (1 - 1e-12))
+    assert below["verdict"] == "not_verified"
+    # a unit vector, and a distance of exactly the bound
+    equal = _check("eigenvalue", matrix=[[1]], value=0, vector=[1], error_bound=1)
+    assert (equal["verdict"], equal["values"]["error"]) == ("verified", 1.0)
+    # a bound far from one, on both sides of a distance of 1000 / sqrt(13)
+    large = {"matrix": [[2000, 1000], [1000, 2000]], "vector": [2, 3], "value": 3250}
+    assert _check("eigenvalue", **large, error_bound=1001 * distance)["verdict"] == "verified"
+    assert _check("eigenvalue", **large, error_bound=999 * distance)["verdict"] == "not_verified"
     exact = _check(
         "eigenvalue", matrix=[[2, 1], [1, 2]], value=3, vector=[1, 1], error_bound=1e-300
     )
@@ -281,7 +341,18 @@ def test_a_dual_solution_proves_the_optimum() -> None:
     near = _program(solution=[1.9, 6], gap=0.5)
     assert near["values"]["gap"] == pytest.approx(0.3)
     assert near["verdict"] == "verified"
-    assert _program(solution=[1.9, 6], gap=0.1)["verdict"] == "not_verified"
+    assert "its objective (-36) is within 0 of the optimum" in found["values"]["shows"]
+    said = "its objective (about -35.7) is within 0.300001 of the optimum"  # a bound is rounded up
+    assert said in near["values"]["shows"]
+    far = _program(solution=[1.9, 6], gap=0.1)
+    assert far["verdict"] == "not_verified"
+    assert "only shown to be within 0.300001 of the optimum, not gap 0.1" in far["reasons"][0]
+
+
+def test_a_solution_may_lie_on_the_boundary() -> None:
+    # minimise x + 2 y with x + y >= 2: the optimum is 2 at (2, 0), the multiplier is 1
+    found = _program(cost=[1, 2], matrix=[[1, 1]], rhs=[2], solution=[2, 0], dual=[1])
+    assert (found["verdict"], found["values"]["objective"]) == ("verified", 2.0)
 
 
 @pytest.mark.parametrize(
@@ -301,6 +372,22 @@ def test_an_infeasible_witness_proves_nothing(fields: dict[str, Any], words: str
 
 
 # --- reading the numbers --------------------------------------------------------------------------
+
+
+def test_a_bound_is_never_rounded_down() -> None:
+    assert _above(Fraction(1, 3)) == "0.333334"
+    assert _above(Fraction(2)) == "2"
+    assert _above(Fraction(10**9 + 1)) == "1.00001e+9"
+    rng = random.Random(2)
+    for _ in range(300):
+        value = Fraction(rng.randint(-(10**9), 10**9), rng.randint(1, 10**9))
+        value *= Fraction(10) ** rng.randint(-30, 30)
+        up = _up(value)
+        assert Fraction(math.nextafter(up, -math.inf)) < value <= Fraction(up)
+        assert value <= Fraction(_above(value)) <= value + abs(value) / 10**5
+    huge = Fraction(10) ** 400
+    assert _up(huge) == math.inf
+    assert _up(-huge) == -sys.float_info.max  # the smallest float that is not below it
 
 
 def test_a_float_is_its_binary_value_and_a_fraction_is_exact() -> None:
@@ -326,6 +413,12 @@ def test_a_float_is_its_binary_value_and_a_fraction_is_exact() -> None:
         ("positive_definite", {"matrix": [["nan"]]}, "finite"),
         ("positive_definite", {"matrix": [[True]]}, "number"),
         ("positive_definite", {"matrix": [[2**3000]]}, "bits"),
+        ("positive_definite", {"matrix": 3}, "1 to 64 rows"),
+        (
+            "linear_system",
+            {"matrix": [[1]], "rhs": 1, "solution": [1], "inverse": [[1]], "error_bound": 1},
+            "rhs must be a list",
+        ),
         (
             "linear_system",
             {"matrix": [[1]], "rhs": [1, 2], "solution": [1], "inverse": [[1]], "error_bound": 1},

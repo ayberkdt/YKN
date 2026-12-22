@@ -18,6 +18,7 @@ from ykn.evidence.assumptions import (
     holds,
     rests_on,
     single_points,
+    without,
 )
 
 
@@ -127,6 +128,82 @@ def test_a_list_cut_short_says_so_and_still_gives_minimal_sets() -> None:
     # the decision the audit reports does not depend on the list
     shared = [(kind, names | {"numpy"}) for kind, names in supports]
     assert single_points(_leaf("code_test"), shared) == ["numpy"]
+
+
+def test_a_short_limit_loses_sets_and_never_invents_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With room for two sets most answers are cut: each kept set is minimal, and it is said."""
+    rng = random.Random(31)
+    names = ["a", "b", "c", "d", "e"]
+    kinds = ["code_test", "benchmark"]
+    everything = _subsets(names)
+    counts = {"cuts": 0, "labels": 0}
+    for _ in range(400):
+        form = rng.choice(["all_of", "any_of"])
+        requirement = {
+            form: [_leaf(kinds[0]), _leaf(kinds[1]), _leaf(kinds[0])][: rng.randint(1, 3)]
+        }
+        supports: list[Support] = [
+            (rng.choice(kinds), frozenset(rng.sample(names, rng.randint(1, 3))))
+            for _ in range(rng.randint(2, 6))
+        ]
+        broken = _smallest([s for s in everything if not _met(requirement, supports, s)])
+        every = frozenset(names)
+        enough = _smallest([s for s in everything if _met(requirement, supports, every - s)])
+        with monkeypatch.context() as patch:
+            patch.setattr("ykn.evidence.assumptions.MAX_SETS", 2)
+            cuts, cut_short = cut_sets(requirement, supports)
+            labels, label_short = environments(requirement, supports)
+            said = rests_on(requirement, supports)["truncated"]
+        for found, true, short, name in (
+            (cuts, broken, cut_short, "cuts"),
+            (labels, enough, label_short, "labels"),
+        ):
+            assert all(s in true for s in found)
+            assert short or found == true
+            counts[name] += short
+        met = _met(requirement, supports, frozenset())
+        assert said == (label_short or (met and cut_short))
+    assert min(counts.values()) > 60
+
+
+def _row(number: int, *shared: str, **fields: Any) -> dict[str, Any]:
+    return {
+        "evidence_id": f"EV-{number}",
+        "kind": "code_test",
+        "outcome": "pass",
+        "applicability": "applicable",
+        "counted": True,
+        "shared_dependencies": list(shared),
+        "found_dependencies": [],
+        **fields,
+    }
+
+
+def test_what_is_left_when_an_assumption_is_given_up() -> None:
+    claim: dict[str, Any] = {
+        "claim_id": "pkg.f#x",
+        "support": "supported",
+        "requirement": {"all_of": [_leaf("code_test"), _leaf("benchmark")]},
+        "rests_on": {"met": True, "conditions": ["A.smooth"]},
+        "evidence": [
+            _row(1, "LAPACK"),
+            _row(2),
+            _row(3, "lapack", outcome="fail"),
+            _row(4, "lapack", counted=False),
+            _row(5, "lapack", applicability="out_of_scope"),
+            _row(6, kind="benchmark", found_dependencies=["REF-A"]),
+        ],
+    }
+    # only a record that supported something can be lost, however its cause was spelled
+    left = without(claim, ["Lapack"])
+    assert (left["lost"], left["holds"], left["unmet"]) == (["EV-1"], True, [])
+    # a cause the audit found counts like one the record states
+    left = without(claim, ["REF-A"])
+    assert (left["lost"], left["holds"], left["unmet"]) == (["EV-6"], False, ["benchmark"])
+    # a condition of the method takes every record
+    left = without(claim, ["A.smooth"])
+    assert (left["lost"], left["conditions"]) == (["EV-1", "EV-2", "EV-6"], ["A.smooth"])
+    assert left["unmet"] == ["benchmark", "code_test"]
 
 
 def test_a_dependency_stated_by_another_kind_is_listed_but_not_held_against_the_claim() -> None:

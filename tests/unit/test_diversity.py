@@ -103,6 +103,15 @@ def test_versions_that_fail_together_are_not_verified() -> None:
     assert found["values"]["z"] > 5
 
 
+def test_versions_that_never_fail_have_a_bound_and_no_z() -> None:
+    found = check_study(_study(failures={"method": [], "scipy": []}))
+    assert found["verdict"] == "verified"
+    assert found["values"]["coincident_upper"] == pytest.approx(1 - 0.05 ** (1 / 100), rel=1e-9)
+    assert found["values"]["z"] is None
+    one = check_study(_study(trials=1, failures={"method": [], "scipy": []}))
+    assert one["verdict"] == "not_verified"  # one input shows next to nothing
+
+
 def test_inputs_of_unknown_origin_give_a_conditional_verdict() -> None:
     found = check_study(_study(inputs=None))
     assert found["verdict"] == "conditional"
@@ -117,7 +126,7 @@ def test_inputs_of_unknown_origin_give_a_conditional_verdict() -> None:
         ({"failures": {"method": [1]}}, "2 to 64 versions"),
         ({"failures": {"method": [1], "": [2]}}, "needs a name"),
         ({"failures": {"method": [1, 1], "b": []}}, "repeats an input"),
-        ({"failures": {"method": [100], "b": []}}, "beyond the 100 trials"),
+        ({"failures": {"method": [3, 100], "b": []}}, "beyond the 100 trials"),
         ({"failures": {"method": [-1], "b": []}}, "at least 0"),
         ({"failures": {"method": [True], "b": []}}, "integer"),
         ({"failures": {"method": 3, "b": []}}, "list"),

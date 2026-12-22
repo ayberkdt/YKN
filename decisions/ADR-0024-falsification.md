@@ -26,7 +26,7 @@ Yönlendirilmiş arama yordamı ve tohumun türetilmesi YKN'nin tasarımıdır.
 
    Bütçe sonuna kadar harcanır; karşı örnek bulunduysa en kötüsüyle `AssertionError` verilir.
 
-2. **`falsification` çalışması** (`ykn.evidence.falsification`). Kayda girdiler değil marjlar girer. Girdi dizisi kutunun, tohumun ve o ana kadarki marjların belirlenimci bir fonksiyonudur; denetim diziyi yeniden üretir ve kayıtlı marjları ona verir. Bir marj eksik ya da fazlaysa dizi tutmaz ve çalışma `invalid` olur: `pass` diyen kayıt `SE4014` alır ve sayılmaz.
+2. **`falsification` çalışması** (`ykn.evidence.falsification`). Kayda girdiler değil marjlar girer. Girdi dizisi kutunun, tohumun ve o ana kadarki marjların belirlenimci bir fonksiyonudur; denetim diziyi yeniden üretir ve kayıtlı marjları ona verir. Bir marj eksik ya da fazlaysa dizi tutmaz ve çalışma `invalid` olur: `pass` diyen kayıt `SE4014` alır ve sayılmaz. Bu yüzden diziyi üreten kod kaydın biçiminin parçasıdır ve değişmez; `tests/unit/test_falsification.py` diziyi sabit değerlerle tutar. Başka bir arama yordamı ayrı bir çalışma türü olur.
 
 3. **Hüküm.** Karşı örnek varsa `not_verified`. Yoksa rastgele evrenin tek yanlı Clopper–Pearson üst sınırı, `1 − (1 − güven)^(1/N)`, beyan edilen `max_failure_rate` değerini aşmıyorsa `verified`. Bu sınır kesindir ve denklem 17'deki Hoeffding sınırından dardır: `N = 100` ve %95 güvende 0,0295'e karşı 0,136. Yönlendirilmiş girdiler orana katılmaz, çünkü bağımsız çekilmemişlerdir.
 

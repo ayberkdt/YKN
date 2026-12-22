@@ -56,6 +56,18 @@ def test_the_products_are_formed_by_the_audit_without_rounding() -> None:
     assert (found["verdict"], found["values"]["max_mismatch"]) == ("verified", 0.0)
 
 
+def test_the_mismatch_is_relative_to_the_larger_product_of_norms() -> None:
+    # v.(L u) = 12 and (L^T v).u = 10; |v| |L u| = 12 and |L^T v| |u| = 2 sqrt(10025)
+    case = {"u": [2.0, 0.0], "forward": [4.0], "v": [3.0], "adjoint": [5.0, 100.0]}
+    found = _check("adjoint", cases=[case], tolerance=1e-3)
+    assert found["verdict"] == "not_verified"
+    assert found["values"]["max_mismatch"] == pytest.approx(2 / (2 * math.sqrt(10025)), rel=1e-14)
+    # a difference of exactly the tolerance is within it
+    case = {"u": [1.0], "forward": [1.0], "v": [1.0], "adjoint": [0.5]}
+    assert _check("adjoint", cases=[case], tolerance=0.5)["verdict"] == "verified"
+    assert _check("adjoint", cases=[case], tolerance=0)["verdict"] == "invalid"
+
+
 @pytest.mark.parametrize(
     ("case", "words"),
     [
@@ -135,6 +147,35 @@ def test_the_error_of_the_derivative_solves_the_two_smallest_steps() -> None:
     assert found["values"]["derivative_error"] == pytest.approx(float(abs(d / 4)), rel=1e-12)
 
 
+def test_both_of_the_two_smallest_steps_must_show_the_order() -> None:
+    wrong = 2.2 * math.exp(0.3)
+    for epsilons in ([0.01, 0.005, 0.0025], [0.08, 0.04, 0.02, 0.01, 0.005]):
+        found = _taylor(epsilons=epsilons, derivative=wrong, max_derivative_error=10)
+        before, last = found["values"]["rates"][-2:]
+        assert before != last
+        said = f"falls at the rates {before:.4g}, {last:.4g}, not both within 0.05 of 2"
+        assert found["reasons"] == ["the remainder " + said]
+    # far from the asymptotic range the rate may be off: only the two smallest steps count
+    found = _taylor(epsilons=[2.0, 0.5, 0.004, 0.002, 0.001], max_derivative_error=0.01)
+    assert abs(found["values"]["rates"][0] - 2) > 0.05
+    assert found["verdict"] == "verified"
+
+
+def test_the_rounding_is_that_of_the_larger_of_the_two_values() -> None:
+    # at epsilon 1 the moved value is 5e-10 and the base 1e6, whose last place is 1.2e-10
+    steps = [(2.0, 1e6 - 2e6 + 1.0), (1.0, 5e-10), (0.5, 1e6 - 5e5 + 0.25)]
+    found = _check(
+        "taylor",
+        value=1e6,
+        derivative=-1e6,
+        tolerance=0.1,
+        max_derivative_error=1.0,
+        steps=[{"epsilon": e, "value": v} for e, v in steps],
+    )
+    assert found["verdict"] == "not_verified"
+    assert "the remainder at epsilon 1 is no larger than the rounding of J" in found["reasons"][0]
+
+
 def test_a_remainder_lost_in_rounding_shows_no_order() -> None:
     linear = _check(
         "taylor",
@@ -158,6 +199,8 @@ def test_a_remainder_lost_in_rounding_shows_no_order() -> None:
         ({"steps": [{"epsilon": 0.1, "value": 1.0}] * 3}, "factor of 1.1"),
         ({"steps": [{"epsilon": 0.1, "value": 1.0}]}, "steps"),
         ({"max_derivative_error": 0}, "positive"),
+        ({"tolerance": 0}, "positive"),
+        ({"epsilons": [0.1, 0.05, -0.02]}, "positive"),
     ],
 )
 def test_a_taylor_study_that_cannot_be_judged(fields: dict[str, Any], words: str) -> None:
@@ -206,6 +249,38 @@ def test_a_good_estimate_bounds_the_error_without_the_exact_value() -> None:
     assert _goal(error_bound=1e-5)["verdict"] == "not_verified"
 
 
+def test_the_estimate_is_compared_on_every_coarser_grid() -> None:
+    levels = [(0.4, 1.0, 0.9), (0.2, 1.6, 0.2), (0.1, 1.75, 0.05)]
+    found = _goal(
+        levels=[{"h": h, "value": v, "estimate": e} for h, v, e in levels],
+        tolerance=0.05,
+        error_bound=1.0,
+        order_tolerance=1.0,
+    )
+    # the corrected finest value is 1.8: the changes to it are 0.8 and 0.2
+    assert found["values"]["effectivity"] == pytest.approx([0.8 / 0.9, 1.0], rel=1e-12)
+    assert found["values"]["relative_error"] == pytest.approx(1.05 * 0.05 / 1.8, rel=1e-12)
+    assert "on 1 of 2 coarser grids" in found["reasons"][0]
+    assert "(worst ratio 0.8889)" in found["reasons"][0]
+    # of two that are off, 0.4 and 1.3, the first is the worse one
+    more = [(0.8, 1.0, 2.0), (0.4, 1.41, 0.3), *levels[1:]]
+    far = _goal(
+        levels=[{"h": h, "value": v, "estimate": e} for h, v, e in more],
+        tolerance=0.05,
+        error_bound=1.0,
+        order_tolerance=1.0,
+    )
+    assert "on 2 of 3 coarser grids" in far["reasons"][0]
+    assert "(worst ratio 0.4)" in far["reasons"][0]
+    wide = _goal(
+        levels=[{"h": h, "value": v, "estimate": e} for h, v, e in levels],
+        tolerance=0.5,
+        error_bound=1.0,
+        order_tolerance=1.0,
+    )
+    assert wide["verdict"] == "verified"
+
+
 def test_an_estimate_of_the_wrong_size_or_sign_is_refused() -> None:
     small = _goal(lambda n, e: 0.8 * e)
     assert small["verdict"] == "not_verified"
@@ -231,19 +306,55 @@ def test_values_that_do_not_converge_are_refused() -> None:
     ]
     found = _goal(levels=levels, tolerance=0.9, error_bound=1.0)
     assert any("do not converge monotonically" in r for r in found["reasons"])
-    levels = [
-        {"h": 0.4, "value": 1.0, "estimate": 0.2},
-        {"h": 0.2, "value": 1.1, "estimate": 0.1},
-        {"h": 0.1, "value": 1.13, "estimate": 0.1},
-    ]
-    found = _goal(levels=levels, tolerance=0.9, error_bound=1.0)
-    assert any("does not fall" in r for r in found["reasons"])
+    # equal steps, growing steps, and no step at all between the two finest grids
+    for values in ((1.0, 2.0, 3.0), (1.0, 2.0, 4.0), (1.0, 2.0, 2.0)):
+        levels = [
+            {"h": h, "value": v, "estimate": e}
+            for h, v, e in zip((0.4, 0.2, 0.1), values, (0.4, 0.2, 0.1), strict=True)
+        ]
+        found = _goal(levels=levels, tolerance=0.9, error_bound=1.0)
+        assert found["verdict"] == "not_verified"
+        assert any("do not converge monotonically" in r for r in found["reasons"])
+    for finest in (0.1, -0.05):  # no smaller than on the grid before, or of the other sign
+        levels = [
+            {"h": 0.4, "value": 1.0, "estimate": 0.2},
+            {"h": 0.2, "value": 1.1, "estimate": 0.1},
+            {"h": 0.1, "value": 1.13, "estimate": finest},
+        ]
+        found = _goal(levels=levels, tolerance=0.9, error_bound=1.0)
+        assert any("does not fall" in r for r in found["reasons"])
+
+
+def test_the_refinement_ratio_may_be_off_by_a_part_in_a_million() -> None:
+    def study(coarsest: float) -> dict[str, Any]:
+        rows = [(coarsest, 1.0, 0.2), (0.2, 1.1, 0.1), (0.1, 1.15, 0.05)]
+        levels = [{"h": h, "value": v, "estimate": e} for h, v, e in rows]
+        return _goal(levels=levels, tolerance=0.9, error_bound=1.0, order_tolerance=1.0)
+
+    assert study(0.4 * (1 + 5e-7))["verdict"] == "verified"  # 2.000001 against 2
+    assert "not constant" in study(0.4 * (1 + 2e-6))["reasons"][0]
 
 
 @pytest.mark.parametrize(
     ("fields", "words"),
     [
         ({"tolerance": 1.0}, "below 1"),
+        ({"tolerance": 0}, "positive"),
+        ({"order_tolerance": 0}, "positive"),
+        ({"error_bound": 0}, "positive"),
+        (
+            {"levels": [{"h": h, "value": 1 + h, "estimate": -h} for h in (0.4, 0.2, -0.1)]},
+            "positive",
+        ),
+        (
+            {
+                "levels": [
+                    {"h": h, "value": 1 + h, "estimate": e}
+                    for h, e in ((0.4, -0.4), (0.2, 0), (0.1, -0.1))
+                ]
+            },
+            "estimate of zero",
+        ),
         ({"levels": [{"h": 1, "value": 1, "estimate": 1}] * 2}, "levels"),
         ({"levels": [{"h": 1, "value": 1, "estimate": 1}] * 3}, "factor of 1.1"),
         (

@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import math
 import re
+import sys
 from collections.abc import Callable, Mapping
 from decimal import ROUND_CEILING, Decimal, localcontext
 from fractions import Fraction
@@ -146,7 +147,7 @@ def _up(value: Fraction) -> float:
     try:
         found = float(value)
     except OverflowError:
-        return math.inf if value > 0 else -math.inf
+        return math.inf if value > 0 else -sys.float_info.max
     return found if Fraction(found) >= value else math.nextafter(found, math.inf)
 
 
@@ -166,6 +167,12 @@ def _plain(value: Fraction) -> str:
     except OverflowError:
         return str(value)
     return repr(near) if Fraction(near) == value else str(value)
+
+
+def _about(value: Fraction) -> str:
+    """``value`` for a sentence: exact when that is short, else marked as rounded."""
+    exact = _plain(value)
+    return exact if len(exact) <= 24 else f"about {float(value):.6g}"
 
 
 def leading_minors_positive(matrix: Matrix) -> int | None:
@@ -357,7 +364,7 @@ def _linear_program(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]
     if reasons:
         return reasons, values
     values["shows"] = (
-        f"the solution is feasible and its objective {_plain(value)} is within "
+        f"the solution is feasible and its objective ({_about(value)}) is within "
         f"{_above(value - below)} of the optimum"
     )
     if value - below > allowed:

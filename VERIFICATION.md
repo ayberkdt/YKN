@@ -636,10 +636,23 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * Demo projesinin eksik senaryosu döngüye eklenince iddia `supported`, ayrı bir testle kapatılınca `unsupported` oldu; `plan` ikincisinde `one_record` istedi (`tests/integration/test_demo.py`).
 * Tam takım çıkış 0 verdi: 3.13'te 3079 geçti, 22 atlandı; 3.11'de 3066 geçti, 35 atlandı.
 
+#### V-128 · Hüküm modüllerinin mutasyon taraması ve son denetim · `verified in scope`
+
+22 Aralık 2026, Linux x86-64.
+
+* Sekiz modülde (`certificates`, `goals`, `monitoring`, `falsification`, `diversity`, `assumptions`, `regions`, `checkpoints`) karşılaştırma, aritmetik, bağlaç, sabit ve min/max üzerinde tek düğümlük değişiklikler denendi. İlk koşuda 908 değişiklikten 238'i sağ kaldı; eklenen testlerden sonra 906 değişiklikten 88'i. Kalanların listesi tek tek okundu: boyut sınırları, tam eşitlikteki `>` ile `≥` farkı, `strict=` bayrakları ve hiçbir girdide fark yaratmayan değişiklikler.
+* Testlerin kaçırdığı en ağır değişiklik doğrusal sistem sertifikasındaydı: `‖I − RA‖` normu satır toplamlarının en büyüğü yerine en küçüğü alınsa, satırlarından biri bozuk bir yaklaşık tersle yanlış çözüm onaylanırdı.
+* `meets`, `refutes` ve `union_coverage`, sürüm aralıkları ile birimli aralıklarda da ayrı yazılmış bir üyelik tanımıyla karşılaştırıldı (alan başına 500 rastgele durum).
+* `falsify` girdi dizisi sabit değerlerle ve bir özetle donduruldu; 3.11, 3.13 ve 3.15 aynı özeti verdi.
+* Tam takım beş sürümde çıkış 0 verdi: 3.11'de 3113 geçti, 35 atlandı; 3.12, 3.13, 3.14 ve 3.15'te 3126 geçti, 22 atlandı.
+* CI'ın öteki işleri yerelde çıkış 0 verdi: z3 5.5.0 ile 84 test; Rust 1.97.0 ile `cargo fmt`, `cargo clippy` ve 29 test; yerel wheel ile `native/tests` (64 geçti, 1 atlandı); `python -m build` ve `tools/check_install.py`. RO-Crate doğrulayıcısı `w3id.org` adresine erişilemediği için, Lean adımı araç zinciri kurulu olmadığı için yerelde koşmadı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
 |---|---|
+| Güvence vakasının gsn2x ile çizilmesi (ADR-0030) | Çalıştırılmadı; yalnızca belgelenmiş kuralları testte yeniden yazıldı |
+| ADR-0022–ADR-0031'in gerçek bir projede kullanımı | Denenmedi; örnekler sentetik projeler ve depodaki demodur |
 | Kozmos, RPL ve Toporlogy'nin güncel durumu, Uncertis'in pilot dışı kapsamı | Uncertis için yalnız V-111 kapsamı incelendi |
 | İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |
 | V-02, V-03, V-06 kayıtlarının bibliyografik alanları | Sayfalar okunamadı |
