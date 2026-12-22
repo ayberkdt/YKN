@@ -738,6 +738,10 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 
 23 Aralık 2026, Python 3.13. `tests/unit/test_doubts.py`: kapsamı hedefle kesişen, kesişmeyen ve karşılaştırılamayan şüphe; karara bağlanmış şüphe kapsamından etkilenmez. `tests/integration/test_case_command.py`: 150–200 km hakkındaki açık şüphe 50 km'deki cümleye izin verir, 150 ve 170 km'dekine vermez; hedefin dışındaki şüphe iddiayı tutmaz.
 
+#### V-139 · CI'da kanıt tarifi · `verified in scope`
+
+23 Aralık 2026, Python 3.13, git 2 ve bash. `tests/integration/test_ci_recipe.py` iki betiği [şablondan](templates/04_evidence_ci.md) okuyup geçici bir Git deposunda koşturdu: geçen koşu `ci_attested` kayıt ve kontrol noktasıyla `release` denetiminden geçti; kalan koşu da kaydedildi ve adım 1 ile bitti; bir dalın başarısızlığı, kontrol noktalarıyla ve bildirimlerle birlikte silmesi `SE4019` verdi; satır sonlarını değiştiren bir kopya kaydı bozmadı. İş akışı GitHub'da çalıştırılmadı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

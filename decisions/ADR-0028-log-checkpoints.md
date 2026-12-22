@@ -56,7 +56,7 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "Yedinci tur
 - Kayıt kapalıyken yapılan koşu iz bırakmaz. Kayıtlı bir koşunun hangi işaretli testleri dışarıda bıraktığını [ADR-0037](ADR-0037-run-manifest.md)'deki koşu bildirimi gösterir.
 - Testi zayıflatıp aynı durumlarda geçirmek başarısızlığı kapatır. Zayıflayan test `ykn verification adequacy` ile, gevşeyen eşik rapordaki beyanla görülür.
 - Kontrol noktası, olayı kimin sildiğini ya da yazdığını söylemez.
-- Kontrol noktasını ve başın karşılaştırılmasını CI'da kendiliğinden yapan bir adım yok.
+- Kontrol noktasını ve başın karşılaştırılmasını CI'da yapan iki iş [şablon](../templates/04_evidence_ci.md) olarak durur; hiçbir projede kurulu değildir.
 
 ## Geri alma
 

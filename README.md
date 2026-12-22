@@ -318,6 +318,7 @@ The design documents are currently written in Turkish. Identifiers, field names,
 | [templates/01_bootstrap.md](templates/01_bootstrap.md) | `pyproject.toml`, CI, first tests |
 | [templates/02_records.md](templates/02_records.md) | ADR, RFC, PR and delivery templates |
 | [templates/03_agent_prompts.md](templates/03_agent_prompts.md) | Six agent prompts |
+| [templates/04_evidence_ci.md](templates/04_evidence_ci.md) | GitHub Actions jobs that record evidence, close the log and refuse a branch that loses a record |
 
 </details>
 
