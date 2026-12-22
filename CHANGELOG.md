@@ -4,6 +4,7 @@
 
 ### Gerçek projede deneme ve açık kalan noktalar (22 Aralık 2026, gece)
 
+- **Rust çekirdeği bağımsızlık beyanını istiyor** ([ADR-0023](decisions/ADR-0023-common-causes.md)). Bellek deposunda `release` altında, oracle'ının sınanan kodla ne paylaştığını söylemeyen bağımsız test artık sayılmıyor; Python denetimi bunu `SE4017` ile zaten yapıyordu. Karar politikasının özeti `ykn-local/4` oldu.
 - **Bir kaydın bütün eksikleri** ([ADR-0036](decisions/ADR-0036-mend-first.md)). Denetim sayılmayan kaydın yalnızca ilk nedenini söylüyordu; geliştirici makinesinde beyansız kaydedilen bir bağımsız test önce beyan, ancak yeniden koştuktan sonra CI tasdiki istiyordu. Plan artık hepsini birlikte yazıyor. Eksiklerden biri onarılamıyorsa onarım önermiyor, yeni kanıt istiyor.
 - **CI'da başvuru kitaplıkları.** Yeni `reference` işi bütün testleri numpy 2.5.5, scipy 1.18.1 ve eklentinin desteklediği en eski pytest (8.0.0) ile koşuyor. Çalışma yargıçlarını bu kitaplıklarla karşılaştıran testlerden biri atlanırsa iş kalıyor; öteki işlerin hiçbiri kitaplıkları kurmuyor.
 - **CI'da kanıt tarifi** ([şablon](templates/04_evidence_ci.md)). GitHub Actions için iki iş: biri kanıtı kaydedip kontrol noktası ekliyor ve günlüğü denetliyor, öteki bir birleştirme isteğinin hedef daldaki kayıtları silmediğini denetliyor. Betikleri test geçici bir Git deposunda koşturuyor.

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from ykn.evidence.attestation import ENV_KEY, ENV_KEY_ID, AttestationKey
+from ykn.evidence.audit import _undeclared
 from ykn_workspace import Workspace
 from ykn_workspace.attest import sign_evidence, verify_evidence
 
@@ -44,10 +46,11 @@ def _workspace(
     mutate: Any = None,
     key: AttestationKey | None = KEY,
     signed_links: list[dict[str, str]] | None = None,
+    **extra: Any,
 ) -> Workspace:
     """A claim and one passing evidence ``e``, signed with ``key`` unless it is ``None``."""
     db = Workspace.open(tmp_path / "ws", create=True)
-    meta = _meta(trust="ci_attested")
+    meta = _meta(trust="ci_attested", **extra)
     artifact = {"schema": "ykn-pytest-artifact/1", "claim_id": "c", **meta}
     artifact["phases"] = {p: {"outcome": "passed"} for p in ("setup", "call", "teardown")}
     digest = db.put(json.dumps(artifact).encode())
@@ -63,7 +66,7 @@ def _workspace(
         "kind": "claim",
         "text": "claim c",
         "locator": "fixture.md:1",
-        "meta": {"scope": SCOPE, "subject_revision": SHA, "requirement": {"kind": "code_test"}},
+        "meta": {"scope": SCOPE, "subject_revision": SHA, "requirement": {"kind": meta["kind"]}},
     }
     evidence = {
         "id": "e",
@@ -103,6 +106,38 @@ def test_signed_evidence_is_accepted_under_release_with_the_key(
     assert status == "applicable"
     assert report["decision"]["status"] == "supported"
     assert "trust_reason" not in report["evidence"][0]
+
+
+@pytest.mark.parametrize("kind", ["independent_numerical_test", "code_test"])
+@pytest.mark.parametrize(
+    "oracle",
+    [
+        {"kind": "none"},
+        {"kind": "none", "shared_dependencies": []},
+        {"kind": "hand_derivation"},
+        {"kind": "hand_derivation", "shared_dependencies": None},
+        {"kind": "hand_derivation", "shared_dependencies": []},
+        {"kind": "independent_implementation", "shared_dependencies": ["lapack"]},
+    ],
+)
+def test_the_kernel_asks_for_shared_dependencies_as_the_audit_does(
+    kind: str, oracle: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR-0023: whatever the audit reports as ``SE4017`` counts for no release here either."""
+    said = SimpleNamespace(
+        kind=kind,
+        outcome="pass",
+        oracle=SimpleNamespace(
+            kind=oracle["kind"], shared_dependencies=oracle.get("shared_dependencies")
+        ),
+    )
+    silent = _undeclared(said) is not None  # type: ignore[arg-type]
+    db = _workspace(tmp_path, kind=kind, oracle=oracle)
+    _arm(monkeypatch)
+    status, report = _status(db)
+    assert status == ("undeclared_dependencies" if silent else "applicable")
+    assert report["decision"]["status"] == ("unsupported" if silent else "supported")
+    assert _status(db, "development")[0] == "applicable"
 
 
 def test_key_without_key_id_accepts_any_signed_key_id(

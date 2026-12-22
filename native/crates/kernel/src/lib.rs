@@ -214,6 +214,14 @@ impl<'a> Graph<'a> {
                     // A test covers the values it ran, and which ones is not
                     // recorded: the pass shows none of the range (ADR-0033).
                     "untested_range"
+                } else if policy == "release"
+                    && ev.meta["kind"] == "independent_numerical_test"
+                    && ev.meta["outcome"] == "pass"
+                    && !states_sharing(&ev.meta["oracle"])
+                {
+                    // Nothing says what its oracle shares with the tested code, so
+                    // the record does not show its independence (ADR-0023).
+                    "undeclared_dependencies"
                 } else {
                     // The reference applicability. A missing claim revision was
                     // already `stale` above (stricter than Python's `unknown`).
@@ -253,7 +261,7 @@ impl<'a> Graph<'a> {
             details["policy"] = json!(policy);
             details["policy_digest"] = json!(digest(
                 format!(
-                    "ykn-local/3:{policy}:{}",
+                    "ykn-local/4:{policy}:{}",
                     include_str!("recurrence.json").replace("\r\n", "\n")
                 )
                 .as_bytes()
@@ -261,6 +269,13 @@ impl<'a> Graph<'a> {
         }
         Ok(details)
     }
+}
+
+/// Whether an oracle is named and says what it shares with the tested code; an empty list
+/// states that it shares nothing.
+fn states_sharing(oracle: &Value) -> bool {
+    oracle["kind"].as_str().is_some_and(|kind| kind != "none")
+        && oracle["shared_dependencies"].is_array()
 }
 
 /// The parts of a claim's target by the counted passes that cover each, as
@@ -708,6 +723,73 @@ mod tests {
             assert_eq!(status(&r, "q@1"), state);
             assert_eq!(r["decision"]["status"], support);
         }
+        Ok(())
+    }
+
+    // ADR-0023: an independent test has to say what its oracle shares with the tested code.
+    // Development counts it all the same, as the Python audit does with a warning.
+    #[test]
+    fn an_independent_test_without_a_declaration_is_not_counted_for_a_release() -> Result<()> {
+        let (mut rows, current) = trust_graph();
+        rows.remove("q@1");
+        let kind = json!("independent_numerical_test");
+        rows.get_mut("c@1").expect("c").meta["requirement"] = json!({"kind":kind});
+        rows.get_mut("p@1").expect("p").meta["kind"] = kind;
+        let corrupt = Pins::new();
+        let trusted = Pins::from(["p@1".to_owned()]);
+        for (oracle, states) in [
+            (json!(null), false),
+            (json!({"kind":"none"}), false),
+            (json!({"kind":"none","shared_dependencies":[]}), false),
+            (json!({"kind":"hand_derivation"}), false),
+            (
+                json!({"kind":"hand_derivation","shared_dependencies":null}),
+                false,
+            ),
+            (
+                json!({"kind":"hand_derivation","shared_dependencies":[]}),
+                true,
+            ),
+            (
+                json!({"kind":"independent_implementation","shared_dependencies":["lapack"]}),
+                true,
+            ),
+        ] {
+            let p = rows.get_mut("p@1").expect("p");
+            p.meta["oracle"] = oracle;
+            p.meta["outcome"] = json!("pass");
+            let g = Graph::new(&rows, &current, &corrupt);
+            let r = g.explain("c", "release", &trusted)?;
+            let (state, support) = if states {
+                ("applicable", "supported")
+            } else {
+                ("undeclared_dependencies", "unsupported")
+            };
+            assert_eq!(status(&r, "p@1"), state);
+            assert_eq!(r["decision"]["status"], support);
+            let r = g.explain("c", "development", &Pins::new())?;
+            assert_eq!(status(&r, "p@1"), "applicable");
+            // a failure counts whatever the record says about its oracle (ADR-0022)
+            rows.get_mut("p@1").expect("p").meta["outcome"] = json!("fail");
+            let g = Graph::new(&rows, &current, &corrupt);
+            let r = g.explain("c", "release", &trusted)?;
+            assert_eq!(r["decision"]["status"], "contradicted");
+        }
+        // the rule is about independent tests alone
+        for (key, field) in [("c@1", "requirement"), ("p@1", "kind")] {
+            let kind = json!("code_test");
+            rows.get_mut(key).expect(key).meta[field] = if field == "kind" {
+                kind
+            } else {
+                json!({"kind":kind})
+            };
+        }
+        let p = rows.get_mut("p@1").expect("p");
+        p.meta["oracle"] = json!({"kind":"none"});
+        p.meta["outcome"] = json!("pass");
+        let g = Graph::new(&rows, &current, &corrupt);
+        let r = g.explain("c", "release", &trusted)?;
+        assert_eq!(status(&r, "p@1"), "applicable");
         Ok(())
     }
 

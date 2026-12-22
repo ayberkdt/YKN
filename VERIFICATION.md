@@ -755,6 +755,10 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 
 23 Aralık 2026, Python 3.13. Geliştirici makinesinde beyansız kaydedilen bağımsız test `release` altında tek adımda iki neden alır (`independence`, `trust`); 6082173 yalnızca ilkini veriyordu. Geri çekilen kayıt başka neden taşımaz. Onarılamayan ikinci bir nedeni olan kayıt için plan yeni kanıt ister. `tests/unit/test_plan.py` ve `tests/integration/test_mending_records.py`.
 
+#### V-141 · Rust çekirdeğinde bağımsızlık beyanı (ADR-0023) · `verified in scope`
+
+23 Aralık 2026, Linux x86-64, rustc 1.97.0. `cargo clippy --workspace --all-targets -- -D warnings` çıkış 0; `cargo test --workspace` 32 geçti. Yeniden derlenen wheel ile `native/tests` 77 geçti, 1 atlandı (`panic-test` özelliği kapalı). `test_attestation.py` altı oracle biçimini iki türle, tasdikli kayıtlarla dener ve çekirdeğin hükmünü Python denetiminin `SE4017` kuralıyla karşılaştırır: 12 durumun hepsi aynı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
