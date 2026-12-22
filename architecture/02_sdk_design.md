@@ -98,6 +98,7 @@ Ajan bütünleştirmesi bu CLI ile başlar. MCP sunucusu, CLI kararlı olduktan 
 | Doğrulama çalışması gerektirip koşu dosyasında çalışma verisi olmayan kayıt (`SE4015`, [ADR-0018](../decisions/ADR-0018-order-verification.md)) | Uyarı | Hata; kayıt sayılmaz |
 | Geçen ama çalışma hükmü `conditional` olan kayıt: bağımsızlık ya da ilişki beyanı yok (`SE4016`, [ADR-0021](../decisions/ADR-0021-scoped-assurance.md)) | Uyarı | Hata; kayıt sayılmaz |
 | Bağımsızlığını beyan etmeyen geçen `independent_numerical_test` kaydı: oracle ya da paylaşılan bağımlılık listesi yok (`SE4017`, [ADR-0023](../decisions/ADR-0023-common-causes.md)) | Uyarı | Hata; kayıt sayılmaz |
+| Aralık beyan eden geçen `independent_numerical_test` kaydı (`SE4023`, [ADR-0033](../decisions/ADR-0033-tested-ranges.md)) | Uyarı; kayıt sayılmaz | Hata; kayıt sayılmaz |
 | Tek bir paylaşılan bağımlılığa dayanan destek (`SE4018`, [ADR-0023](../decisions/ADR-0023-common-causes.md)) | Uyarı | Hata |
 | Bir kontrol noktasının ya da beklenen başın listelediğini yitirmiş günlük (`SE4019`, [ADR-0028](../decisions/ADR-0028-log-checkpoints.md)) | Hata; hiçbir iddia `supported` olmaz | Hata; hiçbir iddia `supported` olmaz |
 | Kaydı olmayan başarısız koşu (`SE4020`, [ADR-0028](../decisions/ADR-0028-log-checkpoints.md)) | Uyarı; iddiaya karşı sayılır | Hata; iddiaya karşı sayılır |

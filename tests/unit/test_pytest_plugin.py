@@ -324,6 +324,9 @@ def test_a_malformed_marker_is_a_test_error(
         "ykn_claim('pkg.arith.double#exact', scope={'x': {'interval': [1, 1000000000]}})",
         "ykn_claim('pkg.arith.double#exact', kind='benchmark', "
         "scope={'g': {'quantity': {'interval': [9, 10], 'unit': 'm/s^2'}}})",
+        "ykn_claim('pkg.arith.double#exact', kind='independent_numerical_test', "
+        "scope={'x': {'interval': [0, 9]}}, oracle={'kind': 'hand_derivation', "
+        "'revision': 'notes', 'shared_dependencies': []})",  # refused since ADR-0033
     ],
 )
 def test_a_point_test_cannot_claim_a_range(

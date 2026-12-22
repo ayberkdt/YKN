@@ -4,6 +4,7 @@
 
 ### Gerçek projede deneme ve açık kalan noktalar (22 Aralık 2026, gece)
 
+- **Davranış değişikliği: bağımsız test aralık beyan edemez** ([ADR-0033](decisions/ADR-0033-tested-ranges.md), önerildi). Kapsamına `[0, 9]` yazan tek bir geçen `independent_numerical_test`, aralık üzerindeki iddiayı tanısız `supported` yapıyordu. Yeni kayıt artık aralık yazamıyor. Eski günlükteki böyle bir geçen kayıt okunuyor ama sayılmıyor (`SE4023`); kalan kayıt sayılmaya devam ediyor. Aralık yazan `convergence_study` ve `experimental_validation` kayıtları notlarda listeleniyor.
 - **Davranış değişikliği: hedefin parçaları üzerinden destek** ([ADR-0032](decisions/ADR-0032-joined-support.md), önerildi). Üç durumu üç ayrı testle sınayan iddia `unsupported` kalıyor, işaretine üç değeri de yazan tek test ise onu `supported` yapıyordu. Artık hedefin her parçası kendi kayıtlarıyla gösterilince iddia destekleniyor; durum başına yazılmış testler, yakınsama çalışmaları ve komşu aralıklardaki sınırlar sayılıyor. Kanıt satırlarına `partial` uygulanabilirliği ile `supports`, iddia satırına `joined` eklendi. Eksik parça tanıda ve planda bölgesiyle yazılıyor (`no record covers x in (3, 5)`). Bir parçanın dayandığı ortak varsayım iddianın tamamını düşürüyor. Rust çekirdeği aynı kuralı uyguluyor. ADR-0031'in `no_single_record` boşluğu ile `one_record` adımı kalktı.
 
 ### Güvence iş paketleri (22 Aralık 2026)

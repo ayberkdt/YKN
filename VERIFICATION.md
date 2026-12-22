@@ -667,6 +667,15 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * TR-85-11 raporunun s. 12, 15 ve 16 görüntüleri okundu. Tablo 1'in 27 sayısı testteki listeyle aynı, Tablo 2'nin toplamı 1255. Raporun formülü bu sayılarla kesin aritmetikte `z = 100,2134` verir; rapor 100,51 yazar. Tek duyarlıkta toplama sırasına göre 100,22 ve 100,31 bulundu.
 * ASME yordamının Tablo 1'indeki üç örnek denklem 3–7 ile yeniden hesaplandı: `p` = 1,537, 0,752 ve 1,508 (basılı değerler 1,53, 0,75 ve 1,51); GCI %2,17, %1,07 ve %0,47 (basılı %2,2, %1,1 ve %0,5).
 
+#### V-131 · Bağımsız testin aralık beyanı (ADR-0033) · `verified in scope`
+
+22 Aralık 2026, Linux x86-64, Python 3.13; Rust 1.97.0.
+
+* f1e3f2a, aralık yazan tek bir geçen bağımsız testle [0, 9] hedefini ve `x = 4` hedefini tanısız `supported` gösterdi. Bu değişiklikle ikisi de `unsupported` ve `SE4023`.
+* Aralıkta kalan aynı tür kayıt iddiayı `contradicted` yapmaya devam ediyor; geri çekilen kayıt yeniden bildirilmiyor; eski kayıt günlüğün okunmasını bozmuyor (`tests/unit/test_evidence_audit.py`).
+* Rust çekirdeği aynı kaydı saymıyor (`cargo test -p ykn-kernel` 21 birim testi, çıkış 0).
+* Tam takım 3.13'te 3244 geçti, 22 atlandı, çıkış 0.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

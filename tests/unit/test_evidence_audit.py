@@ -242,7 +242,7 @@ def test_a_ci_pass_supports_the_claim_under_both_policies(tmp_path: Path) -> Non
         ]
         body = report.to_dict()
         assert body["summary"]["support"] == {"supported": 1}
-        assert len(body["policy_table"]) == len(POLICY_TABLE) == 18  # SE4022 (ADR-0030)
+        assert len(body["policy_table"]) == len(POLICY_TABLE) == 19  # SE4023 (ADR-0033)
 
 
 @pytest.mark.parametrize("origin", ["contract", "claim_file"])
@@ -1752,3 +1752,72 @@ def test_a_record_split_by_case_supports_exactly_what_it_did(tmp_path: Path) -> 
         assert found[0] == found[1], (target, ran)
         answers.append(found[0])
     assert set(answers) == {"supported", "unsupported"}
+
+
+# --- a range that no test can have run (ADR-0033) ------------------------------------------------
+
+
+def _old_record(root: Path, kind: str, scope: dict[str, Any], outcome: str = "pass") -> str:
+    """A record as an older version wrote it: today no producer makes one with this scope."""
+    oracle = {"kind": "independent_implementation", "revision": "scipy", "shared_dependencies": []}
+    return _record(root, kind=kind, scope=scope, oracle=oracle, outcome=outcome).evidence_id
+
+
+@pytest.mark.parametrize("policy", ["development", "release"])
+def test_a_range_stated_by_an_independent_test_shows_nothing(tmp_path: Path, policy: str) -> None:
+    kind = "independent_numerical_test"
+    root = _over(tmp_path, {"x": {"interval": [0, 9]}}, {"kind": kind})
+    _old_record(root, kind, {"x": {"interval": [0, 9]}})
+    report = _audit(root, policy)
+    severity = "warning" if policy == "development" else "error"
+    assert _support(report) == "unsupported"
+    assert _codes(report)["SE4023"] == severity
+    (said,) = [d.message for d in report.diagnostics if d.code == "SE4023"]
+    assert "states a range for x, and a test covers the values it ran" in said
+    (row,) = report.claims[0]["evidence"]
+    assert (row["counted"], row["supports"]) == (False, False)
+    # it does not count for one of its points either: which ones it ran is not recorded
+    root = _over(tmp_path / "point", {"x": {"points": [4]}}, {"kind": kind})
+    _old_record(root, kind, {"x": {"interval": [0, 9]}})
+    assert _support(_audit(root, policy)) == "unsupported"
+
+
+def test_a_failure_somewhere_in_the_range_still_counts(tmp_path: Path) -> None:
+    kind = "independent_numerical_test"
+    root = _over(tmp_path, {"x": {"interval": [0, 9]}}, {"kind": kind})
+    _old_record(root, kind, {"x": {"interval": [2, 5]}}, outcome="fail")
+    report = _audit(root, "release")
+    assert (_support(report), "SE4023" in _codes(report)) == ("contradicted", False)
+
+
+def test_a_revoked_range_is_not_reported_again(tmp_path: Path) -> None:
+    kind = "independent_numerical_test"
+    root = _over(tmp_path, {"x": {"points": [4]}}, {"kind": kind})
+    old = _old_record(root, kind, {"x": {"interval": [0, 9]}})
+    EvidenceLog(root).revoke(old, reason="it ran x = 4 only", source="test")
+    _old_record(root, kind, {"x": {"points": [4]}})
+    report = _audit(root, "release")
+    assert (_support(report), _codes(report)) == ("supported", {})
+
+
+@pytest.mark.parametrize("kind", ["experimental_validation", "certified_numeric_bound"])
+def test_a_range_between_measured_cases_is_named_in_the_notes(tmp_path: Path, kind: str) -> None:
+    root = _over(tmp_path, {"x": {"interval": [0, 9]}}, {"kind": kind})
+    oracle = {"kind": "experimental", "revision": "campaign 3"}
+    record = _record(root, kind=kind, scope={"x": {"interval": [0, 9]}}, oracle=oracle)
+    report = _audit(root, "release")
+    assert _support(report) == "supported"
+    said = [note for note in report.notes if "judgment of their author" in note]
+    assert len(said) == (kind == "experimental_validation")  # a bound holds over its range
+    assert all(record.evidence_id in note for note in said)
+
+
+def test_no_new_record_states_such_a_range(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    document = {
+        **_record(root, scope={"x": {"points": [1]}}).to_dict(),
+        "kind": "independent_numerical_test",
+        "scope": {"x": {"quantity": {"interval": [0, 9], "unit": "km"}}},
+    }
+    with pytest.raises(SchemaError, match=r"scope\.x: an independent_numerical_test record covers"):
+        EvidenceLog(root).record_manual(document, source="test")

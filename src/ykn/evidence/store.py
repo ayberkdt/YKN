@@ -47,7 +47,7 @@ from ykn._core.canonical import loads_strict
 from ykn._core.config import ConfigError, project_path
 from ykn._core.diagnostics import Diagnostic, sort_diagnostics
 from ykn._core.errors import EvidenceMismatch, SchemaError
-from ykn.evidence.records import Evidence, EvidenceEvent
+from ykn.evidence.records import Evidence, EvidenceEvent, untested_ranges
 
 __all__ = [
     "DEFAULT_EVIDENCE_DIR",
@@ -326,6 +326,8 @@ class EvidenceLog:
             notes.append(f"hand-written record: stated trust {stated!r} recorded as self_declared")
             body["limitations"] = notes
             body["trust"] = "self_declared"
+        if impossible := untested_ranges(body.get("kind"), body.get("scope")):
+            raise SchemaError(f"invalid evidence record: {impossible[0]}")
         evidence = Evidence.create(**body)
         self.record(evidence, reason="hand-written record", source=source, at=at)
         return evidence

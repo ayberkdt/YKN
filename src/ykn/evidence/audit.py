@@ -30,6 +30,8 @@ a passing study whose verdict is conditional       warning      error; not count
 (``SE4016``)
 a passing independent test that does not state     warning      error; not counted
 its independence (``SE4017``)
+a passing independent test that states a range     warning      error; not counted under
+(``SE4023``)                                                    either
 support that one shared dependency can take away   warning      error
 (``SE4018``)
 a log without something a checkpoint or an         error        error
@@ -50,6 +52,13 @@ is ``conditional`` (its numbers pass, but an assumption they cannot show is unst
 independent NEES samples, independent V&V 20 errors; ADR-0021) is ``SE4016``: a warning
 under ``development``, where the record still counts towards support but raises no
 assurance dimension, and an error under ``release``, where it is not counted.
+
+A test covers the values it ran (SSS-PRV-006). A ``code_test`` or ``benchmark`` record that
+states a range is refused when it is read; an older ``independent_numerical_test`` may state
+one, and its ``pass`` is ``SE4023`` and not counted, because which values it ran is not known
+(ADR-0033). A failing one still counts: the failure lies somewhere in the range. A range in a
+passing ``convergence_study`` or ``experimental_validation`` record is taken, and listed in
+the notes: between the cases it ran it rests on the judgment of its author.
 
 A ``fail`` is judged by where it lies, not by what it covers (ADR-0022,
 :func:`ykn.evidence.regions.refutes`): a claim is about every case of its target, so a
@@ -155,7 +164,7 @@ from ykn.evidence.composition import evaluate, joint_confidence
 from ykn.evidence.doubts import UNSETTLED, judge, read_doubts
 from ykn.evidence.monitoring import expires
 from ykn.evidence.order import check_study, encode, fits, scope_misfit
-from ykn.evidence.records import Claim, Evidence
+from ykn.evidence.records import TESTED_KINDS, Claim, Evidence, ranged_dimensions
 from ykn.evidence.regions import MAX_REGIONS, refutes, region_text
 from ykn.evidence.regions import parts as cut_target
 from ykn.evidence.runs import (
@@ -217,6 +226,9 @@ REVIEW_KINDS: Final = frozenset(
     {"source_text_review", "equation_to_code_review", "analytic_derivation", "data_license_review"}
 )
 
+#: Kinds that run at chosen cases and may state the range between them (ADR-0033).
+_SAMPLED_KINDS: Final = frozenset({"convergence_study", "experimental_validation"})
+
 #: Severity of each audit code per policy; ``None`` means accepted (not reported).
 _SEVERITY: Final[Mapping[str, tuple[str | None, str | None]]] = {
     "SE3003": ("warning", "error"),
@@ -247,6 +259,7 @@ _SEVERITY: Final[Mapping[str, tuple[str | None, str | None]]] = {
     "SE4020": ("warning", "error"),
     "SE4021": ("warning", "error"),
     "SE4022": ("warning", "error"),
+    "SE4023": ("warning", "error"),
 }
 
 #: The policy table of architecture/02_sdk_design.md as data: row, codes, development, release.
@@ -274,6 +287,7 @@ POLICY_TABLE: Final = (
     ("record that needs a verification study without one", ("SE4015",), "warning", "error"),
     ("passing study whose verdict is conditional", ("SE4016",), "warning", "error"),
     ("independent test that does not state its independence", ("SE4017",), "warning", "error"),
+    ("independent test that states a range", ("SE4023",), "warning", "error"),
     ("support that one shared dependency can take away", ("SE4018",), "warning", "error"),
     ("log without something a checkpoint or a head lists", ("SE4019",), "error", "error"),
     ("failing run that no record names", ("SE4020",), "warning", "error"),
@@ -1134,6 +1148,7 @@ def run_audit(
     reviewers = frozenset(config.reviewers)
     by_claim: dict[str, list[_Judged]] = {}
     orphans: list[str] = []
+    sampled: list[str] = []  # passing records whose range their author vouches for (ADR-0033)
     for evidence_id, state in sorted(states.items()):
         if state.evidence is None:
             continue
@@ -1213,6 +1228,20 @@ def run_audit(
                 evidence.claim_id,
                 f"{evidence_id}: recorded as {evidence.kind}, but {silent}",
             )
+        live = state.status not in ("revoked", "superseded") and evidence.outcome == "pass"
+        ranged = ranged_dimensions(evidence.scope) if live else []
+        if ranged and evidence.kind in TESTED_KINDS:
+            why = (
+                f"states a range for {', '.join(ranged)}, and a test covers the values it ran; "
+                "which ones is not recorded, so it shows none (write points or set, SSS-PRV-006)"
+            )
+            if judged.excluded is None:
+                judged.excluded, judged.code = f"scope: it {why}", "SE4023"
+            _report(
+                found, chosen, "SE4023", judged.path, evidence.claim_id, f"{evidence_id}: {why}"
+            )
+        elif ranged and evidence.kind in _SAMPLED_KINDS:
+            sampled.append(evidence_id)
         judged.found = _same_sources(
             evidence, methods.get(claims[evidence.claim_id].claim.method_id)
         )
@@ -1610,6 +1639,13 @@ def run_audit(
                 f"{len(unseen)} test(s) failed on earlier code and have no verdict on the current "
                 "code: " + "; ".join(sorted(unseen)[:5]) + ("; ..." if len(unseen) > 5 else "")
             )
+    if sampled:
+        listed_ids = "; ".join(sorted(sampled)[:5]) + ("; ..." if len(sampled) > 5 else "")
+        notes.append(
+            f"{len(sampled)} passing convergence_study or experimental_validation record(s) state "
+            "a range they ran at some cases of; between those cases it is the judgment of their "
+            f"author, not a bound or a proof (SSS-PRV-006): {listed_ids}"
+        )
     if undated:
         notes.append(
             "no date was given (as_of), so it was not checked that this monitoring is still "

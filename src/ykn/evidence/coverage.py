@@ -88,7 +88,7 @@ import json
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Final
 
-from ykn.evidence.records import POINT_KINDS
+from ykn.evidence.records import TESTED_KINDS
 from ykn.evidence.regions import meets, parts, refutes, union_coverage
 from ykn.evidence.scope import contains, range_of
 from ykn.evidence.support import met_over, obligations
@@ -1204,7 +1204,7 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
                         "kinds": list(kinds),
                         "scope": scope,
                         "scenarios": len(scenarios(scope)),
-                        "points_only": sorted(POINT_KINDS.intersection(kinds))
+                        "points_only": sorted(TESTED_KINDS.intersection(kinds))
                         if any(range_of(c) is not None for c in scope.values())
                         else [],
                         "open_regions": [

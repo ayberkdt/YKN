@@ -637,6 +637,15 @@ pub fn parts(
     Ok(Some(out))
 }
 
+/// Whether a scope states a range of numbers: `interval` or `quantity`.
+pub fn ranged(scope: &Value) -> bool {
+    scope.as_object().is_some_and(|dimensions| {
+        dimensions
+            .values()
+            .any(|c| c.get("interval").is_some() || c.get("quantity").is_some())
+    })
+}
+
 fn listed(c: &Value, kind: Kind) -> Vec<Value> {
     array(c, if kind == Kind::Set { "set" } else { "points" })
 }

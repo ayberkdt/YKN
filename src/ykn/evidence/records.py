@@ -75,6 +75,7 @@ __all__ = [
     "RAN",
     "SCHEMA_VERSION",
     "SUBJECT_KINDS",
+    "TESTED_KINDS",
     "Claim",
     "Evidence",
     "EvidenceEvent",
@@ -88,6 +89,7 @@ __all__ = [
     "evidence_cross_problems",
     "evidence_schema_problems",
     "ranged_dimensions",
+    "untested_ranges",
     "validate_claim",
     "validate_event",
     "validate_evidence",
@@ -121,6 +123,10 @@ RAN: Final = frozenset({"pass", "fail", "inconclusive"})
 #: (``interval`` or ``quantity``), because tested points do not cover an interval
 #: (provenance/04_evidence.md, SSS-PRV-006). The schema enforces it (``allOf``).
 POINT_KINDS: Final = frozenset({"code_test", "benchmark"})
+#: Every kind that runs the method at chosen values. An ``independent_numerical_test`` that
+#: states a range is still read, because logs hold such records, but no new one is made and
+#: a passing one is not counted (``SE4023``, ADR-0033).
+TESTED_KINDS: Final = POINT_KINDS | {"independent_numerical_test"}
 _RANGES: Final = frozenset({"interval", "quantity"})
 
 EVIDENCE_REQUIRED: Final = (
@@ -391,18 +397,25 @@ def ranged_dimensions(scope: object) -> list[str]:
     )
 
 
+def untested_ranges(kind: object, scope: object, path: str = "$.scope") -> list[RecordProblem]:
+    """What a record of a tested kind states that no test can have run (SSS-PRV-006)."""
+    if kind not in TESTED_KINDS:
+        return []
+    record = f"{'an' if str(kind).startswith('i') else 'a'} {kind} record"
+    return [
+        RecordProblem(
+            f"{path}.{name}",
+            f"{record} covers the values it ran, not a range: "
+            "write points or set, not interval or quantity",
+        )
+        for name in ranged_dimensions(scope)
+    ]
+
+
 def _point_scope(out: list[RecordProblem], path: str, kind: object, scope: object) -> None:
     """A ``code_test`` or ``benchmark`` record states tested points, never a range."""
-    if kind not in POINT_KINDS:
-        return
-    for name in ranged_dimensions(scope):
-        out.append(
-            RecordProblem(
-                f"{path}.{name}",
-                f"a {kind} record covers the values it ran, not a range: "
-                "write points or set, not interval or quantity",
-            )
-        )
+    if kind in POINT_KINDS:
+        out.extend(untested_ranges(kind, scope, path))
 
 
 def _requirement(out: list[RecordProblem], path: str, item: object, depth: int) -> None:

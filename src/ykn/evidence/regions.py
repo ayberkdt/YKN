@@ -238,14 +238,16 @@ def region_text(region: Mapping[str, Any]) -> str:
     """A region of an answer in words: ``x in (3, 5]``, ``backend = jax``, ``x = 4, y = 1``."""
     said = []
     for name in sorted(region):
-        ((tag, value),) = [item for item in region[name].items() if item[0] != "closed"][:1]
+        piece = region[name]
+        tag = next(iter(piece))  # the ends of an interval and of versions come after it
+        value = piece[tag]
         if tag == "interval":
-            left, right = region[name].get("closed", [True, True])
+            left, right = piece["closed"]
             text = f"in {'[' if left else '('}{value[0]}, {value[1]}{']' if right else ')'}"
         elif tag == "open_interval":
             text = f"in ({value[0]}, {value[1]})"
         elif tag == "versions_from":
-            below = region[name]["below"]
+            below = piece["below"]
             text = f"at version {value} or later" + (f" and below {below}" if below else "")
         else:
             text = "at any value" if tag == "any" else f"= {value}"

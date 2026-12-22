@@ -81,6 +81,8 @@ DIAGNOSTIC_CODES: Final = MappingProxyType(
         "supported",
         "SE4022": "a recorded doubt about a claim or a composition is open, or open again because "
         "the evidence that answered it no longer counts",
+        "SE4023": "a passing independent_numerical_test that states a range: a test covers the "
+        "values it ran; not counted",
         "SE5001": "trace incomplete; lineage set reported as an upper bound, not a lower bound",
         "SE5002": "value handle belongs to another session",
         "SE6001": "certificate arithmetic or structure is invalid",

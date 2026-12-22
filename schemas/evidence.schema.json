@@ -61,7 +61,7 @@
       "then": {"properties": {"trust": {"const": "ci_attested"}}}
     },
     {
-      "$comment": "A code_test or benchmark record covers the values it ran: no interval or quantity range (SSS-PRV-006).",
+      "$comment": "A code_test or benchmark record covers the values it ran: no interval or quantity range (SSS-PRV-006). An independent_numerical_test with a range is valid here because older logs hold such records; the audit does not count its pass (SE4023, ADR-0033) and no new one is made.",
       "if": {"required": ["kind"], "properties": {"kind": {"enum": ["code_test", "benchmark"]}}},
       "then": {
         "properties": {

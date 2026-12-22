@@ -208,6 +208,12 @@ impl<'a> Graph<'a> {
                         Ok(scope::Coverage::False) => "out_of_scope",
                         _ => "scope_unknown",
                     }
+                } else if ev.meta["kind"] == "independent_numerical_test"
+                    && scope::ranged(&ev.meta["scope"])
+                {
+                    // A test covers the values it ran, and which ones is not
+                    // recorded: the pass shows none of the range (ADR-0033).
+                    "untested_range"
                 } else {
                     // The reference applicability. A missing claim revision was
                     // already `stale` above (stricter than Python's `unknown`).
@@ -700,6 +706,32 @@ mod tests {
             let r = g.explain("c", "development", &Pins::new())?;
             assert_eq!(status(&r, "p@1"), "applicable");
             assert_eq!(status(&r, "q@1"), state);
+            assert_eq!(r["decision"]["status"], support);
+        }
+        Ok(())
+    }
+
+    // ADR-0033: a test covers the values it ran, so a range in its scope shows
+    // nothing; a failure somewhere in the range still counts.
+    #[test]
+    fn a_range_stated_by_an_independent_test_is_not_counted() -> Result<()> {
+        let (mut rows, current) = trust_graph();
+        rows.remove("q@1");
+        rows.get_mut("c@1").expect("c").meta["requirement"] =
+            json!({"kind":"independent_numerical_test"});
+        rows.get_mut("c@1").expect("c").meta["scope"] = json!({"n":{"interval":[0, 9]}});
+        let p = rows.get_mut("p@1").expect("p");
+        p.meta["kind"] = json!("independent_numerical_test");
+        p.meta["scope"] = json!({"n":{"interval":[0, 9]}});
+        let corrupt = Pins::new();
+        for (outcome, state, support) in [
+            ("pass", "untested_range", "unsupported"),
+            ("fail", "applicable", "contradicted"),
+        ] {
+            rows.get_mut("p@1").expect("p").meta["outcome"] = json!(outcome);
+            let g = Graph::new(&rows, &current, &corrupt);
+            let r = g.explain("c", "development", &Pins::new())?;
+            assert_eq!(status(&r, "p@1"), state);
             assert_eq!(r["decision"]["status"], support);
         }
         Ok(())

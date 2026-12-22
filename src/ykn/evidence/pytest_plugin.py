@@ -147,7 +147,7 @@ from ykn.evidence.falsification import candidates, read_search
 from ykn.evidence.order import check_study, encode, fits, scope_misfit
 from ykn.evidence.records import (
     ORACLE_KINDS,
-    POINT_KINDS,
+    TESTED_KINDS,
     Evidence,
     ranged_dimensions,
     validate_evidence,
@@ -236,9 +236,9 @@ def parse_marker(args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> ClaimMark:
     except ValueError as exc:
         raise MarkerError(f"{MARKER}: invalid scope: {exc}") from None
     ranged = ranged_dimensions(scope)
-    if kind in POINT_KINDS and ranged:
+    if kind in TESTED_KINDS and ranged:
         raise MarkerError(
-            f"{MARKER}: a {kind} test covers the values it ran, not a range; "
+            f"{MARKER}: a test ({kind}) covers the values it ran, not a range; "
             f"scope {ranged} uses interval or quantity (write points or set; "
             "provenance/04_evidence.md, SSS-PRV-006)"
         )
