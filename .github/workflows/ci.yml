@@ -66,6 +66,32 @@ jobs:
       - run: python -c "import z3; print(z3.get_version_string())"
       - run: python -m pytest -q -rs tests/unit/test_constraints.py tests/integration/test_constraint_reasoning.py tests/integration/test_reasoning.py
 
+  reference:
+    # The judges of the verification studies are compared with numpy and scipy, which the
+    # package never needs. The jobs above run without them, so here a comparison that skips
+    # itself is a failure. The same run holds the oldest pytest that the plugin supports; the
+    # other jobs take the newest one.
+    name: Reference libraries (numpy, scipy), oldest pytest / ubuntu-latest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: >-
+          python -m pip install -e . -r requirements-dev.txt
+          "numpy==2.5.5" "scipy==1.18.1" "pytest==8.0.0"
+      - name: Run every test and refuse a skipped comparison
+        shell: bash
+        run: |
+          python -m pytest -q -rs | tee "$RUNNER_TEMP/pytest.log"
+          if grep -E "could not import '(numpy|scipy)" "$RUNNER_TEMP/pytest.log"; then
+            echo "a comparison with numpy or scipy did not run" >&2
+            exit 1
+          fi
+
   native:
     name: Rust workspace / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
