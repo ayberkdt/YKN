@@ -41,7 +41,7 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "Yedinci tur
 
 4. **Vaka görünümdür.** Yeni hüküm vermez ve kanıt eklemez. Başında açık kalan noktalar, ardından bir kişinin bilerek açık bıraktığı şüpheler ve denetimin bakmadıkları gelir. Desteklenmeyen her iddianın vakasında en az bir açık nokta bulunur. Tek bir güven puanı üretilmez.
 
-5. **Biçimler.** Markdown, JSON (`ykn-assurance-case/1`) ve gsn2x'in okuduğu öğe haritası (`.gsn.yaml`; içerik JSON'dur, JSON aynı zamanda YAML 1.2'dir).
+5. **Biçimler.** Bütün projenin vakası 2.000 satırı aşıyorsa ekrana basılmaz; öğe ve açık nokta sayısı ile `--about` ve `--output` seçenekleri yazılır. Çıktı biçimleri Markdown, JSON (`ykn-assurance-case/1`) ve gsn2x'in okuduğu öğe haritası (`.gsn.yaml`; içerik JSON'dur, JSON aynı zamanda YAML 1.2'dir).
 
 ## Reddedilen seçenekler
 

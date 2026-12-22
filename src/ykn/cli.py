@@ -1320,12 +1320,14 @@ def _cmd_verification_compile(args: argparse.Namespace) -> _Reply:
         ]
     elif args.output is not None:
         lines.append(f"no gap asks for a new test: {args.output} was not written")
-    elif len(lines) > _LONG_MODULE and args.claim is None:
-        lines = [
-            f"{count} test skeleton(s) in {len(lines)} lines are too many to read here",
+    else:
+        lines = _readable(
+            lines,
+            args.claim,
+            f"{count} test skeleton(s)",
             "name a claim with --claim ID ('ykn verification plan' lists them), or write the "
             "module with --output FILE",
-        ]
+        )
     payload = {
         "command": "verification compile",
         "audit_errors": errors,
@@ -1362,6 +1364,13 @@ def _cmd_verification_case(args: argparse.Namespace) -> _Reply:
             ) from None
         lines = [f"{len(case['elements'])} element(s) written to {args.output}"]
         lines.append(f"{len(case['open'])} open point(s)")
+    else:
+        lines = _readable(
+            lines,
+            args.about,
+            f"{len(case['elements'])} element(s), {len(case['open'])} open point(s)",
+            "name a claim or composition with --about ID, or write the case with --output FILE",
+        )
     payload = {"command": "verification case", "output": args.output, "case": case}
     return _Reply(ExitCode.OK, payload, lines, list(config.warnings))
 
@@ -1751,8 +1760,19 @@ def _cmd_verification_coverage(args: argparse.Namespace) -> _Reply:
         "records are never joined to show a case; tested points cover no range; "
         "covered is not validated"
     )
+    lines = _readable(lines, args.claim, _with_gaps(found), _ONE_CLAIM)
     payload = {"command": "verification coverage", "audit_errors": errors, **found}
     return _Reply(ExitCode.OK, payload, lines, warnings)
+
+
+_ONE_CLAIM: Final = (
+    "name a claim with --claim ID ('ykn verification gaps' lists them), or use --json"
+)
+
+
+def _with_gaps(found: Mapping[str, Any]) -> str:
+    incomplete = {row["claim_id"] for row in gaps(found)}
+    return f"{len(found['claims'])} claim(s), {len(incomplete)} with an evidence gap"
 
 
 def _cmd_verification_gaps(args: argparse.Namespace) -> _Reply:
@@ -1789,6 +1809,7 @@ def _cmd_verification_matrix(args: argparse.Namespace) -> _Reply:
             for r in rows
         ),
     ]
+    lines = _readable(lines, args.claim, _with_gaps(found), _ONE_CLAIM)
     payload = {"command": "verification matrix", "audit_errors": errors, "rows": rows}
     return _Reply(ExitCode.OK, payload, lines, warnings)
 
@@ -2202,8 +2223,15 @@ def _load_trace(
 
 #: Most per-output lines ``trace diff`` prints (``--json`` lists every output).
 _DIFF_LINES: Final = 20
-#: The most lines of test skeletons that are printed for a whole project: about fifty tests.
-_LONG_MODULE: Final = 2000
+#: The most lines that are printed about a whole project: about fifty test skeletons.
+_LONG_TEXT: Final = 2000
+
+
+def _readable(lines: list[str], asked: object, what: str, instead: str) -> list[str]:
+    """``lines``, or what there is and how to ask for less, when nobody can read so many."""
+    if asked or len(lines) <= _LONG_TEXT:
+        return lines
+    return [f"{what}: {len(lines)} lines are too many to read here", instead]
 
 
 def _cmd_trace_diff(args: argparse.Namespace) -> _Reply:

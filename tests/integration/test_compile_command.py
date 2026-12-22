@@ -530,10 +530,10 @@ def test_a_module_too_long_to_read_is_not_printed(
 ) -> None:
     """Uncertis has 9,228 gaps without its records: 12 MB of skeletons on the terminal."""
     root = make({"kind": "code_test"}, POINTS)
-    monkeypatch.setattr(cli, "_LONG_MODULE", 5)
+    monkeypatch.setattr(cli, "_LONG_TEXT", 5)
     assert main([*COMPILE]) == ExitCode.OK
     first, second = capsys.readouterr().out.splitlines()
-    assert first.startswith("1 test skeleton(s) in ")
+    assert first.startswith("1 test skeleton(s): ")
     assert first.endswith(" lines are too many to read here")
     assert "--claim ID" in second
     assert "--output FILE" in second

@@ -784,6 +784,13 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * `examples/demo/walkthrough.ipynb` `nbclient` ile baştan koşturuldu, hatasız bitti ve çıktıları yenilendi. `tests/integration/test_demo.py` README'deki ve defterdeki `verification coverage` çıktısını komutun yazdığıyla karşılaştırır.
 * [github.com/kuzudb/kuzu](https://github.com/kuzudb/kuzu): sayfa deponun sahibi tarafından 10 Ekim 2025'te arşivlendiğini ve salt okunur olduğunu yazıyor.
 
+#### V-146 · Bütün projenin metin çıktısı · `verified in scope`
+
+23 Aralık 2026, Uncertis'in deneme kopyası (9.251 iddia), Python 3.13.
+
+* Kayıtsız kopyada `verification coverage` 55.509, `matrix` 9.252, `case` 101.643 ve `compile` 275.374 satırlık metin üretiyordu. Dördü de artık iki satır yazıyor; `gaps`, `plan`, `assumptions` ve `evidence audit` 12–168 satırdaydı ve değişmedi.
+* Sınırın iki yanı, `--claim`, `--about`, `--output` ve `--json` ile verilen tam çıktı testte: `test_text_about_a_whole_project_stays_readable`, `test_a_case_too_long_to_read_is_not_printed`, `test_a_module_too_long_to_read_is_not_printed`.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

@@ -4,6 +4,7 @@
 
 ### Gerçek projede deneme ve açık kalan noktalar (22 Aralık 2026, gece)
 
+- **Bütün proje çıktısı okunur kaldı.** Uncertis'te `verification coverage` 55.509, `matrix` 9.252, `case` 101.643 satır basıyordu. Bir iddia adı verilmeden 2.000 satırı aşan çıktı yerine artık iddia, boşluk ve satır sayısı ile nasıl daraltılacağı yazılıyor. `--claim`, `--about`, `--output` ve `--json` her şeyi vermeyi sürdürüyor.
 - **Demo güncel.** `examples/demo` defterinin çıktıları 13 Aralık'tan kalmıştı; bugünkü sürümle yeniden koşturuldu. README'deki ve defterdeki `verification coverage` çıktısını bir test artık komutun yazdığıyla karşılaştırıyor.
 - **Düzeltme: dağıtımdaki derlenmiş dosyalar.** Wheel, derleme makinesinin yollarını taşıyan 99 `.pyc` dosyasıyla çıkıyordu; `sdist` de geliştiricinin ağacındaki `resources/__pycache__` dizinini alıyordu. İkisi de artık yalnızca kaynak taşıyor (wheel 1,7 MB yerine 0,6 MB) ve `tools/check_install.py` derlenmiş dosyalı bir arşivi reddediyor.
 - **Paketin kendini anlatması.** `CITATION.cff`, `SECURITY.md` ve README rozeti depoyu hâlâ tasarım paketi olarak tanıtıyordu. Üçü de ön alfa paketi diyor; atıf sürümü paketin sürümüyle aynı ve yayımlanmamış bir sürüm için tarih vermiyor. Sınıflandırmaya CI'da koşan 3.14 ve 3.15 eklendi.

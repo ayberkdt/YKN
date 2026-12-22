@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from ykn import cli
 from ykn._core.config import load_config
 from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.cli import ExitCode, main
@@ -214,6 +215,33 @@ def test_the_text_output_lists_what_is_not_covered(
     assert len(added) == 2
     assert all(len(line) <= 80 for line in added)  # the claim header is longer already
     assert main(["verification", "coverage", "--claim", "pkg.uq.none#x"]) != ExitCode.OK
+
+
+@pytest.mark.parametrize("command", ["coverage", "matrix"])
+def test_text_about_a_whole_project_stays_readable(
+    project: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    command: str,
+) -> None:
+    """Uncertis without its records: ``coverage`` printed 55,509 lines and ``matrix`` 9,252."""
+    _record(project, "code_test", point(3, 1))
+    assert main(["verification", command]) == ExitCode.OK
+    printed = capsys.readouterr().out
+    size = len(printed.splitlines())
+    monkeypatch.setattr(cli, "_LONG_TEXT", size)
+    assert main(["verification", command]) == ExitCode.OK
+    assert capsys.readouterr().out == printed
+    monkeypatch.setattr(cli, "_LONG_TEXT", size - 1)
+    assert main(["verification", command]) == ExitCode.OK
+    first, second = capsys.readouterr().out.splitlines()
+    gap = f"1 claim(s), 1 with an evidence gap: {size} lines are too many to read here"
+    assert first == gap
+    assert "--claim ID" in second
+    assert "--json" in second
+    assert main(["verification", command, "--claim", CLAIM]) == ExitCode.OK
+    assert capsys.readouterr().out == printed
+    assert run(capsys, command)["claims" if command == "coverage" else "rows"]
 
 
 def test_the_answer_gate_can_require_an_assurance_dimension(

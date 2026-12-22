@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from ykn import cli
 from ykn._core.config import load_config
 from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.cli import ExitCode, main
@@ -563,6 +564,34 @@ def test_a_project_without_claims_has_an_undeveloped_case() -> None:
     assert to_gsn(case)["G1"]["undeveloped"] is True
     with pytest.raises(UnknownSubject, match="no claim or composition 'x'"):
         build_case(report, ["x"])
+
+
+def test_a_case_too_long_to_read_is_not_printed(
+    project: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The case of Uncertis without its records: 101,643 lines, 13 MB on the terminal."""
+    _supported(project)
+    command = ["verification", "case"]
+    assert main(command) == ExitCode.OK
+    printed = capsys.readouterr().out
+    monkeypatch.setattr(cli, "_LONG_TEXT", len(printed.splitlines()))
+    assert main(command) == ExitCode.OK
+    assert capsys.readouterr().out == printed
+    monkeypatch.setattr(cli, "_LONG_TEXT", len(printed.splitlines()) - 1)
+    assert main(command) == ExitCode.OK
+    first, second = capsys.readouterr().out.splitlines()
+    counts = f" element(s), 0 open point(s): {len(printed.splitlines())} lines"
+    assert first.endswith(f"{counts} are too many to read here")
+    assert "--about ID" in second
+    assert "--output FILE" in second
+    # whoever names a subject, a file or JSON gets all of it
+    assert main([*command, "--about", WHOLE]) == ExitCode.OK
+    assert "## Argument" in capsys.readouterr().out
+    assert main([*command, "--output", "case.md"]) == ExitCode.OK
+    assert (project / "case.md").read_text(encoding="utf-8") == printed
+    capsys.readouterr()
+    assert main([*command, "--json"]) == ExitCode.OK
+    assert case_markdown(json.loads(capsys.readouterr().out)["case"]) == printed
 
 
 def test_the_command_writes_three_formats(
