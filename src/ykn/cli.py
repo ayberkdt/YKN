@@ -200,11 +200,12 @@ from ykn.citations.check import CitationReport, check_citations, report_dict
 from ykn.citations.shim import classify_copy
 from ykn.citations.store import json_depth, load_references
 from ykn.citations.verify import DEFAULT_MAX_AGE_DAYS, Transport, verify_references
-from ykn.evidence.assumptions import without
+from ykn.evidence.assumptions import INDEPENDENT_KINDS, without
 from ykn.evidence.audit import AuditIncomplete, run_audit
 from ykn.evidence.checkpoints import add_checkpoint, check_log
 from ykn.evidence.coverage import (
     ASSURANCE_DIMENSIONS,
+    MENDS,
     STATUSES,
     assertion,
     coverage,
@@ -1423,15 +1424,27 @@ def _cmd_verification_plan(args: argparse.Namespace) -> _Reply:
     found, errors, warnings = _verification(args)
     steps = plan(found)
     limit = _DIFF_LINES * 2
-    lines = [f"{len(steps)} step(s) to close the evidence gaps"]
+    closing = sum(step["action"] != "raise_level" for step in steps)
+    lines = [f"{closing} step(s) to close the evidence gaps"]
+    if closing < len(steps):
+        lines[0] += f"; {len(steps) - closing} claim(s) without a gap have a next level"
+    if len(steps) > limit:  # too many to read one by one: what kinds of work there are
+        tally = Counter((step["action"], step.get("reason")) for step in steps)
+        for (action, reason), count in tally.items():
+            why = f" ({reason}): {MENDS[reason]}" if reason else ""
+            lines.append(f"  {count} x {action.replace('_', ' ')}{why}")
     for number, step in enumerate(steps[:limit], start=1):
         # the claim on the step line, what to do under it: ids are long, keep lines short
         lines.append(f"  {number}. {step['action'].replace('_', ' ').upper()}  {step['claim_id']}")
-        if step["action"] in ("investigate_failure", "refresh_stale", "state_scope"):
+        if "evidence" in step:
             where = "; ".join(_scenario_text(s) for s in step["scenarios"][:3])
             more = len(step["scenarios"]) - 3
             lines.append(f"     {', '.join(step['evidence'])}")
             lines.append(f"     at {where}" + (f" and {more} more" if more > 0 else ""))
+            if step["action"] == "mend_record":
+                lines.append(f"     it passed and does not count: {step['hint']}")
+            elif step["action"] == "run_skipped":
+                lines.append("     its test was skipped: run it where what it needs is installed")
         elif step["action"] == "new_evidence":
             lines.append(f"     {' + '.join(step['kinds'])} ({step['scenarios']} scenario(s))")
             lines.append(f"     over {_scenario_text(step['scope'])}")
@@ -1453,6 +1466,16 @@ def _cmd_verification_plan(args: argparse.Namespace) -> _Reply:
     lines.append("a step says what evidence would close a gap, not that it would pass")
     payload = {"command": "verification plan", "audit_errors": errors, "steps": steps}
     return _Reply(ExitCode.OK, payload, lines, warnings)
+
+
+def _undeclared_sharing(claim: Mapping[str, Any]) -> bool:
+    """Whether a passing independent test of the claim says nothing about what it shares."""
+    return any(
+        e["kind"] in INDEPENDENT_KINDS
+        and e["outcome"] == "pass"
+        and e["shared_dependencies"] is None
+        for e in claim["evidence"]
+    )
 
 
 def _cmd_verification_assumptions(args: argparse.Namespace) -> _Reply:
@@ -1480,7 +1503,13 @@ def _cmd_verification_assumptions(args: argparse.Namespace) -> _Reply:
         weaker = [a for a in answers if a["holds"] and a["lost"]]
         lines.extend(f"  weaker: {a['claim_id']} (loses {', '.join(a['lost'])})" for a in weaker)
         payload.update(without=asked, answers=answers)
-    for claim in [] if asked else claims:
+    told: list[dict[str, Any]] = [] if asked else list(claims)
+    if len(told) > _DIFF_LINES * 5:  # those that share something, and how many do not say
+        told = [c for c in claims if c["rests_on"]["shared_dependencies"]]
+        silent = sum(_undeclared_sharing(claim) for claim in claims)
+        lines.append(f"{len(claims)} claim(s), {len(told)} with a stated shared dependency")
+        lines.append(f"{silent} have an independent test that does not say what it shares (SE4017)")
+    for claim in told:
         basis = claim["rests_on"]
         lines.append(f"{claim['claim_id']} (audit: {claim['support']})")
         conditions = basis["conditions"]
@@ -1502,6 +1531,8 @@ def _cmd_verification_assumptions(args: argparse.Namespace) -> _Reply:
             lines.append("  more sets than are listed (--json gives those kept)")
         if not basis["shared_dependencies"]:
             lines.append("  no shared dependency is stated")
+    if not asked and len(told) < len(claims):
+        lines.append(f"... {len(claims) - len(told)} more claim(s) state none (--claim picks one)")
     if not asked:
         payload["claims"] = [
             {k: claim[k] for k in ("claim_id", "method_id", "support", "rests_on")}
@@ -1731,6 +1762,10 @@ def _cmd_verification_gaps(args: argparse.Namespace) -> _Reply:
     for row in rows[: _DIFF_LINES * 5]:
         where = f" {_scenario_text(row['scenario'])}" if "scenario" in row else ""
         lines.append(f"  {row['claim_id']}: {row['gap']}{where}")
+        if reasons := sorted({e["reason"] for e in row.get("uncounted", ())}):
+            lines.append(f"    a passing record does not count here: {', '.join(reasons)}")
+        elif row.get("skipped"):
+            lines.append("    its test was skipped")
         if left := [region_text(region) for region in row.get("open_regions", ())]:
             lines.append(f"    of which this is open: {'; '.join(left[:3])}")
     if len(rows) > _DIFF_LINES * 5:
@@ -1757,6 +1792,31 @@ def _cmd_verification_matrix(args: argparse.Namespace) -> _Reply:
     return _Reply(ExitCode.OK, payload, lines, warnings)
 
 
+def _some_of_each(diagnostics: Sequence[Diagnostic]) -> list[str]:
+    """Diagnostics as lines, the first few of every code: one code must not hide the others."""
+    total = Counter(d.code for d in diagnostics)
+    seen: Counter[str] = Counter()
+    lines = []
+    for d in diagnostics:
+        seen[d.code] += 1
+        if seen[d.code] <= _DIFF_LINES:
+            lines.append(str(d))
+        elif seen[d.code] == total[d.code]:
+            lines.append(f"  ... {total[d.code] - _DIFF_LINES} more {d.code} (--json lists all)")
+    return lines
+
+
+def _claim_lines(claims: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The support of every claim; of very many claims, only those that are not supported."""
+    most = _DIFF_LINES * 5
+    rows = claims if len(claims) <= most else [c for c in claims if c["support"] != "supported"]
+    lines = [f"{c['claim_id']}: {c['support']}" for c in rows[:most]]
+    if (left := len(claims) - len(lines)) > 0:
+        unmet = len(rows) - len(lines)
+        lines.append(f"  ... {left} more claim(s), {unmet} not supported (--json lists all)")
+    return lines
+
+
 def _cmd_evidence_audit(args: argparse.Namespace) -> _Reply:
     report, config = _audit(args)
     body = report.to_dict()
@@ -1781,14 +1841,18 @@ def _cmd_evidence_audit(args: argparse.Namespace) -> _Reply:
         "output": args.output,
         **{k: v for k, v in body.items() if k != "catalog_digest"},
     }
-    lines = [str(d) for d in report.diagnostics]
+    lines = _some_of_each(report.diagnostics)
     lines.extend(f"note: {n}" for n in report.notes)
-    for claim in report.claims:
-        lines.append(f"{claim['claim_id']}: {claim['support']}")
+    lines.extend(_claim_lines(report.claims))
     summary = body["summary"]
+    by_code = Counter(d.code for d in report.diagnostics)
+    if by_code:
+        lines.append("codes: " + ", ".join(f"{code} {by_code[code]}" for code in sorted(by_code)))
+    support = ", ".join(f"{count} {name}" for name, count in summary["support"].items())
     lines.append(
-        f"policy {report.policy}: {summary['claims']} claim(s), "
-        f"{summary['methods_supported']}/{summary['methods']} method(s) supported, "
+        f"policy {report.policy}: {summary['claims']} claim(s)"
+        + (f" ({support})" if support else "")
+        + f", {summary['methods_supported']}/{summary['methods']} method(s) supported, "
         f"work tree {report.work_tree.status}; "
         f"{report.errors} error(s), {report.warnings} warning(s)"
     )

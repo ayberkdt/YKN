@@ -548,6 +548,14 @@ def _blocks(
     if action == "raise_level":
         return [_comment(f"No gap is left. The next level is {step['next']}: {step['hint']}")]
     why, options = {
+        "mend_record": (
+            f"These records passed and do not count. To mend them, {step.get('hint')}:",
+            " --ykn-evidence",
+        ),
+        "run_skipped": (
+            "These tests were skipped. Run them where what they need is installed:",
+            " --ykn-evidence",
+        ),
         "investigate_failure": ("This failed. Look at it before writing anything new:", ""),
         "refresh_stale": (
             "These records are of older code or of an edited test. Run their tests again:",

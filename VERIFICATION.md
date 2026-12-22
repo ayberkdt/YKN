@@ -693,14 +693,41 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * Köşeleri üzerinde duran karelerle paysız döşenen kutu `covered: null` alıyor ve doğrulanmış sayılmıyor.
 * Uçtan uca: `sin x ≈ x − x³/6` iddiası 0–600 mrad aralığında `supported`; 0–1000 mrad aralığında karşı örneğin yerinde `contradicted`; eğim yanlış ya da nokta az olduğunda `unsupported`.
 * Eğimin doğruluğu denetlenmez; yazarın beyanıdır.
+* `cover.py` için 186 formül mutasyonu denendi, 131'i testlerde kaldı (7'si zaman aşımıyla). Yaşayanlardan anlam değiştirenler için test eklendi: köşeye tam yetişen komşuluk, `2⁻¹⁵⁰` genişliğinde boşluk, 4096 nokta, 8 boyut. Kalanlar sınır sabitleri, `strict=` bayrakları ve yalnızca arama sırasını etkileyen işlemlerdir. Tarama yeni testlerle yinelenmedi.
+
+#### V-134 · Plan önce var olan kaydı onarır (ADR-0036) · `verified in scope`
+
+23 Aralık 2026, Linux x86-64, Python 3.13 (testler) ve 3.12 (Uncertis).
+
+* `excluded_by` değerleri denetimin kaynağındaki çağrılarla karşılaştırılır: listede olmayan ya da hiç kullanılmayan neden testi düşürür (`tests/unit/test_plan.py`).
+* Uçtan uca: beyansız bağımsız test `release` planında `mend_record` alıyor, beyan yazılıp test yeniden koşunca adım kalkıyor (`tests/integration/test_mending_records.py`).
+* Uncertis'in tam kaydında eski planın 4.379 "yeni kanıt" adımı 4.308 `mend_record`, 70 `run_skipped` ve 1 yeni kanıt oldu; öteki adımlar değişmedi.
+
+#### V-135 · Uncertis'in bütün test takımıyla deneme · `verified in scope`
+
+22–23 Aralık 2026. Ortam, sayılar ve sınırlar [raporda](adoption/uncertis_full_audit.md). `b19c44a` ile `f1e3f2a` aynı kayıtlarda karşılaştırıldı: `development` hükümleri aynı, `release` altında 4.304 iddia `SE4017` ile düştü. ADR-0032–ADR-0036'yı içeren kod aynı hükümleri verdi.
+
+`YKN_UNCERTIS_ROOT` ile koşan ve başka yerde hep atlanan iki izleme testi de ilk kez güncel Uncertis (`a23d718`) üzerinde koştu. Biri yöntem sayısını sabit yazdığı için kaldı: Uncertis bu dosyalara 13 Aralık'tan sonra bir yöntem daha kaydetmiş. Test artık pilotun yedi yöntemini adlarıyla arıyor; ikisi de geçti.
+
+#### V-136 · Denetimin hızı · `verified in scope`
+
+23 Aralık 2026, 2 çekirdekli Linux, Python 3.12, Uncertis'in tam kaydı (9.248 iddia).
+
+| Ölçülen | Önce | Sonra |
+|---|---|---|
+| `evidence audit --policy development` | 49,2 s | 25,9 ve 25,5 s |
+| `evidence audit --policy release` | 49,0 s | 30,7 s |
+| Kayıt eklentisinin tek dosyalık pytest koşusuna eklediği süre | 34,1 s (`b19c44a`) | 11,6 s |
+
+`development` raporunun JSON'u, eklenen `excluded_by` alanı dışında öncekiyle aynı. Bellek 340–370 MB, değişmedi. Süreler tek makinede birer koşudur.
 
 ## Doğrulanmayanlar
 
 | Konu | Durum |
 |---|---|
 | Güvence vakasının gsn2x ile çizilmesi (ADR-0030) | Çalıştırılmadı; yalnızca belgelenmiş kuralları testte yeniden yazıldı |
-| ADR-0022–ADR-0031'in gerçek bir projede kullanımı | Denenmedi; örnekler sentetik projeler ve depodaki demodur |
-| Kozmos, RPL ve Toporlogy'nin güncel durumu, Uncertis'in pilot dışı kapsamı | Uncertis için yalnız V-111 kapsamı incelendi |
+| ADR-0022–ADR-0036'nın gerçek bir projede kullanımı | Denetim, plan ve kayıt Uncertis'in tam kaydında denendi (V-135). Yeni çalışma türleri (`falsify`, `cover`, sertifikalar, izleme) gerçek bir projede kullanılmadı |
+| Kozmos, RPL ve Toporlogy'nin güncel durumu, Uncertis'in pilot dışı kapsamı | Uncertis için V-111 ve V-135 kapsamı incelendi |
 | İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |
 | V-02, V-03, V-06 kayıtlarının bibliyografik alanları | Sayfalar okunamadı |
 | numpy ve scipy ile karşılaştırma testlerinin CI'da koşması | 14 test bu kütüphaneler olmadan atlanıyor ve hiçbir CI işi onları kurmuyor. Yerelde geçtiler (V-128). CI'a iş eklemek inceleme ister ([SSS-REL-001](standards/04_release_security.md)) |

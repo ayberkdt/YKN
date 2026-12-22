@@ -71,6 +71,6 @@ Bağımlılık adları büyük-küçük harf ve boşluk farkı gözetilmeden kar
 
 ## Sonuçlar
 
-- **Davranış değişikliği.** `shared_dependencies` yazmayan ya da oracle'ı `none` olan `independent_numerical_test` kayıtları `release` altında sayılmaz. Var olan testlerden biri beyan alanıyla güncellendi; sayı ve tolerans değişmedi.
+- **Davranış değişikliği.** `shared_dependencies` yazmayan ya da oracle'ı `none` olan `independent_numerical_test` kayıtları `release` altında sayılmaz. Uncertis'in tam kaydında bu, desteklenen 9.173 iddianın 4.304'ünü etkiler ([deneme](../adoption/uncertis_full_audit.md)). Var olan testlerden biri beyan alanıyla güncellendi; sayı ve tolerans değişmedi.
 - Yeni bağımlılık ve şema değişikliği yoktur.
 - Kanıt: `tests/unit/test_assumptions.py` (NUREG'in `T = A + B·C` örneği; 400 rastgele formülde alt küme sayımı ve iki yanıtın eşlenikliği), `tests/unit/test_evidence_audit.py` "what the support rests on" bölümü, `tests/integration/test_assumptions_command.py`, `tests/unit/test_diversity.py`.

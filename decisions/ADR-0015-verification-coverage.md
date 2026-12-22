@@ -60,9 +60,10 @@ Eksik olan, hedef kapsamı senaryolara bölüp her senaryoyu hangi kaydın, hang
 - **`ykn verification plan` (F5).** Boşlukları kapatacak adımlar, ucuzdan pahalıya:
   1. başarısız kaydı incele;
   2. eskimiş kaydı yeniden koş (`refresh_stale`): eksik türden bir kayıt var ve senaryoya uyardı, ama kodun başka bir sürümüne karşı alınmış ya da testi değişmiş. Bu adım F7 ölçümünden sonra eklendi; Uncertis'te boşlukların 11'inden 10'u bu türdendi ve `plan` hepsine "yeni kanıt" diyordu;
-  3. boyutu yazılmamış kaydı yeniden kaydet;
-  4. yeni kanıt üret: senaryolar listelenen değerlerle en az kapsama birleştirilir, asla aralığa genişletilmez;
-  5. bölge bağımsız inceleme.
+  3. geçmiş ama sayılmayan kaydı onar (`mend_record`) ve atlanan testi koş (`run_skipped`); [ADR-0036](ADR-0036-mend-first.md) ile eklendi;
+  4. boyutu yazılmamış kaydı yeniden kaydet;
+  5. yeni kanıt üret: senaryolar listelenen değerlerle en az kapsama birleştirilir, asla aralığa genişletilmez;
+  6. bölge bağımsız inceleme.
 
   Türler iddianın gereksiniminden gelir. Adım, kanıtın geçeceğini söylemez.
 - **`ykn verification graph [--dot]` (F3).** Yöntem, iddia, senaryo ve kayıt düğümleri. Kenar türleri: `asserts`, `targets`, `covers`, `contradicts`, `may_cover`, `supports_method`. Her kenar tek bir kayda aittir.

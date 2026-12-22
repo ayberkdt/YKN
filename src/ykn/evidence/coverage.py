@@ -823,6 +823,46 @@ def _missing(
     return alternatives
 
 
+#: What makes a record count again, by the reason for which the audit leaves it out
+#: (``excluded_by``). A record that was withdrawn, or that rests on a withdrawn assumption, is
+#: not in the list: nothing about it can be mended.
+MENDS: Final = {
+    "independence": "say in the marker what its oracle shares with the tested code ([] when they "
+    "share nothing), then run the test again",
+    "study": "report the study that its verdict needs and that the audit asks for, then run the "
+    "test again",
+    "range": "write the values that the test ran, as points or set, then run it again",
+    "oracle_revision": "the claim names another revision of the oracle: compare with that one, or "
+    "change the claim",
+    "artifact": "its raw data is missing or was changed: run the test again",
+    "trust": "record it in CI with the attestation key, or have someone else review it",
+    "alignment": "have someone else review that the theorem states the claim",
+}
+
+
+def _would_hold(record: Mapping[str, Any], scenario: Mapping[str, Any]) -> bool:
+    return record.get("kind") not in FORM_OF_KIND or _contained(record, scenario) == "true"
+
+
+def _uncounted(claim: Mapping[str, Any], scenario: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The passing records that would apply at ``scenario`` if what is wrong were mended."""
+    ranged = any(range_of(constraint) is not None for constraint in scenario.values())
+    return [
+        {
+            "evidence_id": str(e.get("evidence_id")),
+            "kind": str(e.get("kind")),
+            "reason": e["excluded_by"],
+        }
+        for e in claim.get("evidence", ())
+        if e.get("excluded_by") in MENDS
+        and e.get("outcome") == "pass"
+        and e.get("applicability") != "stale"
+        and _would_hold(e, scenario)
+        # the values that a test ran would still not cover a range
+        and not (ranged and e["excluded_by"] == "range")
+    ]
+
+
 def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
     """The coverage of one audit claim row (``evidence audit``'s ``claims`` entry)."""
     target = claim.get("scope") or {}
@@ -885,6 +925,18 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
                     for e in sorted(failed + suspect, key=lambda r: str(r.get("evidence_id")))
                 ],
                 "stale": sorted(f"{e.get('kind')}:{e.get('evidence_id')}" for e in stale),
+                # passing records that would apply here and do not count, and tests that were
+                # skipped: mending or running those comes before new evidence (ADR-0036)
+                "uncounted": _uncounted(claim, scenario),
+                "skipped": [
+                    {"evidence_id": str(e.get("evidence_id")), "kind": str(e.get("kind"))}
+                    for e in claim.get("evidence", ())
+                    if e.get("outcome") == "not_run"
+                    and e.get("applicability") != "stale"
+                    # who recorded a skip is no matter: it has to run either way
+                    and (e.get("counted") or e.get("excluded_by") in MENDS)
+                    and _would_hold(e, scenario)
+                ],
                 # whether the records in "by" cover it only between them, and what is left of a
                 # range that they cover in part (ADR-0032)
                 "joined": joined,
@@ -993,6 +1045,8 @@ def gaps(report: Mapping[str, Any]) -> list[dict[str, Any]]:
                     "scenario": row["scenario"],
                     "evidence": row["by"] or row["maybe"],
                     "open_regions": row["open_regions"],
+                    "uncounted": row["uncounted"],
+                    "skipped": row["skipped"],
                 }
             )
     return out
@@ -1109,6 +1163,8 @@ def _merge_along(name: str, scopes: list[dict[str, Any]]) -> list[dict[str, Any]
 PLAN_ACTIONS: Final = (
     "investigate_failure",
     "refresh_stale",
+    "mend_record",
+    "run_skipped",
     "state_scope",
     "new_evidence",
     "review",
@@ -1126,6 +1182,12 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         a record of a missing kind exists and would apply here, but was made
         against another revision of the code or its test changed: re-run it
         (found on Uncertis, F7, where every gap was of this kind).
+    ``mend_record``
+        a passing record of a missing kind holds these scenarios and does not count, for a
+        ``reason`` that can be mended (:data:`MENDS`, ADR-0036): a new test would not help.
+    ``run_skipped``
+        the test of a missing kind exists and was skipped: run it where what it needs is
+        installed.
     ``state_scope``
         records may cover these scenarios but do not state every dimension:
         re-record them with the dimension written down (no new run if the
@@ -1179,18 +1241,25 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         needs: dict[tuple[str, ...], list[dict[str, Any]]] = {}
         reviews: set[str] = set()
         refresh: dict[str, list[dict[str, Any]]] = {}
+        mend: dict[str, dict[str, list[dict[str, Any]]]] = {}
+        skipped: dict[str, list[dict[str, Any]]] = {}
         for r in rows:
             if r["status"] in ("failed", "unknown") or not r["missing"]:
                 continue
-            first = r["missing"][0]
-            stale: dict[str, list[str]] = {}
-            for item in r.get("stale", ()):
-                kind, _, evidence_id = item.partition(":")
-                stale.setdefault(kind, []).append(evidence_id)
-            for kind in first:
-                for evidence_id in stale.get(kind, ()):
+            first = []
+            for kind in r["missing"][0]:
+                stale = [i.partition(":")[2] for i in r["stale"] if i.startswith(f"{kind}:")]
+                broken = [e for e in r["uncounted"] if e["kind"] == kind]
+                idle = [e for e in r["skipped"] if e["kind"] == kind]
+                for evidence_id in stale:
                     refresh.setdefault(evidence_id, []).append(r["scenario"])
-            first = [k for k in first if k not in stale]
+                for e in [] if stale else broken:
+                    ids = mend.setdefault(e["reason"], {})
+                    ids.setdefault(e["evidence_id"], []).append(r["scenario"])
+                for e in [] if stale or broken else idle:
+                    skipped.setdefault(e["evidence_id"], []).append(r["scenario"])
+                if not (stale or broken or idle):
+                    first.append(kind)
             regional = tuple(k for k in first if k in FORM_OF_KIND)
             reviews.update(k for k in first if k not in FORM_OF_KIND)
             if regional:
@@ -1215,16 +1284,26 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
                         ],
                     }
                 )
-        if refresh:
-            listed = [s for ids in refresh.values() for s in ids]
-            steps.append(
-                {
-                    "claim_id": cid,
-                    "action": "refresh_stale",
-                    "evidence": sorted(refresh),
-                    "scenarios": [s for i, s in enumerate(listed) if s not in listed[:i]],
-                }
-            )
+        again: list[tuple[dict[str, Any], dict[str, list[dict[str, Any]]]]] = [
+            ({"action": "refresh_stale"}, refresh),
+            *(
+                ({"action": "mend_record", "reason": why, "hint": MENDS[why]}, mend[why])
+                for why in MENDS
+                if why in mend
+            ),
+            ({"action": "run_skipped"}, skipped),
+        ]
+        for what, found in again:
+            if found:
+                listed = [s for ids in found.values() for s in ids]
+                steps.append(
+                    {
+                        "claim_id": cid,
+                        **what,
+                        "evidence": sorted(found),
+                        "scenarios": [s for i, s in enumerate(listed) if s not in listed[:i]],
+                    }
+                )
         if reviews:
             steps.append({"claim_id": cid, "action": "review", "kinds": sorted(reviews)})
         common = (claim.get("rests_on") or {}).get("unaccepted") or []
