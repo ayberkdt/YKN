@@ -17,6 +17,8 @@ Açık, b19c44a üzerinde gerçek bir proje kuran bir betikle yeniden üretildi 
 
 Aynı kural, kapsam yazmayan sözleşme iddialarını da (`required_claims`) etkiliyordu: iddia her durum için kuruluyken `n = 5`'te kalan bir kayıt `unknown` sayılıyor ve iddia `supported` kalıyordu. Kapsamlı güvence profili (ADR-0021, SA001) başarısızlığı kapsamların kesişmesine göre değerlendirdiği için bu açığı taşımıyordu; açık destek kararında, senaryo kapsamasında ve Rust çekirdeğindeydi.
 
+İkinci bir açık aynı ilkeyi güven düzeyinde bozuyordu (B06). `release`, tasdiksiz (`self_declared`) kaydı saymıyor ve bunu kalan kayda da uyguluyordu. Tasdikli bir `pass` ile aynı kapsamda tasdiksiz bir `fail` bulunduğunda `development` iddiayı `review_required` gösterirken `release` onu `supported` gösteriyor ve tanı vermiyordu. Verisi olmayan kalan bir `convergence_study` kaydı da `release` altında dışarıda bırakılıyordu (`SE4015`).
+
 ## Kaynak
 
 Corso ve diğerleri, "A Survey of Algorithms for Black-Box Safety Validation of Cyber-Physical Systems" (arXiv:2005.02979), bölüm 2.3, denklem 3: yanlışlama, güvenlik özelliğini bozan bir yörünge bulma problemidir; bulunan tek yörünge özelliğin sağlanmadığını gösterir. `refutes` kuralının üç değerli biçimi ve destek tablosundaki yeri YKN'nin tasarımıdır.
@@ -52,6 +54,8 @@ Corso ve diğerleri, "A Survey of Algorithms for Black-Box Safety Validation of 
 
 6. **Rust çekirdeği** aynı kuralı uygular (`native/crates/kernel`: `refutes`, `decide`, `explain`). İki uygulama ortak tabloyla karşılaştırılır (`native/tests/parity/scope_cases.json`, `decision_cases.json`).
 
+7. **Güven, desteklemek için istenir.** Kalan kayıt güven düzeyine bakılmadan sayılır; `SE4015` yalnızca geçen kayda uygulanır. Rust çekirdeği `unverified_trust` durumunu zaten yalnızca geçen kanıta veriyordu. Kalan bir kayıt gözden geçirilip geçersiz bulunduysa geri çekilir (`revoked`) ya da yerine yenisi konur (`superseded`); bu olaylar günlükte kalır.
+
 ## Reddedilen seçenekler
 
 - **Kesişen her başarısızlığı `applicable` saymak:** `{5, 50}` noktalarını koşup kalan bir test yalnızca 50'de kalmış olabilir. Hedef `[0, 9]` için bu, çürütme değil belirsizliktir.
@@ -64,6 +68,6 @@ Corso ve diğerleri, "A Survey of Algorithms for Black-Box Safety Validation of 
 
 ## Sonuçlar
 
-- **Davranış değişikliği.** Hedefinin içinde kalan bir kaydı olan iddialar `supported` olmaktan çıkar ve `release` altında `SE4010` ile hata verir. Kapsam yazmayan sözleşme iddialarında yeri yazılmış her güncel `fail` artık sayılır.
+- **Davranış değişikliği.** Hedefinin içinde kalan bir kaydı olan iddialar `supported` olmaktan çıkar ve `release` altında `SE4010` ile hata verir. Geliştiricinin makinesinde kalan bir koşunun kaydı da bu etkiyi yapar. Kapsam yazmayan sözleşme iddialarında yeri yazılmış her güncel `fail` artık sayılır.
 - Yeni bağımlılık ve şema değişikliği yoktur; var olan kayıtlar yeniden üretilmeden yeni kuralla değerlendirilir.
-- Kanıt: `tests/unit/test_refutation.py` (27; `refutes` için durumları tek tek sayan bağımsız bir karşılaştırma dahil), `tests/unit/test_evidence_audit.py` sonundaki altı durum, `native/crates/kernel` birim testi ve ortak tablodaki 48 yeni satır. Denetim testlerinin dördü b19c44a'nın kodunda kalır.
+- Kanıt: `tests/unit/test_refutation.py` (27; `refutes` için durumları tek tek sayan bağımsız bir karşılaştırma dahil), `tests/unit/test_evidence_audit.py` sonundaki on durum, `native/crates/kernel` birim testi ve ortak tablodaki 48 yeni satır. Denetim testlerinin sekizi b19c44a'nın kodunda kalır. `test_what_release_supports_development_supports`, 40 rastgele günlükte `release`in desteklediği her iddiayı `development`ın da desteklediğini denetler.

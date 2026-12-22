@@ -131,6 +131,8 @@ Lean kanıtı için şunlar kaydedilir: teoremin tam nitelikli adı, önerme met
 | `ci_attested` | CI'da tasdik anahtarıyla çalışan pytest eklentisi, ham çıktıdan | HMAC tasdiki denetçinin anahtarıyla doğrulanırsa otomatik kanıt türlerini karşılar |
 | `independently_reviewed` | Üretenden ayrı inceleyici | İnceleme belgesi kayıtla uyuşuyorsa inceleme gerektiren türleri karşılar |
 
+Güven düzeyi destekleyen kayıtta aranır. Kalan bir kayıt düzeyine bakılmadan iddiaya karşı sayılır ([ADR-0022](../decisions/ADR-0022-refuting-failures.md)); `release`, `development`ın işaretlediği bir başarısızlığı kabul etmez.
+
 Kanıt dizini ham çıktıdan kurulur; elle düzenlenebilen bir `pass` dosyasından kurulmaz. Özet içerik özdeşliğini, HMAC kodu kaydın anahtarı tutan bir süreçten geldiğini gösterir; ikisi de matematiksel doğruluğu göstermez. CI çıktıları ve günlükleri süreyle silinebilir; sürüm için gerekli kanıt kararlı adres ve özetle arşivlenir. Yerel saat inceleme tarihinin kanıtı değildir; zaman sıralaması yalnızca güvenilir bir zaman kaynağı varsa iddia edilir. Test verisindeki sahte kanıt açıkça sentetik olarak işaretlenir. Sahte kanıt tehdidi [tehdit modelinde](../architecture/04_threat_model.md) ele alınır.
 
 ### CI tasdiki

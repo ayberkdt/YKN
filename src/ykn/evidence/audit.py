@@ -44,7 +44,8 @@ A ``fail`` is judged by where it lies, not by what it covers (ADR-0022,
 :func:`ykn.evidence.regions.refutes`): a claim is about every case of its target, so a
 failing case inside it is an applicable ``fail`` even though one point covers no interval.
 A failure that may lie in the target (a dimension not stated, a scope that only overlaps)
-is ``unknown`` and keeps the claim from being ``supported``.
+is ``unknown`` and keeps the claim from being ``supported``. Trust is asked only of evidence
+that supports: a failing record counts under ``release`` whoever recorded it.
 
 Integrity findings are errors under both policies: a changed or missing
 artifact file (``SE4001``), a record with an invalid unit (``SE4008``), an
@@ -451,7 +452,10 @@ def _study_check(
     project file and compares it with the stated digest (ADR-0020, external review).
     """
     oracle = evidence.to_dict()["oracle"]["kind"]
-    needed = evidence.kind == "convergence_study" or oracle == "manufactured_universe"
+    # only a pass needs its numbers rechecked: a failing run counts without them (ADR-0022)
+    needed = evidence.outcome == "pass" and (
+        evidence.kind == "convergence_study" or oracle == "manufactured_universe"
+    )
     study = run_study(data) if data is not None else NOT_A_RUN
     if study is NOT_A_RUN or study is None:
         return ("SE4015" if needed else None), None
@@ -899,7 +903,9 @@ def run_audit(
                 and not judged.formal_review
             ):
                 judged.excluded = "alignment_required: missing reviewed claim-to-theorem mapping"
-            if judged.excluded is None and not counts_by_trust:
+            # trust is asked of evidence that supports: a failing run counts against the claim
+            # whoever recorded it (ADR-0022), so release never accepts what development flags
+            if judged.excluded is None and not counts_by_trust and evidence.outcome != "fail":
                 judged.excluded = (
                     f"trust {judged.trust} does not satisfy {evidence.kind} under release"
                 )

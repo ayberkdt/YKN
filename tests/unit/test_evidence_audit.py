@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import random
 import shutil
 import subprocess
 from pathlib import Path
@@ -1052,3 +1053,71 @@ def test_a_failure_of_older_code_still_does_not_count(tmp_path: Path) -> None:
     report = _audit(root, "release")
     assert _support(report) == "supported"
     assert report.diagnostics == []
+
+
+@pytest.mark.parametrize(
+    ("kind", "requirement"),
+    [
+        ("code_test", '{"kind": "code_test"}'),
+        ("equation_to_code_review", '{"kind": "equation_to_code_review"}'),
+    ],
+)
+def test_release_never_accepts_what_development_flags(
+    tmp_path: Path, kind: str, requirement: str
+) -> None:
+    """Trust is asked of support, not of doubt: an unattested failure was hidden by release."""
+    root = _project(tmp_path, _module(requirement=requirement), toml='reviewers = ["alice"]\n')
+    if kind == "code_test":
+        _record(root)
+    else:
+        _record(
+            root,
+            kind=kind,
+            trust="independently_reviewed",
+            reviewer="alice",
+            producer="bob",
+            tag="review report",
+        )
+    assert _support(_audit(root, "release")) == "supported"
+    bad = _record(root, kind=kind, outcome="fail", trust="self_declared", producer="me", tag="bad")
+    for policy, level in (("development", "warning"), ("release", "error")):
+        report = _audit(root, policy)
+        assert _support(report) == "review_required"
+        assert _codes(report) == {"SE4010": level}
+        rows = {r["evidence_id"]: r for c in report.claims for r in c["evidence"]}
+        assert (rows[bad.evidence_id]["counted"], rows[bad.evidence_id]["excluded"]) == (True, None)
+
+
+def test_a_failing_convergence_record_counts_without_study_data(tmp_path: Path) -> None:
+    # under release it was excluded for having no study (SE4015), although it failed
+    root = _project(tmp_path)
+    _record(root)
+    _record(root, kind="convergence_study", outcome="fail", tag="bad")
+    for policy, level in (("development", "warning"), ("release", "error")):
+        report = _audit(root, policy)
+        assert (_support(report), _codes(report)) == ("review_required", {"SE4010": level})
+
+
+def test_what_release_supports_development_supports(tmp_path: Path) -> None:
+    """Property over random logs: the stricter policy never gives the better answer."""
+    rng = random.Random(20261222)
+    seen = set()
+    for case in range(40):
+        folder = tmp_path / str(case)
+        folder.mkdir()
+        root = _project(folder)
+        for number in range(rng.randint(1, 4)):
+            _record(
+                root,
+                kind=rng.choice(["code_test", "code_test", "convergence_study", "benchmark"]),
+                outcome=rng.choice(["pass", "pass", "pass", "fail", "inconclusive"]),
+                trust=rng.choice(["ci_attested", "ci_attested", "self_declared"]),
+                scope=rng.choice([{}, {"n": {"points": [3]}}]),
+                tag=str(number),
+            )
+        development, release = (_support(_audit(root, p)) for p in ("development", "release"))
+        seen.add((development, release))
+        if release == "supported":
+            assert development == "supported", case
+    assert ("supported", "supported") in seen  # both answers occur, so the check is not empty
+    assert ("review_required", "review_required") in seen

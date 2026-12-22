@@ -544,7 +544,8 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * Tabanda `python -m pytest -q` (3.13) çıkış 0 verdi: 2601 geçti, 22 atlandı.
 * Tabanın kodu üzerinde kurulan geçici projede `e = 5`'te kalan kayıt, `[0, 9]` üzerindeki iddiayı iki politikada da `supported` ve tanısız bıraktı. Aynı betik bu değişiklikle `review_required` ve `SE4010` veriyor.
 * Tam takım beş sürümde çıkış 0 verdi: 3.11'de 2669 geçti, 35 atlandı; 3.12, 3.13, 3.14 ve 3.15'te 2682 geçti, 22 atlandı.
-* Yeni denetim testlerinin dördü tabanın `src/` ağacıyla kalıyor.
+* Yeni denetim testlerinin sekizi tabanın `src/` ağacıyla kalıyor.
+* Tabanda tasdikli bir `pass` ile tasdiksiz bir `fail` kaydı `development`ta `review_required`, `release`te `supported` ve tanısız sonuç verdi (B06); artık ikisi de `review_required` ve `SE4010` veriyor.
 * Rust 1.97.0 ile `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` ve `cargo test --workspace --locked` çıkış 0 verdi (29 test). CI 1.91.1 kullanır; bu makineden o sürüm indirilemedi.
 * Yerel wheel ile `native/tests`: 64 geçti, 1 atlandı.
 

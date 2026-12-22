@@ -5,6 +5,7 @@
 ### Güvence iş paketleri (22 Aralık 2026)
 
 - **Davranış değişikliği: hedefin içindeki karşı örnek** ([ADR-0022](decisions/ADR-0022-refuting-failures.md), önerildi). Kalan bir kayıt artık hedefin içinde kaldıysa sayılır; önceden hedefin tamamını örtmesi gerekiyordu. `[0, 9]` üzerindeki bir iddia, `5`'te kalan bir testle `release` altında `supported` kalıyor ve hiçbir tanı verilmiyordu; artık `review_required` ve `SE4010` alıyor. Yeri bilinmeyen başarısızlık da iddiayı desteklenmiş göstermiyor. Kapsam yazmayan sözleşme iddiaları aynı kurala uyuyor. `verification coverage` başarısız kayıtları `failures` alanında kapsamlarıyla listeliyor, `explain` kalan kaydın senaryonun içinde mi dışında mı kaldığını yazıyor. Rust çekirdeği aynı kuralı uyguluyor.
+- **Davranış değişikliği: tasdiksiz başarısızlık** (ADR-0022). `release`, tasdiksiz bir `fail` kaydını yok sayıyordu; `development`ın `review_required` dediği iddia `release` altında `supported` görünüyordu. Güven düzeyi artık yalnızca destekleyen kayıtta aranıyor. Verisi olmayan kalan `convergence_study` kayıtları da sayılıyor.
 
 ### Kapsamlı güvence ve deney tasarımı (21 Aralık 2026)
 
