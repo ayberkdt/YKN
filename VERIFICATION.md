@@ -776,6 +776,14 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Sınıflandırmaların hepsi `trove-classifiers` listesinde var.
 * CI'daki yeni `reference` işi numpy 2.5.5, scipy 1.18.1 ve pytest 8.0.0 ile geçti ([koşu 51188083894](https://github.com/ayberkdt/YKN/actions/runs/51188083894), 6082173). V-128'de atlandığı yazılan karşılaştırmalar artık her itmede koşuyor.
 
+#### V-145 · GitHub görünümü, demo defteri ve Kùzu · `verified in scope`
+
+23 Aralık 2026.
+
+* Depo ana sayfası ve README, oturum açmadan Linux'taki Chrome ile açıldı (b901291). Dört rozet, banner, tablolar ve kod blokları çiziliyor. Banner'ın alt yazısı Segoe UI olmayan sistemde iki yandaki düğümlere 4–10 birim yaklaşıyordu; genişliği `textLength` ile sabitlendi ve üç yazı tipiyle yerelde çizdirilip bakıldı.
+* `examples/demo/walkthrough.ipynb` `nbclient` ile baştan koşturuldu, hatasız bitti ve çıktıları yenilendi. `tests/integration/test_demo.py` README'deki ve defterdeki `verification coverage` çıktısını komutun yazdığıyla karşılaştırır.
+* [github.com/kuzudb/kuzu](https://github.com/kuzudb/kuzu): sayfa deponun sahibi tarafından 10 Ekim 2025'te arşivlendiğini ve salt okunur olduğunu yazıyor.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
@@ -787,12 +795,9 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 | V-02, V-03, V-06 kayıtlarının bibliyografik alanları | Sayfalar okunamadı |
 | [Şablondaki](templates/01_bootstrap.md) CI iş akışı | Şablon olarak çalıştırılmadı. Bu deponun CI'ı aynı eylem sürümlerini 3.11–3.15 ile, derleme işini ve `upload-artifact@v7`'yi kullanıyor |
 | [Kanıt tarifi](templates/04_evidence_ci.md) iş akışı | GitHub'da çalıştırılmadı; iki betiği geçici bir depoda koşturuldu (V-139) |
-| README rozetleri ve GitHub görünümü | Depo gönderildi; sayfa tarayıcıda açılıp bakılmadı |
 | Bellek katmanının faydası | Ölçülmedi. Not çekirdeği, M1 komutları, M2 dizini ile araması ve M3 bağlam paketi yalnızca yedi notluk yapay örnekle ve test verisiyle sınandı; gerçek notla M0 ölçümü yapılmadı |
 | `memory/04_deferred.md` içindeki süre ölçümleri | Özgün paketin referans koduyla tek makinede tek koşu; yinelenmedi, 6 saniyelik aykırı değerin nedeni araştırılmadı |
-| Kùzu deposunun arşiv durumu | Bir alt ajanın getirdiği sayfadan; sayfa doğrudan görülmedi |
 | Özgün bellek paketinin 23 kaynağı | Açılıp okunmadı; `REFERENCES.md` içine alınmadı |
-| `assets/banner.svg` görünümü | Edge ile yerelde çizdirilip bakıldı; GitHub'daki görünüm ve Segoe UI olmayan sistemlerdeki yazı tipi denenmedi |
 | PyPI adının alınabilirliği | 404 yalnızca kayıtlı proje olmadığını gösterir; benzer ad kuralları ve marka denetlenmedi |
 | P7 etki çözümlemesinin yararı | Yalnızca sentetik eklenmiş hata kümesinde ölçüldü (V-101); gerçek proje ve test takımıyla değerlendirme P8'e kaldı |
 | Hata sınırının Python ile eşlemesi | Yineleme V-106'da denetlendi. Python denetleyicisinin sağlamlık ispatı ve gerçek girdilere eşleme bekliyor |

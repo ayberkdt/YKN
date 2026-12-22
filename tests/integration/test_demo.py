@@ -21,6 +21,7 @@ from ykn.cli import ExitCode, main
 DEMO = Path(__file__).resolve().parents[2] / "examples" / "demo"
 SRC = Path(__file__).resolve().parents[2] / "src"
 CLAIM = "quad.rules.trapezoid#error_bound"
+COVERAGE_CELL = 'run("ykn", "verification", "coverage")'
 
 
 def _pytest(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -71,6 +72,22 @@ def test_the_demo_finds_the_one_scenario_its_tests_never_run(
     (step,) = _json(capsys, "verification", "plan")["steps"]
     assert step["action"] == "new_evidence"
     assert step["scope"] == gap["scenario"]
+
+
+def test_the_readme_and_the_notebook_show_what_the_command_prints(
+    demo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _pytest(demo, "--ykn-evidence").returncode == 0
+    capsys.readouterr()
+    assert main(["verification", "coverage"]) == ExitCode.OK
+    printed = capsys.readouterr().out
+    readme = (DEMO / "README.md").read_text(encoding="utf-8")
+    shown = readme.split("```text\n")[1].split("```")[0]
+    assert shown.startswith("quad.rules.trapezoid#error_bound (audit: unsupported)")
+    assert shown in printed
+    notebook = json.loads((DEMO / "walkthrough.ipynb").read_text(encoding="utf-8"))
+    (cell,) = (c for c in notebook["cells"] if "".join(c["source"]) == COVERAGE_CELL)
+    assert "".join(cell["outputs"][0]["text"]).strip() == printed.strip()
 
 
 SEPARATE_TEST = """

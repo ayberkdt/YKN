@@ -37,7 +37,7 @@ Arama düz Python ve SQLite ile hedefin çok altındadır. Yavaş olan yazmadır
 
 ## Hazır araçlar
 
-Bir teknik açıldığında önce hazır bir araç denenir. Seçimden önce bakım durumu denetlenir: özgün pakette gömülü çizge veritabanı adayı olarak anılan Kùzu'nun GitHub deposu, sayfasına göre 10 Ekim 2025'te arşivlenmiştir ve salt okunurdur. Bu bilgi bir alt ajanın getirdiği sayfadan alınmıştır.
+Bir teknik açıldığında önce hazır bir araç denenir. Seçimden önce bakım durumu denetlenir: özgün pakette gömülü çizge veritabanı adayı olarak anılan Kùzu'nun GitHub deposu, sayfasına göre 10 Ekim 2025'te arşivlenmiştir ve salt okunurdur. Sayfa 23 Aralık 2026'da açılıp görüldü (V-145).
 
 ## Özgün paketten alınmayanlar
 

@@ -34,6 +34,9 @@ Without installing, put both source trees on the path: `PYTHONPATH=<YKN>/src:src
 quad.rules.trapezoid#error_bound (audit: unsupported): 4 scenario(s): 3 covered, 1 uncovered; requirement not met at 1
   covered by: tested_points
   V&V level 1 (tested); next: code_verified
+  assurance: 0/8 dimensions met
+  assurance over the target scope, records combined: 0/8 full
+    partial: applicability (SA004)
   UNCOVERED: integrand=exp, n=64  (needs code_test)
 ```
 
