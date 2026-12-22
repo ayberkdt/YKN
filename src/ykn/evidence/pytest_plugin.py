@@ -14,6 +14,12 @@ Enable it with ``-p ykn.evidence.pytest_plugin`` (no installation needed when
           oracle={"kind": "hand_derivation", "revision": "notes-v2"},  # default kind none
       )
 
+  An ``independent_numerical_test`` also states what its oracle shares with the tested
+  code, or the audit does not take it as independent (``SE4017``, ADR-0023)::
+
+      oracle={"kind": "independent_implementation", "revision": "scipy 1.17",
+              "shared_dependencies": ["lapack dpotrf"]}   # [] when they share nothing
+
   A malformed marker is a test error (raised during setup), never a silent
   record.
 

@@ -88,6 +88,8 @@ quantity, not how small it must be, unless noted. Sources and how far each was r
                   (YKN's rule; the ``h^r`` factor is left out of that test because it
                   measures scale, not conditioning). Verified when the credible half-width
                   at ``confidence`` over ``|limit|`` is at most ``error_bound``.
+``diversity``     how often implementations fail on the same input
+                  (:mod:`ykn.evidence.diversity`, ADR-0023).
 
 Pure and standard-library only.
 """
@@ -99,21 +101,27 @@ import math
 import random
 import re
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from statistics import NormalDist
 from typing import Any, Final
 
+from ykn.evidence.diversity import judge_diversity
 from ykn.evidence.studybase import (
     ASSUMPTIONS,
     BISECTIONS,
     MAX_TRIALS,
     Invalid,
+    Judge,
     fraction,
     number,
     validation_uncertainty,
 )
+from ykn.evidence.studybase import count as _count
+from ykn.evidence.studybase import numbers as _numbers
+from ykn.evidence.studybase import rows as _rows
+from ykn.evidence.studybase import text as _text
 
 __all__ = [
     "JUDGES",
@@ -124,8 +132,6 @@ __all__ = [
     "gauss_richardson",
     "misfit",
 ]
-
-Judge = Callable[[Mapping[str, Any]], tuple[list[str], dict[str, Any]]]
 
 #: Evidence kinds of a test that runs the method.
 TEST_KINDS: Final = frozenset({"code_test", "independent_numerical_test", "benchmark"})
@@ -143,38 +149,8 @@ _SHA256: Final = re.compile(r"[0-9a-f]{64}")
 #: Pairwise distance terms one energy-score study may cost (a few seconds of audit time).
 _MAX_WORK: Final = 10**8
 _LENGTH_STEPS: Final = tuple(2.0 ** (k / 2.0) for k in range(-6, 7))
-_TEXT: Final = 200
 #: Significand bits of a binary64 float: results at or below it are binary floats.
 _DOUBLE_BITS: Final = 53
-
-
-def _text(study: Mapping[str, Any], field: str) -> str:
-    found = study.get(field)
-    if not isinstance(found, str) or not 0 < len(found.strip()) <= _TEXT:
-        raise Invalid(f"{field} must be a non-empty text of at most {_TEXT} characters")
-    return found
-
-
-def _rows(study: Mapping[str, Any], field: str, keys: set[str], *, minimum: int = 1) -> list[Any]:
-    found = study.get(field)
-    if not isinstance(found, list) or not minimum <= len(found) <= MAX_TRIALS:
-        raise Invalid(f"{field} must be a list of {minimum} to {MAX_TRIALS} entries")
-    for index, row in enumerate(found):
-        if not isinstance(row, Mapping) or not keys <= set(row):
-            raise Invalid(f"{field}[{index}] must be an object with {', '.join(sorted(keys))}")
-    return found
-
-
-def _numbers(found: Any, name: str, *, minimum: int = 1, most: int = MAX_TRIALS) -> list[float]:
-    if not isinstance(found, list) or not minimum <= len(found) <= most:
-        raise Invalid(f"{name} must be a list of {minimum} to {most} numbers")
-    return [number(value, f"{name}[{index}]") for index, value in enumerate(found)]
-
-
-def _count(value: Any, name: str, *, least: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < least:
-        raise Invalid(f"{name} must be an integer of at least {least}")
-    return value
 
 
 # --- metamorphic relations and invariants ---------------------------------------------------
@@ -1020,8 +996,9 @@ JUDGES: Final[dict[str, Judge]] = {
     "enclosure": _judge_enclosure,
     "validation_set": _judge_validation_set,
     "gauss_richardson": _judge_gauss_richardson,
+    "diversity": judge_diversity,
 }
-#: The study kinds of this module.
+#: The study kinds dispatched from here.
 STUDY_KINDS: Final = tuple(JUDGES)
 
 _ANY: Final = None
@@ -1051,6 +1028,7 @@ FITS: Final[dict[str, tuple[tuple[frozenset[str], frozenset[str] | None], ...]]]
     ),
     "validation_set": ((_MEASURED, frozenset({"experimental"})),),
     "gauss_richardson": ((frozenset({"convergence_study"}), _ANY),),
+    "diversity": ((_NUMERIC, _ANY),),
 }
 
 

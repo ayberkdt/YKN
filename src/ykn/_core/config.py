@@ -25,6 +25,10 @@ key                        type    meaning
 ``static-dependencies``    bool    add the static call closure of each implementation to
                                    the subject revision (default ``false``; P3, experimental;
                                    turning it on makes earlier evidence ``stale``)
+``accepted-common-causes`` [str]   dependencies shared by a method and its oracle that the
+                                   owner accepts (ADR-0023; names, not paths)
+``withdrawn-assumptions``  [str]   shared dependencies or condition ids no longer held: a
+                                   passing record that rests on one does not count (ADR-0023)
 =========================  ======  ==========================================================
 
 An unknown key or a value of the wrong type is a :class:`ConfigError`, so a
@@ -47,6 +51,7 @@ __all__ = [
     "POLICIES",
     "ConfigError",
     "ProjectConfig",
+    "assumption_key",
     "check_relative",
     "load_config",
     "project_path",
@@ -61,7 +66,16 @@ POLICIES: Final = ("development", "release")
 #: Most entries in one list-valued key.
 MAX_LIST: Final = 256
 
-_LIST_KEYS: Final = ("roots", "decorator-modules", "sidecars", "references", "claims", "reviewers")
+_LIST_KEYS: Final = (
+    "roots",
+    "decorator-modules",
+    "sidecars",
+    "references",
+    "claims",
+    "reviewers",
+    "accepted-common-causes",
+    "withdrawn-assumptions",
+)
 _STR_KEYS: Final = ("policy", "public-manifest", "notes", "catalog", "evidence", "runs")
 _BOOL_KEYS: Final = ("static-dependencies",)
 _PATH_KEYS: Final = (
@@ -104,7 +118,17 @@ class ProjectConfig:
     reviewers: tuple[str, ...] = ()
     runs: str | None = None
     static_dependencies: bool = False
+    accepted_common_causes: tuple[str, ...] = ()
+    withdrawn_assumptions: tuple[str, ...] = ()
     warnings: tuple[str, ...] = field(default_factory=tuple)
+
+
+def assumption_key(name: str) -> str:
+    """The form in which two spellings of one assumption are equal (ADR-0023).
+
+    Case and spacing are ignored: ``"LAPACK dpotrf"`` and ``"lapack  dpotrf"`` are one cause.
+    """
+    return " ".join(name.split()).casefold()
 
 
 def check_relative(key: str, text: str) -> str:
@@ -170,6 +194,13 @@ def _validate(
         if not isinstance(table[key], bool):
             raise ConfigError(f"[tool.ykn] {key}: expected true or false")
         values[key.replace("-", "_")] = table[key]
+    held = {assumption_key(n) for n in values.get("accepted_common_causes", ())}
+    both = [n for n in values.get("withdrawn_assumptions", ()) if assumption_key(n) in held]
+    if both or "" in held or "" in map(assumption_key, values.get("withdrawn_assumptions", ())):
+        raise ConfigError(
+            "[tool.ykn] accepted-common-causes, withdrawn-assumptions: names are not blank and "
+            f"no name is in both lists{f' ({both[0]!r})' if both else ''}"
+        )
     return ProjectConfig(root=root, source=source, warnings=tuple(warns), **values)
 
 

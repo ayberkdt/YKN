@@ -148,7 +148,10 @@ Her satır ayrı bir ADR'dir ve sahibin kabulünü bekler. Açıklar b19c44a üz
 
 | Madde | Durum | Kanıt ya da açık koşul |
 |---|---|---|
-| Hedefin içindeki karşı örnek iddiayı çürütür ([ADR-0022](decisions/ADR-0022-refuting-failures.md)) | verified in scope | `tests/unit/test_refutation.py`: `refutes` 600 rastgele kapsam çiftinde bağımsız bir sayımla karşılaştırıldı; Rust çekirdeği aynı tabloyla. Denetim testlerinin dördü b19c44a'da kalıyor |
+| Hedefin içindeki karşı örnek iddiayı çürütür ([ADR-0022](decisions/ADR-0022-refuting-failures.md)) | verified in scope | `tests/unit/test_refutation.py`: `refutes` 600 rastgele kapsam çiftinde bağımsız bir sayımla karşılaştırıldı; Rust çekirdeği aynı tabloyla. Denetim testlerinin sekizi b19c44a'da kalıyor |
+| Oracle bağımsızlığı ve ortak nedenler, `SE4017`, `SE4018` (SA-WP01, [ADR-0023](decisions/ADR-0023-common-causes.md)) | verified in scope | `tests/unit/test_assumptions.py`: NUREG-0492'nin örneği, 400 rastgele formülde alt küme sayımı; denetim testleri `tests/unit/test_evidence_audit.py` |
+| Varsayım bakımı: `verification assumptions`, `withdrawn-assumptions` (SA-WP10, ADR-0023) | verified in scope | `tests/integration/test_assumptions_command.py`. Bağımlılıklar kaydın bildirdikleridir; içe aktarmalar incelenmez |
+| `diversity` çalışması (ADR-0023) | verified in scope | `tests/unit/test_diversity.py`: elle hesap, durum sayımı, benzetim; Knight–Leveson değeri %0,3 farkla |
 
 ## Fazlar
 

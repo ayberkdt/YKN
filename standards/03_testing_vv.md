@@ -55,6 +55,8 @@ def test_linear_covariance_closed_form():
 
 İki kütüphanenin aynı sonucu vermesi, ikisi de aynı arka ucu çağırıyorsa bağımsız doğrulama değildir.
 
+Denetim, `independent_numerical_test` kaydının oracle'ını ve bu listeyi arar (`SE4017`; hiçbir şey paylaşılmıyorsa `[]` yazılır) ve desteği tek başına düşürebilen bağımlılığı bildirir (`SE4018`, [ADR-0023](../decisions/ADR-0023-common-causes.md)). Ayrı geliştirilen iki uygulamanın ne sıklıkla birlikte yanıldığı `diversity` çalışmasıyla ölçülür.
+
 ### SSS-TST-003: Altın veri yalnızca bağımsız gerekçeyle değişir
 
 - MUST: Saklanan beklenen çıktı, testi geçirmek için güncellenmez. Güncelleme, yeni değerin neden doğru olduğunu gösteren bağımsız bir gerekçe ve ikinci bir inceleyici ister.

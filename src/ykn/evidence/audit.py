@@ -28,6 +28,10 @@ a record that needs a verification study has       warning      error; not count
 none (``SE4015``)
 a passing study whose verdict is conditional       warning      error; not counted
 (``SE4016``)
+a passing independent test that does not state     warning      error; not counted
+its independence (``SE4017``)
+support that one shared dependency can take away   warning      error
+(``SE4018``)
 =================================================  ===========  ======================
 
 Verification studies (ADR-0018): a ``convergence_study`` record, or one whose oracle is
@@ -46,6 +50,16 @@ failing case inside it is an applicable ``fail`` even though one point covers no
 A failure that may lie in the target (a dimension not stated, a scope that only overlaps)
 is ``unknown`` and keeps the claim from being ``supported``. Trust is asked only of evidence
 that supports: a failing record counts under ``release`` whoever recorded it.
+
+An ``independent_numerical_test`` says in its name that the oracle is independent of the
+tested code (SSS-TST-002). Its record names an oracle and states what the oracle shares with
+that code, an empty list included; otherwise a ``pass`` is ``SE4017``. A stated dependency is
+a common cause: an error in it is in both, and the test passes. The audit asks which one
+dependency would leave the requirement of a claim unmet if it were wrong
+(:mod:`ykn.evidence.assumptions`, ADR-0023) and reports it as ``SE4018`` unless the project
+accepts it. A reference that the method cites and the oracle names is such a dependency
+whether or not the record states it. A passing record that rests on a name in
+``withdrawn-assumptions`` does not count.
 
 Integrity findings are errors under both policies: a changed or missing
 artifact file (``SE4001``), a record with an invalid unit (``SE4008``), an
@@ -92,18 +106,26 @@ incomplete closure of a claimed method is listed in the notes, never an error.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
 from ykn._core.canonical import digest, loads_strict
-from ykn._core.config import POLICIES, ConfigError, ProjectConfig, project_path
+from ykn._core.config import (
+    POLICIES,
+    ConfigError,
+    ProjectConfig,
+    assumption_key,
+    project_path,
+)
 from ykn._core.diagnostics import Diagnostic, sort_diagnostics
 from ykn._core.errors import EvidenceMismatch, SchemaError
 from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.citations.check import MAX_SIDECAR_BYTES, expand_sidecars
 from ykn.citations.store import load_references, read_json_file
+from ykn.evidence.assumptions import INDEPENDENT_KINDS, Support, rests_on
 from ykn.evidence.attestation import key_from_environ, verify
 from ykn.evidence.order import check_study, encode, fits
 from ykn.evidence.records import Claim, Evidence
@@ -176,6 +198,8 @@ _SEVERITY: Final[Mapping[str, tuple[str | None, str | None]]] = {
     "SE4014": ("error", "error"),
     "SE4015": ("warning", "error"),
     "SE4016": ("warning", "error"),
+    "SE4017": ("warning", "error"),
+    "SE4018": ("warning", "error"),
 }
 
 #: The policy table of architecture/02_sdk_design.md as data: row, codes, development, release.
@@ -202,6 +226,8 @@ POLICY_TABLE: Final = (
     ),
     ("record that needs a verification study without one", ("SE4015",), "warning", "error"),
     ("passing study whose verdict is conditional", ("SE4016",), "warning", "error"),
+    ("independent test that does not state its independence", ("SE4017",), "warning", "error"),
+    ("support that one shared dependency can take away", ("SE4018",), "warning", "error"),
 )
 
 #: Codes that explain why one leaf of a requirement is unmet, most specific first.
@@ -441,6 +467,52 @@ class _Judged:
     formal_review: bool = False
     test_change: str | None = None  # why the test module of a run is not the one that ran
     study: dict[str, Any] | None = None  # the recomputed verdict of its verification study
+    found: tuple[str, ...] = ()  # dependencies the audit found shared, beside the stated ones
+
+
+def _stated(evidence: Evidence) -> tuple[str, ...]:
+    return evidence.oracle.shared_dependencies or ()
+
+
+#: What a reference id can be cut out of the free text of an oracle revision with.
+_REFERENCE: Final = re.compile(r"(?<![A-Za-z0-9-])REF-[A-Z0-9]+(?:-[A-Z0-9]+)*(?![A-Za-z0-9-])")
+
+
+def _same_sources(evidence: Evidence, entry: Mapping[str, Any] | None) -> tuple[str, ...]:
+    """References the oracle names that the method cites too: an error there is in both."""
+    links = entry["spec"].get("citations") if entry is not None else None
+    cited = {
+        link.get("reference_id")
+        for link in (links if isinstance(links, list) else [])
+        if isinstance(link, Mapping)
+    }
+    named = set(_REFERENCE.findall(evidence.oracle.revision or ""))
+    stated = {assumption_key(name) for name in _stated(evidence)}
+    return tuple(sorted(r for r in named & cited if assumption_key(r) not in stated))
+
+
+def _condition_ids(entry: Mapping[str, Any] | None) -> list[str] | None:
+    """The ids of a method's conditions, or ``None`` when it does not state them."""
+    declared = entry["spec"].get("conditions") if entry is not None else None
+    if not isinstance(declared, list):
+        return None
+    return sorted(
+        c["id"] for c in declared if isinstance(c, Mapping) and isinstance(c.get("id"), str)
+    )
+
+
+def _undeclared(evidence: Evidence) -> str | None:
+    """Why a passing independent test does not show its independence, or ``None`` (SSS-TST-002)."""
+    if evidence.kind not in INDEPENDENT_KINDS or evidence.outcome != "pass":
+        return None
+    if evidence.oracle.kind == "none":
+        return "it names no oracle (oracle kind none)"
+    if evidence.oracle.shared_dependencies is None:
+        return (
+            "it does not say what the oracle shares with the tested code "
+            "(oracle shared_dependencies; [] states that it shares nothing)"
+        )
+    return None
 
 
 def _study_check(
@@ -814,6 +886,21 @@ def run_audit(
                 judged.excluded, judged.code = f"study: {why}", study_code
             where = judged.path
             _report(found, chosen, study_code, where, evidence.claim_id, f"{evidence_id}: {why}")
+        silent = None if state.status in ("revoked", "superseded") else _undeclared(evidence)
+        if silent is not None:
+            if chosen == "release" and judged.excluded is None:
+                judged.excluded, judged.code = f"independence: {silent}", "SE4017"
+            _report(
+                found,
+                chosen,
+                "SE4017",
+                judged.path,
+                evidence.claim_id,
+                f"{evidence_id}: recorded as {evidence.kind}, but {silent}",
+            )
+        judged.found = _same_sources(
+            evidence, methods.get(claims[evidence.claim_id].claim.method_id)
+        )
         if evidence.trust == "ci_attested":
             unverified = verify(evidence.to_dict(), attestation_key)
             if unverified is not None:
@@ -848,6 +935,16 @@ def run_audit(
         elif state.status == "superseded":
             judged.excluded = "superseded by " + ", ".join(sorted(state.superseded_by))
 
+    # One spelling per shared dependency, so the same cause has the same name in every claim.
+    spelling: dict[str, str] = {}
+    for judged in (j for listed in by_claim.values() for j in listed):
+        for name in (*_stated(judged.evidence), *judged.found):
+            key = assumption_key(name)
+            spelling[key] = min(spelling.get(key, name), name)
+    accepted = {assumption_key(n): n for n in config.accepted_common_causes}
+    withdrawn = {assumption_key(n): n for n in config.withdrawn_assumptions}
+    seen_names = set(spelling)
+
     # Claims, one by one.
     claim_rows: list[dict[str, Any]] = []
     calls = static_index(config, inputs)
@@ -863,7 +960,12 @@ def run_audit(
         source = claims[claim_id]
         claim = source.claim
         current = revisions.get(claim.method_id)
+        conditions = _condition_ids(methods.get(claim.method_id))
+        condition_keys = {assumption_key(c) for c in conditions or ()}
+        seen_names |= condition_keys
         items: list[dict[str, Any]] = []
+        supports: list[Support] = []
+        backed_by: dict[str, list[str]] = {}
         rows: list[dict[str, Any]] = []
         for judged in by_claim.get(claim_id, []):
             evidence = judged.evidence
@@ -909,7 +1011,15 @@ def run_audit(
                 judged.excluded = (
                     f"trust {judged.trust} does not satisfy {evidence.kind} under release"
                 )
+            shared = {assumption_key(n) for n in (*_stated(evidence), *judged.found)}
+            gone = sorted((shared | condition_keys) & withdrawn.keys())
+            if judged.excluded is None and gone and evidence.outcome == "pass":
+                judged.excluded = f"rests on the withdrawn assumption {withdrawn[gone[0]]!r}"
             if judged.excluded is None:
+                if evidence.outcome == "pass" and judged.applicability == "applicable":
+                    supports.append((evidence.kind, frozenset(spelling[k] for k in shared)))
+                    for k in shared:
+                        backed_by.setdefault(spelling[k], []).append(evidence.evidence_id)
                 items.append(
                     {
                         "kind": evidence.kind,
@@ -936,6 +1046,12 @@ def run_audit(
                     "counted": judged.excluded is None,
                     "excluded": judged.excluded,
                     "oracle_kind": evidence.to_dict()["oracle"]["kind"],
+                    # what the oracle shares with the tested code (ADR-0023): stated by the
+                    # record (null: it says nothing), and found by the audit
+                    "shared_dependencies": None
+                    if evidence.oracle.shared_dependencies is None
+                    else sorted(evidence.oracle.shared_dependencies),
+                    "found_dependencies": list(judged.found),
                     "study": judged.study,
                 }
             )
@@ -948,6 +1064,23 @@ def run_audit(
             _report(found, chosen, "SE4004", where, claim_id, "; ".join(reasons))
         if support == "review_required":
             _report(found, chosen, "SE4010", where, claim_id, "; ".join(reasons))
+        basis = rests_on(
+            claim.requirement,
+            supports,
+            conditions=conditions,
+            accepted={spelling[k] for k in accepted if k in spelling},
+        )
+        for name in basis["unaccepted"]:
+            _report(
+                found,
+                chosen,
+                "SE4018",
+                where,
+                claim_id,
+                f"the tested code and the oracle share {name!r}, and no counted record would "
+                f"show an error in it ({', '.join(sorted(backed_by[name]))}); add a record whose "
+                "oracle does not use it, or accept it in [tool.ykn] accepted-common-causes",
+            )
         if support in ("unsupported", "contradicted"):
             for kind in unmet_kinds:
                 same = [j for j in by_claim.get(claim_id, []) if j.evidence.kind == kind]
@@ -1009,6 +1142,7 @@ def run_audit(
                 "subject_revision": current,
                 "scope": claim.to_dict()["scope"],
                 "requirement": claim.to_dict()["requirement"],
+                "rests_on": basis,
                 "evidence": rows,
             }
         )
@@ -1017,17 +1151,7 @@ def run_audit(
     method_rows: list[dict[str, Any]] = []
     support_of = {row["claim_id"]: row["support"] for row in claim_rows}
     for method_id, entry in sorted(methods.items()):
-        spec = entry["spec"]
-        conditions = spec.get("conditions")
-        unknown = (
-            sorted(
-                str(c["id"])
-                for c in conditions
-                if isinstance(c, dict) and isinstance(c.get("id"), str)
-            )
-            if isinstance(conditions, list)
-            else None
-        )
+        unknown = _condition_ids(entry)
         own = sorted(cid for cid in support_of if cid.partition("#")[0] == method_id)
         all_supported = bool(own) and all(support_of[c] == "supported" for c in own)
         method_rows.append(
@@ -1038,6 +1162,10 @@ def run_audit(
                 "supported": all_supported and unknown == [],
             }
         )
+    for key, name in sorted({**accepted, **withdrawn}.items()):
+        if key not in seen_names:
+            table = "accepted-common-causes" if key in accepted else "withdrawn-assumptions"
+            notes.append(f"[tool.ykn] {table}: {name!r} names nothing a record or claim rests on")
     if any(m["conditions_unknown"] for m in method_rows):
         notes.append(
             "the audit evaluates no condition (it has no input data): a method with conditions "

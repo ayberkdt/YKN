@@ -24,9 +24,11 @@ from ykn._core.canonical import evidence_id
 from ykn._core.config import load_config
 from ykn._core.errors import SchemaError
 from ykn.catalog.build import build_catalog, collect_inputs
+from ykn.evidence.assumptions import without
 from ykn.evidence.attestation import ENV_KEY, ENV_KEY_ID, AttestationKey
 from ykn.evidence.attestation import sign as attest
 from ykn.evidence.audit import POLICY_TABLE, REVIEW_SCHEMA, AuditReport, run_audit, severity
+from ykn.evidence.coverage import claim_coverage, coverage, plan
 from ykn.evidence.records import Evidence, content_id
 from ykn.evidence.runs import ARTIFACT_SCHEMA
 from ykn.evidence.store import EvidenceLog
@@ -231,7 +233,7 @@ def test_a_ci_pass_supports_the_claim_under_both_policies(tmp_path: Path) -> Non
         ]
         body = report.to_dict()
         assert body["summary"]["support"] == {"supported": 1}
-        assert len(body["policy_table"]) == len(POLICY_TABLE) == 12  # SE4016 (ADR-0021)
+        assert len(body["policy_table"]) == len(POLICY_TABLE) == 14  # SE4018 (ADR-0023)
 
 
 def test_severity_table() -> None:
@@ -1121,3 +1123,156 @@ def test_what_release_supports_development_supports(tmp_path: Path) -> None:
             assert development == "supported", case
     assert ("supported", "supported") in seen  # both answers occur, so the check is not empty
     assert ("review_required", "review_required") in seen
+
+
+# --- what the support rests on (ADR-0023) --------------------------------------------------------
+
+INDEPENDENT = '{"kind": "independent_numerical_test"}'
+
+
+def _independent(root: Path, *, tag: str = "", **oracle: Any) -> str:
+    stated = {"kind": "independent_implementation", "revision": "scipy 1.17", **oracle}
+    record = _record(root, kind="independent_numerical_test", oracle=stated, tag=tag)
+    return record.evidence_id
+
+
+@pytest.mark.parametrize(
+    ("oracle", "words"),
+    [
+        ({"kind": "none", "revision": None}, "names no oracle"),
+        ({"kind": "none", "revision": None, "shared_dependencies": []}, "names no oracle"),
+        ({}, "does not say what the oracle shares"),
+    ],
+)
+def test_an_independent_test_states_its_independence(
+    tmp_path: Path, oracle: dict[str, Any], words: str
+) -> None:
+    root = _project(tmp_path, _module(requirement=INDEPENDENT))
+    _independent(root, **oracle)
+    development, release = _audit(root, "development"), _audit(root, "release")
+    assert (_support(development), _codes(development)) == ("supported", {"SE4017": "warning"})
+    assert (_support(release), _codes(release)) == (
+        "unsupported",
+        {"SE4017": "error", "SE4005": "error"},
+    )
+    assert words in next(d.message for d in release.diagnostics if d.code == "SE4017")
+
+
+def test_an_oracle_that_shares_nothing_supports_the_claim(tmp_path: Path) -> None:
+    root = _project(tmp_path, _module(requirement=INDEPENDENT))
+    _independent(root, shared_dependencies=[])
+    for policy in ("development", "release"):
+        report = _audit(root, policy)
+        assert (_support(report), _codes(report)) == ("supported", {})
+        basis = report.claims[0]["rests_on"]
+        assert (basis["environments"], basis["cut_sets"]) == ([[]], [])
+
+
+def test_a_shared_dependency_is_reported_until_another_oracle_or_the_owner_clears_it(
+    tmp_path: Path,
+) -> None:
+    root = _project(tmp_path, _module(requirement=INDEPENDENT))
+    shared = _independent(root, shared_dependencies=["LAPACK dpotrf"])
+    for policy, level in (("development", "warning"), ("release", "error")):
+        report = _audit(root, policy)
+        assert (_support(report), _codes(report)) == ("supported", {"SE4018": level})
+        message = report.diagnostics[0].message
+        assert "'LAPACK dpotrf'" in message
+        assert shared in message
+        row = report.claims[0]["evidence"][0]
+        assert row["shared_dependencies"] == ["LAPACK dpotrf"]
+    (found,) = coverage(report.claims)["claims"]
+    assert {
+        "claim_id": CLAIM,
+        "action": "separate_oracle",
+        "dependencies": ["LAPACK dpotrf"],
+    } in plan({"claims": [found]})
+    # the owner accepts it, in another spelling
+    toml = root / "pyproject.toml"
+    plain = toml.read_text(encoding="utf-8")
+    toml.write_text(plain + 'accepted-common-causes = ["lapack  DPOTRF"]\n', encoding="utf-8")
+    report = _audit(root, "release")
+    assert _codes(report) == {}
+    assert report.claims[0]["rests_on"]["accepted"] == ["LAPACK dpotrf"]
+    # or a second record whose oracle does not use it
+    toml.write_text(plain, encoding="utf-8")
+    _independent(root, tag="hand", kind="hand_derivation", shared_dependencies=[])
+    report = _audit(root, "release")
+    assert _codes(report) == {}
+    assert report.claims[0]["rests_on"]["single_points"] == []
+
+
+def test_two_oracles_with_one_cause_are_one_point_of_failure(tmp_path: Path) -> None:
+    root = _project(tmp_path, _module(requirement=INDEPENDENT))
+    _independent(root, tag="scipy", shared_dependencies=["openblas", "lapack"])
+    _independent(root, tag="matlab", revision="R2026b", shared_dependencies=["mkl", "LAPACK"])
+    basis = _audit(root, "release").claims[0]["rests_on"]
+    assert basis["single_points"] == ["LAPACK"]  # one name for two spellings
+    assert basis["cut_sets"] == [["LAPACK"], ["mkl", "openblas"]]
+
+
+def test_the_audit_finds_a_source_the_method_and_the_oracle_share(tmp_path: Path) -> None:
+    # the method cites REF-A
+    for number, (revision, stated, found) in enumerate(
+        [
+            ("derived again from REF-A, eq. 4", [], ["REF-A"]),
+            ("derived again from REF-A, eq. 4", ["REF-A"], []),  # stated: nothing to add
+            ("REF-A-2 and REF-B", [], []),  # other references
+        ]
+    ):
+        folder = tmp_path / str(number)
+        folder.mkdir()
+        root = _project(folder, _module(requirement=INDEPENDENT))
+        _independent(root, kind="hand_derivation", revision=revision, shared_dependencies=stated)
+        report = _audit(root, "release")
+        row = report.claims[0]["evidence"][0]
+        assert (row["shared_dependencies"], row["found_dependencies"]) == (stated, found)
+        assert _codes(report) == ({"SE4018": "error"} if "REF-A" in stated + found else {})
+
+
+def test_a_withdrawn_assumption_takes_its_records_with_it(tmp_path: Path) -> None:
+    root = _project(tmp_path, _module(requirement=INDEPENDENT))
+    lost = _independent(root, tag="scipy", shared_dependencies=["lapack"])
+    toml = root / "pyproject.toml"
+    plain = toml.read_text(encoding="utf-8")
+    toml.write_text(plain + 'withdrawn-assumptions = ["LAPACK", "lapak"]\n', encoding="utf-8")
+    report = _audit(root, "development")
+    assert (_support(report), _codes(report)) == ("unsupported", {"SE4005": "warning"})
+    (row,) = [r for r in report.claims[0]["evidence"] if r["evidence_id"] == lost]
+    assert row["excluded"] == "rests on the withdrawn assumption 'LAPACK'"
+    # a name nothing rests on is a typo until shown otherwise
+    assert any("'lapak' names nothing" in note for note in report.notes)
+    # a failure still counts: doubt needs no assumption
+    _record(
+        root,
+        kind="independent_numerical_test",
+        outcome="fail",
+        tag="bad",
+        oracle={
+            "kind": "independent_implementation",
+            "revision": "x",
+            "shared_dependencies": ["lapack"],
+        },
+    )
+    assert _support(_audit(root, "development")) == "contradicted"
+
+
+def test_what_is_left_without_an_assumption(tmp_path: Path) -> None:
+    root = _project(tmp_path, _module(requirement=INDEPENDENT))
+    scipy = _independent(root, tag="scipy", shared_dependencies=["lapack"])
+    (claim,) = _audit(root, "release").claims
+    answer = without(claim, ["LAPACK"])
+    assert (answer["met"], answer["holds"], answer["lost"]) == (True, False, [scipy])
+    assert answer["unmet"] == ["independent_numerical_test"]
+    _independent(root, tag="hand", kind="hand_derivation", shared_dependencies=[])
+    (claim,) = _audit(root, "release").claims
+    answer = without(claim, ["lapack"])
+    assert (answer["holds"], answer["lost"]) == (True, [scipy])
+
+
+def test_the_report_carries_the_basis_through_coverage(tmp_path: Path) -> None:
+    root = _project(tmp_path, _module(requirement=INDEPENDENT))
+    _independent(root, shared_dependencies=["lapack"])
+    (claim,) = _audit(root, "release").claims
+    assert claim_coverage(claim)["rests_on"] == claim["rests_on"]
+    json.dumps(claim)  # the report is JSON

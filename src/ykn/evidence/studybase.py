@@ -1,14 +1,14 @@
-"""Reading the numbers of a verification study, and two binomial helpers.
+"""Reading the fields of a verification study, and binomial helpers.
 
-Shared by :mod:`ykn.evidence.order` and :mod:`ykn.evidence.reliability`, which judge
-studies (ADR-0018, ADR-0019, ADR-0020). Pure and standard-library only.
+Shared by the modules that judge studies (ADR-0018, ADR-0019, ADR-0020, ADR-0023). Pure and
+standard-library only.
 """
 
 from __future__ import annotations
 
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any, Final
 
 __all__ = [
@@ -17,17 +17,28 @@ __all__ = [
     "MAX_TRIALS",
     "VALIDATION_PAIRS",
     "Invalid",
+    "Judge",
     "binomial_tail",
+    "binomial_upper",
+    "count",
     "fraction",
     "number",
+    "numbers",
+    "rows",
     "solve",
+    "text",
     "validation_uncertainty",
 ]
+
+#: Judges one study: the reasons it is not verified, and the computed values.
+Judge = Callable[[Mapping[str, Any]], tuple[list[str], dict[str, Any]]]
 
 #: Longest list a study may hold.
 MAX_TRIALS: Final = 10_000
 #: Bisection steps: 2^-64 is below double precision on [0, 1].
 BISECTIONS: Final = 64
+#: Longest text of one study field.
+_TEXT: Final = 200
 _DECIMAL: Final = re.compile(r"-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?|-?inf|nan")
 
 
@@ -129,6 +140,39 @@ def number(value: Any, name: str, *, positive: bool = False) -> float:
     return found
 
 
+def text(study: Mapping[str, Any], field: str) -> str:
+    """The field as a non-empty text of at most 200 characters."""
+    found = study.get(field)
+    if not isinstance(found, str) or not 0 < len(found.strip()) <= _TEXT:
+        raise Invalid(f"{field} must be a non-empty text of at most {_TEXT} characters")
+    return found
+
+
+def rows(study: Mapping[str, Any], field: str, keys: set[str], *, minimum: int = 1) -> list[Any]:
+    """The field as a list of objects that all have ``keys``."""
+    found = study.get(field)
+    if not isinstance(found, list) or not minimum <= len(found) <= MAX_TRIALS:
+        raise Invalid(f"{field} must be a list of {minimum} to {MAX_TRIALS} entries")
+    for index, row in enumerate(found):
+        if not isinstance(row, Mapping) or not keys <= set(row):
+            raise Invalid(f"{field}[{index}] must be an object with {', '.join(sorted(keys))}")
+    return found
+
+
+def numbers(found: Any, name: str, *, minimum: int = 1, most: int = MAX_TRIALS) -> list[float]:
+    """``found`` as a list of finite numbers."""
+    if not isinstance(found, list) or not minimum <= len(found) <= most:
+        raise Invalid(f"{name} must be a list of {minimum} to {most} numbers")
+    return [number(value, f"{name}[{index}]") for index, value in enumerate(found)]
+
+
+def count(value: Any, name: str, *, least: int) -> int:
+    """``value`` as an integer of at least ``least``."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < least:
+        raise Invalid(f"{name} must be an integer of at least {least}")
+    return value
+
+
 def fraction(value: Any, name: str) -> float:
     found = number(value, name)
     if not 0.0 < found < 1.0:
@@ -168,3 +212,19 @@ def solve(function: Any, target: float) -> float:
         else:
             high = middle
     return (low + high) / 2.0
+
+
+def binomial_upper(successes: int, trials: int, confidence: float) -> float:
+    """The exact one-sided upper bound of a binomial rate (Clopper and Pearson).
+
+    The rate above which at most ``successes`` events in ``trials`` independent trials would
+    be seen with probability below ``1 - confidence``. Without any event it is
+    ``1 - (1 - confidence)^(1/trials)``.
+    """
+    if trials < 1 or not 0 <= successes <= trials:
+        raise Invalid("successes must lie between 0 and the number of trials (at least 1)")
+    if successes == trials:
+        return 1.0
+    if successes == 0:
+        return -math.expm1(math.log1p(-confidence) / trials)
+    return solve(lambda r: 1.0 - binomial_tail(successes, trials, r, upper=False), confidence)

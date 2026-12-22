@@ -139,7 +139,14 @@ from typing import Any, Final, TextIO
 
 from ykn import __version__
 from ykn._core.canonical import loads_strict
-from ykn._core.config import POLICIES, ConfigError, ProjectConfig, load_config, project_path
+from ykn._core.config import (
+    POLICIES,
+    ConfigError,
+    ProjectConfig,
+    assumption_key,
+    load_config,
+    project_path,
+)
 from ykn._core.diagnostics import Diagnostic
 from ykn._core.enums import Check
 from ykn._core.errors import SchemaError, StaleCatalog
@@ -187,6 +194,7 @@ from ykn.citations.check import CitationReport, check_citations, report_dict
 from ykn.citations.shim import classify_copy
 from ykn.citations.store import json_depth, load_references
 from ykn.citations.verify import DEFAULT_MAX_AGE_DAYS, Transport, verify_references
+from ykn.evidence.assumptions import without
 from ykn.evidence.audit import AuditIncomplete, run_audit
 from ykn.evidence.coverage import (
     ASSURANCE_DIMENSIONS,
@@ -1270,12 +1278,70 @@ def _cmd_verification_plan(args: argparse.Namespace) -> _Reply:
         elif step["action"] == "raise_level":
             lines.append(f"     level {step['level']} ({step['name']}) -> {step['next']}:")
             lines.append(f"     {step['hint']}")
+        elif step["action"] == "separate_oracle":
+            lines.append(f"     compare with an oracle that does not use {step['dependencies'][0]}")
+            lines.extend(f"     nor {name}" for name in step["dependencies"][1:])
         else:
             lines.append(f"     {', '.join(step['kinds'])}")
     if len(steps) > limit:
         lines.append(f"  ... {len(steps) - limit} more (--json lists all)")
     lines.append("a step says what evidence would close a gap, not that it would pass")
     payload = {"command": "verification plan", "audit_errors": errors, "steps": steps}
+    return _Reply(ExitCode.OK, payload, lines, warnings)
+
+
+def _cmd_verification_assumptions(args: argparse.Namespace) -> _Reply:
+    claims, errors, warnings = _audit_claims(args)
+    asked = list(dict.fromkeys(args.without or ()))
+    known = {
+        assumption_key(name)
+        for claim in claims
+        for name in (
+            *(claim["rests_on"]["conditions"] or ()),
+            *claim["rests_on"]["shared_dependencies"],
+        )
+    }
+    for name in asked:
+        if assumption_key(name) not in known:
+            raise _CommandError(f"no claim rests on {name!r}", kind="unknown_assumption")
+    payload: dict[str, Any] = {"command": "verification assumptions", "audit_errors": errors}
+    lines: list[str] = []
+    if asked:
+        answers = [without(claim, asked) for claim in claims]
+        lost = [a for a in answers if a["met"] and not a["holds"]]
+        lines.append(f"without {', '.join(asked)}: {len(lost)} claim(s) lose their support")
+        for answer in lost:
+            lines.append(f"  LOST: {answer['claim_id']} (needs {', '.join(answer['unmet'])})")
+        weaker = [a for a in answers if a["holds"] and a["lost"]]
+        lines.extend(f"  weaker: {a['claim_id']} (loses {', '.join(a['lost'])})" for a in weaker)
+        payload.update(without=asked, answers=answers)
+    for claim in [] if asked else claims:
+        basis = claim["rests_on"]
+        lines.append(f"{claim['claim_id']} (audit: {claim['support']})")
+        conditions = basis["conditions"]
+        if conditions is None:
+            lines.append("  conditions: not stated by the method")
+        elif conditions:
+            lines.append(f"  conditions: {', '.join(conditions)}")
+        for name in basis["shared_dependencies"]:
+            notes = []
+            if name in basis["accepted"]:
+                notes.append("accepted")
+            if name in basis["single_points"]:
+                notes.append("an error in it would show in no record")
+            lines.append(f"  shared with the oracle: {name}" + "".join(f"; {n}" for n in notes))
+        for together in basis["cut_sets"]:
+            if len(together) > 1:
+                lines.append(f"  no record would show errors in all of: {', '.join(together)}")
+        if basis["truncated"]:
+            lines.append("  more sets than are listed (--json gives those kept)")
+        if not basis["shared_dependencies"]:
+            lines.append("  no shared dependency is stated")
+    if not asked:
+        payload["claims"] = [
+            {k: claim[k] for k in ("claim_id", "method_id", "support", "rests_on")}
+            for claim in claims
+        ]
     return _Reply(ExitCode.OK, payload, lines, warnings)
 
 
@@ -1431,6 +1497,8 @@ def _cmd_verification_coverage(args: argparse.Namespace) -> _Reply:
         )
         if forms:
             lines.append(f"  covered by: {', '.join(forms)}")
+        for name in (claim.get("rests_on") or {}).get("unaccepted") or ():
+            lines.append(f"  no record would show an error in {name} (shared with the oracle)")
         vv = claim["vv"]
         lines.append(
             f"  V&V level {vv['level']} ({vv['name']})"
@@ -2918,6 +2986,11 @@ def build_parser() -> argparse.ArgumentParser:
             "methods, claims, scenarios and records with typed edges",
             _cmd_verification_graph,
         ),
+        (
+            "assumptions",
+            "what each claim's support rests on, and what is left without an assumption",
+            _cmd_verification_assumptions,
+        ),
     ):
         sub = actions.add_parser(name, help=help_text, description=help_text)
         config_option(sub)
@@ -2944,6 +3017,13 @@ def build_parser() -> argparse.ArgumentParser:
             )
         if name == "graph":
             sub.add_argument("--dot", action="store_true", help="print Graphviz DOT")
+        if name == "assumptions":
+            sub.add_argument(
+                "--without",
+                action="append",
+                metavar="NAME",
+                help="a shared dependency or a condition id that no longer holds (repeatable)",
+            )
         if name == "coverage":
             sub.add_argument("--all", action="store_true", help="also list covered scenarios")
         plain(sub, f"verification {name}", handler)

@@ -349,6 +349,42 @@
       "read": "bölüm 2.3 ve 3.2–3.4, metin çıkarma aracının aktarımından",
       "bytes": null,
       "sha256": null
+    },
+    {
+      "key": "nureg-0492-1981",
+      "file": "pdf/nureg-0492-1981.pdf",
+      "title": "Fault Tree Handbook",
+      "authors": "W. E. Vesely, F. F. Goldberg, N. H. Roberts, D. F. Haasl",
+      "url": "https://www.nrc.gov/docs/ML1007/ML100780465.pdf",
+      "id": "NUREG-0492",
+      "used_in": "ADR-0023 (kesme kümeleri, ortak neden)",
+      "read": "bölüm VII-4 (s. VII-15, VII-16, VII-19) ve s. IX-8, metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "key": "knight-leveson-1986",
+      "file": "pdf/knight-leveson-1986.pdf",
+      "title": "An Experimental Evaluation of the Assumption of Independence in Multiversion Programming",
+      "authors": "J. C. Knight, N. G. Leveson",
+      "url": null,
+      "id": "IEEE Trans. Software Eng. SE-12(1), 1986 (MIT DSpace kopyası; adresi kaydedilmedi)",
+      "used_in": "ADR-0023 (diversity çalışması)",
+      "read": "Tablo 1–2, olasılık modeli ve test istatistiği, metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "key": "kim-2025-correlated-errors",
+      "file": "pdf/kim-2025-correlated-errors.pdf",
+      "title": "Correlated Errors in Large Language Models",
+      "authors": "E. Kim, A. Garg, K. Peng, N. Garg",
+      "url": "https://arxiv.org/pdf/2506.07962",
+      "id": "arXiv:2506.07962",
+      "used_in": "ADR-0023 (aynı modelin iki örneği)",
+      "read": "metnin ilk 100 bin karakteri, metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
     }
   ]
 }

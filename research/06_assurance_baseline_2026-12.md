@@ -39,7 +39,7 @@ Durum sözcükleri paketin istediği beşlidir: `not started`, `implemented`, `t
 |---|---|---|---|
 | SA-WP00 | Kapsamlı güvence, yanlış yeşilin önlenmesi | `tested in scope` ([ADR-0021](../decisions/ADR-0021-scoped-assurance.md), önerildi) | Kapsam denetimi, senaryo kapsaması, v1 profili |
 | — | Hedefin içindeki karşı örnek (SA-WP01 taban incelemesinde bulundu) | `tested in scope` ([ADR-0022](../decisions/ADR-0022-refuting-failures.md), önerildi) | Kapsam cebiri, `meets` |
-| SA-WP01 | Oracle kaynağı ve ortak hata riski | `not started` | `oracle_kind`, `effective_trust`, `SE4009`, `SE4013` |
+| SA-WP01 | Oracle kaynağı ve ortak hata riski | `tested in scope` ([ADR-0023](../decisions/ADR-0023-common-causes.md), önerildi) | `oracle_kind`, `effective_trust`, `SE4009`, `SE4013` |
 | SA-WP02 | Bileşimsel varsay–güvence | `not started` | Kapsam ve koşul çözücü ([ADR-0013](../decisions/ADR-0013-condition-solver.md)) |
 | SA-WP03 | Yanlışlama koşucusu | `not started` | Mutasyon yeterliliği ([ADR-0016](../decisions/ADR-0016-mutation-adequacy.md)) |
 | SA-WP04 | İspat taşıyan hesap | `not started` | `formal/` (Lean), `enclosure` sertifika özeti |
@@ -48,7 +48,7 @@ Durum sözcükleri paketin istediği beşlidir: `not started`, `implemented`, `t
 | SA-WP07 | Güvence vakası motoru | `not started` | Dışa aktarma (P5) |
 | SA-WP08 | Kanıt tedarik zinciri | `not started` | HMAC tasdiki (`SE4012`) |
 | SA-WP09 | Sürekli geçerleme | `not started` | `current_validation` boyutu; izleme yapmaz |
-| SA-WP10 | Varsayım bakımı | `not started` | Yeniden doğrulama (P7), bayat kayıt |
+| SA-WP10 | Varsayım bakımı | `tested in scope` ([ADR-0023](../decisions/ADR-0023-common-causes.md), önerildi) | Yeniden doğrulama (P7), bayat kayıt |
 
 ## SA-WP00'ın kapsamı
 

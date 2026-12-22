@@ -31,7 +31,7 @@ Bu adlar öneridir; paket adı geçicidir ([ADR-0001](../decisions/ADR-0001-name
 
 Proje ayarları `pyproject.toml` içindedir; ayrı bir yapılandırma dosyası yoktur.
 
-Pakette tablo adı `[tool.ykn]`dir (ADR-0007); `[tool.scievidence]` okunmaz, yalnızca uyarı verir. Bilinmeyen anahtar ve yanlış tür kullanım hatasıdır, bütün yollar proje dizinine görelidir ve dışına çıkamaz. YKN not deposu için `notes`, kod kataloğunun yolu için `catalog` anahtarını (P2; varsayılan `.science/catalog.json`), koşu dizini için `runs` anahtarını (P4; varsayılan `.science/runs`) ve konu sürümüne durağan çağrı kapanışını ekleyen `static-dependencies` mantıksal anahtarını (deneysel, varsayılan `false`; [kanıt modeli](../provenance/04_evidence.md)) ekler (`src/ykn/_core/config.py`).
+Pakette tablo adı `[tool.ykn]`dir (ADR-0007); `[tool.scievidence]` okunmaz, yalnızca uyarı verir. Bilinmeyen anahtar ve yanlış tür kullanım hatasıdır, bütün yollar proje dizinine görelidir ve dışına çıkamaz. YKN not deposu için `notes`, kod kataloğunun yolu için `catalog` anahtarını (P2; varsayılan `.science/catalog.json`), koşu dizini için `runs` anahtarını (P4; varsayılan `.science/runs`) ve konu sürümüne durağan çağrı kapanışını ekleyen `static-dependencies` mantıksal anahtarını (deneysel, varsayılan `false`; [kanıt modeli](../provenance/04_evidence.md)) ekler (`src/ykn/_core/config.py`). `accepted-common-causes` ve `withdrawn-assumptions` yol değil ad listesidir: ilki yöntem ile oracle'ın paylaştığı ve sahibin kabul ettiği bağımlılıkları, ikincisi artık dayanılmayan bağımlılık ve koşulları yazar ([ADR-0023](../decisions/ADR-0023-common-causes.md)). Bir ad iki listede birden bulunamaz.
 
 ```toml
 [tool.scievidence]
@@ -97,6 +97,8 @@ Ajan bütünleştirmesi bu CLI ile başlar. MCP sunucusu, CLI kararlı olduktan 
 | İnceleme belgesi olmayan ya da uyuşmayan `independently_reviewed` kanıt (`SE4013`) | Uyarı | Hata; kayıt `self_declared` sayılır |
 | Doğrulama çalışması gerektirip koşu dosyasında çalışma verisi olmayan kayıt (`SE4015`, [ADR-0018](../decisions/ADR-0018-order-verification.md)) | Uyarı | Hata; kayıt sayılmaz |
 | Geçen ama çalışma hükmü `conditional` olan kayıt: bağımsızlık ya da ilişki beyanı yok (`SE4016`, [ADR-0021](../decisions/ADR-0021-scoped-assurance.md)) | Uyarı | Hata; kayıt sayılmaz |
+| Bağımsızlığını beyan etmeyen geçen `independent_numerical_test` kaydı: oracle ya da paylaşılan bağımlılık listesi yok (`SE4017`, [ADR-0023](../decisions/ADR-0023-common-causes.md)) | Uyarı | Hata; kayıt sayılmaz |
+| Tek bir paylaşılan bağımlılığa dayanan destek (`SE4018`, [ADR-0023](../decisions/ADR-0023-common-causes.md)) | Uyarı | Hata |
 | Koşulu `unknown` yöntem | Kabul | Kabul; `supported` sayılmaz |
 | Kirli çalışma ağacı | Kabul | Hata |
 

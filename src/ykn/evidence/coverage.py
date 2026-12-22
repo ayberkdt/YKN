@@ -767,6 +767,7 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
         "counts": counts,
         "region_free": region_free,
         "considered": len(regional),
+        "rests_on": claim.get("rests_on"),
         "vv": vv_level(claim),
         "assurance": assurance_profile(claim),
         "assurance_scoped": scoped_assurance(claim),
@@ -961,6 +962,7 @@ PLAN_ACTIONS: Final = (
     "state_scope",
     "new_evidence",
     "review",
+    "separate_oracle",
     "raise_level",
 )
 
@@ -983,6 +985,9 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         scope (scenarios merged into the fewest scopes, never into a range).
     ``review``
         a region-free kind the requirement still needs (a review, a reference).
+    ``separate_oracle``
+        the tested code and the oracle share a dependency, and no record would show an error
+        in it: compare with an oracle that does not use it (ADR-0023, ``SE4018``).
     ``raise_level``
         no gap is left and the claim has records that cover inputs: the next rung of its
         verification level and what reaches it (ADR-0018). Listed last; a claim whose
@@ -1060,6 +1065,11 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
             )
         if reviews:
             steps.append({"claim_id": cid, "action": "review", "kinds": sorted(reviews)})
+        common = (claim.get("rests_on") or {}).get("unaccepted") or []
+        if common:
+            steps.append(
+                {"claim_id": cid, "action": "separate_oracle", "dependencies": list(common)}
+            )
         vv = claim.get("vv")
         closed = not any(s["claim_id"] == cid for s in steps)
         if closed and claim.get("considered") and isinstance(vv, Mapping) and vv.get("next"):

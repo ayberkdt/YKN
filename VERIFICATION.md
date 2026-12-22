@@ -549,6 +549,15 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * Rust 1.97.0 ile `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` ve `cargo test --workspace --locked` çıkış 0 verdi (29 test). CI 1.91.1 kullanır; bu makineden o sürüm indirilemedi.
 * Yerel wheel ile `native/tests`: 64 geçti, 1 atlandı.
 
+#### V-119 · Oracle bağımsızlığı, ortak nedenler, varsayım bakımı (ADR-0023) · `verified in scope`
+
+22 Aralık 2026, Linux x86-64, Python 3.13 ve 3.11.
+
+* b19c44a'nın kodu, oracle'ı `none` olan (B01), LAPACK'i paylaştığını yazan (B02) ve paylaşım hakkında susan (B03) `independent_numerical_test` kayıtlarını `release` altında tanısız `supported` gösterdi. Aynı betik bu değişiklikle B01 ve B03'te `unsupported` ve `SE4017`, B02'de `SE4018` veriyor.
+* NUREG-0492'nin `T = A + B·C` örneği `{A}` ve `{B, C}` olarak yeniden üretildi. 400 rastgele formülde minimal kesme kümeleri ve ortamlar, bütün alt kümelerin ayrı yazılmış bir değerlendiriciyle sayımıyla ve birbirinin eşi olmalarıyla karşılaştırıldı.
+* Knight–Leveson'ın Tablo 1'inden aktarılan sayılarla `z = 100,21` bulundu; makaledeki değer 100,51. Farkın kaynağı bilinmiyor.
+* Tam takım 3.13'te 2748 geçti, 22 atlandı; 3.11'de 2735 geçti, 35 atlandı. `ruff check`, `ruff format --check`, `mypy --strict src` ve `tools/check_blueprint.py` çıkış 0 verdi.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

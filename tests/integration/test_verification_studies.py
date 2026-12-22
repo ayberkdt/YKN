@@ -180,7 +180,8 @@ def test_bare_validation():
     "universe": """
 @pytest.mark.ykn_claim(
     CLAIM, kind="independent_numerical_test",
-    oracle={"kind": "manufactured_universe", "revision": "normal noise, sigma 1"},
+    oracle={"kind": "manufactured_universe", "revision": "normal noise, sigma 1",
+            "shared_dependencies": []},
 )
 def test_universe():
     import random

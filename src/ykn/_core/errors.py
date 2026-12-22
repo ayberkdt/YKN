@@ -67,6 +67,11 @@ DIAGNOSTIC_CODES: Final = MappingProxyType(
         "SE4016": "a pass whose verification study is conditional: its numbers pass, but an "
         "assumption they cannot show (independent samples or errors) is not stated; not "
         "counted under release",
+        "SE4017": "a passing independent_numerical_test that does not state its independence: "
+        "no oracle, or nothing said about what the oracle shares with the tested code; not "
+        "counted under release",
+        "SE4018": "the support of a claim rests on one dependency that the tested code and "
+        "the oracle share: an error in it would show in no counted record",
         "SE5001": "trace incomplete; lineage set reported as an upper bound, not a lower bound",
         "SE5002": "value handle belongs to another session",
         "SE6001": "certificate arithmetic or structure is invalid",
