@@ -2,6 +2,8 @@
 
 Durum: Önerildi (2026-12-23) · Tarih: 2026-12-23 · Karar sahibi: depo sahibi
 
+Bu karar [ADR-0015](ADR-0015-verification-coverage.md)'in "Boşlukları kapatacak adımlar, ucuzdan pahalıya" listesini genişletir: "boyutu yazılmamış kaydı yeniden kaydet" adımından önce iki adım gelir. ADR-0015'in öteki hükümleri aynen geçerlidir.
+
 ## Bağlam
 
 Bulgu, Uncertis'in bütün test takımının kanıt kaydından geldi ([deneme raporu](../adoption/uncertis_full_audit.md)): 9.248 iddia, 9.248 kayıt. `verification plan --policy release` şunu diyordu:
