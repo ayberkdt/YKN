@@ -605,6 +605,16 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * Günlüğün başı YKN kullanılmadan, sıralı ve boşluksuz JSON'un SHA-256 özetiyle yeniden hesaplandı.
 * Tam takım çıkış 0 verdi: 3.13'te 2929 geçti, 22 atlandı; 3.11'de 2916 geçti, 35 atlandı.
 
+#### V-125 · İddiaların bileşimi (ADR-0029) · `verified in scope`
+
+22 Aralık 2026, Linux x86-64, Python 3.13.
+
+* Sabit tohumlu 1500 rastgele eşitsizlik sisteminde her yanıt testin kendi yazdığı yerine koymayla denetlendi: bulunan nokta bütün satırları sağladı, bulunan çelişki ya da türetim çarpanların toplamıyla çıktı. Dört yanıt türünün her birinden 100'den fazla örnek görüldü.
+* Bozuk bir çözücünün yanıtları (yanlış çarpan, satırı bozan nokta, çelişmeyen satırlar) `ArithmeticError` ile reddedildi.
+* 60 rastgele hata zincirinde bulunan sınır kapalı biçimdeki `Σ d_i Π L_j` değerine eşitti; aynı sınırın kesin eşitsizliği çıkmadı.
+* Mutasyon: `linear.py`'nin denetim ve yanıt bölümündeki 57 değişiklikten sağ kalan 8'i eşdeğer bulundu. `composition.py`'deki 224 değişiklikten 50'si ilk koşuda sağ kaldı; hükmü, sınırı ya da yazılan metni etkileyenler için test eklendi, kalanlar boyut sınırları ve gösterim uzunluklarıdır.
+* Tam takım çıkış 0 verdi: 3.13'te 3000 geçti, 22 atlandı; 3.11'de 2987 geçti, 35 atlandı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

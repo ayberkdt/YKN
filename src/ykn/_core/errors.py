@@ -76,6 +76,9 @@ DIAGNOSTIC_CODES: Final = MappingProxyType(
         "reader expects: an event or a checkpoint was deleted or changed",
         "SE4020": "the artifact of a failing run that no record names; it counts as a failing "
         "record",
+        "SE4021": "a composition does not hold: a component is used where its claim was not "
+        "shown, the promise does not follow, nothing meets a guarantee, or a claim is not "
+        "supported",
         "SE5001": "trace incomplete; lineage set reported as an upper bound, not a lower bound",
         "SE5002": "value handle belongs to another session",
         "SE6001": "certificate arithmetic or structure is invalid",

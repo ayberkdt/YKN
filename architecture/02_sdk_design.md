@@ -31,7 +31,7 @@ Bu adlar öneridir; paket adı geçicidir ([ADR-0001](../decisions/ADR-0001-name
 
 Proje ayarları `pyproject.toml` içindedir; ayrı bir yapılandırma dosyası yoktur.
 
-Pakette tablo adı `[tool.ykn]`dir (ADR-0007); `[tool.scievidence]` okunmaz, yalnızca uyarı verir. Bilinmeyen anahtar ve yanlış tür kullanım hatasıdır, bütün yollar proje dizinine görelidir ve dışına çıkamaz. YKN not deposu için `notes`, kod kataloğunun yolu için `catalog` anahtarını (P2; varsayılan `.science/catalog.json`), koşu dizini için `runs` anahtarını (P4; varsayılan `.science/runs`) ve konu sürümüne durağan çağrı kapanışını ekleyen `static-dependencies` mantıksal anahtarını (deneysel, varsayılan `false`; [kanıt modeli](../provenance/04_evidence.md)) ekler (`src/ykn/_core/config.py`). `accepted-common-causes` ve `withdrawn-assumptions` yol değil ad listesidir: ilki yöntem ile oracle'ın paylaştığı ve sahibin kabul ettiği bağımlılıkları, ikincisi artık dayanılmayan bağımlılık ve koşulları yazar ([ADR-0023](../decisions/ADR-0023-common-causes.md)). Bir ad iki listede birden bulunamaz.
+Pakette tablo adı `[tool.ykn]`dir (ADR-0007); `[tool.scievidence]` okunmaz, yalnızca uyarı verir. Bilinmeyen anahtar ve yanlış tür kullanım hatasıdır, bütün yollar proje dizinine görelidir ve dışına çıkamaz. YKN not deposu için `notes`, kod kataloğunun yolu için `catalog` anahtarını (P2; varsayılan `.science/catalog.json`), koşu dizini için `runs` anahtarını (P4; varsayılan `.science/runs`) ve konu sürümüne durağan çağrı kapanışını ekleyen `static-dependencies` mantıksal anahtarını (deneysel, varsayılan `false`; [kanıt modeli](../provenance/04_evidence.md)) ekler (`src/ykn/_core/config.py`). `accepted-common-causes` ve `withdrawn-assumptions` yol değil ad listesidir: ilki yöntem ile oracle'ın paylaştığı ve sahibin kabul ettiği bağımlılıkları, ikincisi artık dayanılmayan bağımlılık ve koşulları yazar ([ADR-0023](../decisions/ADR-0023-common-causes.md)). Bir ad iki listede birden bulunamaz. `compositions`, bileşen iddialarından bütünün iddiasını çıkaran belgelerin dosya kalıplarıdır ([ADR-0029](../decisions/ADR-0029-composition.md)).
 
 ```toml
 [tool.scievidence]
@@ -101,6 +101,7 @@ Ajan bütünleştirmesi bu CLI ile başlar. MCP sunucusu, CLI kararlı olduktan 
 | Tek bir paylaşılan bağımlılığa dayanan destek (`SE4018`, [ADR-0023](../decisions/ADR-0023-common-causes.md)) | Uyarı | Hata |
 | Bir kontrol noktasının ya da beklenen başın listelediğini yitirmiş günlük (`SE4019`, [ADR-0028](../decisions/ADR-0028-log-checkpoints.md)) | Hata; hiçbir iddia `supported` olmaz | Hata; hiçbir iddia `supported` olmaz |
 | Kaydı olmayan başarısız koşu (`SE4020`, [ADR-0028](../decisions/ADR-0028-log-checkpoints.md)) | Uyarı; iddiaya karşı sayılır | Hata; iddiaya karşı sayılır |
+| Tutmayan bileşim (`SE4021`, [ADR-0029](../decisions/ADR-0029-composition.md)) | Uyarı | Hata |
 | Koşulu `unknown` yöntem | Kabul | Kabul; `supported` sayılmaz |
 | Kirli çalışma ağacı | Kabul | Hata |
 

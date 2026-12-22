@@ -20,6 +20,7 @@ key                        type    meaning
 ``catalog``                str     catalog file (P2; default ``.science/catalog.json``)
 ``evidence``               str     evidence log directory (P3; default ``.science/evidence``)
 ``claims``                 [str]   glob patterns of claim files (P3; ``*.claims.json``)
+``compositions``           [str]   glob patterns of composition documents (ADR-0029)
 ``reviewers``              [str]   names of independent reviewers (P3; not paths)
 ``runs``                   str     recorded run directory (P4; default ``.science/runs``)
 ``static-dependencies``    bool    add the static call closure of each implementation to
@@ -72,6 +73,7 @@ _LIST_KEYS: Final = (
     "sidecars",
     "references",
     "claims",
+    "compositions",
     "reviewers",
     "accepted-common-causes",
     "withdrawn-assumptions",
@@ -87,6 +89,7 @@ _PATH_KEYS: Final = (
     "catalog",
     "evidence",
     "claims",
+    "compositions",
     "runs",
 )
 
@@ -115,6 +118,7 @@ class ProjectConfig:
     catalog: str | None = None
     evidence: str | None = None
     claims: tuple[str, ...] = ()
+    compositions: tuple[str, ...] = ()
     reviewers: tuple[str, ...] = ()
     runs: str | None = None
     static_dependencies: bool = False

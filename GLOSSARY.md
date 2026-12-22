@@ -9,6 +9,7 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Atıf bağlantısı | citation link | Bir yöntemi bir kaynağın belirli konumuna bağlayan kayıt |
 | Baş | head | Kanıt günlüğünün son kontrol noktasının özeti; kendisinden önceki her şeyi sabitler |
 | Bayat | stale | Konu sürümü sorulan sürümle uyuşmayan kanıt |
+| Bileşim | composition | Bileşen iddialarının garantilerinden bütünün iddiasını çıkaran, kesin aritmetikle denetlenen belge |
 | Boşluk | gap | Bir notta gösterilmemiş adım; üzerine kurulan her nota taşınır |
 | Bütünleştirme kipi | integration mode | Bir kütüphanenin SDK'ya bağlanma biçimi: M0, M1, M2 |
 | Dayanak | uses | Bir notun sürümüyle andığı başka not |

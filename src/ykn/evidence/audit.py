@@ -36,6 +36,7 @@ a log without something a checkpoint or an         error        error
 expected head lists (``SE4019``)
 a failing run that no record names (``SE4020``)    warning      error; counts against
                                                                 the claim under both
+a composition that does not hold (``SE4021``)      warning      error
 =================================================  ===========  ======================
 
 Verification studies (ADR-0018): a ``convergence_study`` record, or one whose oracle is
@@ -72,6 +73,10 @@ dependency would leave the requirement of a claim unmet if it were wrong
 accepts it. A reference that the method cites and the oracle names is such a dependency
 whether or not the record states it. A passing record that rests on a name in
 ``withdrawn-assumptions`` does not count.
+
+A composition document (``[tool.ykn] compositions``) argues from component claims to a claim
+about the whole; the audit checks the argument and that every component claim is supported
+(:mod:`ykn.evidence.composition`, ADR-0029). It adds no evidence and changes no claim.
 
 Integrity findings are errors under both policies: a changed or missing
 artifact file (``SE4001``), a record with an invalid unit (``SE4008``), an
@@ -136,11 +141,13 @@ from ykn._core.config import (
 from ykn._core.diagnostics import Diagnostic, sort_diagnostics
 from ykn._core.errors import EvidenceMismatch, SchemaError
 from ykn.catalog.build import build_catalog, collect_inputs
+from ykn.catalog.reasoning import declared_conditions
 from ykn.citations.check import MAX_SIDECAR_BYTES, expand_sidecars
 from ykn.citations.store import load_references, read_json_file
 from ykn.evidence.assumptions import INDEPENDENT_KINDS, Support, rests_on
 from ykn.evidence.attestation import key_from_environ, verify
 from ykn.evidence.checkpoints import LogCheck, check_log
+from ykn.evidence.composition import evaluate
 from ykn.evidence.monitoring import expires
 from ykn.evidence.order import check_study, encode, fits, scope_misfit
 from ykn.evidence.records import Claim, Evidence
@@ -162,6 +169,7 @@ from ykn.evidence.store import (
     artifact_problem,
     derive_states,
 )
+from ykn.evidence.studybase import Invalid
 from ykn.evidence.subject import closure_notes, file_digests, static_index, subject_revision
 from ykn.evidence.support import claim_status, obligations, satisfied
 from ykn.evidence.worktree import WorkTreeState, work_tree_state
@@ -225,6 +233,7 @@ _SEVERITY: Final[Mapping[str, tuple[str | None, str | None]]] = {
     "SE4018": ("warning", "error"),
     "SE4019": ("error", "error"),
     "SE4020": ("warning", "error"),
+    "SE4021": ("warning", "error"),
 }
 
 #: The policy table of architecture/02_sdk_design.md as data: row, codes, development, release.
@@ -255,6 +264,7 @@ POLICY_TABLE: Final = (
     ("support that one shared dependency can take away", ("SE4018",), "warning", "error"),
     ("log without something a checkpoint or a head lists", ("SE4019",), "error", "error"),
     ("failing run that no record names", ("SE4020",), "warning", "error"),
+    ("composition that does not hold", ("SE4021",), "warning", "error"),
 )
 
 #: Codes that explain why one leaf of a requirement is unmet, most specific first.
@@ -302,6 +312,7 @@ class AuditReport:
     work_tree: WorkTreeState
     claims: list[dict[str, Any]]
     methods: list[dict[str, Any]]
+    compositions: list[dict[str, Any]]
     orphans: list[str]
     diagnostics: list[Diagnostic]
     log_events: int = 0
@@ -368,6 +379,7 @@ class AuditReport:
             "policy_table": table,
             "methods": self.methods,
             "claims": self.claims,
+            "compositions": self.compositions,
             "orphan_evidence": self.orphans,
             "notes": self.notes,
             "diagnostics": [d.as_dict() for d in self.diagnostics],
@@ -408,6 +420,42 @@ def _claim_files(
             else:
                 found.append(Diagnostic("SE1001", "error", rel, None, "a claim is a JSON object"))
     return out, io_failed
+
+
+def _compositions(
+    config: ProjectConfig,
+    claims: Sequence[Mapping[str, Any]],
+    methods: Mapping[str, Mapping[str, Any]],
+    policy: str,
+    found: list[Diagnostic],
+) -> list[dict[str, Any]]:
+    """The composition documents of the project judged against the claims (ADR-0029)."""
+    known = {str(claim["claim_id"]): claim for claim in claims}
+    conditions = {
+        claim_id: declared_conditions(methods.get(claim["method_id"], {}))
+        for claim_id, claim in known.items()
+    }
+    out: dict[str, dict[str, Any]] = {}
+    for rel in expand_sidecars(config.root, config.compositions, found)[:_MAX_CLAIM_FILES]:
+        document, failed = read_json_file(config.root, rel, MAX_SIDECAR_BYTES, found)
+        if failed:
+            raise AuditIncomplete("a composition file could not be read", found)
+        if document is None:
+            continue
+        try:
+            if not isinstance(document, dict):
+                raise Invalid("a composition is a JSON object")
+            row = evaluate(document, known, conditions)
+            if row["composition_id"] in out:
+                raise Invalid(f"{row['composition_id']} is defined in more than one file")
+        except Invalid as exc:
+            found.append(Diagnostic("SE1001", "error", rel, None, str(exc)))
+            continue
+        out[row["composition_id"]] = {"path": rel, **row}
+        if row["verdict"] != "holds":
+            why = f"{row['verdict']}: " + "; ".join(row["reasons"])
+            _report(found, policy, "SE4021", rel, row["composition_id"], why)
+    return [out[name] for name in sorted(out)]
 
 
 def _gather_claims(
@@ -1353,6 +1401,7 @@ def run_audit(
                 "method_id": claim.method_id,
                 "origin": source.origin,
                 "path": source.path,
+                "proposition": claim.proposition,
                 "support": support,
                 "reasons": reasons,
                 "required_evidence": unmet,
@@ -1380,6 +1429,7 @@ def run_audit(
                 "supported": all_supported and unknown == [],
             }
         )
+    compositions = _compositions(config, claim_rows, methods, chosen, found)
     if undone:
         notes.append("failing records withdrawn by a later event: " + "; ".join(sorted(undone)))
     if chosen == "release":
@@ -1416,6 +1466,7 @@ def run_audit(
         work_tree=tree,
         claims=claim_rows,
         methods=method_rows,
+        compositions=compositions,
         orphans=orphans,
         diagnostics=sort_diagnostics(_unique(found)),
         log_events=len(contents.events),

@@ -179,4 +179,6 @@ ykn evidence audit --policy release --expect-head sha256:...
 
 Baş makalede, sürüm notunda ya da CI değişkeninde durabilir. Çekme isteğinde hedef dalın başları kullanılabilir: hedef dalın temiz bir kopyasında `ykn evidence audit --json` çıktısının `log.heads` alanı, birleştirilecek dalın denetimine `--expect-head` ile verilir. Bir olayın silinmesi gerçekten gerekiyorsa (örneğin içine gizli bilgi yazıldıysa) kontrol noktaları da silinip yeniden başlanır; eski baş artık bulunmaz ve bu, başı saklayan herkese görünür.
 
+Bir hesap zincirinin sonucu hakkındaki cümle, parçaların iddialarından bir bileşim belgesiyle çıkarılır ([ADR-0029](../decisions/ADR-0029-composition.md)). `ykn verification compositions` her bileşenin yalnızca iddiasının gösterildiği yerde kullanıldığını, bütünün sınırının garantilerin toplamından çıktığını ve hiçbir garantinin izin verilen bir girdide sağlanamaz olmadığını kesin aritmetikle denetler. Belge kanıt değildir: bütünün iddiasını `supported` yapmaz, bileşen iddialarından biri desteğini yitirdiğinde `SE4021` verir.
+
 Yanlış yazılmış ya da kaldırılmış bir testin başarısız kaydı `ykn evidence revoke EV-ID --reason METİN` ile geri çekilir. Hiçbir dosya silinmez; denetim geri çekilen başarısızlığı gerekçesiyle notlarda listeler.

@@ -493,6 +493,18 @@
       "read": "bölüm 2.2, 4, 5.2, 5.3 ve şekil 5, metin çıkarma aracının aktarımından",
       "bytes": null,
       "sha256": null
+    },
+    {
+      "key": "incer-2023-pacti",
+      "file": "pdf/incer-2023-pacti.pdf",
+      "title": "Pacti: Scaling Assume-Guarantee Reasoning for System Analysis and Design",
+      "authors": "I. Incer vd.",
+      "url": "https://arxiv.org/pdf/2303.17751",
+      "id": "arXiv:2303.17751",
+      "used_in": "ADR-0029 (varsay–güvence bileşimi)",
+      "read": "bölüm 2 (denklem 1–2, önerme 1, teorem 1) ve bölüm 4, metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
     }
   ]
 }

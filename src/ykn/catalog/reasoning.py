@@ -197,6 +197,12 @@ def _spec(entry: Mapping[str, Any]) -> MethodSpec | None:
         return None
 
 
+def declared_conditions(entry: Mapping[str, Any]) -> tuple[Condition, ...] | None:
+    """The conditions a catalog entry declares; ``None`` when it has no complete contract."""
+    spec = _spec(entry)
+    return None if spec is None else tuple(spec.conditions)
+
+
 def _definition(condition: Condition) -> dict[str, object]:
     """What two declarations of one condition id must agree on (the wording may differ)."""
     return {

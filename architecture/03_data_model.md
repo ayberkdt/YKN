@@ -147,6 +147,7 @@ stateDiagram-v2
 | `SE4018` | İddianın desteği, sınanan kod ile oracle'ın paylaştığı tek bir bağımlılığa dayanıyor: oradaki bir hatayı sayılan hiçbir kayıt göstermezdi ([ADR-0023](../decisions/ADR-0023-common-causes.md)) |
 | `SE4019` | Kanıt günlüğünde, bir kontrol noktasının listelediği ya da okurun beklediği bir şey artık yok: bir olay ya da kontrol noktası silinmiş veya değiştirilmiş; bulgu varken hiçbir iddia `supported` olmaz ([ADR-0028](../decisions/ADR-0028-log-checkpoints.md)) |
 | `SE4020` | Başarısız bir koşunun dosyası var, onu adlandıran kayıt yok; koşu başarısız kayıt sayılır ([ADR-0028](../decisions/ADR-0028-log-checkpoints.md)) |
+| `SE4021` | Bir bileşim belgesi tutmuyor: bileşen iddiasının gösterildiği yerin dışında kullanılmış, bütünün sınırı garantilerden çıkmıyor, bir garanti sağlanamıyor ya da bir bileşen iddiası `supported` değil ([ADR-0029](../decisions/ADR-0029-composition.md)) |
 | `SE5001` | İz eksik; soy kümesi alt sınır değil üst sınır olarak raporlandı |
 | `SE5002` | Değer tutamacı başka bir oturuma ait |
 | `SE6001` | Sertifika aritmetiği ya da yapısı geçersiz |

@@ -1242,6 +1242,58 @@ def _cmd_verification_explain(args: argparse.Namespace) -> _Reply:
     return _Reply(ExitCode.OK, payload, lines, warnings)
 
 
+def _bound_text(bound: Mapping[str, Any]) -> str:
+    parts = [f"{s['times']} x ({s['of']})" for s in bound["from"]]
+    return f"{bound['bound']} = " + " + ".join(parts) if parts else str(bound["bound"])
+
+
+def _cmd_verification_compositions(args: argparse.Namespace) -> _Reply:
+    report, config = _audit(args)
+    wanted = args.composition
+    rows = [r for r in report.compositions if wanted in (None, r["composition_id"])]
+    if wanted is not None and not rows:
+        raise _CommandError(f"no composition {wanted!r}", kind="unknown_composition")
+    lines: list[str] = []
+    for row in rows:
+        lines += [f"{row['composition_id']}: {row['verdict'].upper()}", f"  {row['proposition']}"]
+        for part in row["components"]:
+            lines.append(f"  {part['claim_id']} is {part['support']}: {part['proposition']}")
+            lines.append(f"    guarantees {'; '.join(part['guarantee'])}")
+            for need in part["needs"]:
+                known = " and ".join(b["bound"] for b in need["bounds"]) or "NOT SHOWN"
+                lines.append(f"    needs {need['constraint']}: {known}")
+            if part["silent_on"]:
+                lines.append(f"    says nothing about {', '.join(part['silent_on'])}")
+        for goal in row["guarantee"]:
+            known = "; ".join(_bound_text(b) for b in goal["bounds"]) or "NOT SHOWN"
+            lines.append(f"  promises {goal['constraint']}: {known}")
+        lines += [f"  because {reason}" for reason in row["reasons"]]
+        if row["conditions"]:
+            lines.append(f"  if the conditions {', '.join(row['conditions'])} hold")
+        if row["conditions_not_declared"]:
+            unknown = ", ".join(row["conditions_not_declared"])
+            lines.append(f"  the methods of {unknown} declare no conditions")
+        if row["joint_confidence"] is not None:
+            joint = row["joint_confidence"]
+            lines.append(
+                f"  the {joint['records']} statistical record(s) behind it are all right with "
+                f"probability at least {joint['at_least']}"
+            )
+    lines.append(
+        "a guarantee is what its author reads in the claim: compare it with the text above it"
+        if rows
+        else "no composition is configured ([tool.ykn] compositions)"
+    )
+    holds = all(r["verdict"] == "holds" for r in rows)
+    payload = {
+        "command": "verification compositions",
+        "audit_errors": [str(d) for d in report.diagnostics if d.severity == "error"],
+        "compositions": rows,
+    }
+    code = ExitCode.OK if holds else ExitCode.POLICY_VIOLATION
+    return _Reply(code, payload, lines, list(config.warnings))
+
+
 def _cmd_verification_assertable(args: argparse.Namespace) -> _Reply:
     report, config = _audit(args)
     wanted = list(dict.fromkeys(args.claim))
@@ -3185,6 +3237,20 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "coverage":
             sub.add_argument("--all", action="store_true", help="also list covered scenarios")
         plain(sub, f"verification {name}", handler)
+
+    text = "do supported component claims give the claim about the whole? exit 0 if all hold"
+    sub = actions.add_parser("compositions", help=text, description=text)
+    config_option(sub)
+    sub.add_argument(
+        "--policy",
+        choices=POLICIES,
+        default=None,
+        help="development or release (default: [tool.ykn] policy, else development)",
+    )
+    as_of_option(sub)
+    head_option(sub)
+    sub.add_argument("--composition", default=None, metavar="ID", help="only this one")
+    plain(sub, "verification compositions", _cmd_verification_compositions)
 
     text = (
         "may these claims be stated as established, here or at all? "
