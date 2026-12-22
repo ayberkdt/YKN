@@ -113,6 +113,17 @@ def test_numpy_order():
 def test_fake_validation():
     assert True
 """,
+    "certificate": """
+@pytest.mark.ykn_claim(
+    CLAIM, kind="certified_numeric_bound", scope={"n": {"points": [2]}},
+    oracle={"kind": "certified_bound", "revision": "exact recheck by the audit"},
+)
+def test_certificate():
+    # weights of the two-point midpoint rule: w0 + w1 = 1, w0 x0 + w1 x1 = 1/2
+    observe_study("certificate", form="linear_system", matrix=[[1, 1], [0.25, 0.75]],
+                  rhs=[1, 0.5], solution=[0.5, 0.5], inverse=[[1.5, -2], [-0.5, 2]],
+                  error_bound=1e-15)
+""",
     "lsq_grids": """
 @pytest.mark.ykn_claim(CLAIM, kind="convergence_study")
 def test_lsq_grids():
@@ -449,3 +460,25 @@ def test_the_audit_hashes_the_certificate_an_enclosure_names(project: Path, make
     assert (
         "does not match" in _rows(claim)["certified_numeric_bound:enclosure"]["study"]["reasons"][0]
     )
+
+
+def test_a_certificate_is_rechecked_by_the_audit(make: Any) -> None:
+    root = make("point", "certificate")
+    claim, codes = _claim(root)
+    assert codes == {}
+    study = _rows(claim)["certified_numeric_bound:certificate"]["study"]
+    assert study["verdict"] == "verified"
+    assert "nonsingular and the solution is within 0 of the exact one" in study["values"]["shows"]
+    (row,) = coverage([claim])["claims"]
+    formal = row["assurance_scoped"]["dimensions"]["formal_assurance"]
+    assert (formal["rigor"], formal["status"]) == ("checked", "partial")
+
+
+def test_a_certificate_cannot_be_recorded_over_a_range(
+    project: Path, pytester: pytest.Pytester
+) -> None:
+    ranged = TESTS["certificate"].replace('{"points": [2]}', '{"interval": [1, 100]}')
+    (project / "test_studies.py").write_text(HEADER + ranged, encoding="utf-8")
+    result = pytester.runpytest(*PLUGIN)
+    result.assert_outcomes(failed=1)
+    result.stdout.fnmatch_lines(["*not over the range the record states for n*"])

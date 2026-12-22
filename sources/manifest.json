@@ -385,6 +385,30 @@
       "read": "metnin ilk 100 bin karakteri, metin çıkarma aracının aktarımından",
       "bytes": null,
       "sha256": null
+    },
+    {
+      "key": "rump-2010-verification-methods",
+      "file": "pdf/rump-2010-verification-methods.pdf",
+      "title": "Verification methods: Rigorous results using floating-point arithmetic",
+      "authors": "S. M. Rump",
+      "url": "https://www.tuhh.de/ti3/paper/rump/Ru10.pdf",
+      "id": "Acta Numerica, 2010",
+      "used_in": "ADR-0025 (doğrusal sistem ve pozitif tanımlılık sertifikaları)",
+      "read": "bölüm 1.1, 10.3, 10.8.1 ve 13'ten teoremler (1.1, 4.2, 6.2, 10.2, 13.2–13.7; lemma 10.12–10.14), metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "key": "mcconnell-certifying-algorithms",
+      "file": "pdf/mcconnell-certifying-algorithms.pdf",
+      "title": "Certifying Algorithms",
+      "authors": "R. M. McConnell, K. Mehlhorn, S. Näher, P. Schweitzer",
+      "url": null,
+      "id": "adresi kaydedilmedi",
+      "used_in": "ADR-0025 (tanık ve denetleyici)",
+      "read": "bölüm 1, 4, 5.1–5.2, 6 ve 7, metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
     }
   ]
 }

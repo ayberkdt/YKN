@@ -127,7 +127,7 @@ from ykn.citations.check import MAX_SIDECAR_BYTES, expand_sidecars
 from ykn.citations.store import load_references, read_json_file
 from ykn.evidence.assumptions import INDEPENDENT_KINDS, Support, rests_on
 from ykn.evidence.attestation import key_from_environ, verify
-from ykn.evidence.order import check_study, encode, fits
+from ykn.evidence.order import check_study, encode, fits, scope_misfit
 from ykn.evidence.records import Claim, Evidence
 from ykn.evidence.regions import refutes
 from ykn.evidence.runs import NOT_A_RUN, mismatch, run_study, run_test_file
@@ -551,6 +551,8 @@ def _study_check(
             ]
             summary["verdict"] = "invalid"
     misfit = fits(found["kind"], evidence.kind, oracle)
+    if misfit is None:
+        misfit = scope_misfit(found["kind"], evidence.to_dict()["scope"])
     if misfit is not None:
         summary["reasons"] = [f"the study does not fit a {evidence.kind} record: {misfit}"]
         summary["verdict"] = "invalid"

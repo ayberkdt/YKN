@@ -81,6 +81,7 @@ from decimal import Decimal
 from typing import Any, Final
 
 from ykn.evidence import reliability
+from ykn.evidence.records import ranged_dimensions
 from ykn.evidence.studybase import ASSUMPTIONS as _ASSUMPTIONS
 from ykn.evidence.studybase import BISECTIONS as _BISECTIONS
 from ykn.evidence.studybase import MAX_TRIALS as _MAX_TRIALS
@@ -576,6 +577,21 @@ def fits(study_kind: object, evidence_kind: object, oracle: object) -> str | Non
     if study_kind in reliability.STUDY_KINDS:
         return reliability.misfit(str(study_kind), evidence_kind, oracle)
     return None
+
+
+def scope_misfit(study_kind: object, scope: Mapping[str, Any]) -> str | None:
+    """Why a record with this ``scope`` cannot rest on a study of ``study_kind``, or ``None``.
+
+    A ``certificate`` is a theorem about the numbers it holds (ADR-0025): a record that
+    states a range would claim it for inputs the certificate never saw.
+    """
+    ranged = ranged_dimensions(scope) if study_kind == "certificate" else []
+    if not ranged:
+        return None
+    return (
+        f"a certificate shows the claim for its own numbers, not over the range the record "
+        f"states for {', '.join(ranged)}"
+    )
 
 
 def check_study(study: object) -> dict[str, Any]:

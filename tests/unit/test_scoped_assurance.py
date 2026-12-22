@@ -195,7 +195,7 @@ def test_order_and_repetition_do_not_change_the_profile_or_its_digest() -> None:
     for shuffled in itertools.permutations(records):
         assert scoped_assurance(_claim(*shuffled)) == first
     assert scoped_assurance(_claim(*records, *records))["digest"] == first["digest"]
-    assert first["policy"] == "scoped-assurance/1"
+    assert first["policy"] == "scoped-assurance/2"
 
 
 def test_every_decision_uses_a_registered_rule_and_status() -> None:
@@ -268,3 +268,46 @@ def test_a_failure_of_unknown_revision_still_fails() -> None:
     assert _code(_claim(passing, failing))["status"] == "failing"
     argued = _record("d", TARGET, disputed=["x"], revision_known=False)
     assert _code(_claim(passing, argued))["status"] == "disputed"
+
+
+# --- certificates the audit rechecks (ADR-0025) --------------------------------------------------
+
+CERTIFICATE = {"kind": "certificate", "verdict": "verified"}
+CASES = {"case": {"set": ["hilbert", "random"]}}
+
+
+def _formal(claim: dict[str, Any]) -> dict[str, Any]:
+    decision: dict[str, Any] = scoped_assurance(claim)["dimensions"]["formal_assurance"]
+    return decision
+
+
+def _certificate(eid: str, scope: dict[str, Any], **fields: Any) -> dict[str, Any]:
+    return _record(eid, scope, kind="certified_numeric_bound", study=CERTIFICATE, **fields)
+
+
+def test_a_certificate_at_every_case_gives_checked_formal_assurance() -> None:
+    first = _certificate("EV-1", {"case": {"set": ["hilbert"]}})
+    second = _certificate("EV-2", {"case": {"set": ["random"]}})
+    one = _formal(_claim(first, target=CASES))
+    assert (one["status"], one["rigor"], one["rule"]) == ("partial", "checked", "SA004")
+    both = _claim(first, second, target=CASES)
+    found = _formal(both)
+    assert (found["status"], found["rigor"], found["rule"]) == ("full", "checked", "SA003")
+    assert assurance_profile(both)["formal_assurance"] == "met"
+    # a tool's enclosure is still only claimed without a review
+    enclosure = _record("EV-3", CASES, study={"kind": "enclosure", "verdict": "verified"})
+    assert _formal(_claim(enclosure, target=CASES))["rigor"] == "claimed"
+
+
+def test_a_certificate_of_one_instance_does_not_cover_a_claim_about_every_input() -> None:
+    claim = _claim(_certificate("EV-1", {}), target={})
+    found = _formal(claim)
+    assert (found["status"], found["rigor"]) == ("partial", "checked")
+    assert [n["rule"] for n in found["notes"]] == ["SA106"]
+    assert "state the claim's target scope" in found["next"]
+    assert assurance_profile(claim)["formal_assurance"] == "claimed"
+    # a reviewed proof of the same claim is about every input
+    proof = _record(
+        "EV-2", {}, kind="formal_proof", study=None, effective_trust="independently_reviewed"
+    )
+    assert _formal(_claim(claim["evidence"][0], proof, target={}))["status"] == "full"

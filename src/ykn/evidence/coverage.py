@@ -347,7 +347,7 @@ _DIMENSION_STUDIES: Final = {
     "code_verification": frozenset({"order", "metamorphic", "invariant"}),
     "solution_verification": frozenset({"grid", "lsq_grid", "gauss_richardson", "effectivity"}),
     "numerical_reliability": frozenset({"precision", "mca"}),
-    "formal_assurance": frozenset({"enclosure"}),
+    "formal_assurance": frozenset({"enclosure", "certificate"}),
     "uncertainty_calibration": frozenset(
         {"coverage", "sbc", "nees", "online_coverage", "crps", "energy_score"}
     ),
@@ -373,15 +373,21 @@ def _dimension_of(record: Mapping[str, Any], dimension: str) -> bool:
     return True
 
 
+def _rechecked(record: Mapping[str, Any]) -> bool:
+    """Whether the audit itself proved the record's statement in exact arithmetic (ADR-0025)."""
+    return _verified(record, "certificate")
+
+
 def assurance_profile(claim: Mapping[str, Any]) -> dict[str, str]:
     """Each dimension of one audit claim row: ``met``, ``failing``, ``stale``, ``claimed``
     or ``open``.
 
     ``met``: a counted, current, undisputed passing record whose study (or, for formal
     assurance, a ``formal_proof`` record) was verified, and no failing record of the
-    dimension. Formal assurance is a rigor YKN cannot recheck: it is ``met`` only through
-    an independently reviewed record (``effective_trust``) and ``claimed`` through any
-    other. ``failing``: a failing record of the dimension; for physical validation any
+    dimension. Formal assurance is ``met`` only through an independently reviewed record
+    (``effective_trust``) or a certificate the audit rechecked in exact arithmetic
+    (ADR-0025), and ``claimed`` through any other: YKN cannot recheck the rigor of a tool.
+    ``failing``: a failing record of the dimension; for physical validation any
     failing measured record, as on the ``validated`` rung. Applicability is met when a
     passing record applies to the whole claim scope; current validation is met when
     physical validation is met by current records and ``stale`` when only stale passing
@@ -412,7 +418,11 @@ def assurance_profile(claim: Mapping[str, Any]) -> dict[str, str]:
             reviewed = any(
                 _dimension_of(e, dimension)
                 and shown(e)
-                and e.get("effective_trust") == "independently_reviewed"
+                and (
+                    e.get("effective_trust") == "independently_reviewed"
+                    # a certificate proves its own numbers, not a claim about every input
+                    or (_rechecked(e) and claim.get("scope"))
+                )
                 for e in passing
             )
             profile[dimension] = (
@@ -441,7 +451,7 @@ def assurance_profile(claim: Mapping[str, Any]) -> dict[str, str]:
 
 
 #: Revision of the scoped decision rules (ADR-0021); part of every scoped profile and digest.
-SCOPED_POLICY: Final = "scoped-assurance/1"
+SCOPED_POLICY: Final = "scoped-assurance/2"
 #: Statuses of a scoped decision, from the most to the least severe.
 SCOPED_STATUSES: Final = ("failing", "disputed", "unknown", "partial", "open", "full")
 #: The local registry of scoped decision rules (``SA0xx`` decide, ``SA1xx`` annotate).
@@ -457,8 +467,8 @@ SCOPED_RULES: Final = {
     "dimension it does not state, another unit, a target too large to decide)",
     "SA006": "open: no counted, current, verified passing record of the dimension covers "
     "any cell of the target",
-    "SA007": "formal assurance: only independently reviewed records decide; any other "
-    "verified record gives rigor 'claimed'",
+    "SA007": "formal assurance: only independently reviewed records and certificates the "
+    "audit rechecked decide; any other verified record gives rigor 'claimed'",
     "SA008": "current validation: the physical validation decision on current records; "
     "with none, open, and its freshness says whether stale or unknown-revision ones exist",
     "SA101": "note: a failing record of the dimension under another operating condition "
@@ -469,13 +479,16 @@ SCOPED_RULES: Final = {
     "SA104": "note: the union could not be decided within the cell limit",
     "SA105": "note: passing records whose revision could not be compared with the subject's "
     "(applicability unknown); they never make a dimension full or current",
+    "SA106": "note: a rechecked certificate proves its own numbers only, so it covers a claim "
+    "without a target scope at most in part",
 }
 #: What first reaches each dimension, said as a next step.
 _DIMENSION_HINT: Final = {
     "code_verification": "an order, metamorphic or invariant study (observe_order, observe_study)",
     "solution_verification": "a grid, lsq_grid, gauss_richardson or effectivity study",
     "numerical_reliability": "a precision sweep or mca study",
-    "formal_assurance": "an independently reviewed formal_proof or enclosure record",
+    "formal_assurance": "a certificate study at each case, or an independently reviewed "
+    "formal_proof or enclosure record",
     "uncertainty_calibration": "a coverage, sbc, nees, online_coverage, crps or energy_score study",
     "physical_validation": "a measured comparison (observe_validation, observe_area, "
     "validation_set)",
@@ -589,9 +602,11 @@ def _scoped_dimension(
     rigor = None
     basis = clean
     if dimension == "formal_assurance":
+        checked = [e for e in clean if _rechecked(e)]
         reviewed = [e for e in clean if e.get("effective_trust") == "independently_reviewed"]
+        basis = [e for e in clean if e in checked or e in reviewed]
         rigor = "reviewed" if reviewed else ("claimed" if clean else "none")
-        basis = reviewed
+        rigor = "checked" if checked else rigor
     union: dict[str, Any] | None = None
     if basis:
         try:
@@ -600,6 +615,16 @@ def _scoped_dimension(
             union = {"decision": "unknown", "covered": 0, "unknown": 1, "limit": str(exc)}
         if union.get("limit"):
             notes.append({"rule": "SA104", "evidence": _ids(basis), "detail": union["limit"]})
+    instance_only = dimension == "formal_assurance" and not target and rigor == "checked"
+    if instance_only and all(_rechecked(e) for e in basis):
+        union = {"decision": "unknown", "covered": 1, "unknown": 0}
+        notes.append(
+            {
+                "rule": "SA106",
+                "evidence": _ids(basis),
+                "detail": "certificates of single instances; the claim states no target scope",
+            }
+        )
     if relevant:
         status, rule = "failing", "SA001"
     elif disputed:
@@ -634,6 +659,8 @@ def _scoped_dimension(
         step = "re-run the record(s) against the current catalog: " + ", ".join(_ids(unverifiable))
     elif status == "unknown":
         step = "state every dimension of the target, in its unit, in the records' scopes"
+    elif status == "partial" and not (uncovered or unknown):  # SA106
+        step = "state the claim's target scope: certificates can then cover its cases"
     elif status == "partial":
         step = "new evidence over the uncovered region(s): " + "; ".join(
             _region_text(r) for r in (uncovered or unknown)[:3]
@@ -676,8 +703,10 @@ def scoped_assurance(claim: Mapping[str, Any]) -> dict[str, Any]:
     exactly, ``partial`` (``SA004``) when it covers some cells, ``unknown`` (``SA005``) when
     it may cover some, ``open`` (``SA006``) when it covers none. Applicability uses every
     such passing record and is never ``failing``. Formal assurance is decided by
-    independently reviewed records only, with ``rigor`` ``claimed``, ``reviewed`` or
-    ``none`` (``SA007``; ``checked``, a proof YKN rechecks, does not exist yet). Current
+    independently reviewed records and by certificates the audit rechecked in exact
+    arithmetic (ADR-0025), with ``rigor`` ``checked`` (a certificate among them),
+    ``reviewed``, ``claimed`` or ``none`` (``SA007``). A certificate proves its own numbers
+    only: alone it leaves a claim without a target scope ``partial`` (``SA106``). Current
     validation is physical validation on current records (``SA008``). A record is current
     only when the audit compared its revision with the subject's (``revision_known``); a
     passing record whose revision could not be compared makes an otherwise open dimension

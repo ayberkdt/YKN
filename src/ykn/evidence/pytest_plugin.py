@@ -143,7 +143,7 @@ from ykn._core.errors import EvidenceMismatch, SchemaError
 from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.evidence.attestation import key_from_environ, sign
 from ykn.evidence.falsification import candidates, read_search
-from ykn.evidence.order import check_study, encode, fits
+from ykn.evidence.order import check_study, encode, fits, scope_misfit
 from ykn.evidence.records import (
     ORACLE_KINDS,
     POINT_KINDS,
@@ -322,6 +322,8 @@ def _study(study: dict[str, Any]) -> None:
     test = _RUNNING[-1]
     for mark in test.marks:
         misfit = fits(study["kind"], mark.kind, mark.oracle.get("kind"))
+        if misfit is None:
+            misfit = scope_misfit(study["kind"], mark.scope)
         if misfit is not None:
             raise ValueError(f"{study['kind']} study in a test tagged {mark.kind}: {misfit}")
     if test.study is not None:

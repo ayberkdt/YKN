@@ -152,6 +152,7 @@ Her satır ayrı bir ADR'dir ve sahibin kabulünü bekler. Açıklar b19c44a üz
 | Oracle bağımsızlığı ve ortak nedenler, `SE4017`, `SE4018` (SA-WP01, [ADR-0023](decisions/ADR-0023-common-causes.md)) | verified in scope | `tests/unit/test_assumptions.py`: NUREG-0492'nin örneği, 400 rastgele formülde alt küme sayımı; denetim testleri `tests/unit/test_evidence_audit.py` |
 | Varsayım bakımı: `verification assumptions`, `withdrawn-assumptions` (SA-WP10, ADR-0023) | verified in scope | `tests/integration/test_assumptions_command.py`. Bağımlılıklar kaydın bildirdikleridir; içe aktarmalar incelenmez |
 | Yanlışlama koşucusu `falsify` (SA-WP03, [ADR-0024](decisions/ADR-0024-falsification.md)) | verified in scope | `tests/unit/test_falsification.py`, `tests/integration/test_falsification_records.py`. Marjlar testin bildirdiği sayılardır; oran örnekleme dağılımına göredir |
+| Kesin aritmetikle yeniden denetlenen sertifikalar (SA-WP04, [ADR-0025](decisions/ADR-0025-rechecked-certificates.md)) | verified in scope | `tests/unit/test_certificates.py`: Cramer, Leibniz ve kapalı biçimli özdeğerlerle karşılaştırma. Yalnızca verilen sayılar için; denetleyici Lean'de ispatlanmadı |
 | `diversity` çalışması (ADR-0023) | verified in scope | `tests/unit/test_diversity.py`: elle hesap, durum sayımı, benzetim; Knight–Leveson değeri %0,3 farkla |
 
 ## Fazlar

@@ -92,6 +92,8 @@ quantity, not how small it must be, unless noted. Sources and how far each was r
                   (:mod:`ykn.evidence.diversity`, ADR-0023).
 ``falsification`` a search of a box for a counterexample, its inputs drawn again by the audit
                   (:mod:`ykn.evidence.falsification`, ADR-0024).
+``certificate``   a witness for one numerical result, checked by the audit in exact arithmetic
+                  (:mod:`ykn.evidence.certificates`, ADR-0025).
 
 Pure and standard-library only.
 """
@@ -109,6 +111,7 @@ from fractions import Fraction
 from statistics import NormalDist
 from typing import Any, Final
 
+from ykn.evidence.certificates import judge_certificate
 from ykn.evidence.diversity import judge_diversity
 from ykn.evidence.falsification import judge_falsification
 from ykn.evidence.studybase import (
@@ -1001,6 +1004,7 @@ JUDGES: Final[dict[str, Judge]] = {
     "gauss_richardson": _judge_gauss_richardson,
     "diversity": judge_diversity,
     "falsification": judge_falsification,
+    "certificate": judge_certificate,
 }
 #: The study kinds dispatched from here.
 STUDY_KINDS: Final = tuple(JUDGES)
@@ -1034,6 +1038,10 @@ FITS: Final[dict[str, tuple[tuple[frozenset[str], frozenset[str] | None], ...]]]
     "gauss_richardson": ((frozenset({"convergence_study"}), _ANY),),
     "diversity": ((_NUMERIC, _ANY),),
     "falsification": ((_NUMERIC, _ANY),),
+    "certificate": (
+        (frozenset({"certified_numeric_bound"}), frozenset({"certified_bound"})),
+        (_NUMERIC, _ANY),
+    ),
 }
 
 

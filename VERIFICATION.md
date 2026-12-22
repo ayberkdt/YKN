@@ -567,6 +567,15 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * `x − x³/6` yaklaşıklığının `[0, 1]` üzerindeki `10⁻³` iddiası bir pytest koşusuyla uçtan uca sınandı: karşı örnek iddiayı `contradicted` yaptı. Kalan marjları silinip `pass` yazılan aynı kayıt `SE4014` aldı ve sayılmadı.
 * Tam takım çıkış 0 verdi: 2781 geçti, 22 atlandı.
 
+#### V-121 · Yeniden denetlenen sertifikalar (ADR-0025) · `verified in scope`
+
+22 Aralık 2026, Linux x86-64, Python 3.13.
+
+* 60 rastgele sistemde (mertebe 1–4) sertifikanın hata sınırı, kesirlerle Cramer kuralından bulunan gerçek hatadan büyük ve iki katından küçük çıktı. 400 rastgele simetrik matriste ilk pozitif olmayan ana minörün mertebesi Leibniz determinantlarıyla aynı.
+* `[[0,763774618976614, 0,2550690257394217], [0,2550690257394217, 0,0851824691148186]]` matrisinin kesin determinantı negatif; binary64 Cholesky'si `1,4·10⁻¹⁷` pivotla tamamlanıyor. Denetim matrisi reddetti.
+* Mertebe 64'te doğrusal sistem denetimi 0,06 s, pozitif tanımlılık 0,58 s sürdü (tek ölçüm, tek makine).
+* Tam takım çıkış 0 verdi: 3.13'te 2813 geçti, 22 atlandı; 3.11'de 2800 geçti, 35 atlandı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

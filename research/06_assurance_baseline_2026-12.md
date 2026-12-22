@@ -42,7 +42,7 @@ Durum sözcükleri paketin istediği beşlidir: `not started`, `implemented`, `t
 | SA-WP01 | Oracle kaynağı ve ortak hata riski | `tested in scope` ([ADR-0023](../decisions/ADR-0023-common-causes.md), önerildi) | `oracle_kind`, `effective_trust`, `SE4009`, `SE4013` |
 | SA-WP02 | Bileşimsel varsay–güvence | `not started` | Kapsam ve koşul çözücü ([ADR-0013](../decisions/ADR-0013-condition-solver.md)) |
 | SA-WP03 | Yanlışlama koşucusu | `tested in scope` ([ADR-0024](../decisions/ADR-0024-falsification.md), önerildi) | Mutasyon yeterliliği ([ADR-0016](../decisions/ADR-0016-mutation-adequacy.md)) |
-| SA-WP04 | İspat taşıyan hesap | `not started` | `formal/` (Lean), `enclosure` sertifika özeti |
+| SA-WP04 | İspat taşıyan hesap | `tested in scope` ([ADR-0025](../decisions/ADR-0025-rechecked-certificates.md), önerildi) | `formal/` (Lean), `enclosure` sertifika özeti |
 | SA-WP05 | Doğrulama derleyicisi | `not started` | `plan` ve `raise_level` |
 | SA-WP06 | Hedef niceliğe yönelik doğrulama | `not started` | `effectivity` çalışması |
 | SA-WP07 | Güvence vakası motoru | `not started` | Dışa aktarma (P5) |
