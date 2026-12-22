@@ -113,6 +113,23 @@ def test_numpy_order():
 def test_fake_validation():
     assert True
 """,
+    "goal": """
+@pytest.mark.ykn_claim(CLAIM, kind="convergence_study")
+def test_goal():
+    # the midpoint rule misses h^2/24 (f'(1) - f'(0)) + O(h^4): an estimate without the answer
+    levels = [{"h": 1 / n, "value": midpoint(math.exp, 0.0, 1.0, n),
+               "estimate": (math.e - 1) / (24 * n * n)} for n in (8, 16, 32)]
+    observe_study("goal", levels=levels, tolerance=0.05, order_tolerance=0.05, error_bound=1e-4)
+""",
+    "taylor": """
+@pytest.mark.ykn_claim(CLAIM)
+def test_taylor():
+    # d/db of the integral of e^x over [0, b] is e^b; here at b = 1
+    values = [{"epsilon": e, "value": midpoint(math.exp, 0.0, 1.0 + e, 4096)}
+              for e in (0.02, 0.01, 0.005)]
+    observe_study("taylor", value=midpoint(math.exp, 0.0, 1.0, 4096), derivative=math.e,
+                  steps=values, tolerance=0.1, max_derivative_error=1e-4)
+""",
     "certificate": """
 @pytest.mark.ykn_claim(
     CLAIM, kind="certified_numeric_bound", scope={"n": {"points": [2]}},
@@ -482,3 +499,15 @@ def test_a_certificate_cannot_be_recorded_over_a_range(
     result = pytester.runpytest(*PLUGIN)
     result.assert_outcomes(failed=1)
     result.stdout.fnmatch_lines(["*not over the range the record states for n*"])
+
+
+def test_goal_and_derivative_studies_raise_their_dimensions(make: Any) -> None:
+    root = make("order", "goal", "taylor")
+    claim, codes = _claim(root)
+    assert codes == {}
+    assert _rows(claim)["convergence_study:goal"]["study"]["verdict"] == "verified"
+    assert _rows(claim)["code_test:taylor"]["study"]["verdict"] == "verified"
+    (row,) = coverage([claim])["claims"]
+    assert row["vv"]["name"] == "solution_verified"
+    profile = row["assurance"]
+    assert (profile["code_verification"], profile["solution_verification"]) == ("met", "met")

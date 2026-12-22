@@ -576,6 +576,15 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * Mertebe 64'te doğrusal sistem denetimi 0,06 s, pozitif tanımlılık 0,58 s sürdü (tek ölçüm, tek makine).
 * Tam takım çıkış 0 verdi: 3.13'te 2813 geçti, 22 atlandı; 3.11'de 2800 geçti, 35 atlandı.
 
+#### V-122 · Türev kodu ve hedef nicelik (ADR-0026) · `verified in scope`
+
+22 Aralık 2026, Linux x86-64, Python 3.13.
+
+* 4×6'lık bir matrisin devriğinde tek öge `10⁻⁶` değiştirildi; `adjoint` çalışması üç rastgele durumun üçünde farkı gördü.
+* `e^x`in %0,1 yanlış türevi 0,4–0,05 adımlarında ±0,2 mertebe toleransını geçti; hata kestirimi 0,01–0,00125 adımlarında `0,001` verdi ve çalışma kaldı.
+* Yamuk kuralıyla `∫₀¹ eˣ dx`: `goal` çalışmasının verdiği hata gerçek hatadan büyük, 1,2 katından küçük. En ince ızgarada kestirimin %14'ü kadar sabit kayma eklenince oranlar 0,05 içinde kaldı, mertebe karşılaştırması çalışmayı reddetti.
+* Tam takım çıkış 0 verdi: 3.13'te 2839 geçti, 22 atlandı; 3.11'de 2826 geçti, 35 atlandı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

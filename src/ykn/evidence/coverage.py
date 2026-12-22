@@ -240,7 +240,7 @@ _SYNTHETIC_ORACLES: Final = _SOLUTION_ORACLES | {"manufactured_universe"}
 
 
 #: Studies behind the solution_verified and validated rungs and the UQ flag (ADR-0018 to 0020).
-_GRID_STUDIES: Final = ("grid", "lsq_grid", "gauss_richardson")
+_GRID_STUDIES: Final = ("grid", "lsq_grid", "gauss_richardson", "goal")
 _MEASURED_STUDIES: Final = ("validation", "area", "validation_set", "crps", "energy_score")
 _UQ_STUDIES: Final = ("coverage", "sbc", "crps", "energy_score")
 
@@ -344,8 +344,10 @@ ASSURANCE_DIMENSIONS: Final = (
     "current_validation",
 )
 _DIMENSION_STUDIES: Final = {
-    "code_verification": frozenset({"order", "metamorphic", "invariant"}),
-    "solution_verification": frozenset({"grid", "lsq_grid", "gauss_richardson", "effectivity"}),
+    "code_verification": frozenset({"order", "metamorphic", "invariant", "adjoint", "taylor"}),
+    "solution_verification": frozenset(
+        {"grid", "lsq_grid", "gauss_richardson", "effectivity", "goal"}
+    ),
     "numerical_reliability": frozenset({"precision", "mca"}),
     "formal_assurance": frozenset({"enclosure", "certificate"}),
     "uncertainty_calibration": frozenset(
@@ -484,8 +486,9 @@ SCOPED_RULES: Final = {
 }
 #: What first reaches each dimension, said as a next step.
 _DIMENSION_HINT: Final = {
-    "code_verification": "an order, metamorphic or invariant study (observe_order, observe_study)",
-    "solution_verification": "a grid, lsq_grid, gauss_richardson or effectivity study",
+    "code_verification": "an order, metamorphic, invariant, adjoint or taylor study "
+    "(observe_order, observe_study)",
+    "solution_verification": "a grid, lsq_grid, gauss_richardson, effectivity or goal study",
     "numerical_reliability": "a precision sweep or mca study",
     "formal_assurance": "a certificate study at each case, or an independently reviewed "
     "formal_proof or enclosure record",

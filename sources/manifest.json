@@ -409,6 +409,30 @@
       "read": "bölüm 1, 4, 5.1–5.2, 6 ve 7, metin çıkarma aracının aktarımından",
       "bytes": null,
       "sha256": null
+    },
+    {
+      "key": "giles-pierce-2000-adjoint",
+      "file": "pdf/giles-pierce-2000-adjoint.pdf",
+      "title": "An introduction to the adjoint approach to design",
+      "authors": "M. B. Giles, N. A. Pierce",
+      "url": null,
+      "id": "Oxford University Computing Laboratory, Report no. 00/04 (sahibin Drive kopyası)",
+      "used_in": "ADR-0026 (adjoint özdeşliği)",
+      "read": "bölüm 2.2, 2.6 ve 2.8 (s. 3, 6, 10), Drive kopyasının metninden",
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "key": "pyadjoint-taylor-test",
+      "file": "text/pyadjoint-verification.py",
+      "title": "pyadjoint: verification.py (taylor_test)",
+      "authors": "dolfin-adjoint/pyadjoint geliştiricileri",
+      "url": "https://raw.githubusercontent.com/dolfin-adjoint/pyadjoint/1b853297553aff9dc91f7e5acf7c8b65dcd04917/pyadjoint/verification.py",
+      "id": "commit 1b85329, 25 Kasım 2026",
+      "used_in": "ADR-0026 (Taylor testi)",
+      "read": "taylor_test ve convergence_rates fonksiyonları",
+      "bytes": 6401,
+      "sha256": "1cfcc11fb2216071ab8b6bf76269253f731dc14094dac7291e3ce3a93d45dde2"
     }
   ]
 }

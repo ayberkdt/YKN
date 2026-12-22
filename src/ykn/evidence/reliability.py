@@ -94,6 +94,8 @@ quantity, not how small it must be, unless noted. Sources and how far each was r
                   (:mod:`ykn.evidence.falsification`, ADR-0024).
 ``certificate``   a witness for one numerical result, checked by the audit in exact arithmetic
                   (:mod:`ykn.evidence.certificates`, ADR-0025).
+``adjoint``, ``taylor``, ``goal``  derivatives and error estimates of a quantity of interest
+                  (:mod:`ykn.evidence.goals`, ADR-0026).
 
 Pure and standard-library only.
 """
@@ -114,6 +116,7 @@ from typing import Any, Final
 from ykn.evidence.certificates import judge_certificate
 from ykn.evidence.diversity import judge_diversity
 from ykn.evidence.falsification import judge_falsification
+from ykn.evidence.goals import judge_adjoint, judge_goal, judge_taylor
 from ykn.evidence.studybase import (
     ASSUMPTIONS,
     BISECTIONS,
@@ -1005,6 +1008,9 @@ JUDGES: Final[dict[str, Judge]] = {
     "diversity": judge_diversity,
     "falsification": judge_falsification,
     "certificate": judge_certificate,
+    "adjoint": judge_adjoint,
+    "taylor": judge_taylor,
+    "goal": judge_goal,
 }
 #: The study kinds dispatched from here.
 STUDY_KINDS: Final = tuple(JUDGES)
@@ -1042,6 +1048,9 @@ FITS: Final[dict[str, tuple[tuple[frozenset[str], frozenset[str] | None], ...]]]
         (frozenset({"certified_numeric_bound"}), frozenset({"certified_bound"})),
         (_NUMERIC, _ANY),
     ),
+    "adjoint": ((_NUMERIC, _ANY),),
+    "taylor": ((_NUMERIC, _ANY),),
+    "goal": ((frozenset({"convergence_study"}), _ANY),),
 }
 
 
@@ -1052,7 +1061,7 @@ def misfit(kind: str, evidence_kind: object, oracle: object) -> str | None:
         return f"unknown study kind {kind!r}"
     for kinds, oracles in allowed:
         if evidence_kind in kinds and (oracles is None or oracle in oracles):
-            if kind == "gauss_richardson" and oracle == "manufactured_universe":
+            if kind in ("gauss_richardson", "goal") and oracle == "manufactured_universe":
                 break
             return None
     forms = " or ".join(
