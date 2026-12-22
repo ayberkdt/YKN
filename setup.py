@@ -27,6 +27,9 @@ class BuildWithCatalog(build_py):  # type: ignore[misc]
         target = lib / "ykn" / "resources" / "catalog.json"
         env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
         env["PYTHONPATH"] = str(lib)
+        # bytecode written beside the copied sources would go into the wheel, with the paths
+        # of this machine and for this interpreter alone
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
         # the shipped catalog comes from a fresh scan, never from this machine's scan cache
         env["YKN_SCAN_CACHE"] = "off"
         subprocess.run(

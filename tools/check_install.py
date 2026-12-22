@@ -6,7 +6,9 @@ import json
 import os
 import subprocess
 import sys
+import tarfile
 import tempfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,8 +37,22 @@ print(location.parent.parent)
 """
 
 
+def check_files(archive: Path) -> None:
+    """Refuse compiled files: they hold paths of the build machine and fit one interpreter."""
+    if archive.suffix == ".whl":
+        with zipfile.ZipFile(archive) as wheel:
+            names = wheel.namelist()
+    else:
+        with tarfile.open(archive) as sdist:
+            names = sdist.getnames()
+    compiled = [name for name in names if "__pycache__" in name or name.endswith((".pyc", ".so"))]
+    if compiled:
+        raise RuntimeError(f"{archive.name} ships {len(compiled)} compiled files: {compiled[0]}")
+
+
 def check_install(archive: Path, directory: Path) -> bytes:
     print(f"Checking {archive.name}", flush=True)
+    check_files(archive)
     directory.mkdir()
     env = os.environ.copy()
     env.pop("PYTHONPATH", None)

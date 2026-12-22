@@ -58,6 +58,9 @@ where = ["src"]
 [tool.setuptools.package-data]
 ykn = ["py.typed", "resources/**/*"]
 
+[tool.setuptools.exclude-package-data]
+"*" = ["*.pyc"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
