@@ -96,6 +96,8 @@ quantity, not how small it must be, unless noted. Sources and how far each was r
                   (:mod:`ykn.evidence.certificates`, ADR-0025).
 ``adjoint``, ``taylor``, ``goal``  derivatives and error estimates of a quantity of interest
                   (:mod:`ykn.evidence.goals`, ADR-0026).
+``monitor``       residuals of a model in use, with a change detector and an interval that hold
+                  at every step (:mod:`ykn.evidence.monitoring`, ADR-0027).
 
 Pure and standard-library only.
 """
@@ -117,6 +119,7 @@ from ykn.evidence.certificates import judge_certificate
 from ykn.evidence.diversity import judge_diversity
 from ykn.evidence.falsification import judge_falsification
 from ykn.evidence.goals import judge_adjoint, judge_goal, judge_taylor
+from ykn.evidence.monitoring import judge_monitor
 from ykn.evidence.studybase import (
     ASSUMPTIONS,
     BISECTIONS,
@@ -1011,6 +1014,7 @@ JUDGES: Final[dict[str, Judge]] = {
     "adjoint": judge_adjoint,
     "taylor": judge_taylor,
     "goal": judge_goal,
+    "monitor": judge_monitor,
 }
 #: The study kinds dispatched from here.
 STUDY_KINDS: Final = tuple(JUDGES)
@@ -1051,6 +1055,7 @@ FITS: Final[dict[str, tuple[tuple[frozenset[str], frozenset[str] | None], ...]]]
     "adjoint": ((_NUMERIC, _ANY),),
     "taylor": ((_NUMERIC, _ANY),),
     "goal": ((frozenset({"convergence_study"}), _ANY),),
+    "monitor": ((_MEASURED, frozenset({"experimental"})),),
 }
 
 

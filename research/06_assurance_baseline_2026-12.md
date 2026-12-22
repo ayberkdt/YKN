@@ -47,7 +47,7 @@ Durum sözcükleri paketin istediği beşlidir: `not started`, `implemented`, `t
 | SA-WP06 | Hedef niceliğe yönelik doğrulama | `tested in scope` ([ADR-0026](../decisions/ADR-0026-goal-oriented.md), önerildi) | `effectivity` çalışması |
 | SA-WP07 | Güvence vakası motoru | `not started` | Dışa aktarma (P5) |
 | SA-WP08 | Kanıt tedarik zinciri | `not started` | HMAC tasdiki (`SE4012`) |
-| SA-WP09 | Sürekli geçerleme | `not started` | `current_validation` boyutu; izleme yapmaz |
+| SA-WP09 | Sürekli geçerleme | `tested in scope` ([ADR-0027](../decisions/ADR-0027-monitoring.md), önerildi) | `current_validation` boyutu; izleme yapmaz |
 | SA-WP10 | Varsayım bakımı | `tested in scope` ([ADR-0023](../decisions/ADR-0023-common-causes.md), önerildi) | Yeniden doğrulama (P7), bayat kayıt |
 
 ## SA-WP00'ın kapsamı

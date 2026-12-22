@@ -241,7 +241,14 @@ _SYNTHETIC_ORACLES: Final = _SOLUTION_ORACLES | {"manufactured_universe"}
 
 #: Studies behind the solution_verified and validated rungs and the UQ flag (ADR-0018 to 0020).
 _GRID_STUDIES: Final = ("grid", "lsq_grid", "gauss_richardson", "goal")
-_MEASURED_STUDIES: Final = ("validation", "area", "validation_set", "crps", "energy_score")
+_MEASURED_STUDIES: Final = (
+    "validation",
+    "area",
+    "validation_set",
+    "crps",
+    "energy_score",
+    "monitor",
+)
 _UQ_STUDIES: Final = ("coverage", "sbc", "crps", "energy_score")
 
 
@@ -354,7 +361,7 @@ _DIMENSION_STUDIES: Final = {
         {"coverage", "sbc", "nees", "online_coverage", "crps", "energy_score"}
     ),
     "physical_validation": frozenset(
-        {"validation", "area", "validation_set", "crps", "energy_score"}
+        {"validation", "area", "validation_set", "crps", "energy_score", "monitor"}
     ),
 }
 
@@ -494,7 +501,7 @@ _DIMENSION_HINT: Final = {
     "formal_proof or enclosure record",
     "uncertainty_calibration": "a coverage, sbc, nees, online_coverage, crps or energy_score study",
     "physical_validation": "a measured comparison (observe_validation, observe_area, "
-    "validation_set)",
+    "validation_set, or a monitor study in use)",
     "applicability": "a passing record whose scope states every dimension of the target",
 }
 

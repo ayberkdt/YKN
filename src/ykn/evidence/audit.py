@@ -109,6 +109,7 @@ import os
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Final
 
@@ -127,6 +128,7 @@ from ykn.citations.check import MAX_SIDECAR_BYTES, expand_sidecars
 from ykn.citations.store import load_references, read_json_file
 from ykn.evidence.assumptions import INDEPENDENT_KINDS, Support, rests_on
 from ykn.evidence.attestation import key_from_environ, verify
+from ykn.evidence.monitoring import expires
 from ykn.evidence.order import check_study, encode, fits, scope_misfit
 from ykn.evidence.records import Claim, Evidence
 from ykn.evidence.regions import refutes
@@ -280,6 +282,7 @@ class AuditReport:
     log_events: int = 0
     evidence_dir: str = DEFAULT_EVIDENCE_DIR
     notes: list[str] = field(default_factory=list)
+    as_of: str | None = None
 
     @property
     def errors(self) -> int:
@@ -311,6 +314,7 @@ class AuditReport:
         ]
         return {
             "policy": self.policy,
+            "as_of": self.as_of,
             "catalog_digest": self.catalog_digest,
             "evidence_dir": self.evidence_dir,
             "work_tree": self.work_tree.to_dict(),
@@ -465,7 +469,7 @@ class _Judged:
     applicability: str = "unknown"
     trust: str = "self_declared"  # effective trust after the reviewer check
     formal_review: bool = False
-    test_change: str | None = None  # why the test module of a run is not the one that ran
+    outdated: str | None = None  # why a record of the current subject is stale all the same
     study: dict[str, Any] | None = None  # the recomputed verdict of its verification study
     found: tuple[str, ...] = ()  # dependencies the audit found shared, beside the stated ones
     failed_at: list[dict[str, Any]] | None = None  # scopes of the counterexamples of a search
@@ -581,6 +585,13 @@ def _searched(study: Mapping[str, Any] | None) -> set[str]:
     if study is None or study["kind"] != "falsification":
         return set()
     return set(study["values"].get("box") or ())
+
+
+def _expiry(study: Mapping[str, Any] | None) -> datetime | None:
+    """When a ``monitor`` study stops being current (ADR-0027); ``None`` for any other."""
+    if study is None or study["kind"] != "monitor" or study["verdict"] == "invalid":
+        return None
+    return expires(study["values"])
 
 
 def _worst_place(target: Mapping[str, Any], scopes: Sequence[Mapping[str, Any]]) -> str:
@@ -724,9 +735,13 @@ def run_audit(
     policy: str | None = None,
     work_tree: WorkTreeState | None = None,
     environ: Mapping[str, str] | None = None,
+    as_of: datetime | None = None,
 ) -> AuditReport:
     """Audit the project of ``config`` under ``policy`` (default: the configured one).
 
+    ``as_of`` (with a time zone) is the date the answer is for: monitoring that ended before
+    it is stale (ADR-0027). The clock is never read, so the same inputs give the same
+    report; without ``as_of`` the notes list the monitoring whose end was not checked.
     ``work_tree`` replaces the work tree check (tests); by default the ``.git``
     directory above the project root is read. ``environ`` (default
     :data:`os.environ`) is where the attestation key and the Git configuration
@@ -739,6 +754,8 @@ def run_audit(
     chosen = config.policy if policy is None else policy
     if chosen not in POLICIES:
         raise ConfigError(f"policy must be one of {list(POLICIES)}, not {chosen!r}")
+    if as_of is not None and as_of.tzinfo is None:
+        raise ValueError("as_of needs a time zone")
     found: list[Diagnostic] = []
     notes: list[str] = []
 
@@ -882,7 +899,7 @@ def run_audit(
                 problem = mismatch(evidence, data, strict=evidence.trust == "ci_attested")
                 ran = run_test_file(data) if problem is None else None
                 if ran is not None:
-                    judged.test_change = _test_change(config.root, *ran)
+                    judged.outdated = _test_change(config.root, *ran)
             if problem is not None:
                 judged.excluded, judged.code = f"artifact: {problem}", "SE4001"
                 _report(
@@ -976,6 +993,7 @@ def run_audit(
     accepted = {assumption_key(n): n for n in config.accepted_common_causes}
     withdrawn = {assumption_key(n): n for n in config.withdrawn_assumptions}
     seen_names = set(spelling)
+    undated: list[str] = []  # monitoring whose end was not compared with a date
 
     # Claims, one by one.
     claim_rows: list[dict[str, Any]] = []
@@ -1035,8 +1053,18 @@ def run_audit(
                     # one failing case in the target refutes the claim (ADR-0022): where a
                     # record failed matters, not whether it covers the target
                     judged.applicability = _FAILURE_APPLICABILITY[lies]
-            if judged.test_change is not None:
-                judged.applicability = "stale"  # the evidence revision includes the test file
+            if (
+                judged.outdated is None
+                and evidence.outcome == "pass"
+                and (until := _expiry(judged.study)) is not None
+            ):
+                if as_of is None:
+                    undated.append(f"{evidence.evidence_id} until {until.isoformat()}")
+                elif as_of > until:
+                    judged.outdated = f"its monitoring was current until {until.isoformat()}"
+            if judged.outdated is not None:
+                # the evidence revision includes the test file; monitoring ends (ADR-0027)
+                judged.applicability = "stale"
             counts_by_trust = _trust_counts(evidence.kind, judged.trust, chosen)
             if (
                 judged.excluded is None
@@ -1133,7 +1161,7 @@ def run_audit(
                     elif judged.excluded is None and judged.applicability == "stale":
                         codes.setdefault("SE4002", []).append(
                             judged.evidence.evidence_id
-                            + (f" ({judged.test_change})" if judged.test_change else "")
+                            + (f" ({judged.outdated})" if judged.outdated else "")
                         )
                     elif judged.excluded is None and judged.applicability in (
                         "out_of_scope",
@@ -1157,8 +1185,8 @@ def run_audit(
                 messages = {
                     "SE4007": "revoked",
                     "SE4006": "recorded against another oracle revision",
-                    "SE4002": "stale (recorded against another subject revision, or its "
-                    f"test file changed; current subject revision {current})",
+                    "SE4002": "stale (recorded against another subject revision, its test file "
+                    f"changed or its monitoring ended; current subject revision {current})",
                     "SE4003": "not applicable to the claim's scope (out of scope or unknown)",
                 }
                 for code in LEAF_CODES:
@@ -1204,6 +1232,11 @@ def run_audit(
                 "supported": all_supported and unknown == [],
             }
         )
+    if undated:
+        notes.append(
+            "no date was given (as_of), so it was not checked that this monitoring is still "
+            "current: " + "; ".join(sorted(undated))
+        )
     for key, name in sorted({**accepted, **withdrawn}.items()):
         if key not in seen_names:
             table = "accepted-common-causes" if key in accepted else "withdrawn-assumptions"
@@ -1231,6 +1264,7 @@ def run_audit(
         log_events=len(contents.events),
         evidence_dir=directory,
         notes=notes,
+        as_of=None if as_of is None else as_of.isoformat(),
     )
 
 

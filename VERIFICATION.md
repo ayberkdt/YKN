@@ -585,6 +585,15 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * Yamuk kuralıyla `∫₀¹ eˣ dx`: `goal` çalışmasının verdiği hata gerçek hatadan büyük, 1,2 katından küçük. En ince ızgarada kestirimin %14'ü kadar sabit kayma eklenince oranlar 0,05 içinde kaldı, mertebe karşılaştırması çalışmayı reddetti.
 * Tam takım çıkış 0 verdi: 3.13'te 2839 geçti, 22 atlandı; 3.11'de 2826 geçti, 35 atlandı.
 
+#### V-123 · Kullanımdaki modelin izlenmesi (ADR-0027) · `verified in scope`
+
+22 Aralık 2026, Linux x86-64, Python 3.13.
+
+* On çarpanın her birinin beklenen değeri, ortalama hoş görülen sınırın içindeyken 1'i aşmadı (28 000 noktalı orta nokta kuralı ve iki değerli gürültü). Sınırdaki ortalama kayması çarpanlarında değer 1, sınırın 1,5 katında 1'den büyük.
+* Ortalama tam sınırdayken `false_alarm_run = 40` ile 300 benzetimde ilk alarma kadar ortalama 126 adım geçti. 1000 akışta 50 adım içindeki yanlış alarm oranı `50/500` sınırını aşmadı.
+* 90 günlük benzetilmiş kayıt 22 Aralık 2026 tarihiyle `supported`, 2 Ocak 2027 tarihiyle `stale` verdi. 61. günde başlayan kayma alarm verdi, başlangıcı bir adım içinde kestirildi.
+* Tam takım çıkış 0 verdi: 3.13'te 2877 geçti, 22 atlandı; 3.11'de 2864 geçti, 35 atlandı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

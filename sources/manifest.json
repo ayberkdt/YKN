@@ -433,6 +433,30 @@
       "read": "taylor_test ve convergence_rates fonksiyonları",
       "bytes": 6401,
       "sha256": "1cfcc11fb2216071ab8b6bf76269253f731dc14094dac7291e3ce3a93d45dde2"
+    },
+    {
+      "key": "shin-2022-e-detectors",
+      "file": "pdf/shin-2022-e-detectors.pdf",
+      "title": "E-detectors: a nonparametric framework for sequential change detection",
+      "authors": "J. Shin, A. Ramdas, A. Rinaldo",
+      "url": "https://arxiv.org/pdf/2203.03532",
+      "id": "arXiv:2203.03532",
+      "used_in": "ADR-0027 (alarm)",
+      "read": "bölüm 2.3, tanım 2.2, denklem 13–14, önerme 2.3, teorem 2.4, uyarı 3.1, metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "key": "howard-2021-confidence-sequences",
+      "file": "pdf/howard-2021-confidence-sequences.pdf",
+      "title": "Time-uniform, nonparametric, nonasymptotic confidence sequences",
+      "authors": "S. R. Howard, A. Ramdas, J. McAuliffe, J. Sekhon",
+      "url": "https://arxiv.org/pdf/1810.08240",
+      "id": "arXiv:1810.08240",
+      "used_in": "ADR-0027 (ortalama hata aralığı)",
+      "read": "denklem 1, tanım 1, denklem 14 ve bölüm 2, metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
     }
   ]
 }

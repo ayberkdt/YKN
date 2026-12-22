@@ -208,6 +208,7 @@ from ykn.evidence.coverage import (
     plan,
     read_at,
 )
+from ykn.evidence.monitoring import read_time
 from ykn.evidence.mutation import OPERATORS as MUTATION_OPERATORS
 from ykn.evidence.mutation import mutants as make_mutants
 from ykn.evidence.store import write_replace
@@ -1069,7 +1070,7 @@ def _cmd_catalog_check(args: argparse.Namespace) -> _Reply:
 def _audit(args: argparse.Namespace) -> tuple[Any, Any]:
     config = _config(args)
     try:
-        return run_audit(config, policy=args.policy), config
+        return run_audit(config, policy=args.policy, as_of=getattr(args, "as_of", None)), config
     except ConfigError as exc:
         raise _CommandError(str(exc), kind="bad_config", warnings=config.warnings) from None
     except AuditIncomplete as exc:
@@ -1109,6 +1110,13 @@ def _audit_claims(
 def _verification(args: argparse.Namespace) -> tuple[dict[str, Any], list[str], list[str]]:
     claims, errors, warnings = _audit_claims(args)
     return coverage(claims), errors, warnings
+
+
+def _moment(text: str) -> datetime:
+    try:
+        return read_time(text, "the date")
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
 
 
 def _at(text: str) -> tuple[str, str]:
@@ -2796,6 +2804,16 @@ def build_parser() -> argparse.ArgumentParser:
     def config_option(sub: argparse.ArgumentParser) -> None:
         sub.add_argument("--config", default=None, metavar="FILE", help="default: ./pyproject.toml")
 
+    def as_of_option(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument(
+            "--as-of",
+            type=_moment,
+            default=None,
+            metavar="DATE",
+            help="judge monitoring as of this ISO date: a monitor study that ended before it "
+            "is stale (the clock is never read; ADR-0027)",
+        )
+
     def rebuild_option(sub: argparse.ArgumentParser) -> None:
         sub.add_argument(
             "--no-rebuild-check",
@@ -2957,6 +2975,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="development or release (default: [tool.ykn] policy, else development)",
     )
+    as_of_option(sub)
     sub.add_argument(
         "--output", default=None, metavar="FILE", help="also write the report to FILE as JSON"
     )
@@ -3010,6 +3029,7 @@ def build_parser() -> argparse.ArgumentParser:
             default=None,
             help="development or release (default: [tool.ykn] policy, else development)",
         )
+        as_of_option(sub)
         sub.add_argument(
             "--claim",
             default=None,
@@ -3050,6 +3070,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="development or release (default: [tool.ykn] policy, else development)",
     )
+    as_of_option(sub)
     sub.add_argument("--claim", required=True, action="append", metavar="ID", help="repeatable")
     sub.add_argument(
         "--at",

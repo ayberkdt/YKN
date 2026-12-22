@@ -125,7 +125,7 @@ Bağımsız inceleme (aynı gece, ayrı bir ajan; aynı modelin iki örneği ba�
 | Discriminative calibration, Bayesçi model uyumsuzluğu | pending | Denetimin yeniden hesaplayamadığı yöntemler; ADR-0020 "Uygulanmayanlar" |
 | Kaynak arşivi | verified in scope | `python tools/sources.py verify`: 27/27 uyuşuyor; eksik bir dosyanın yeniden indirilmesi denendi |
 | Dış incelemenin A–C açıkları (19 Aralık) | verified in scope | Üç karşı örnek yeniden üretildi; artık `not_verified`, `invalid` ya da `claimed` (ADR-0020 "Dış inceleme") |
-| Gerçek zamanlı sürekli geçerleme (sapma, zamanla güven kaybı, kendiliğinden yeniden geçerleme, koşul izleme) | pending | `current_validation` yalnızca güncel bir geçerleme kaydına bakar |
+| Gerçek zamanlı sürekli geçerleme (sapma, zamanla güven kaybı, kendiliğinden yeniden geçerleme, koşul izleme) | implemented | Sapma, süre sonu ve koşul izleme [ADR-0027](decisions/ADR-0027-monitoring.md) ile eklendi (22 Aralık). Kendiliğinden yeniden geçerleme yok |
 
 ### Kapsamlı güvence ve deney tasarımı (21 Aralık 2026)
 
@@ -154,6 +154,7 @@ Her satır ayrı bir ADR'dir ve sahibin kabulünü bekler. Açıklar b19c44a üz
 | Yanlışlama koşucusu `falsify` (SA-WP03, [ADR-0024](decisions/ADR-0024-falsification.md)) | verified in scope | `tests/unit/test_falsification.py`, `tests/integration/test_falsification_records.py`. Marjlar testin bildirdiği sayılardır; oran örnekleme dağılımına göredir |
 | Kesin aritmetikle yeniden denetlenen sertifikalar (SA-WP04, [ADR-0025](decisions/ADR-0025-rechecked-certificates.md)) | verified in scope | `tests/unit/test_certificates.py`: Cramer, Leibniz ve kapalı biçimli özdeğerlerle karşılaştırma. Yalnızca verilen sayılar için; denetleyici Lean'de ispatlanmadı |
 | Adjoint, Taylor ve hedef nicelik çalışmaları (SA-WP06, [ADR-0026](decisions/ADR-0026-goal-oriented.md)) | verified in scope | `tests/unit/test_goals.py`: türevi ve hatası bilinen fonksiyonlar. Bileşen başına kestirim ve ızgara uyarlama yok |
+| Kullanımdaki modelin izlenmesi, süre sonu, `--as-of` (SA-WP09, [ADR-0027](decisions/ADR-0027-monitoring.md)) | verified in scope | `tests/unit/test_monitoring.py`, `tests/integration/test_monitoring_records.py`: benzetilmiş artıklarla. Gerçek bir sistemde denenmedi |
 | `diversity` çalışması (ADR-0023) | verified in scope | `tests/unit/test_diversity.py`: elle hesap, durum sayımı, benzetim; Knight–Leveson değeri %0,3 farkla |
 
 ## Fazlar
