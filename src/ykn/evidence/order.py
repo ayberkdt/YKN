@@ -12,15 +12,18 @@ here before it counts the record (ADR-0018). Three kinds of study:
              ``tolerance`` of ``formal_order`` (one order could agree by chance).
 
 ``grid``     solution verification without an exact solution: one quantity at three mesh
-             sizes with a constant refinement ratio ``r >= 1.1``. With ``f1`` the finest,
-             ``p = ln((f3 - f2) / (f2 - f1)) / ln r``, the Richardson estimate
-             ``f1 + (f1 - f2) / (r^p - 1)`` and the grid convergence index of the fine grid
-             ``GCI12 = 1.25 |(f1 - f2) / f1| / (r^p - 1)``. Differences of opposite sign
-             (oscillatory convergence) or growing differences (``p <= 0``, divergence) give
-             no verdict. Verified when ``p`` is within ``tolerance`` of ``formal_order`` and
+             sizes, each refined by at least 1.1. With ``f1`` the finest and a constant
+             ratio ``r``, ``p = ln((f3 - f2) / (f2 - f1)) / ln r``; with two ratios
+             ``r21 = h2 / h1`` and ``r32 = h3 / h2``, ``p`` solves equation 3 of the ASME
+             procedure (:func:`ykn.evidence.studybase.order_of_three`, ADR-0034). The
+             Richardson estimate is ``f1 + (f1 - f2) / (r21^p - 1)`` and the grid convergence
+             index of the fine grid ``GCI12 = 1.25 |(f1 - f2) / f1| / (r21^p - 1)``.
+             Differences of opposite sign (oscillatory convergence) or differences that do
+             not shrink with the mesh (no ``p > 0``, divergence) give no verdict. Verified
+             when ``p`` is within ``tolerance`` of ``formal_order`` and
              ``GCI12 <= error_bound``. The tutorial's asymptotic-range ratio
-             ``GCI23 / (r^p GCI12)`` is reported, not judged: with ``p`` from the same three
-             grids it equals ``|f1 / f2|`` identically, so it shows nothing about the
+             ``GCI23 / (r21^p GCI12)`` is reported, not judged: with ``p`` from the same
+             three grids it equals ``|f1 / f2|`` identically, so it shows nothing about the
              asymptotic range (found in review).
 
 ``lsq_grid`` solution verification on four or more grids by the least-squares version of
@@ -89,6 +92,7 @@ from ykn.evidence.studybase import Invalid as _Invalid
 from ykn.evidence.studybase import binomial_tail as _binomial_tail
 from ykn.evidence.studybase import fraction as _fraction
 from ykn.evidence.studybase import number as _number
+from ykn.evidence.studybase import order_of_three
 from ykn.evidence.studybase import solve as _solve
 from ykn.evidence.studybase import validation_uncertainty as _validation_uncertainty
 
@@ -164,12 +168,16 @@ def observed_orders(levels: Sequence[tuple[float, float]]) -> list[float]:
     return orders
 
 
-def three_grids(fine: float, medium: float, coarse: float, ratio: float) -> dict[str, float]:
+def three_grids(
+    fine: float, medium: float, coarse: float, ratio: float, coarse_ratio: float | None = None
+) -> dict[str, float]:
     """Observed order, Richardson estimate, GCI of both grid pairs and their ratio.
 
-    ``fine``, ``medium``, ``coarse`` are the quantity on meshes refined by the constant
-    ``ratio``; the differences must be nonzero and of one sign (monotone convergence).
+    ``ratio`` refines the medium mesh to the fine one and ``coarse_ratio`` (the same when
+    left out) the coarse mesh to the medium one; the differences must be nonzero and of one
+    sign (monotone convergence).
     """
+    coarser = ratio if coarse_ratio is None else coarse_ratio
     lower, upper = medium - fine, coarse - medium
     if lower == 0.0 or upper == 0.0:
         raise _Invalid("two grids give the same value: the order cannot be estimated")
@@ -177,15 +185,15 @@ def three_grids(fine: float, medium: float, coarse: float, ratio: float) -> dict
         raise _Invalid("the differences change sign (oscillatory convergence): no verdict")
     if fine == 0.0 or medium == 0.0:
         raise _Invalid("a relative error needs a nonzero value on the fine and medium grids")
-    order = math.log(upper / lower) / math.log(ratio)
-    if order <= 0.0:
+    order = order_of_three(upper / lower, ratio, coarser)
+    if order is None:
         raise _Invalid(
-            f"the differences do not shrink (observed order {order:.4g}): the quantity "
-            "does not converge on these grids"
+            f"the differences do not shrink with the mesh ({upper / lower:.4g} times from the "
+            "finer pair to the coarser): the quantity does not converge on these grids"
         )
     gain = ratio**order - 1.0
     gci_fine = FACTOR_OF_SAFETY * abs((fine - medium) / fine) / gain
-    gci_coarse = FACTOR_OF_SAFETY * abs((medium - coarse) / medium) / gain
+    gci_coarse = FACTOR_OF_SAFETY * abs((medium - coarse) / medium) / (coarser**order - 1.0)
     return {
         "observed_order": order,
         "extrapolated": fine + (fine - medium) / gain,
@@ -251,12 +259,10 @@ def _judge_grid(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
     if len(levels) != 3:
         raise _Invalid("a grid study takes exactly three levels")
     (h3, coarse), (h2, medium), (h1, fine) = levels
-    ratio = h2 / h1
-    if abs(h3 / h2 - ratio) > _RATIO_SPREAD * ratio:
-        raise _Invalid(
-            "the refinement ratio is not constant (no formula for a varying ratio is supported)"
-        )
-    found = three_grids(fine, medium, coarse, ratio)
+    ratio, coarser = h2 / h1, h3 / h2
+    if abs(coarser - ratio) <= _RATIO_SPREAD * ratio:
+        coarser = ratio  # one ratio written with rounded mesh sizes
+    found = three_grids(fine, medium, coarse, ratio, coarser)
     reasons = []
     if abs(found["observed_order"] - formal) > tolerance:
         reasons.append(
@@ -270,6 +276,7 @@ def _judge_grid(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
     values = {
         **found,
         "ratio": ratio,
+        "coarse_ratio": coarser,
         "formal_order": formal,
         "tolerance": tolerance,
         "error_bound": bound,

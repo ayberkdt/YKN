@@ -52,5 +52,5 @@ Veriyi koşu dosyasına koymak, kanıt kaydının şemasını değiştirmeden ha
 - Yeni bağımlılık yoktur. `ykn.evidence.order` kanıt katmanındadır ve kod çalıştırmaz.
 - Eski `convergence_study` kayıtları `development`'ta uyarı alır, `release`'te sayılmaz. Depoda ve demo projede böyle bir kayıt yoktur. Uncertis kopyası denetlenmedi.
 - `independent_numerical_test` kaydı MES oracle'ıyla tek noktada geçebilir. Bu kayıt basamak 1'dir, basamak 2 için mertebe çalışması gerekir.
-- Sabit olmayan inceltme oranı, salınımlı yakınsama ve MMA kapsam dışıdır.
+- Salınımlı yakınsama ve MMA kapsam dışıdır. Sabit olmayan inceltme oranı [ADR-0034](ADR-0034-varying-refinement.md) ile eklendi.
 - Eşik ve basamak tanımı sahibin kabulünü bekler.

@@ -325,14 +325,30 @@ def test_values_that_do_not_converge_are_refused() -> None:
         assert any("does not fall" in r for r in found["reasons"])
 
 
-def test_the_refinement_ratio_may_be_off_by_a_part_in_a_million() -> None:
+def test_mesh_sizes_rounded_to_a_part_in_a_million_have_one_ratio() -> None:
     def study(coarsest: float) -> dict[str, Any]:
         rows = [(coarsest, 1.0, 0.2), (0.2, 1.1, 0.1), (0.1, 1.15, 0.05)]
         levels = [{"h": h, "value": v, "estimate": e} for h, v, e in rows]
         return _goal(levels=levels, tolerance=0.9, error_bound=1.0, order_tolerance=1.0)
 
-    assert study(0.4 * (1 + 5e-7))["verdict"] == "verified"  # 2.000001 against 2
-    assert "not constant" in study(0.4 * (1 + 2e-6))["reasons"][0]
+    assert study(0.4 * (1 + 5e-7))["values"]["value_order"] == study(0.4)["values"]["value_order"]
+    apart = study(0.4 * (1 + 2e-6))["values"]["value_order"]
+    assert apart != study(0.4)["values"]["value_order"]
+    assert apart == pytest.approx(1.0, abs=1e-5)
+
+
+def test_the_values_may_converge_on_meshes_with_two_ratios() -> None:
+    # J = 2 + h^2 and an exact estimate -h^2, on h = 0.3, 0.2, 0.1 (ratios 1.5 and 2)
+    levels = [{"h": h, "value": 2 + h * h, "estimate": -h * h} for h in (0.3, 0.2, 0.1)]
+    found = _goal(levels=levels, error_bound=0.1)
+    assert (found["verdict"], found["reasons"]) == ("verified", [])
+    assert found["values"]["value_order"] == pytest.approx(2.0, abs=1e-9)
+    assert found["values"]["estimate_order"] == pytest.approx(2.0, abs=1e-12)
+    # 0.05 and then 0.06 closer: smaller steps in the value, but the coarser step is smaller too
+    rising = [
+        {"h": h, "value": v, "estimate": -h} for h, v in ((0.22, 1.11), (0.2, 1.06), (0.1, 1.0))
+    ]
+    assert not any("monotonically" in r for r in _goal(levels=rising)["reasons"])
 
 
 @pytest.mark.parametrize(
@@ -357,10 +373,6 @@ def test_the_refinement_ratio_may_be_off_by_a_part_in_a_million() -> None:
         ),
         ({"levels": [{"h": 1, "value": 1, "estimate": 1}] * 2}, "levels"),
         ({"levels": [{"h": 1, "value": 1, "estimate": 1}] * 3}, "factor of 1.1"),
-        (
-            {"levels": [{"h": h, "value": 1 + h, "estimate": -h} for h in (0.4, 0.2, 0.15)]},
-            "not constant",
-        ),
         (
             {"levels": [{"h": h, "value": 1 + h, "estimate": 0} for h in (0.4, 0.2, 0.1)]},
             "estimate of zero",

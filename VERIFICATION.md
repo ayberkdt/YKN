@@ -676,6 +676,14 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * Rust çekirdeği aynı kaydı saymıyor (`cargo test -p ykn-kernel` 21 birim testi, çıkış 0).
 * Tam takım 3.13'te 3244 geçti, 22 atlandı, çıkış 0.
 
+#### V-132 · Sabit olmayan inceltme oranı (ADR-0034) · `verified in scope`
+
+22 Aralık 2026, Linux x86-64, Python 3.13.
+
+* `f = f₀ + a·hᵖ` ile üretilen 400 rastgele üçlüde mertebe 1e-9 bağıl hatayla geri bulundu; Richardson kestirimi `f₀`ı 1e-9'dan yakın verdi.
+* ASME yordamının Tablo 1'indeki iki tekdüze örnek basılı değerleri veriyor (`p` ±0,01; GCI ±%0,05). Salınımlı üçüncü örnek hüküm almıyor.
+* Eşit oranda sonuç kapalı biçimle aynı; NPARC örneği değişmedi.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

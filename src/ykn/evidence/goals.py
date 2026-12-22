@@ -27,7 +27,7 @@ adjoint-weighted estimate, so three things are checked here.
     the reference, and on every coarser grid ``(reference - value) / estimate`` must be
     within ``tolerance`` of one. An estimate that is off by the same amount on all grids
     passes that test, so the orders are compared as well: the order at which the values
-    converge (three finest grids, constant ratio) and the order at which the estimates fall
+    converge (three finest grids, ADR-0034) and the order at which the estimates fall
     (two finest) must agree within ``order_tolerance``. The error of the finest value is
     then taken as ``(1 + tolerance) |estimate|`` and must be at most ``error_bound`` times
     the reference. These rules are YKN's; the effectivity with a known error is the
@@ -44,7 +44,7 @@ from collections.abc import Mapping
 from fractions import Fraction
 from typing import Any, Final
 
-from ykn.evidence.studybase import Invalid, number, numbers, rows
+from ykn.evidence.studybase import Invalid, number, numbers, order_of_three, rows
 
 __all__ = ["judge_adjoint", "judge_goal", "judge_taylor"]
 
@@ -201,9 +201,9 @@ def judge_goal(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
     if any(estimate == 0.0 for *_, estimate in levels):
         raise Invalid("an estimate of zero says the value is exact: nothing can be compared")
     (h3, coarse, _), (h2, medium, second), (h1, fine, first) = levels[-3:]
-    ratio = h2 / h1
-    if abs(h3 / h2 - ratio) > _RATIO_SPREAD * ratio:
-        raise Invalid("the refinement ratio of the three finest grids is not constant")
+    ratio, coarser = h2 / h1, h3 / h2
+    if abs(coarser - ratio) <= _RATIO_SPREAD * ratio:
+        coarser = ratio  # one ratio written with rounded mesh sizes
     reference = fine + first
     if reference == 0.0:
         raise Invalid("the corrected value is zero: a relative bound is undefined")
@@ -226,13 +226,13 @@ def judge_goal(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
             f"{tolerance:g} of the change to the corrected finest value (worst ratio "
             f"{max(off, key=lambda i: abs(i - 1.0)):.4g})"
         )
-    change = (coarse - medium) * (medium - fine)
-    if change <= 0.0 or abs(medium - fine) >= abs(coarse - medium):
+    change = 0.0 if medium == fine else (coarse - medium) / (medium - fine)
+    of_values = order_of_three(change, ratio, coarser)
+    if of_values is None:
         reasons.append("the values of the three finest grids do not converge monotonically")
     elif abs(first) >= abs(second) or first * second < 0.0:
         reasons.append("the estimate does not fall from the second finest to the finest grid")
     else:
-        of_values = math.log((coarse - medium) / (medium - fine)) / math.log(ratio)
         of_estimates = math.log(second / first) / math.log(ratio)
         values.update(value_order=of_values, estimate_order=of_estimates)
         if abs(of_values - of_estimates) > order_tolerance:

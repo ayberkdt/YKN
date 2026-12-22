@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import random
 
 import pytest
 
@@ -16,6 +17,7 @@ from ykn.evidence.order import (
     observed_orders,
     three_grids,
 )
+from ykn.evidence.studybase import order_of_three
 
 
 def _order(errors: list[tuple[float, float]], formal: float = 2.0, tol: float = 0.1) -> dict:
@@ -185,6 +187,88 @@ def test_a_second_order_grid_study_is_verified_with_its_bound() -> None:
     assert found["values"]["asymptotic_ratio"] == pytest.approx(1.001 / 1.004, rel=1e-9)
 
 
+# --- two different refinement ratios (ADR-0034) -----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("cells", "values", "printed"),
+    [
+        # Table 1 of the ASME procedure (Celik et al. 2008): cells on the fine, medium and
+        # coarse mesh of a plane, the quantity on each, and the printed p, extrapolated
+        # value, approximate and extrapolated relative error and GCI in percent
+        ((18000, 8000, 4500), (6.063, 5.972, 5.863), (1.53, 6.1685, 1.5, 1.7, 2.2)),
+        ((18000, 4500, 980), (10.7880, 10.7250, 10.6050), (0.75, 10.8801, 0.6, 0.9, 1.1)),
+    ],
+)
+def test_the_worked_examples_of_the_asme_procedure(
+    cells: tuple[int, ...], values: tuple[float, ...], printed: tuple[float, ...]
+) -> None:
+    fine, medium, coarse = values
+    ratios = math.sqrt(cells[0] / cells[1]), math.sqrt(cells[1] / cells[2])
+    found = three_grids(fine, medium, coarse, *ratios)
+    order, extrapolated, approximate, error, index = printed
+    assert found["observed_order"] == pytest.approx(order, abs=0.01)
+    assert found["extrapolated"] == pytest.approx(extrapolated, abs=5e-4)
+    assert 100 * abs((fine - medium) / fine) == pytest.approx(approximate, abs=0.05)
+    assert 100 * abs(1 - fine / found["extrapolated"]) == pytest.approx(error, abs=0.06)
+    assert 100 * found["gci_fine"] == pytest.approx(index, abs=0.05)
+
+
+def test_the_oscillating_example_of_the_procedure_gets_no_verdict() -> None:
+    # third column of the same table; the procedure prints p = 1.51 for it, YKN refuses it
+    values = [6.0909, 5.9624, 6.0042]
+    found = _grid(values, tuple(1 / math.sqrt(n) for n in (980, 4500, 18000)))
+    assert (found["verdict"], "oscillatory" in found["reasons"][0]) == ("invalid", True)
+
+
+def test_two_ratios_give_back_the_order_the_values_were_made_with() -> None:
+    # hand derivation: f = f0 + a h^p on any three meshes
+    rng = random.Random(34)
+    for _ in range(400):
+        order, scale = rng.uniform(0.05, 9.0), rng.choice([-1, 1]) * rng.uniform(0.5, 2.0)
+        first, second = (rng.uniform(1.1, 4.0) for _ in range(2))
+        rise = first**order * (second**order - 1) / (first**order - 1)
+        assert order_of_three(rise, first, second) == pytest.approx(order, rel=1e-9)
+        h1 = 0.01
+        fine, medium, coarse = (
+            10 + scale * h**order for h in (h1, h1 * first, h1 * first * second)
+        )
+        if order < 3:  # above that the differences drown in the rounding of 10
+            found = three_grids(fine, medium, coarse, first, second)
+            assert found["observed_order"] == pytest.approx(order, rel=1e-5)
+            assert found["extrapolated"] == pytest.approx(10, abs=1e-9)
+            assert found["asymptotic_ratio"] == pytest.approx(abs(fine / medium), rel=1e-9)
+
+
+def test_the_general_equation_agrees_with_the_closed_form_for_one_ratio() -> None:
+    for growth in (1.001, 1.5, 4.0, 300.0):
+        closed = math.log(growth) / math.log(2.0)
+        assert order_of_three(growth, 2.0, 2.0) == closed
+        almost = order_of_three(growth, 2.0, 2.0 * (1 + 1e-12))
+        assert almost == pytest.approx(closed, rel=1e-6)
+
+
+def test_a_growth_no_positive_order_gives_is_refused() -> None:
+    # the limit for p -> 0 is ln r32 / ln r21
+    limit = math.log(3.0) / math.log(1.5)
+    assert order_of_three(limit * (1 + 1e-6), 1.5, 3.0) == pytest.approx(0.0, abs=1e-5)
+    for growth in (limit, limit * (1 - 1e-6), 1.0, 0.0, -2.0, float("nan")):
+        assert order_of_three(growth, 1.5, 3.0) is None
+    assert order_of_three(1.0, 2.0, 2.0) is None
+    assert order_of_three(float("inf"), 1.5, 3.0) == float("inf")
+
+
+def test_a_grid_study_with_two_ratios_is_judged_like_one() -> None:
+    hs = (0.3, 0.2, 0.1)
+    found = _grid([1 + 0.1 * h * h for h in hs], hs)
+    assert found["verdict"] == "verified"
+    assert found["values"]["observed_order"] == pytest.approx(2.0, abs=1e-9)
+    assert (found["values"]["ratio"], found["values"]["coarse_ratio"]) == pytest.approx((2.0, 1.5))
+    # the closed form with either ratio alone would refuse these values
+    rise = (hs[0] ** 2 - hs[1] ** 2) / (hs[1] ** 2 - hs[2] ** 2)
+    assert math.log(rise) / math.log(2.0) == pytest.approx(0.737, abs=1e-3)
+
+
 @pytest.mark.parametrize("values", [(1.2, 1.1, 1.0), (5.0, 4.9, 4.0), (0.97050, 0.96854, 0.96178)])
 def test_the_asymptotic_ratio_is_f1_over_f2_and_is_not_judged(
     values: tuple[float, float, float],
@@ -209,10 +293,12 @@ def test_a_grid_study_reports_what_keeps_it_unverified() -> None:
     [
         ([1.0, 1.1, 1.05], (0.4, 0.2, 0.1), "oscillatory"),
         ([1.0, 1.0, 1.1], (0.4, 0.2, 0.1), "same value"),
-        ([1.016, 1.004, 1.001], (0.4, 0.2, 0.05), "not constant"),
         ([1.016, 1.004, 1.001], (0.1 * 1.05**2, 0.1 * 1.05, 0.1), "below 1.1"),
         # found in review: growing differences gave p < 0, a negative GCI and "verified"
         ([1.0, 1.1, 1.2069], (0.4, 0.2, 0.1), "does not converge"),
+        # with two ratios the limit is ln r32 / ln r21 = 1/2: these differences shrink to
+        # 0.45 of each other, less than two meshes at any positive order would give
+        ([1.045, 1.0, 0.9], (0.4 * 2, 0.4, 0.1), "does not converge"),
     ],
 )
 def test_a_grid_study_outside_the_supported_procedure_is_invalid(

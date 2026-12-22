@@ -41,7 +41,6 @@ Türev hatasının kestirim formülü ve `goal` çalışmasının kuralları YKN
 ## Kapsam dışı ve açık kalanlar (`pending`)
 
 - Bileşen başına kestirim ve ızgara uyarlama.
-- Üç ızgaradan sabit olmayan inceltme oranı.
 - Kestirimin yanlış ama kendi içinde tutarlı bir sınıra yakınsaması: `goal` bunu ancak değerlerin kendi mertebesiyle çeliştiğinde görür.
 - Sahibin Drive kopyası arşive alınmadı; özeti hesaplanmadı.
 

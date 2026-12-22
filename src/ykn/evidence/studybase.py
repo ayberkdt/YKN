@@ -24,6 +24,7 @@ __all__ = [
     "fraction",
     "number",
     "numbers",
+    "order_of_three",
     "rows",
     "solve",
     "text",
@@ -212,6 +213,48 @@ def solve(function: Any, target: float) -> float:
         else:
             high = middle
     return (low + high) / 2.0
+
+
+def order_of_three(growth: float, fine_ratio: float, coarse_ratio: float) -> float | None:
+    """The order ``p > 0`` at which three grids converge, or ``None`` (ADR-0034).
+
+    ``growth`` is ``(f3 - f2) / (f2 - f1)`` with ``f1`` the finest value, ``fine_ratio`` is
+    ``h2 / h1`` and ``coarse_ratio`` is ``h3 / h2``, both above one. For ``f = f0 + a h^p``
+
+        growth = r21^p (r32^p - 1) / (r21^p - 1),
+
+    equation 3 of the ASME procedure (Celik et al. 2008) for monotone convergence. With
+    ``g(x) = x / (e^x - 1)`` the logarithm of the right side has the derivative
+    ``(p ln r32 + g(p ln r32) - g(p ln r21)) / p``, positive because ``x + g(x) = g(-x)`` is
+    above one and ``g`` of a positive number below one. The right side therefore grows from
+    ``ln r32 / ln r21`` without bound, and a growth at or below that limit belongs to no
+    positive order: the differences do not shrink with the mesh. One ratio gives
+    ``ln growth / ln r``.
+    """
+    if not growth > 0.0:
+        return None
+    first, second = math.log(fine_ratio), math.log(coarse_ratio)
+    target = math.log(growth)
+    if first == second:
+        return target / first if target > 0.0 else None
+    if target <= math.log(second / first):
+        return None
+
+    def log_expm1(x: float) -> float:  # ln(e^x - 1) without overflow
+        return x + math.log(-math.expm1(-x))
+
+    def excess(p: float) -> float:
+        return p * first + log_expm1(p * second) - log_expm1(p * first) - target
+
+    low, high = 0.0, 1.0
+    while excess(high) < 0.0:
+        low, high = high, 2.0 * high
+    for _ in range(200):
+        middle = (low + high) / 2.0
+        if middle in (low, high):
+            break
+        low, high = (middle, high) if excess(middle) < 0.0 else (low, middle)
+    return high
 
 
 def binomial_upper(successes: int, trials: int, confidence: float) -> float:
