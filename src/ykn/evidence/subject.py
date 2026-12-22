@@ -52,18 +52,43 @@ from ykn._core.config import ConfigError, ProjectConfig, project_path
 from ykn.catalog.build import Inputs
 from ykn.catalog.calls import CallIndex
 
-__all__ = ["closure_notes", "file_digests", "static_index", "subject_revision"]
+__all__ = ["Digests", "closure_notes", "file_digests", "static_index", "subject_revision"]
 
 #: Unresolved reasons listed per method by :func:`closure_notes`; the rest are counted.
 MAX_NOTED_REASONS = 5
+#: The digest and the size of files of one project root that one run has read already.
+Digests = dict[str, tuple[str, int]]
 
 
-def file_digests(root: Path, files: list[str]) -> dict[str, str] | None:
+def _file_digest(root: Path, name: str, most: int) -> tuple[str, int] | None:
+    """The digest and size of one plain project file of at most ``most`` bytes, or ``None``."""
+    try:
+        path = project_path(root, name)
+        if not path.is_file() or path.relative_to(root).as_posix() != name:
+            return None
+        for part in [path, *path.parents]:
+            if part == root:
+                break
+            if part.is_symlink() or getattr(part.lstat(), "st_file_attributes", 0) & 0x400:
+                return None
+        with path.open("rb") as stream:
+            data = stream.read(most + 1)
+    except (ConfigError, OSError, RuntimeError, ValueError):
+        return None
+    if len(data) > most:
+        return None
+    return "sha256:" + hashlib.sha256(data).hexdigest(), len(data)
+
+
+def file_digests(
+    root: Path, files: list[str], known: Digests | None = None
+) -> dict[str, str] | None:
     """``{path: "sha256:..."}`` for project-relative POSIX ``files``, or ``None``.
 
     ``None`` when a name is not a plain project-relative path, the file is
     missing, a symbolic link or junction is on the way, or the files together
-    exceed 32 MiB.
+    exceed 32 MiB. A run that asks about the same files many times passes its own ``known``,
+    so that each is read once and the whole run judges one state of it.
     """
     # Bound the total work requested by a single, possibly untrusted sidecar.
     remaining = 32 * 1024 * 1024
@@ -71,23 +96,15 @@ def file_digests(root: Path, files: list[str]) -> dict[str, str] | None:
     for name in files:
         if not isinstance(name, str) or ":" in name or "\\" in name or name in result:
             return None
-        try:
-            path = project_path(root, name)
-            if not path.is_file() or path.relative_to(root).as_posix() != name:
-                return None
-            for part in [path, *path.parents]:
-                if part == root:
-                    break
-                if part.is_symlink() or getattr(part.lstat(), "st_file_attributes", 0) & 0x400:
-                    return None
-            with path.open("rb") as stream:
-                data = stream.read(remaining + 1)
-            remaining -= len(data)
-            if remaining < 0:
-                return None
-        except (ConfigError, OSError, RuntimeError, ValueError):
+        found = known.get(name) if known is not None else None
+        if found is None:
+            found = _file_digest(root, name, remaining)
+        if found is None or found[1] > remaining:
             return None
-        result[name] = "sha256:" + hashlib.sha256(data).hexdigest()
+        if known is not None:
+            known[name] = found
+        remaining -= found[1]
+        result[name] = found[0]
     return result
 
 
@@ -133,11 +150,12 @@ def subject_revision(
     *,
     root: Path | None = None,
     calls: CallIndex | None = None,
+    known: Digests | None = None,
 ) -> str | None:
     """The subject revision of the catalog ``entry`` of a method, or ``None`` (module notes).
 
     With ``calls`` (see :func:`static_index`) the static call closure of every
-    implementation symbol is part of the revision.
+    implementation symbol is part of the revision. ``known``: see :func:`file_digests`.
     """
     spec = entry.get("spec")
     if not isinstance(spec, Mapping):
@@ -165,7 +183,7 @@ def subject_revision(
     if not isinstance(files, list) or len(files) > 256:
         return None
     if files:
-        if root is None or (dependencies := file_digests(root, files)) is None:
+        if root is None or (dependencies := file_digests(root, files, known)) is None:
             return None
         body["dependencies"] = dependencies
     if calls is not None:

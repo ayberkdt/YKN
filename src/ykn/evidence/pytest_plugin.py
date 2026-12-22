@@ -162,7 +162,7 @@ from ykn.evidence.records import (
 from ykn.evidence.runs import ARTIFACT_SCHEMA, map_outcome
 from ykn.evidence.scope import validate_scope
 from ykn.evidence.store import DEFAULT_EVIDENCE_DIR, EvidenceLog
-from ykn.evidence.subject import file_digests, static_index, subject_revision
+from ykn.evidence.subject import Digests, file_digests, static_index, subject_revision
 from ykn.evidence.worktree import work_tree_state
 
 __all__ = [
@@ -695,7 +695,9 @@ def narrow_scope(
     return scopes[0], check
 
 
-def _test_file(root: Path, item: Any) -> tuple[dict[str, str] | None, str | None]:
+def _test_file(
+    root: Path, item: Any, known: Digests | None = None
+) -> tuple[dict[str, str] | None, str | None]:
     """The project-relative path and digest of the module of ``item``, or why not."""
     where = getattr(item, "path", None) or getattr(item, "fspath", None)
     if where is None:
@@ -705,7 +707,7 @@ def _test_file(root: Path, item: Any) -> tuple[dict[str, str] | None, str | None
         relative = path.resolve().relative_to(root.resolve()).as_posix()
     except (OSError, ValueError):
         return None, f"the test file {path} is outside the project root"
-    digests = file_digests(root, [relative])
+    digests = file_digests(root, [relative], known)
     if digests is None:
         return None, f"the test file {relative} cannot be read as a plain project file"
     return {"path": relative, "digest": digests[relative]}, None
@@ -751,9 +753,10 @@ class Recorder:
             self.catalog_problem = "the catalog has conflicting declarations; nothing is recorded"
         else:
             calls = static_index(project, inputs)
+            read: Digests = {}
             for entry in built.catalog["methods"]:
                 self.revisions[entry["method_id"]] = subject_revision(
-                    entry, root=project.root, calls=calls
+                    entry, root=project.root, calls=calls, known=read
                 )
         state = work_tree_state(project.root)
         self.work_tree = {
@@ -766,13 +769,14 @@ class Recorder:
 
     def pytest_collection_modifyitems(self, items: list[Any]) -> None:
         # Markers are read at collection, so a test skipped before setup is still recorded.
+        read: Digests = {}  # the modules as they are now, each read once
         for item in items:
             if any(True for _ in item.iter_markers(name=MARKER)):
                 try:
                     test = _Test(_marks(item))
                 except MarkerError as exc:
                     test = _Test([], exc)
-                test.test_file, test.test_file_problem = _test_file(self.project.root, item)
+                test.test_file, test.test_file_problem = _test_file(self.project.root, item, read)
                 self.tests[item.nodeid] = test
 
     def pytest_runtest_setup(self, item: Any) -> None:

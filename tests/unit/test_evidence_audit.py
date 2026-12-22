@@ -24,6 +24,7 @@ from ykn._core.canonical import evidence_id
 from ykn._core.config import load_config
 from ykn._core.errors import SchemaError
 from ykn.catalog.build import build_catalog, collect_inputs
+from ykn.evidence import subject
 from ykn.evidence.assumptions import without
 from ykn.evidence.attestation import ENV_KEY, ENV_KEY_ID, AttestationKey
 from ykn.evidence.attestation import sign as attest
@@ -513,6 +514,24 @@ def test_a_ci_attested_record_must_point_at_a_run_artifact(tmp_path: Path) -> No
         assert _codes(report)["SE4001"] == "error"
         assert _support(report) == "unsupported"
         assert "run artifact" in report.claims[0]["evidence"][0]["excluded"]
+
+
+def test_the_audit_reads_a_test_file_once_for_all_its_records(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _project(tmp_path, _module())
+    for tag in ("a", "b", "c"):
+        _record(root, tag=tag, scope={"n": {"points": [ord(tag)]}})
+    asked = []
+    read = subject._file_digest
+    monkeypatch.setattr(
+        subject,
+        "_file_digest",
+        lambda where, name, most: (asked.append(name), read(where, name, most))[1],
+    )
+    report = _audit(root, "development")
+    assert len(report.claims[0]["evidence"]) == 3
+    assert asked == [TEST_FILE]
 
 
 def test_a_run_artifact_must_name_its_test_file(tmp_path: Path) -> None:

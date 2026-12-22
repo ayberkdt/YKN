@@ -5,7 +5,8 @@ from typing import Any
 
 import pytest
 
-from ykn.evidence.subject import subject_revision
+from ykn.evidence import subject
+from ykn.evidence.subject import Digests, file_digests, subject_revision
 
 
 def entry(paths: object) -> dict[str, Any]:
@@ -90,3 +91,50 @@ def test_revalidation_uses_audit_revision_and_tracks_files(tmp_path: Path) -> No
     unknown = GraphBuilder()
     assert unknown.add_catalog([item], assume_complete=True) == {"example.rule": None}
     assert not unknown.build().nodes["method:example.rule"]["dependencies_complete"]
+
+
+def test_a_run_reads_each_file_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("a", "b", "c"):
+        (tmp_path / name).write_bytes(name.encode())
+    asked = []
+    read = subject._file_digest
+    monkeypatch.setattr(
+        subject,
+        "_file_digest",
+        lambda root, name, most: (asked.append(name), read(root, name, most))[1],
+    )
+    known: Digests = {}
+    alone = file_digests(tmp_path, ["a", "b"])
+    assert alone is not None
+    assert file_digests(tmp_path, ["a", "b"], known) == alone
+    assert asked == ["a", "b", "a", "b"]
+    assert file_digests(tmp_path, ["b", "c", "a"], known) == file_digests(tmp_path, ["b", "c", "a"])
+    assert asked[4:] == ["c", "b", "c", "a"]  # the run needed only the new one
+    # one run judges one state of a file; the next run sees what changed
+    (tmp_path / "a").write_bytes(b"changed")
+    assert file_digests(tmp_path, ["a"], known) == {"a": alone["a"]}
+    assert file_digests(tmp_path, ["a"], {}) != {"a": alone["a"]}
+
+
+def test_what_a_run_remembers_never_widens_a_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The files of one list together may hold 32 MiB, wherever their digests come from."""
+    size = 32 * 1024 * 1024
+    for name, length in (("full", size), ("half", size // 2), ("one", 1), ("over", size + 1)):
+        with (tmp_path / name).open("wb") as stream:
+            stream.truncate(length)
+    known: Digests = {}
+    for remembered in (None, known, known):  # not at all, on the way, and from memory
+        assert file_digests(tmp_path, ["full"], remembered)
+        assert file_digests(tmp_path, ["half"], remembered)
+        assert file_digests(tmp_path, ["full", "one"], remembered) is None
+        assert file_digests(tmp_path, ["one", "full"], remembered) is None
+        assert file_digests(tmp_path, ["half", "one", "full"], remembered) is None
+        assert file_digests(tmp_path, ["half", "one"], remembered)
+        assert file_digests(tmp_path, ["over"], remembered) is None
+    assert sorted(known) == ["full", "half", "one"]
+    # a file that could not be read is asked for again
+    assert file_digests(tmp_path, ["later"], known) is None
+    (tmp_path / "later").write_bytes(b"x")
+    assert file_digests(tmp_path, ["later"], known)

@@ -185,7 +185,13 @@ from ykn.evidence.store import (
     derive_states,
 )
 from ykn.evidence.studybase import Invalid
-from ykn.evidence.subject import closure_notes, file_digests, static_index, subject_revision
+from ykn.evidence.subject import (
+    Digests,
+    closure_notes,
+    file_digests,
+    static_index,
+    subject_revision,
+)
 from ykn.evidence.support import (
     PARTIAL,
     claim_status,
@@ -683,7 +689,7 @@ def _undeclared(evidence: Evidence) -> str | None:
 
 
 def _study_check(
-    evidence: Evidence, data: bytes | None, root: Path
+    evidence: Evidence, data: bytes | None, root: Path, read: Digests
 ) -> tuple[str | None, dict[str, Any] | None]:
     """``(code, summary)``: ``SE4014``, ``SE4015`` or ``None``, and the recomputed verdict.
 
@@ -709,7 +715,7 @@ def _study_check(
     }
     if found["kind"] == "enclosure" and found["verdict"] == "verified":
         path, stated = found["values"]["certificate_path"], found["values"]["certificate"]
-        current = file_digests(root, [path]) if isinstance(path, str) else None
+        current = file_digests(root, [path], read) if isinstance(path, str) else None
         if current is None or current[path] != f"sha256:{stated}":
             summary["reasons"] = [
                 f"the certificate {path!r} is missing from the project or does not match "
@@ -882,9 +888,9 @@ def _joined_support(
     }
 
 
-def _test_change(root: Path, path: str, recorded: str) -> str | None:
+def _test_change(root: Path, path: str, recorded: str, read: Digests) -> str | None:
     """Why the test module named by a run artifact differs from the one that ran, or ``None``."""
-    current = file_digests(root, [path])
+    current = file_digests(root, [path], read)
     if current is None:
         return f"its test file {path} is missing or not a plain project file"
     if current[path] != recorded:
@@ -1041,6 +1047,8 @@ def run_audit(
     found: list[Diagnostic] = []
     notes: list[str] = []
 
+    read: Digests = {}  # test files and declared dependencies: most of them serve many claims
+
     # Catalog, built in memory from the source tree (nothing is imported).
     inputs = collect_inputs(config)
     if inputs.io_failed:
@@ -1188,7 +1196,7 @@ def run_audit(
                 problem = mismatch(evidence, data, strict=evidence.trust == "ci_attested")
                 ran = run_test_file(data) if problem is None else None
                 if ran is not None:
-                    judged.outdated = _test_change(config.root, *ran)
+                    judged.outdated = _test_change(config.root, *ran, read)
                     judged.test = run_test_id(data)
             if problem is not None:
                 _report(
@@ -1203,7 +1211,7 @@ def run_audit(
                 if evidence.outcome != "fail":  # losing its raw data does not undo a failure
                     judged.excluded, judged.code = f"artifact: {problem}", "SE4001"
                     continue
-        study_code, judged.study = _study_check(evidence, data, config.root)
+        study_code, judged.study = _study_check(evidence, data, config.root, read)
         judged.failed_at = _failed_at(evidence, data)
         if state.status in ("revoked", "superseded"):
             study_code = None  # withdrawn: its study no longer speaks for the claim
@@ -1307,7 +1315,7 @@ def run_audit(
     claim_rows: list[dict[str, Any]] = []
     calls = static_index(config, inputs)
     revisions = {
-        key: subject_revision(entry, root=config.root, calls=calls)
+        key: subject_revision(entry, root=config.root, calls=calls, known=read)
         for key, entry in methods.items()
         if key in claimed_methods
     }
@@ -1627,9 +1635,12 @@ def run_audit(
     # Methods: supported only with every claim supported and no unknown condition.
     method_rows: list[dict[str, Any]] = []
     support_of = {row["claim_id"]: row["support"] for row in claim_rows}
+    claims_of: dict[str, list[str]] = {}
+    for cid in sorted(support_of):
+        claims_of.setdefault(cid.partition("#")[0], []).append(cid)
     for method_id, entry in sorted(methods.items()):
         unknown = _condition_ids(entry)
-        own = sorted(cid for cid in support_of if cid.partition("#")[0] == method_id)
+        own = claims_of.get(method_id, [])
         all_supported = bool(own) and all(support_of[c] == "supported" for c in own)
         method_rows.append(
             {

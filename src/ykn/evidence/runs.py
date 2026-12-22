@@ -23,6 +23,7 @@ skipped                                                ``not_run``
 
 from __future__ import annotations
 
+import functools
 import re
 from collections.abc import Mapping
 from typing import Any, Final
@@ -51,7 +52,9 @@ ARTIFACT_SCHEMA: Final = "ykn-pytest-artifact/1"
 _DIGEST: Final = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 
+@functools.lru_cache(maxsize=1)  # the audit asks each artifact several questions in a row
 def _document(data: bytes) -> dict[str, Any] | None:
+    """The run artifact in ``data``, or ``None``. Shared between callers: never change it."""
     try:
         document = loads_strict(data.decode("utf-8"))
     except (UnicodeDecodeError, ValueError, RecursionError):
