@@ -505,6 +505,54 @@
       "read": "bölüm 2 (denklem 1–2, önerme 1, teorem 1) ve bölüm 4, metin çıkarma aracının aktarımından",
       "bytes": null,
       "sha256": null
+    },
+    {
+      "key": "bloomfield-rushby-2020-assurance-2",
+      "file": "pdf/bloomfield-rushby-2020-assurance-2.pdf",
+      "title": "Assurance 2.0",
+      "authors": "R. Bloomfield, J. Rushby",
+      "url": "https://arxiv.org/pdf/2004.10474",
+      "id": "arXiv:2004.10474",
+      "used_in": "ADR-0030 (kayıtlı şüpheler)",
+      "read": "şüphe (defeater), karşı vaka ve doğrulama yanlılığı bölümleri, metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "key": "bloomfield-rushby-2022-confidence",
+      "file": "pdf/bloomfield-rushby-2022-confidence.pdf",
+      "title": "Assessing Confidence with Assurance 2.0",
+      "authors": "R. Bloomfield, J. Rushby",
+      "url": "https://arxiv.org/pdf/2205.04522",
+      "id": "arXiv:2205.04522",
+      "used_in": "ADR-0030 (çözülmemiş şüphe)",
+      "read": "bölüm 1.3, 1.4, 2.1 ve 2.1.1, metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "key": "gsn2x-checks",
+      "file": "text/gsn2x-checks.txt",
+      "title": "gsn2x: Checks (doc/src/checks.md)",
+      "authors": "J. Wolf",
+      "url": "https://raw.githubusercontent.com/jonasthewolf/gsn2x/9effad837d6a11f2c9c6135f69d5b6b3164313df/doc/src/checks.md",
+      "id": "commit 9effad8",
+      "used_in": "ADR-0030 (vakanın biçim kuralları)",
+      "read": "tamamı",
+      "bytes": 6535,
+      "sha256": "bf31ce0dbd64a9ca676ee228ffc5fbe7b2c1b13b0d6079557a742b030ed8576d"
+    },
+    {
+      "key": "gsn2x-dialectic",
+      "file": "text/gsn2x-dialectic.txt",
+      "title": "gsn2x: Dialectic Extension (doc/src/ext_dialectic.md)",
+      "authors": "J. Wolf",
+      "url": "https://raw.githubusercontent.com/jonasthewolf/gsn2x/9effad837d6a11f2c9c6135f69d5b6b3164313df/doc/src/ext_dialectic.md",
+      "id": "commit 9effad8",
+      "used_in": "ADR-0030 (karşı hedefler)",
+      "read": "tamamı",
+      "bytes": 779,
+      "sha256": "b95cbfeb05ef3cdf10041e6dc1f9df94017361989443ba73d2e7b45a6014105e"
     }
   ]
 }

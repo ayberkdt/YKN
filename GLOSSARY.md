@@ -19,6 +19,7 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Doğrulama | verification | Denklemin doğru uygulandığının ve hesabın sayısal hatasının gösterilmesi |
 | Geçerleme | validation | Modelin amaçlanan gerçek dünya kullanımıyla uyumunun ölçülmesi |
 | Güven düzeyi | trust | Kanıt kaydını kimin ürettiği: elle, CI ya da bağımsız inceleyici |
+| Güvence vakası | assurance case | Bir iddianın gerekçesi, varsayımları ve karşısındaki şüpheler; denetim raporundan üretilir |
 | İddia | claim | Bir yöntem, uygulama ya da çıktı hakkında kapsamı belirli önerme |
 | İlgi niceliği | quantity of interest (QoI) | Hata sınırının hedeflediği çıktı |
 | Kanıt | evidence | Tek bir denetimin sürüm ve kapsamla kaydedilmiş sonucu |
@@ -38,6 +39,7 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Shim | shim | Projeye kopyalanan, yalnızca üstveri iliştiren tek dosyalık dekoratör modülü |
 | Soy | lineage | Belirli bir çıktının bağlı olduğu işlem ve kaynaklar |
 | Sözleşme | contract | Yöntemin işlem, kapı, koşul ve iddia bildirimi (`MethodSpec`) |
+| Şüphe | doubt | Kayıtlar geçerken iddianın neden yanlış olabileceğini söyleyen kayıtlı itiraz |
 | Tanı | diagnostic | `SE` kodlu, makinece okunur bulgu |
 | Uygulama | implementation | Bir yöntemin belirli arka uçtaki kodu; özetle kimliklenir |
 | Uygulanabilirlik | applicability | Kanıtın sorulan sürüm ve kapsam için geçerli olup olmadığı |

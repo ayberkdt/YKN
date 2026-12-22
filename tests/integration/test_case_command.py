@@ -1,0 +1,549 @@
+"""Doubts in the audit and the assurance case made from it (ADR-0030).
+
+The case is checked against the validation rules that gsn2x documents (``doc/src/checks.md``
+and ``src/gsn/validation.rs``, commit 9effad8), written again here. The tool itself was not run.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ykn._core.config import load_config
+from ykn.catalog.build import build_catalog, collect_inputs
+from ykn.cli import ExitCode, main
+from ykn.evidence.audit import run_audit
+from ykn.evidence.records import Evidence
+from ykn.evidence.store import EvidenceLog
+from ykn.evidence.subject import subject_revision
+from ykn.evidence.worktree import WorkTreeState
+from ykn.reporting.case import UnknownSubject, build_case, case_markdown, to_gsn
+
+CLEAN = WorkTreeState("clean", (), "0" * 40, None)
+FIELD, ORBIT, WHOLE = "lunar.field#accuracy", "lunar.orbit#growth", "lunar.position"
+
+METHOD = """
+@scientific_method(
+    "{method}", operation="{method}", summary="a step",
+    inputs=[{{"name": "x", "semantic": "x", "shape": [], "unit": None}}],
+    outputs=[{{"name": "y", "semantic": "y", "shape": [], "unit": None}}],
+    conditions=[{conditions}], capabilities={{"deterministic": True}}, limitations=[],
+    required_claims=[{{"claim_id": "{claim}", "proposition": "{claim} | *holds* <b>",
+        "requirement": {requirement}}}],
+)
+def {name}(x):
+    return x
+"""
+REQUIREMENTS = {
+    FIELD: {"kind": "certified_numeric_bound"},
+    ORBIT: {
+        "all_of": [
+            {"kind": "certified_numeric_bound"},
+            {"any_of": [{"kind": "code_test"}, {"kind": "benchmark"}]},
+        ]
+    },
+}
+SCOPES: dict[str, dict[str, Any]] = {
+    FIELD: {"altitude": {"interval": [10, 200]}},
+    ORBIT: {"da": {"interval": [0, 10]}},
+}
+COMPOSITION: dict[str, Any] = {
+    "schema": "ykn-composition/1",
+    "composition_id": WHOLE,
+    "proposition": "the position error is at most 1 m",
+    "scope": {"altitude": {"interval": [20, 100]}},
+    "components": [
+        {
+            "claim_id": FIELD,
+            "gives": ["da"],
+            "guarantee": [
+                {"terms": {"da": 1}, "op": ">=", "value": 0},
+                {"terms": {"da": 1}, "op": "<=", "value": 1},
+            ],
+        },
+        {
+            "claim_id": ORBIT,
+            "gives": ["dr"],
+            "guarantee": [{"terms": {"dr": 1, "da": -0.5}, "op": "<=", "value": 0.2}],
+        },
+    ],
+    "guarantee": [{"terms": {"dr": 1}, "op": "<=", "value": 1}],
+}
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.ykn]\nroots = ["src"]\nclaims = ["claims/*.claims.json"]\n'
+        'compositions = ["claims/*.composition.json"]\ndoubts = ["claims/*.doubts.json"]\n'
+        'accepted-common-causes = ["lapack"]\n',
+        encoding="utf-8",
+    )
+    source = "from ykn import scientific_method\n"
+    claims = []
+    for claim, requirement in REQUIREMENTS.items():
+        method = claim.partition("#")[0]
+        smooth = '{"id": "A.smooth", "kind": "analytic", "description": "s", "checker": None}'
+        source += METHOD.format(
+            method=method,
+            name=method.rpartition(".")[2],
+            claim=claim,
+            requirement=json.dumps(requirement),
+            conditions=smooth if claim == FIELD else "",
+        )
+        claims.append(
+            {
+                "schema_version": "1.0",
+                "claim_id": claim,
+                "subject": {"kind": "method", "id": method},
+                "proposition": f"{claim} | *holds* <b>",
+                "scope": SCOPES[claim],
+                "requirement": requirement,
+            }
+        )
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "lunar.py").write_text(source, encoding="utf-8")
+    (tmp_path / "claims").mkdir()
+    (tmp_path / "claims" / "lunar.claims.json").write_text(json.dumps(claims), encoding="utf-8")
+    (tmp_path / "claims" / "p.composition.json").write_text(
+        json.dumps(COMPOSITION), encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def _record(root: Path, claim: str, kind: str, outcome: str = "pass", **changes: Any) -> str:
+    built = build_catalog(collect_inputs(load_config(cwd=root)).sources).catalog
+    assert built is not None
+    method = claim.partition("#")[0]
+    entry = next(m for m in built["methods"] if m["method_id"] == method)
+    log = EvidenceLog(root)
+    tag = f"{claim} {kind} {outcome} {sorted(changes.items())}"
+    uri, digest = log.write_artifact(tag.encode(), "txt")
+    evidence = Evidence.create(
+        **{
+            "claim_id": claim,
+            "kind": kind,
+            "outcome": outcome,
+            "subject_revision": subject_revision(entry),
+            "scope": SCOPES[claim]
+            if kind == "certified_numeric_bound"
+            else {"da": {"points": [1]}},
+            "oracle": {"kind": "certified_bound", "revision": "tool 1"},
+            "artifact_uri": uri,
+            "artifact_digest": digest,
+            "trust": "self_declared",
+            "producer": "test",
+            "reviewer": None,
+            "executed_at": "2026-12-22T10:00:00Z",
+            **changes,
+        }
+    )
+    log.record(evidence, reason="test", source="test", at=None)
+    return evidence.evidence_id
+
+
+def _supported(root: Path) -> tuple[str, str, str]:
+    """Every claim supported; the orbit claim is about one value so that a test covers it."""
+    SCOPED = {"da": {"points": [1]}}
+    path = root / "claims" / "lunar.claims.json"
+    claims = json.loads(path.read_text(encoding="utf-8"))
+    claims[1]["scope"] = SCOPED
+    path.write_text(json.dumps(claims), encoding="utf-8")
+    composition = json.loads(json.dumps(COMPOSITION))
+    composition["components"][0]["guarantee"][0]["value"] = 1  # da is 1, the value tested
+    (root / "claims" / "p.composition.json").write_text(json.dumps(composition), encoding="utf-8")
+    shared = {"kind": "certified_bound", "revision": "t", "shared_dependencies": ["lapack"]}
+    return (
+        _record(root, FIELD, "certified_numeric_bound", oracle=shared),
+        _record(root, ORBIT, "certified_numeric_bound", scope=SCOPED),
+        _record(root, ORBIT, "code_test"),
+    )
+
+
+def _doubt(root: Path, *doubts: dict[str, Any]) -> None:
+    document = {"schema": "ykn-doubts/1", "doubts": list(doubts)}
+    (root / "claims" / "x.doubts.json").write_text(json.dumps(document), encoding="utf-8")
+
+
+def _open(about: str, name: str = "D-1") -> dict[str, Any]:
+    return {
+        "id": name,
+        "about": about,
+        "doubt": "the points lie on the grid",
+        "raised_by": "a reader",
+        "status": "open",
+    }
+
+
+def _report(root: Path, policy: str = "development") -> dict[str, Any]:
+    return run_audit(load_config(cwd=root), policy=policy, work_tree=CLEAN).to_dict()
+
+
+def _state(report: dict[str, Any]) -> dict[str, str]:
+    found = {c["claim_id"]: c["support"] for c in report["claims"]}
+    return {**found, **{c["composition_id"]: c["verdict"] for c in report["compositions"]}}
+
+
+def _codes(report: dict[str, Any]) -> dict[str, tuple[str, str]]:
+    return {d["code"]: (d["severity"], d["message"]) for d in report["diagnostics"]}
+
+
+# --- doubts in the audit --------------------------------------------------------------------
+
+
+def test_an_open_doubt_keeps_a_claim_and_what_rests_on_it_open(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _supported(project)
+    fine = {FIELD: "supported", ORBIT: "supported", WHOLE: "holds"}
+    assert _state(_report(project)) == fine
+    ask = ["verification", "assertable", "--claim", ORBIT, "--at", "da=1"]
+    assert main(ask) == ExitCode.OK
+
+    _doubt(project, _open(ORBIT))
+    report = _report(project)
+    assert _state(report) == {FIELD: "supported", ORBIT: "review_required", WHOLE: "open"}
+    why = "doubt D-1 is open: the points lie on the grid"
+    assert _codes(report)["SE4022"] == ("warning", why)
+    row = next(c for c in report["claims"] if c["claim_id"] == ORBIT)
+    assert (row["reasons"], row["held"]) == ([why], [why])
+    capsys.readouterr()
+    assert main(ask) == ExitCode.POLICY_VIOLATION  # not even at a point that was tested
+    assert why in capsys.readouterr().out
+    # a doubt about the whole leaves its parts alone
+    _doubt(project, _open(WHOLE))
+    report = _report(project)
+    assert _state(report) == {**fine, WHOLE: "open"}
+    assert report["compositions"][0]["reasons"] == [why]
+
+
+def test_an_answer_lasts_as_long_as_its_evidence(project: Path) -> None:
+    _, _, test = _supported(project)
+    answer = {"answer": "random points agree", "answered_by": "owner"}
+    _doubt(project, {**_open(FIELD), **answer, "status": "answered", "evidence": [test]})
+    assert _state(_report(project))[FIELD] == "supported"
+    EvidenceLog(project).revoke(test, reason="wrong seed", source="owner", at=None)
+    report = _report(project)
+    assert _state(report)[FIELD] == "review_required"
+    assert f"because {test} no longer counts" in _codes(report)["SE4022"][1]
+
+
+def test_an_accepted_doubt_stays_visible(project: Path) -> None:
+    _supported(project)
+    answer = {"answer": "the grid is dense", "answered_by": "owner"}
+    _doubt(project, {**_open(FIELD), **answer, "status": "accepted"})
+    report = _report(project)
+    assert (_state(report)[FIELD], _codes(report)) == ("supported", {})
+    assert not any("left standing" in n for n in report["notes"])
+    assert (
+        f"doubts that a person left standing: D-1 about {FIELD} (by owner: the grid is dense)"
+        in _report(project, "release")["notes"]
+    )
+
+
+def test_a_doubt_that_cannot_be_read_may_be_an_open_one(project: Path) -> None:
+    _supported(project)
+    path = project / "claims" / "x.doubts.json"
+    for text in ("{", '{"schema": "ykn-doubts/1", "doubts": [{}]}'):
+        path.write_text(text, encoding="utf-8")
+        report = _report(project)
+        assert _codes(report)["SE1001"][0] == "error"
+        assert _state(report)[FIELD] == "review_required"
+        assert "claims/x.doubts.json cannot be read" in report["claims"][0]["held"][0]
+    _doubt(project, _open(FIELD), _open(ORBIT))
+    assert _codes(_report(project))["SE1001"] == ("error", "doubt D-1 is recorded twice")
+    _doubt(project, _open("lunar.typo#x"))
+    report = _report(project)
+    assert _codes(report)["SE1001"][1].startswith("doubt D-1 is about 'lunar.typo#x', no claim")
+
+
+# --- the case -------------------------------------------------------------------------------
+
+
+def _check_gsn(nodes: dict[str, dict[str, Any]]) -> None:
+    """The rules V01-V06, V10, V12 and C01-C04, C08, C13, C14 of gsn2x."""
+    prefixes = ("CG", "G", "CSn", "Sn", "S", "C", "A", "J")  # as gsn2x tries them
+
+    def kind(name: str) -> str:
+        return next(p for p in prefixes if name.startswith(p))
+
+    allowed = {
+        "supportedBy": {
+            "G": {"G", "CG", "Sn", "CSn", "S"},
+            "S": {"G", "CG", "Sn", "CSn", "S"},
+            "CG": {"CG", "CSn"},
+        },
+        "inContextOf": {"G": {"J", "A", "C"}, "S": {"J", "A", "C"}},
+    }
+    top = set(nodes)
+    for name, node in nodes.items():
+        assert set(node) <= {"text", "charWrap", "undeveloped", "challenges", "defeated", *allowed}
+        assert isinstance(node["text"], str)
+        assert node["text"]
+        for relation, rules in allowed.items():
+            listed = node.get(relation, [])
+            assert len(set(listed)) == len(listed), name
+            assert name not in listed
+            assert {kind(other) for other in listed} <= rules.get(kind(name), set()), name
+            assert set(listed) <= set(nodes)
+            top -= set(listed)
+        if kind(name) in ("G", "S"):
+            assert bool(node.get("supportedBy")) is not node.get("undeveloped", False), name
+        if "challenges" in node:
+            assert kind(name) in ("CG", "CSn")
+            assert node["challenges"] in set(nodes) - {name}
+            top.discard(name)
+        if node.get("defeated"):
+            assert any(other.get("challenges") == name for other in nodes.values()), name
+    (root,) = top
+    assert kind(root) == "G"
+    done: set[str] = set()
+
+    def visit(name: str, path: tuple[str, ...]) -> None:
+        assert name not in path, "a cycle"
+        done.add(name)
+        node = nodes[name]
+        for other in (*node.get("supportedBy", ()), *node.get("inContextOf", ())):
+            visit(other, (*path, name))
+        for other, against in nodes.items():
+            if against.get("challenges") == name:
+                visit(other, (*path, name))
+
+    visit(root, ())
+    assert done == set(nodes)
+
+
+def _texts(case: dict[str, Any], kind: str) -> list[str]:
+    return [e["text"] for e in case["elements"] if e["type"] == kind]
+
+
+def test_a_case_with_nothing_open(project: Path) -> None:
+    field, bound, test = _supported(project)
+    case = build_case(_report(project), [WHOLE])
+    _check_gsn(to_gsn(case))
+    assert (case["open"], case["standing"]) == ([], [])
+    root = next(e for e in case["elements"] if e["id"] == case["root"])
+    assert (root["about"], root["status"]) == (WHOLE, "holds")
+    assert {e["about"] for e in case["elements"] if e["type"] == "Solution"} == {field, bound, test}
+    assumed = _texts(case, "Assumption")
+    assert "A.smooth holds: a condition of the method, not checked by the audit" in assumed
+    assert any(
+        t.startswith("lapack is right") and t.endswith("(accepted by the project)") for t in assumed
+    )
+    assert f"{ORBIT} says: dr - 0.5*da <= 0.2" in assumed
+    assert f"altitude does not matter to {ORBIT}" in assumed
+    assert any(t.startswith("dr <= 0.7 = 0.5 x (") for t in _texts(case, "Justification"))
+    lines = case_markdown(case).splitlines()
+    assert "None of the points the audit looks at is open." in lines
+    assert f"commit {'0' * 40} (work tree clean)" in lines[2]
+    contexts = _texts(case, "Context")
+    assert "Where: altitude within [20, 100]" in contexts
+    assert any(t.startswith("Of: lunar.field at sha256:") for t in contexts)
+    lacking = next(t for t in contexts if t.startswith("Not shown for the whole target: "))
+    assert "physical validation" in lacking
+    assert "applicability" not in lacking
+    depth = {
+        n: len(x) - len(x.lstrip())
+        for x in lines
+        for n in ("G1", "S1", "G2", "S2", "Sn1")
+        if f"- **{n}**" in x
+    }
+    assert depth == {"G1": 0, "S1": 2, "G2": 4, "S2": 6, "Sn1": 8}
+    asked = "certified_numeric_bound and (code_test or benchmark)"
+    assert f"By the evidence its requirement asks for: ({asked})" in _texts(case, "Strategy")
+
+
+def test_what_speaks_against_a_claim_is_in_its_case(project: Path) -> None:
+    _supported(project)
+    bad = _record(project, ORBIT, "benchmark", "fail")
+    answer = {"answer": "random points agree", "answered_by": "owner"}
+    _doubt(
+        project,
+        _open(FIELD),
+        {**_open(FIELD, "D-2"), **answer, "status": "answered", "evidence": [bad]},
+        {**_open(WHOLE, "D-3"), **answer, "status": "accepted"},
+    )
+    case = build_case(_report(project), [WHOLE])
+    _check_gsn(to_gsn(case))
+    against = _texts(case, "CounterGoal")
+    assert "It fails in its target" in against
+    assert "the points lie on the grid (D-1, raised by a reader)" in against
+    assert any("(D-2, raised by a reader): reopened" in t for t in against)
+    assert any(
+        t.startswith(f"{bad}: benchmark failed at da within {{1}}")
+        for t in _texts(case, "CounterSolution")
+    )
+    assert len(case["open"]) == 3
+    (standing,) = case["standing"]
+    assert standing["text"].endswith("Left standing: random points agree (owner)")
+    text = case_markdown(case)
+    assert "## Open points (3)" in text
+    assert "## Doubts left standing (1)" in text
+    root = next(line for line in text.splitlines() if line.startswith("- **G1**"))
+    assert "[open]" in root
+    assert any(line.startswith("  - _against it_ **CG") for line in text.splitlines())
+    assert "<b>" not in text  # text of the project is escaped
+    assert "\\| \\*holds\\* &lt;b&gt;" in text
+
+
+def test_a_contradicted_claim_is_defeated_by_its_failure(project: Path) -> None:
+    bad = _record(project, FIELD, "certified_numeric_bound", "fail")
+    _doubt(project, _open(FIELD))
+    log = EvidenceLog(project)
+    (log.events_dir / "EE-0000000000000000.json").write_text("{}", encoding="utf-8")
+    report = _report(project)
+    assert _state(report)[FIELD] == "contradicted"
+    case = build_case(report, [FIELD])
+    _check_gsn(to_gsn(case))
+    assert next(e for e in case["elements"] if e["id"] == case["root"])["defeated"] is True
+    assert [t.partition(":")[0] for t in _texts(case, "CounterSolution")] == [bad]
+    against = _texts(case, "CounterGoal")
+    assert sum(t.startswith("the evidence log is incomplete (SE1001)") for t in against) == 1
+    assert sum("(D-1, raised by a reader)" in t for t in against) == 1
+    assert len(case["open"]) == len(against) + 1  # and the evidence that is missing
+
+
+def test_what_a_study_or_a_contract_does_not_state_is_said(project: Path) -> None:
+    _supported(project)
+    report = _report(project)
+    row = next(c for c in report["claims"] if c["claim_id"] == FIELD)
+    row["rests_on"]["conditions"] = None
+    row["evidence"][0]["study"] = {
+        "kind": "nees",
+        "verdict": "conditional",
+        "reasons": ["the samples are not stated to be independent"],
+    }
+    case = build_case(report, [FIELD])
+    _check_gsn(to_gsn(case))
+    assert "The conditions of lunar.field are not declared" in _texts(case, "Assumption")
+    assert _texts(case, "CounterGoal") == [
+        "Its numbers pass, but: the samples are not stated to be independent"
+    ]
+    (point,) = case["open"]
+    assert next(e for e in case["elements"] if e["id"] == point["about"])["type"] == "Solution"
+    row["evidence"][0]["study"]["verdict"] = "verified"
+    assert build_case(report, [FIELD])["open"] == []
+
+
+def test_missing_evidence_is_an_undeveloped_goal(project: Path) -> None:
+    _record(project, ORBIT, "certified_numeric_bound")
+    case = build_case(_report(project), [ORBIT])
+    _check_gsn(to_gsn(case))
+    missing = [e["text"] for e in case["elements"] if e.get("undeveloped") and e["type"] == "Goal"]
+    assert any("code_test" in text for text in missing)
+    assert len(missing) == len(case["open"])
+
+
+def test_a_settled_doubt_is_defeated_by_its_answer(project: Path) -> None:
+    _, _, test = _supported(project)
+    answer = {"answer": "random points agree", "answered_by": "owner"}
+    _doubt(project, {**_open(FIELD), **answer, "status": "answered", "evidence": [test]})
+    case = build_case(_report(project), [FIELD])
+    _check_gsn(to_gsn(case))
+    (doubt,) = [e for e in case["elements"] if e["type"] == "CounterGoal"]
+    (reply,) = [e for e in case["elements"] if e["type"] == "CounterSolution"]
+    assert (doubt["defeated"], reply["challenges"]) == (True, doubt["id"])
+    assert reply["text"] == f"random points agree (owner): {test}"
+    assert case["open"] == []
+
+
+def test_a_claim_that_is_not_supported_has_an_open_point(project: Path) -> None:
+    """Random logs: the case is well formed, and nothing the audit holds against a claim is lost."""
+    rng = random.Random(30)
+    log = EvidenceLog(project)
+    seen: set[tuple[str, ...]] = set()
+    for _ in range(60):
+        shutil.rmtree(log.directory, ignore_errors=True)
+        if rng.random() < 0.5:
+            made = list(_supported(project))
+        else:
+            (project / "claims" / "p.composition.json").write_text(json.dumps(COMPOSITION))
+            made = []
+        for _ in range(rng.randint(0, 4)):
+            claim = rng.choice([FIELD, ORBIT])
+            kind = (
+                "certified_numeric_bound"
+                if claim == FIELD
+                else rng.choice(["code_test", "benchmark"])
+            )
+            made.append(_record(project, claim, kind, rng.choice(["pass", "fail", "inconclusive"])))
+        for name in made:
+            if rng.random() < 0.15:
+                rng.choice([log.revoke, log.dispute])(name, reason="r", source="s", at=None)
+        _doubt(project, *([_open(rng.choice([FIELD, ORBIT, WHOLE]))] if rng.random() < 0.3 else []))
+        report = _report(project, rng.choice(["development", "release"]))
+        _check_gsn(to_gsn(build_case(report)))
+        for subject, state in _state(report).items():
+            case = build_case(report, [subject])
+            _check_gsn(to_gsn(case))
+            assert case_markdown(case)
+            records = [
+                r for c in report["claims"] if c["claim_id"] == subject for r in c["evidence"]
+            ]
+            if records:
+                counted = [r for r in records if r["counted"]]
+                solutions = [e["about"] for e in case["elements"] if e["type"] == "Solution"]
+                assert sorted(solutions) == sorted(  # each record once
+                    r["evidence_id"]
+                    for r in counted
+                    if (r["outcome"], r["applicability"]) == ("pass", "applicable")
+                )
+                failures = [t.partition(":")[0] for t in _texts(case, "CounterSolution")]
+                assert sorted(failures) == sorted(
+                    r["evidence_id"]
+                    for r in counted
+                    if r["outcome"] == "fail" and r["applicability"] in ("applicable", "unknown")
+                )
+            if state not in ("supported", "holds"):
+                assert case["open"], (subject, state)
+        seen.add(tuple(_state(report).values()))
+    assert len(seen) >= 6, seen
+
+
+def test_a_project_without_claims_has_an_undeveloped_case() -> None:
+    report = {
+        "policy": "development",
+        "as_of": None,
+        "catalog_digest": None,
+        "work_tree": {"head": None, "status": "unknown"},
+        "log": None,
+        "claims": [],
+        "compositions": [],
+        "notes": [],
+    }
+    case = build_case(report)
+    assert [e["id"] for e in case["elements"]] == ["G1"]
+    assert to_gsn(case)["G1"]["undeveloped"] is True
+    with pytest.raises(UnknownSubject, match="no claim or composition 'x'"):
+        build_case(report, ["x"])
+
+
+def test_the_command_writes_three_formats(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _supported(project)
+    assert main(["verification", "case", "--about", WHOLE]) == ExitCode.OK
+    printed = capsys.readouterr().out
+    assert printed.startswith("# Assurance case\n")
+    for name in ("case.md", "case.json", "case.gsn.yaml"):
+        assert main(["verification", "case", "--about", WHOLE, "--output", name]) == ExitCode.OK
+        assert "0 open point(s)" in capsys.readouterr().out
+    assert (project / "case.md").read_text(encoding="utf-8") == printed
+    case = json.loads((project / "case.json").read_text(encoding="utf-8"))
+    assert case["schema"] == "ykn-assurance-case/1"
+    nodes = json.loads((project / "case.gsn.yaml").read_text(encoding="utf-8"))
+    assert nodes == to_gsn(case)
+    _check_gsn(nodes)
+    assert main(["verification", "case", "--json"]) == ExitCode.OK
+    document = json.loads(capsys.readouterr().out)
+    assert document["case"]["schema"] == case["schema"]
+    assert main(["verification", "case", "--output", "case.txt"]) == ExitCode.USAGE_ERROR
+    assert main(["verification", "case", "--about", "lunar.none#x"]) == ExitCode.USAGE_ERROR
+    (project / "file").write_text("x", encoding="utf-8")
+    assert main(["verification", "case", "--output", "file/case.md"]) == ExitCode.INCOMPLETE

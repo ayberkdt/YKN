@@ -20,7 +20,8 @@ instructions file at it (for example an `AGENTS.md` line for Codex).
    (`ykn memory ingest --stage`, `ykn memory sync --stage`,
    `ykn memory discover --stage`) only queue proposals. Accepting them with
    `ykn memory review ... --action accept` is a person's step. Do not run it.
-   Withdrawing a failure (`ykn evidence revoke`) is a person's step as well.
+   Withdrawing a failure (`ykn evidence revoke`) and closing a doubt (ADR-0030)
+   are a person's steps as well.
 2. **Your result is never independent evidence.** Do not write `trust:
    independently_reviewed` or `ci_attested` yourself; the audit rejects an
    unsigned `ci_attested` record (`SE4012`) and a review without a reviewer
@@ -115,6 +116,8 @@ methods that ran inside them).
 | No exact solution, a forecast, a filter or floating point to check? | `observe_study(kind, ...)`: `metamorphic`, `invariant`, `precision`, `mca`, `crps`, `energy_score`, `nees`, `sbc`, `online_coverage`, `effectivity`, `enclosure`, `validation_set`, `gauss_richardson` (ADR-0020), `diversity` (ADR-0023: how often two implementations fail together); the claim's `assurance` profile in `verification coverage` shows the weak dimensions, and `assurance_scoped` judges each over the target scope (ADR-0021). `validation` and `validation_set` need `independence="declared"` or `correlations`; `nees` needs `independence="independent_runs"` and a `run` per sample; otherwise the verdict is `conditional` (`SE4016`) | yes (the test) |
 | Does the model still agree with measurements while it is used? | `observe_study("monitor", steps=[{"time": ISO, "residual": r}], sigma=..., max_bias=..., false_alarm_run=..., confidence=..., max_gap_days=..., valid_days=..., noise="sub_gaussian")` in an `experimental_validation` test (oracle `experimental`); ask the audit and the gate with `--as-of DATE`, or its end is not checked (ADR-0027) | yes (the test) |
 | Do the claims of the parts give a claim about the whole pipeline? | write a composition document (`ykn-composition/1`, format in ADR-0029) under `[tool.ykn] compositions`, then `ykn verification compositions`: exit 0 only if every one holds. Each guarantee must say no more than its claim; show both to the person | yes (the document) |
+| What would a sceptical reader ask about this claim? | `ykn verification case --about ID`: the argument, what it assumes, what nobody showed and what speaks against it; report its open points with the claim | nothing (`--output FILE.md` writes the file) |
+| I see a reason why the claim may be wrong although its tests pass | write it as an `open` doubt (`ykn-doubts/1`, format in ADR-0030) under `[tool.ykn] doubts` and tell the person; do not mark doubts `answered` or `accepted` yourself | yes (the doubt) |
 | Was anything deleted from the evidence log? | `ykn evidence audit --expect-head DIGEST`, with a head printed earlier by `ykn evidence checkpoint` and kept outside the evidence directory; `SE4019` names what is gone, and the release notes name what could be deleted unnoticed (ADR-0028) | no |
 | Fix the state of the log before a paper, a release or a merge | `ykn evidence checkpoint`: commit the file, give the printed head to the person | yes (a checkpoint file) |
 | Is an adjoint, a gradient or an error estimate of a goal quantity right? | `observe_study("adjoint", cases=[{"u":..., "forward":..., "v":..., "adjoint":...}], tolerance=...)` with random vectors; `observe_study("taylor", value=..., derivative=..., steps=[...], tolerance=..., max_derivative_error=...)`; `observe_study("goal", levels=[{"h":..., "value":..., "estimate":...}], ...)` in a `convergence_study` (ADR-0026) | yes (the test) |

@@ -615,6 +615,16 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * Mutasyon: `linear.py`'nin denetim ve yanıt bölümündeki 57 değişiklikten sağ kalan 8'i eşdeğer bulundu. `composition.py`'deki 224 değişiklikten 50'si ilk koşuda sağ kaldı; hükmü, sınırı ya da yazılan metni etkileyenler için test eklendi, kalanlar boyut sınırları ve gösterim uzunluklarıdır.
 * Tam takım çıkış 0 verdi: 3.13'te 3000 geçti, 22 atlandı; 3.11'de 2987 geçti, 35 atlandı.
 
+#### V-126 · Kayıtlı şüpheler ve güvence vakası (ADR-0030) · `verified in scope`; gsn2x ile çalıştırma `not validated`
+
+22 Aralık 2026, Linux x86-64, Python 3.13.
+
+* Açık şüphe iddiayı iki politikada da `review_required` yaptı ve sınanmış noktada `verification assertable` 1 ile çıktı. Yanıtlayan kayıt geri çekilince şüphe yeniden açıldı.
+* 60 rastgele günlükte üretilen bütün vakalar gsn2x'in belgelenmiş kurallarına uydu (testte yeniden yazılan denetleyici). Desteklenmeyen her iddianın vakasında en az bir açık nokta vardı; sayılan her kayıt vakada bir kez yer aldı.
+* Mutasyon: `case.py`'deki 77 değişiklikten 9'u, `doubts.py`'deki 31 değişiklikten 2'si ilk koşularda sağ kaldı; metin ve yerleşim için eklenen testlerden sonra kalanlar uzunluk sınırlarıdır.
+* gsn2x aracı çalıştırılmadı.
+* Tam takım çıkış 0 verdi: 3.13'te 3037 geçti, 22 atlandı; 3.11'de 3024 geçti, 35 atlandı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

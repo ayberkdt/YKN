@@ -849,6 +849,8 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
         "claim_id": claim.get("claim_id"),
         "method_id": claim.get("method_id"),
         "support": claim.get("support"),
+        # what keeps the whole claim from being relied on, whatever a scenario says (ADR-0030)
+        "held": list(claim.get("held", ())),
         "target": target,
         "target_declared": bool(target),
         "dimensions": sorted(target),
@@ -1444,6 +1446,9 @@ def assertion(
     else:
         verdict = "not_established"
         reasons.append(f"every scenario is covered, but the audit says {support}")
+    if verdict in ("established", "established_here") and row.get("held"):
+        verdict = "not_established"
+        reasons.extend(row["held"])
     if verdict in ("established", "established_here"):
         lacking = [
             problem

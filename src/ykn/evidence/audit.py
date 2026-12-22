@@ -37,6 +37,8 @@ expected head lists (``SE4019``)
 a failing run that no record names (``SE4020``)    warning      error; counts against
                                                                 the claim under both
 a composition that does not hold (``SE4021``)      warning      error
+an open doubt about a claim or a composition       warning      error; not supported under
+(``SE4022``)                                                    either
 =================================================  ===========  ======================
 
 Verification studies (ADR-0018): a ``convergence_study`` record, or one whose oracle is
@@ -77,6 +79,8 @@ whether or not the record states it. A passing record that rests on a name in
 A composition document (``[tool.ykn] compositions``) argues from component claims to a claim
 about the whole; the audit checks the argument and that every component claim is supported
 (:mod:`ykn.evidence.composition`, ADR-0029). It adds no evidence and changes no claim.
+A recorded doubt (``[tool.ykn] doubts``, :mod:`ykn.evidence.doubts`, ADR-0030) keeps its claim
+from being ``supported`` until records that count answer it or a person accepts it.
 
 Integrity findings are errors under both policies: a changed or missing
 artifact file (``SE4001``), a record with an invalid unit (``SE4008``), an
@@ -148,6 +152,7 @@ from ykn.evidence.assumptions import INDEPENDENT_KINDS, Support, rests_on
 from ykn.evidence.attestation import key_from_environ, verify
 from ykn.evidence.checkpoints import LogCheck, check_log
 from ykn.evidence.composition import evaluate
+from ykn.evidence.doubts import UNSETTLED, judge, read_doubts
 from ykn.evidence.monitoring import expires
 from ykn.evidence.order import check_study, encode, fits, scope_misfit
 from ykn.evidence.records import Claim, Evidence
@@ -234,6 +239,7 @@ _SEVERITY: Final[Mapping[str, tuple[str | None, str | None]]] = {
     "SE4019": ("error", "error"),
     "SE4020": ("warning", "error"),
     "SE4021": ("warning", "error"),
+    "SE4022": ("warning", "error"),
 }
 
 #: The policy table of architecture/02_sdk_design.md as data: row, codes, development, release.
@@ -265,6 +271,7 @@ POLICY_TABLE: Final = (
     ("log without something a checkpoint or a head lists", ("SE4019",), "error", "error"),
     ("failing run that no record names", ("SE4020",), "warning", "error"),
     ("composition that does not hold", ("SE4021",), "warning", "error"),
+    ("open doubt about a claim or a composition", ("SE4022",), "warning", "error"),
 )
 
 #: Codes that explain why one leaf of a requirement is unmet, most specific first.
@@ -456,6 +463,57 @@ def _compositions(
             why = f"{row['verdict']}: " + "; ".join(row["reasons"])
             _report(found, policy, "SE4021", rel, row["composition_id"], why)
     return [out[name] for name in sorted(out)]
+
+
+def _doubts(
+    config: ProjectConfig, claims: Sequence[Mapping[str, Any]], found: list[Diagnostic]
+) -> tuple[dict[str, list[dict[str, Any]]], list[str]]:
+    """The judged doubts by the claim or composition they are about, and unreadable files."""
+    counting = {
+        str(record["evidence_id"])
+        for claim in claims
+        for record in claim["evidence"]
+        if record["counted"]
+        and record["outcome"] == "pass"
+        and record["applicability"] == "applicable"
+    }
+    seen: set[str] = set()
+    unread: list[str] = []
+    out: dict[str, list[dict[str, Any]]] = {}
+    for rel in expand_sidecars(config.root, config.doubts, found)[:_MAX_CLAIM_FILES]:
+        document, failed = read_json_file(config.root, rel, MAX_SIDECAR_BYTES, found)
+        if failed:
+            raise AuditIncomplete("a file of doubts could not be read", found)
+        if document is None:
+            unread.append(rel)
+            continue
+        try:
+            for doubt in read_doubts(document):
+                if doubt["id"] in seen:
+                    raise Invalid(f"doubt {doubt['id']} is recorded twice")
+                seen.add(doubt["id"])
+                out.setdefault(doubt["about"], []).append({"path": rel, **judge(doubt, counting)})
+        except Invalid as exc:
+            unread.append(rel)
+            found.append(Diagnostic("SE1001", "error", rel, None, str(exc)))
+    return out, unread
+
+
+def _hold(
+    row: dict[str, Any],
+    name: str,
+    doubts: dict[str, list[dict[str, Any]]],
+    policy: str,
+    found: list[Diagnostic],
+) -> list[str]:
+    """Attach the doubts about ``name`` to its row; why the unsettled ones hold it back."""
+    row["doubts"] = doubts.pop(name, [])
+    held = []
+    for doubt in row["doubts"]:
+        if doubt["state"] in UNSETTLED:
+            held.append(str(doubt["why"]))
+            _report(found, policy, "SE4022", doubt["path"], name, held[-1])
+    return held
 
 
 def _gather_claims(
@@ -1328,8 +1386,6 @@ def run_audit(
             _report(found, chosen, "SE4004", where, claim_id, "; ".join(reasons))
         if support == "review_required":
             _report(found, chosen, "SE4010", where, claim_id, "; ".join(reasons))
-        if support == "supported" and lost is not None:
-            support, reasons = "review_required", [lost]
         basis = rests_on(
             claim.requirement,
             supports,
@@ -1414,6 +1470,33 @@ def run_audit(
             }
         )
 
+    # What no record shows: a log known to be incomplete, and recorded doubts.
+    doubts, unread = _doubts(config, claim_rows, found)
+    accepted_doubts = sorted(
+        f"{d['id']} about {name} (by {d['answered_by']}: {d['answer']})"
+        for name, listed in doubts.items()
+        for d in listed
+        if d["state"] == "accepted"
+    )
+    everywhere = [lost] if lost is not None else []
+    if unread:
+        everywhere.append(f"the doubts in {', '.join(unread)} cannot be read; one may be open")
+    for row in claim_rows:
+        held = _hold(row, str(row["claim_id"]), doubts, chosen, found)
+        row["held"] = everywhere + held
+        if row["held"] and row["support"] == "supported":
+            row["support"], row["reasons"] = "review_required", list(row["held"])
+    compositions = _compositions(config, claim_rows, methods, chosen, found)
+    for row in compositions:
+        held = _hold(row, str(row["composition_id"]), doubts, chosen, found)
+        if held and row["verdict"] == "holds":
+            row["verdict"] = "open"
+        row["reasons"] += held
+    for listed in doubts.values():  # what is left is about nothing the audit knows
+        for doubt in listed:
+            text = f"doubt {doubt['id']} is about {doubt['about']!r}, no claim or composition here"
+            found.append(Diagnostic("SE1001", "error", doubt["path"], None, text))
+
     # Methods: supported only with every claim supported and no unknown condition.
     method_rows: list[dict[str, Any]] = []
     support_of = {row["claim_id"]: row["support"] for row in claim_rows}
@@ -1429,11 +1512,12 @@ def run_audit(
                 "supported": all_supported and unknown == [],
             }
         )
-    compositions = _compositions(config, claim_rows, methods, chosen, found)
     if undone:
         notes.append("failing records withdrawn by a later event: " + "; ".join(sorted(undone)))
     if chosen == "release":
         notes.extend(_blind_spots(contents, integrity, expected_heads))
+        if accepted_doubts:
+            notes.append("doubts that a person left standing: " + "; ".join(accepted_doubts))
         if unseen:
             notes.append(
                 f"{len(unseen)} test(s) failed on earlier code and have no verdict on the current "

@@ -55,7 +55,7 @@ from ykn.evidence.linear import Conflict, Derived, Row, eliminate, follows, larg
 from ykn.evidence.scope import contains, validate_scope
 from ykn.evidence.studybase import Invalid
 
-__all__ = ["COMPOSITION_SCHEMA", "VERDICTS", "evaluate"]
+__all__ = ["COMPOSITION_SCHEMA", "VERDICTS", "evaluate", "scope_text"]
 
 COMPOSITION_SCHEMA: Final = "ykn-composition/1"
 #: The verdicts, worst first.
@@ -261,10 +261,10 @@ class _Argument:
         self, claim_id: str, dimension: str, name: str, constraint: Mapping[str, Any]
     ) -> dict[str, Any]:
         """Is this component used only where its claim was shown? One dimension of its scope."""
-        wanted = f"{name} within {_scope_text(constraint)}"
+        wanted = f"{name} within {scope_text(constraint)}"
         given = self.scope.get(name)
         if given is not None and contains({name: constraint}, {name: given}) == "true":
-            own = f"{name} within {_scope_text(given)}"
+            own = f"{name} within {scope_text(given)}"
             bound = {"bound": own, "from": [{"times": "1", "of": f"scope: {own}"}]}
             return {"constraint": wanted, "shown": True, "bounds": [bound]}
         up, down = {name: _ONE}, {name: -_ONE}
@@ -279,7 +279,7 @@ class _Argument:
             if stated != unit:
                 why += f"; its unit is {unit or 'not stated'} here, {stated or 'not stated'} there"
         elif given is not None:
-            why = f"the whole is about {name} within {_scope_text(given)}"
+            why = f"the whole is about {name} within {scope_text(given)}"
         else:
             why = f"nothing before it bounds {name}"
         renamed = "" if name == dimension else f" (its {dimension})"
@@ -339,7 +339,9 @@ def _inside(
     return ends[0] <= here[0] and here[1] <= ends[1]
 
 
-def _scope_text(constraint: Mapping[str, Any]) -> str:
+def scope_text(constraint: Mapping[str, Any]) -> str:
+    """One scope constraint in words: ``[20, 100] km``, ``{float64}``, ``versions 2.0 <= v``."""
+
     def said(value: Any) -> str:
         number = isinstance(value, int | float) and not isinstance(value, bool)
         return _shown(_rational(value, "scope")) if number else str(value)
@@ -375,7 +377,7 @@ def _whole(document: Mapping[str, Any]) -> _Argument:
             continue
         if _VARIABLE.fullmatch(name) is None:
             raise Invalid(f"scope: {name!r} is not a variable name")
-        text = f"scope: {name} within {_scope_text(constraint)}"
+        text = f"scope: {name} within {scope_text(constraint)}"
         rows += row({name: _ONE}, ">=", ends[0], text) + row({name: _ONE}, "<=", ends[1], text)
     for stated in _stated(document.get("assume", []), "assume", "assumed"):
         rows.extend(stated.rows)

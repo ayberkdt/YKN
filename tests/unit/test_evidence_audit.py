@@ -241,7 +241,7 @@ def test_a_ci_pass_supports_the_claim_under_both_policies(tmp_path: Path) -> Non
         ]
         body = report.to_dict()
         assert body["summary"]["support"] == {"supported": 1}
-        assert len(body["policy_table"]) == len(POLICY_TABLE) == 17  # SE4021 (ADR-0029)
+        assert len(body["policy_table"]) == len(POLICY_TABLE) == 18  # SE4022 (ADR-0030)
 
 
 @pytest.mark.parametrize("origin", ["contract", "claim_file"])

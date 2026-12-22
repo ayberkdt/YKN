@@ -1,0 +1,370 @@
+"""An assurance case made from an audit report (ADR-0030).
+
+:func:`build_case` writes the claims and compositions of a report as one argument in the
+elements of the Goal Structuring Notation: goals, strategies, solutions, contexts, assumptions
+and justifications, and, for what speaks against them, counter goals and counter solutions.
+
+The case is a view of the report. It adds no evidence and judges nothing again; it puts what
+the audit found into the order in which a reader asks for it:
+
+* what is claimed, where, and for which revision;
+* which records support it, and which required kind of evidence is missing;
+* what it assumes: the conditions of the method, what the oracle shares with the tested code,
+  that an inequality of a composition says what the claim says;
+* what nobody showed: the assurance dimensions (ADR-0021) no record covers over the target;
+* what speaks against it: failing records, studies with an unstated assumption, one dependency
+  that would hide an error, a log that lost something, recorded doubts and how they were settled.
+
+``open`` lists what a reader still has to deal with and ``standing`` the doubts a person has
+left standing. There is no confidence score.
+
+:func:`to_gsn` gives the element map of the gsn2x tool. It is written as JSON, which is YAML
+1.2 as well.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import Any, Final
+
+from ykn.evidence.composition import scope_text
+from ykn.evidence.coverage import scoped_assurance
+from ykn.evidence.doubts import UNSETTLED
+from ykn.reporting.markdown import md_escape
+
+__all__ = ["CASE_SCHEMA", "UnknownSubject", "build_case", "case_markdown", "to_gsn"]
+
+CASE_SCHEMA: Final = "ykn-assurance-case/1"
+#: Element types and the prefix of their ids (GSN).
+_PREFIX: Final = {
+    "Goal": "G",
+    "Strategy": "S",
+    "Solution": "Sn",
+    "Context": "C",
+    "Assumption": "A",
+    "Justification": "J",
+    "CounterGoal": "CG",
+    "CounterSolution": "CSn",
+}
+_WRAP: Final = 44
+_TEXT: Final = 1000
+
+
+class UnknownSubject(ValueError):
+    """The case was asked about a claim or composition that the report does not have."""
+
+
+class _Case:
+    """The elements made so far, by id."""
+
+    def __init__(self, report: Mapping[str, Any]) -> None:
+        self.elements: dict[str, dict[str, Any]] = {}
+        self.open: list[dict[str, str]] = []
+        self.standing: list[dict[str, str]] = []
+        self.claims = {str(c["claim_id"]): c for c in report["claims"]}
+        self.compositions = {str(c["composition_id"]): c for c in report["compositions"]}
+        self._count = dict.fromkeys(_PREFIX, 0)
+        self._goals: dict[str, str] = {}
+        self._shared: dict[tuple[str, str], str] = {}
+
+    def add(self, kind: str, text: str, **links: Any) -> str:
+        self._count[kind] += 1
+        name = f"{_PREFIX[kind]}{self._count[kind]}"
+        element = {"id": name, "type": kind, "text": text, "supported_by": [], "in_context_of": []}
+        self.elements[name] = {**element, **links}
+        return name
+
+    def shared(self, kind: str, text: str) -> str:
+        """A context, assumption or justification: one element for one text."""
+        if (kind, text) not in self._shared:
+            self._shared[kind, text] = self.add(kind, text)
+        return self._shared[kind, text]
+
+    def link(self, name: str, relation: str, *others: str) -> None:
+        listed = self.elements[name][relation]
+        listed.extend(other for other in others if other not in listed)
+
+    def against(self, target: str, text: str, *evidence: str, settled: bool = False) -> str:
+        """A counter goal that challenges ``target``; unsettled ones are open points."""
+        name = self.add("CounterGoal", text, challenges=target)
+        self.link(name, "supported_by", *(self.add("CounterSolution", e) for e in evidence))
+        if not settled:
+            self.open.append({"element": name, "about": target, "text": text})
+        return name
+
+    def missing(self, parent: str, text: str) -> None:
+        name = self.add("Goal", text, undeveloped=True)
+        self.link(parent, "supported_by", name)
+        self.open.append({"element": name, "about": parent, "text": text})
+
+    # --- claims -------------------------------------------------------------------------------
+
+    def claim(self, claim_id: str) -> str:
+        if claim_id in self._goals:
+            return self._goals[claim_id]
+        row = self.claims[claim_id]
+        goal = self.add(
+            "Goal",
+            f"{row['proposition']} ({claim_id})",
+            about=claim_id,
+            status=row["support"],
+        )
+        self._goals[claim_id] = goal
+        self._claim_context(goal, row)
+        kinds = _requirement_text(row["requirement"])
+        plan = self.add("Strategy", f"By the evidence its requirement asks for: {kinds}")
+        self.link(goal, "supported_by", plan)
+        for record in row["evidence"]:
+            if not record["counted"]:
+                continue
+            if record["outcome"] == "fail":
+                if record["applicability"] in ("applicable", "unknown"):
+                    self._failure(goal, record)
+            elif record["outcome"] == "pass" and record["applicability"] == "applicable":
+                self._solution(plan, record)
+        for line in row["required_evidence"]:
+            self.missing(plan, f"Evidence is missing: {line}")
+        for name in row["rests_on"]["unaccepted"]:
+            self.against(goal, f"An error in {name} would show in no record that counts")
+        for why in row["held"]:
+            if not any(d["why"] == why for d in row["doubts"]):
+                self.against(goal, why)
+        self._doubts(goal, row["doubts"])
+        if row["support"] == "contradicted":
+            self.elements[goal]["defeated"] = True
+        return goal
+
+    def _claim_context(self, goal: str, row: Mapping[str, Any]) -> None:
+        scope = row["scope"]
+        where = "; ".join(f"{name} within {scope_text(c)}" for name, c in sorted(scope.items()))
+        self.link(
+            goal,
+            "in_context_of",
+            self.shared("Context", f"Where: {where}" if where else "Where: no target scope stated"),
+            self.shared("Context", f"Of: {row['method_id']} at {row['subject_revision'] or '?'}"),
+        )
+        dimensions = scoped_assurance(row)["dimensions"]
+        lacking = [
+            name.replace("_", " ")
+            for name, found in dimensions.items()
+            if (found["status"], found["freshness"]) != ("full", "current")
+        ]
+        if lacking:
+            text = f"Not shown for the whole target: {', '.join(lacking)}"
+            self.link(goal, "in_context_of", self.shared("Context", text))
+        rests = row["rests_on"]
+        if rests["conditions"] is None:
+            text = f"The conditions of {row['method_id']} are not declared"
+            self.link(goal, "in_context_of", self.shared("Assumption", text))
+        for name in rests["conditions"] or ():
+            text = f"{name} holds: a condition of the method, not checked by the audit"
+            self.link(goal, "in_context_of", self.shared("Assumption", text))
+        for name in rests["shared_dependencies"]:
+            text = f"{name} is right: the tested code and the oracle share it"
+            if name in rests["accepted"]:
+                text += " (accepted by the project)"
+            self.link(goal, "in_context_of", self.shared("Assumption", text))
+
+    def _solution(self, plan: str, record: Mapping[str, Any]) -> None:
+        study = record["study"]
+        text = f"{record['evidence_id']}: {record['kind']} passed, {record['effective_trust']}"
+        if study is not None:
+            text += f"; its {study['kind']} study is {study['verdict']}"
+        name = self.add("Solution", text, about=record["evidence_id"])
+        self.link(plan, "supported_by", name)
+        if study is not None and study["verdict"] == "conditional":
+            self.against(name, "Its numbers pass, but: " + "; ".join(study["reasons"]))
+        for reason in record["disputed"]:
+            self.against(name, f"The record is disputed: {reason}")
+
+    def _failure(self, goal: str, record: Mapping[str, Any]) -> None:
+        places = record["failed_at"] or [record["scope"]]
+        where = " or ".join(
+            ", ".join(f"{n} within {scope_text(c)}" for n, c in sorted(p.items()))
+            or "no stated case"
+            for p in places[:3]
+        )
+        maybe = "fails" if record["applicability"] == "applicable" else "may fail"
+        shown = f"{record['evidence_id']}: {record['kind']} failed at {where}"
+        if record["outdated"]:
+            shown += f"; {record['outdated']}"
+        self.against(goal, f"It {maybe} in its target", shown)
+
+    def _doubts(self, goal: str, doubts: Sequence[Mapping[str, Any]]) -> None:
+        for doubt in doubts:
+            text = f"{doubt['doubt']} ({doubt['id']}, raised by {doubt['raised_by']})"
+            if doubt["state"] in UNSETTLED:
+                reopened = f": reopened, {doubt['why']}" if doubt["state"] == "reopened" else ""
+                self.against(goal, text + reopened)
+                continue
+            answer = f"{doubt['answer']} ({doubt['answered_by']})"
+            if doubt["state"] == "accepted":
+                text = f"{text}. Left standing: {answer}"
+                name = self.against(goal, text, settled=True)
+                self.standing.append({"element": name, "about": goal, "text": text})
+                continue
+            name = self.against(goal, text, settled=True)
+            self.elements[name]["defeated"] = True
+            by = ", ".join(doubt["evidence"])
+            self.add("CounterSolution", f"{answer}: {by}", challenges=name)
+
+    # --- compositions -------------------------------------------------------------------------
+
+    def composition(self, name: str) -> str:
+        row = self.compositions[name]
+        goal = self.add("Goal", f"{row['proposition']} ({name})", about=name, status=row["verdict"])
+        plan = self.add(
+            "Strategy", "By adding up what its parts guarantee, each where its claim was shown"
+        )
+        self.link(goal, "supported_by", plan)
+        scope = [f"{n} within {scope_text(c)}" for n, c in sorted(row["scope"].items())]
+        where = "; ".join([*scope, *row["assume"]]) or "anywhere"
+        self.link(goal, "in_context_of", self.shared("Context", f"Where: {where}"))
+        for shown in row["guarantee"]:
+            for bound in shown["bounds"]:
+                parts = " + ".join(f"{s['times']} x ({s['of']})" for s in bound["from"])
+                text = f"{bound['bound']} = {parts}" if parts else bound["bound"]
+                self.link(plan, "in_context_of", self.shared("Justification", text))
+        for part in row["components"]:
+            claim_id = part["claim_id"]
+            if claim_id in self.claims:
+                self.link(plan, "supported_by", self.claim(claim_id))
+            else:
+                self.missing(plan, f"No claim {claim_id} is known")
+            reading = f"{claim_id} says: {'; '.join(part['guarantee'])}"
+            self.link(plan, "in_context_of", self.shared("Assumption", reading))
+            if part["silent_on"]:
+                text = f"{', '.join(part['silent_on'])} does not matter to {claim_id}"
+                self.link(plan, "in_context_of", self.shared("Assumption", text))
+        said = {d["why"] for d in row["doubts"]}  # below, and by the goal of the part
+        said |= {f"{p['claim_id']} is {p['support']}" for p in row["components"]}
+        for reason in row["reasons"]:
+            if reason not in said:
+                self.against(goal, reason)
+        self._doubts(goal, row["doubts"])
+        return goal
+
+
+def _requirement_text(requirement: Mapping[str, Any]) -> str:
+    if "kind" in requirement:
+        return str(requirement["kind"])
+    ((how, parts),) = requirement.items()
+    joined = (" and " if how == "all_of" else " or ").join(_requirement_text(p) for p in parts)
+    return f"({joined})" if len(parts) > 1 else joined
+
+
+def build_case(report: Mapping[str, Any], about: Sequence[str] = ()) -> dict[str, Any]:
+    """The assurance case of ``report`` (:meth:`~ykn.evidence.audit.AuditReport.to_dict`).
+
+    ``about`` names claims and compositions; by default the case covers all of them. One
+    subject is the root goal itself, several stand under a common one.
+    """
+    case = _Case(report)
+    subjects = list(dict.fromkeys(about)) or [*case.compositions, *case.claims]
+    unknown = [s for s in subjects if s not in case.claims and s not in case.compositions]
+    if unknown:
+        raise UnknownSubject(f"no claim or composition {unknown[0]!r} in the audit")
+    if len(subjects) != 1:
+        root = case.add("Goal", "Every claim of the project holds where it is stated")
+        plan = case.add("Strategy", "One argument for each composition and claim")
+        case.link(root, "supported_by", plan)
+        if not subjects:
+            case.elements[root]["supported_by"] = []
+            case.elements[root]["undeveloped"] = True
+            del case.elements[plan]
+    for subject in subjects:
+        known = case.compositions if subject in case.compositions else case.claims
+        goal = case.composition(subject) if known is case.compositions else case.claim(subject)
+        if len(subjects) != 1:
+            case.link(plan, "supported_by", goal)
+        else:
+            root = goal
+    return {
+        "schema": CASE_SCHEMA,
+        "root": root,
+        "policy": report["policy"],
+        "commit": report["work_tree"]["head"],
+        "work_tree": report["work_tree"]["status"],
+        "as_of": report["as_of"],
+        "catalog_digest": report["catalog_digest"],
+        "log_heads": (report["log"] or {}).get("heads", []),
+        "elements": list(case.elements.values()),
+        "open": case.open,
+        "standing": case.standing,
+        "notes": list(report["notes"]),
+    }
+
+
+def to_gsn(case: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """The case as the element map that gsn2x reads."""
+    out = {}
+    for element in case["elements"]:
+        node: dict[str, Any] = {"text": element["text"], "charWrap": _WRAP}
+        for ours, theirs in (("supported_by", "supportedBy"), ("in_context_of", "inContextOf")):
+            if element[ours]:
+                node[theirs] = list(element[ours])
+        for ours in ("undeveloped", "defeated", "challenges"):
+            if element.get(ours):
+                node[ours] = element[ours]
+        out[str(element["id"])] = node
+    return out
+
+
+def case_markdown(case: Mapping[str, Any]) -> str:
+    """The case as nested Markdown lists, the open points first."""
+    elements = {str(e["id"]): e for e in case["elements"]}
+    against: dict[str, list[str]] = {}
+    for name, element in elements.items():
+        if "challenges" in element:
+            against.setdefault(str(element["challenges"]), []).append(name)
+
+    def said(name: str) -> str:
+        element = elements[name]
+        marks = [str(element[k]) for k in ("status",) if k in element]
+        marks += [k for k in ("undeveloped", "defeated") if element.get(k)]
+        shown = f" [{', '.join(marks)}]" if marks else ""
+        return f"**{name}**{shown} {md_escape(element['text'], _TEXT)}"
+
+    lines = [
+        "# Assurance case",
+        "",
+        f"Policy {case['policy']}, commit {case['commit'] or 'unknown'} "
+        f"(work tree {case['work_tree']})"
+        + (f", as of {case['as_of']}" if case["as_of"] else "")
+        + ". Made from `ykn evidence audit`: it adds no evidence and gives no confidence score.",
+        "",
+        f"## Open points ({len(case['open'])})",
+        "",
+    ]
+    lines += [
+        f"- **{p['element']}** (about {p['about']}): {md_escape(p['text'], _TEXT)}"
+        for p in case["open"]
+    ] or ["None of the points the audit looks at is open."]
+    if case["standing"]:
+        lines += ["", f"## Doubts left standing ({len(case['standing'])})", ""]
+        lines += [
+            f"- **{p['element']}** (about {p['about']}): {md_escape(p['text'], _TEXT)}"
+            for p in case["standing"]
+        ]
+    if case["notes"]:
+        lines += ["", "What the audit did not check:", ""]
+        lines += [f"- {md_escape(note, _TEXT)}" for note in case["notes"]]
+    lines += ["", "## Argument", ""]
+    seen: set[str] = set()
+
+    def write(name: str, depth: int, role: str = "") -> None:
+        pad = "  " * depth
+        if name in seen and elements[name]["supported_by"]:
+            lines.append(f"{pad}- **{name}**, as above")
+            return
+        seen.add(name)
+        lines.append(f"{pad}- {role}{said(name)}")
+        for other in elements[name]["in_context_of"]:
+            lines.append(f"{pad}  - _{elements[other]['type'].lower()}_ {said(other)}")
+        for other in against.get(name, ()):
+            write(other, depth + 1, "_against it_ ")
+        for other in elements[name]["supported_by"]:
+            write(other, depth + 1)
+
+    write(str(case["root"]), 0)
+    return "\n".join(lines) + "\n"

@@ -246,6 +246,7 @@ from ykn.memory import (
     search,
 )
 from ykn.memory.search import PostingSource
+from ykn.reporting.case import UnknownSubject, build_case, case_markdown, to_gsn
 from ykn.reporting.package import FORMATS, parse_formats, write_package
 from ykn.reporting.snapshot import ExportError, build_snapshot
 from ykn.tracing.compare import compare_runs
@@ -1292,6 +1293,36 @@ def _cmd_verification_compositions(args: argparse.Namespace) -> _Reply:
     }
     code = ExitCode.OK if holds else ExitCode.POLICY_VIOLATION
     return _Reply(code, payload, lines, list(config.warnings))
+
+
+def _cmd_verification_case(args: argparse.Namespace) -> _Reply:
+    report, config = _audit(args)
+    try:
+        case = build_case(report.to_dict(), args.about or ())
+    except UnknownSubject as exc:
+        raise _CommandError(str(exc), kind="unknown_subject") from None
+    text = case_markdown(case)
+    lines = text.splitlines()
+    if args.output is not None:
+        path = Path(args.output)
+        if path.suffix == ".json":
+            text = json.dumps(case, indent=2, ensure_ascii=False) + "\n"
+        elif path.suffix in (".yaml", ".yml"):  # JSON is YAML 1.2, so no YAML writer is needed
+            text = json.dumps(to_gsn(case), indent=2, ensure_ascii=False) + "\n"
+        elif path.suffix != ".md":
+            raise _CommandError("--output ends in .md, .json or .gsn.yaml", kind="bad_usage")
+        try:
+            write_replace(path, text.encode("utf-8"))
+        except OSError as exc:
+            raise _CommandError(
+                f"the case could not be written: {exc}",
+                kind="report_unwritable",
+                code=ExitCode.INCOMPLETE,
+            ) from None
+        lines = [f"{len(case['elements'])} element(s) written to {args.output}"]
+        lines.append(f"{len(case['open'])} open point(s)")
+    payload = {"command": "verification case", "output": args.output, "case": case}
+    return _Reply(ExitCode.OK, payload, lines, list(config.warnings))
 
 
 def _cmd_verification_assertable(args: argparse.Namespace) -> _Reply:
@@ -3251,6 +3282,31 @@ def build_parser() -> argparse.ArgumentParser:
     head_option(sub)
     sub.add_argument("--composition", default=None, metavar="ID", help="only this one")
     plain(sub, "verification compositions", _cmd_verification_compositions)
+
+    text = "the argument for a claim and what speaks against it, as an assurance case (GSN)"
+    sub = actions.add_parser("case", help=text, description=text)
+    config_option(sub)
+    sub.add_argument(
+        "--policy",
+        choices=POLICIES,
+        default=None,
+        help="development or release (default: [tool.ykn] policy, else development)",
+    )
+    as_of_option(sub)
+    head_option(sub)
+    sub.add_argument(
+        "--about",
+        action="append",
+        metavar="ID",
+        help="this claim or composition (repeatable; default: all of them)",
+    )
+    sub.add_argument(
+        "--output",
+        default=None,
+        metavar="FILE",
+        help="write FILE.md, FILE.json or FILE.gsn.yaml (for gsn2x) instead of printing",
+    )
+    plain(sub, "verification case", _cmd_verification_case)
 
     text = (
         "may these claims be stated as established, here or at all? "

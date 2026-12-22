@@ -79,6 +79,8 @@ DIAGNOSTIC_CODES: Final = MappingProxyType(
         "SE4021": "a composition does not hold: a component is used where its claim was not "
         "shown, the promise does not follow, nothing meets a guarantee, or a claim is not "
         "supported",
+        "SE4022": "a recorded doubt about a claim or a composition is open, or open again because "
+        "the evidence that answered it no longer counts",
         "SE5001": "trace incomplete; lineage set reported as an upper bound, not a lower bound",
         "SE5002": "value handle belongs to another session",
         "SE6001": "certificate arithmetic or structure is invalid",
