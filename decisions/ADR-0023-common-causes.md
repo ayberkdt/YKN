@@ -60,7 +60,7 @@ Bağımlılık adları büyük-küçük harf ve boşluk farkı gözetilmeden kar
 
 ## Kapsam dışı ve açık kalanlar (`pending`)
 
-- Knight–Leveson'ın Tablo 1'inden çıkarılan sayılarla `z = 100,21` bulundu; makale 100,51 yazıyor. Sayfa görüntüsü görülmediği için farkın aktarımdan mı yuvarlamadan mı geldiği bilinmiyor. Test farkı belirtir.
+- Knight–Leveson'ın Tablo 1'i ve formülü `z = 100,21` verir; makale 100,51 yazıyor. Sayılar raporun sayfa görüntüsüyle karşılaştırıldı (TR-85-11, s. 12, 15 ve 16) ve aynı çıktı: fark aktarımdan gelmiyor, makalenin kendi değeri kendi tablosundan çıkmıyor. Nedeni bilinmiyor. Tek duyarlıkta yapılan hesap toplama sırasına göre 100,22 ile 100,31 arasında değiştiği için yuvarlama olasıdır.
 - Rust çekirdeği `shared_dependencies` alanını okumaz.
 - Bağımlılığın kaydın kapsamına göre değişmesi (yalnızca `n > 100` için LAPACK) ifade edilemez.
 - Bağımlılığın hangi sürümünün yanlış olduğu yalnızca adın içinde yazılabilir.

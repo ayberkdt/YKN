@@ -65,9 +65,10 @@ def test_the_expected_number_agrees_with_an_enumeration_of_the_outcomes() -> Non
 def test_knight_and_leveson_1986_reject_independence() -> None:
     """Table 1 of the paper: failures of the 27 versions in a million inputs, 1255 coincident.
 
-    The paper prints z = 100.51. The counts below were read through a text extraction and
-    give 100.21, so one of them may be misread; the check is that the statistic is the
-    paper's to within that difference, far above its critical value 2.33.
+    The counts and the formula were compared with the page images of the report the paper
+    was printed from (TR-85-11, pages 12, 15 and 16). They give 100.21, and the paper prints
+    100.51: its own value does not follow from its table. The check is that the statistic is
+    the paper's to within that difference, far above its critical value 2.33.
     """
     counts = [2, 0, 2297, 0, 0, 1149, 71, 323, 53, 0, 554, 427, 4, 1368, 0, 62, 269, 115]
     counts += [264, 936, 92, 9656, 80, 260, 97, 883, 0]

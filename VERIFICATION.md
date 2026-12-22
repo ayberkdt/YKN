@@ -555,7 +555,7 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 
 * b19c44a'nın kodu, oracle'ı `none` olan (B01), LAPACK'i paylaştığını yazan (B02) ve paylaşım hakkında susan (B03) `independent_numerical_test` kayıtlarını `release` altında tanısız `supported` gösterdi. Aynı betik bu değişiklikle B01 ve B03'te `unsupported` ve `SE4017`, B02'de `SE4018` veriyor.
 * NUREG-0492'nin `T = A + B·C` örneği `{A}` ve `{B, C}` olarak yeniden üretildi. 400 rastgele formülde minimal kesme kümeleri ve ortamlar, bütün alt kümelerin ayrı yazılmış bir değerlendiriciyle sayımıyla ve birbirinin eşi olmalarıyla karşılaştırıldı.
-* Knight–Leveson'ın Tablo 1'inden aktarılan sayılarla `z = 100,21` bulundu; makaledeki değer 100,51. Farkın kaynağı bilinmiyor.
+* Knight–Leveson'ın Tablo 1'inden aktarılan sayılarla `z = 100,21` bulundu; makaledeki değer 100,51. Sayılar sonradan raporun sayfa görüntüsüyle karşılaştırıldı ve doğru çıktı (V-130).
 * Tam takım 3.13'te 2748 geçti, 22 atlandı; 3.11'de 2735 geçti, 35 atlandı. `ruff check`, `ruff format --check`, `mypy --strict src` ve `tools/check_blueprint.py` çıkış 0 verdi.
 
 #### V-120 · Yanlışlama koşucusu (ADR-0024) · `verified in scope`
@@ -659,6 +659,13 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * Bir kaydı durumlarına bölmek hükmü değiştirmedi (14 rastgele proje, uçtan uca denetim).
 * Rust çekirdeği: 66 bölünme ve 15 karar vakasında Python ile aynı yanıt (`cargo test --workspace` çıkış 0); `cargo clippy -D warnings` çıkış 0; yerel wheel ile `native/tests` 65 geçti, 1 atlandı.
 * Tam takım 3.13'te 3236 geçti, 22 atlandı, çıkış 0.
+
+#### V-130 · Knight ve Leveson'ın tablosu ile ASME yordamının tablosu · `verified in scope`
+
+22 Aralık 2026.
+
+* TR-85-11 raporunun s. 12, 15 ve 16 görüntüleri okundu. Tablo 1'in 27 sayısı testteki listeyle aynı, Tablo 2'nin toplamı 1255. Raporun formülü bu sayılarla kesin aritmetikte `z = 100,2134` verir; rapor 100,51 yazar. Tek duyarlıkta toplama sırasına göre 100,22 ve 100,31 bulundu.
+* ASME yordamının Tablo 1'indeki üç örnek denklem 3–7 ile yeniden hesaplandı: `p` = 1,537, 0,752 ve 1,508 (basılı değerler 1,53, 0,75 ve 1,51); GCI %2,17, %1,07 ve %0,47 (basılı %2,2, %1,1 ve %0,5).
 
 ## Doğrulanmayanlar
 

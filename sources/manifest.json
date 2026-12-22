@@ -367,10 +367,10 @@
       "file": "pdf/knight-leveson-1986.pdf",
       "title": "An Experimental Evaluation of the Assumption of Independence in Multiversion Programming",
       "authors": "J. C. Knight, N. G. Leveson",
-      "url": null,
-      "id": "IEEE Trans. Software Eng. SE-12(1), 1986 (MIT DSpace kopyası; adresi kaydedilmedi)",
+      "url": "https://libraopen.library.virginia.edu/bitstreams/da74b7d3-dd33-4cf8-b10a-24c30d4a3d86/download",
+      "id": "IEEE Trans. Software Eng. SE-12(1), 1986; adresteki dosya makalenin raporu: University of Virginia TR-85-11, 1985, doi:10.18130/V3P499",
       "used_in": "ADR-0023 (diversity çalışması)",
-      "read": "Tablo 1–2, olasılık modeli ve test istatistiği, metin çıkarma aracının aktarımından",
+      "read": "Tablo 1–2, olasılık modeli ve test istatistiği; önce metin çıkarma aracının aktarımından, sonra raporun s. 11–17 görüntülerinden",
       "bytes": null,
       "sha256": null
     },
@@ -403,8 +403,8 @@
       "file": "pdf/mcconnell-certifying-algorithms.pdf",
       "title": "Certifying Algorithms",
       "authors": "R. M. McConnell, K. Mehlhorn, S. Näher, P. Schweitzer",
-      "url": null,
-      "id": "adresi kaydedilmedi",
+      "url": "https://people.mpi-inf.mpg.de/~mehlhorn/ftp/master-final.pdf",
+      "id": "Computer Science Review 5(2), 2011; ön baskı (adres sonradan bulundu; okunan metinle karşılaştırılmadı)",
       "used_in": "ADR-0025 (tanık ve denetleyici)",
       "read": "bölüm 1, 4, 5.1–5.2, 6 ve 7, metin çıkarma aracının aktarımından",
       "bytes": null,
@@ -415,8 +415,8 @@
       "file": "pdf/giles-pierce-2000-adjoint.pdf",
       "title": "An introduction to the adjoint approach to design",
       "authors": "M. B. Giles, N. A. Pierce",
-      "url": null,
-      "id": "Oxford University Computing Laboratory, Report no. 00/04 (sahibin Drive kopyası)",
+      "url": "https://people.maths.ox.ac.uk/gilesm/files/NA-00-04.pdf",
+      "id": "Oxford University Computing Laboratory, Report no. 00/04 (okunan: sahibin Drive kopyası; adres sonradan bulundu; okunan metinle karşılaştırılmadı)",
       "used_in": "ADR-0026 (adjoint özdeşliği)",
       "read": "bölüm 2.2, 2.6 ve 2.8 (s. 3, 6, 10), Drive kopyasının metninden",
       "bytes": null,
@@ -525,8 +525,8 @@
       "authors": "R. Bloomfield, J. Rushby",
       "url": "https://arxiv.org/pdf/2205.04522",
       "id": "arXiv:2205.04522",
-      "used_in": "ADR-0030 (çözülmemiş şüphe)",
-      "read": "bölüm 1.3, 1.4, 2.1 ve 2.1.1, metin çıkarma aracının aktarımından",
+      "used_in": "ADR-0030 (çözülmemiş şüphe), ADR-0032 (bölünen iddia, şüphelerin toplamı)",
+      "read": "bölüm 1.3, 1.4, 2.1, 2.1.1, 2.3 ve 3.3, metin çıkarma aracının aktarımından",
       "bytes": null,
       "sha256": null
     },
@@ -565,6 +565,30 @@
       "read": "modül belgesi, fuzz ve magic belgeleri, nothing() kuralı",
       "bytes": 76237,
       "sha256": "4c76aac3302601bccdab911dac43d41470d40397065a63eff9bde3ad9d256d6d"
+    },
+    {
+      "key": "dekleer-1986-atms",
+      "file": "pdf/dekleer-1986-atms.pdf",
+      "title": "An Assumption-based TMS",
+      "authors": "J. de Kleer",
+      "url": "https://www.dekleer.org/Publications/An%20Assumption-Based%20TMS.pdf",
+      "id": "Artificial Intelligence 28 (1986) 127–162",
+      "used_in": "ADR-0023 (varsayım kümelerinin dört özelliği)",
+      "read": "bölüm 4.2–4.8 (s. 142–153), metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "key": "celik-2008-jfe-procedure",
+      "file": "pdf/celik-2008-jfe-procedure.pdf",
+      "title": "Procedure for Estimation and Reporting of Uncertainty Due to Discretization in CFD Applications",
+      "authors": "I. B. Celik, U. Ghia, P. J. Roache, C. J. Freitas, H. Coleman, P. E. Raad",
+      "url": "https://qa12.asme.org/wwwasmeorg/media/ResourceFiles/Shop/Journals/JFENumAccuracy.pdf",
+      "id": "J. Fluids Eng. 130(7) 078001, 2008, doi:10.1115/1.2960953; ASME yazar kılavuzundaki metin",
+      "used_in": "ADR-0034 (sabit olmayan inceltme oranı)",
+      "read": "denklem 1–7 ve Tablo 1, metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
     }
   ]
 }
