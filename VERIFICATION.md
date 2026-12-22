@@ -759,6 +759,10 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 
 23 Aralık 2026, Linux x86-64, rustc 1.97.0. `cargo clippy --workspace --all-targets -- -D warnings` çıkış 0; `cargo test --workspace` 32 geçti. Yeniden derlenen wheel ile `native/tests` 77 geçti, 1 atlandı (`panic-test` özelliği kapalı). `test_attestation.py` altı oracle biçimini iki türle, tasdikli kayıtlarla dener ve çekirdeğin hükmünü Python denetiminin `SE4017` kuralıyla karşılaştırır: 12 durumun hepsi aynı.
 
+#### V-142 · Eğimin dayanağı (ADR-0035) · `verified in scope`
+
+23 Aralık 2026, Python 3.13. `tests/integration/test_cover_records.py`: eğimin dayanağı iddianın tek hata noktası olarak listelenir, `--without` iddianın desteğini yitirdiğini söyler, geri çekilince iddia `unsupported` olur. Eğimi gösteren başka bir iddianın kaydı bir şüpheyle bağlandı; o kayıt geri çekilince aralık iddiası `review_required` oldu.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

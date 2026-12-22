@@ -24,7 +24,7 @@ YKN aynı eşitsizliği alttan okur ve her boyuta ayrı bir eğim verir. Kutunun
 
 2. **Denetim örtüyü yeniden hesaplar.** Sayılar tamsayıya çevrilir ve bütün karşılaştırmalar kesindir. Tek boyutta aralıklar taranır. Çok boyutta kutu, her parça tek bir komşuluğun içinde kalana kadar ikiye bölünür; merkezi hiçbir komşulukta olmayan parça boşluktur ve yeri `uncovered_at` alanında yazılır. Komşulukların hiç pay bırakmadan birleştiği örtüler sınırlar içinde karara bağlanamayabilir. Böyle bir çalışma doğrulanmış sayılmaz.
 
-3. **Beyanlar.** Denetim eğimin doğru olduğunu bilemez. Çalışma eğimin nereden geldiğini (`slope_basis`) ve hesaplanan marjın kesin değerden en çok ne kadar saptığını (`evaluation_error`) yazar. Sapma her marjdan düşülür. İkisinden biri eksikse hüküm `conditional` olur (`SE4016`).
+3. **Beyanlar.** Denetim eğimin doğru olduğunu bilemez. Çalışma eğimin nereden geldiğini (`slope_basis`) ve hesaplanan marjın kesin değerden en çok ne kadar saptığını (`evaluation_error`) yazar. Sapma her marjdan düşülür. İkisinden biri eksikse hüküm `conditional` olur (`SE4016`). `slope_basis` iddianın varsayımları arasında listelenir (23 Aralık 2026'da eklendi): `ykn verification assumptions --without` onsuz hangi iddiaların desteğini yitirdiğini söyler, `withdrawn-assumptions` onu geri çeker.
 
 4. **Noktalar eğimi sınamak zorundadır.** Çok küçük beyan edilen bir eğimle tek nokta bütün kutuya yeter ve yanlışı gösterecek ikinci bir nokta kalmaz. Bu yüzden her boyutta yalnızca o boyutta ayrılan iki nokta istenir. İki marj eğimlerin ve sapmanın izin verdiğinden uzaksa çalışma `not_verified` olur. 300 noktaya kadar bütün çiftler, daha çok noktada her boyuttaki yakın komşular karşılaştırılır.
 
@@ -46,7 +46,7 @@ YKN aynı eşitsizliği alttan okur ve her boyuta ayrı bir eğim verir. Kutunun
 
 ## Kapsam dışı ve açık kalanlar (`pending`)
 
-- Eğim beyanını başka bir iddiaya bağlamak. Eğimi aralık aritmetiğiyle ya da bir ispatla gösteren kayıt bugün yalnızca `slope_basis` metninde anılabilir.
+- Eğimi gösteren iddiayı çalışmanın içinde adıyla vermek. Bağ bugün bir şüpheyle kurulur ([ADR-0030](ADR-0030-assurance-case.md)): "marj yazılandan hızlı değişebilir" şüphesi, eğimi gösteren kaydın adıyla `answered` yazılır. O kayıt sayılmaz olunca şüphe yeniden açılır ve aralık iddiası `supported` kalmaz. `tests/integration/test_cover_records.py` bunu dener.
 - Gereken nokta sayısı boyutla hızla büyür. Çalışma en çok 4096 nokta ve 8 boyut taşır.
 - Kutu dikdörtgendir; boyutlar arası kısıt yazılamaz.
 

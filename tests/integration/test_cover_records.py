@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from ykn._core.config import load_config
+from ykn.cli import ExitCode, main
 from ykn.evidence.attestation import ENV_KEY, ENV_KEY_ID
 from ykn.evidence.audit import run_audit
 from ykn.evidence.coverage import assurance_profile, coverage
@@ -119,6 +120,83 @@ def test_points_and_a_slope_support_a_claim_over_a_range(make: Any) -> None:
     assert assurance_profile(claim)["formal_assurance"] == "claimed"
     (scenario,) = coverage([claim])["claims"][0]["scenarios"]
     assert scenario["status"] == "covered"
+
+
+def test_what_the_slopes_rest_on_is_an_assumption_of_the_claim(
+    make: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The audit rechecks everything about the study but the slopes, so it names their basis."""
+    target = {"x": {"interval": [0, 600]}}
+    claim, _ = make(target, box=[0, 600], slope=5.5e-6)
+    basis = "x^4/24, the remainder"
+    assert claim["evidence"][0]["found_dependencies"] == [basis]
+    assert claim["rests_on"]["single_points"] == [basis]
+    assert claim["rests_on"]["unaccepted"] == []  # it is told, not held against the claim
+    capsys.readouterr()
+    asked = ["verification", "assumptions", "--without", "X^4/24,  the remainder", "--json"]
+    main(asked)
+    (answer,) = json.loads(capsys.readouterr().out)["answers"]
+    assert (answer["claim_id"], answer["holds"]) == (CLAIM, False)
+    config = Path("pyproject.toml")
+    config.write_text(
+        config.read_text("utf-8") + f"withdrawn-assumptions = ['{basis}']\n", encoding="utf-8"
+    )
+    claim, _ = _claim(Path.cwd())
+    assert claim["support"] == "unsupported"
+    assert claim["evidence"][0]["excluded_by"] == "withdrawn"
+
+
+def test_a_doubt_ties_the_slopes_to_the_record_that_shows_them(
+    make: Any, pytester: pytest.Pytester
+) -> None:
+    """The slope is the claim of another record; when that one goes, so does the range."""
+    root = pytester.path
+    make({"x": {"interval": [0, 600]}}, box=[0, 600], slope=5.5e-6)
+    slope = {
+        "schema_version": "1.0",
+        "claim_id": "pkg.series.sine#slope",
+        "subject": {"kind": "method", "id": "pkg.series.sine"},
+        "proposition": "the error changes by at most 5.5e-6 per mrad up to 600 mrad",
+        "scope": {"x": {"interval": [0, 600]}},
+        "requirement": {"kind": "certified_numeric_bound"},
+    }
+    (root / "claims" / "slope.json").write_text(json.dumps(slope), encoding="utf-8")
+    (root / "test_slope.py").write_text(
+        "import pytest\n@pytest.mark.ykn_claim('pkg.series.sine#slope', "
+        "kind='certified_numeric_bound', scope={'x': {'interval': [0, 600]}}, "
+        "oracle={'kind': 'certified_bound', 'revision': 'x^4/24 grows with x'})\n"
+        "def test_slope():\n    assert 0.6**4 / 24 / 1000 <= 5.5e-6\n",
+        encoding="utf-8",
+    )
+    pytester.runpytest("test_slope.py", *PLUGIN).assert_outcomes(passed=1)
+
+    def audited() -> dict[str, dict[str, Any]]:
+        report = run_audit(load_config(cwd=root), policy="development", work_tree=CLEAN)
+        return {claim["claim_id"]: claim for claim in report.claims}
+
+    record = audited()["pkg.series.sine#slope"]["evidence"][0]["evidence_id"]
+    doubt = {
+        "id": "D-slope",
+        "about": CLAIM,
+        "doubt": "the error may change faster than stated",
+        "raised_by": "author",
+        "status": "answered",
+        "answer": "its slope is the claim pkg.series.sine#slope",
+        "answered_by": "author",
+        "evidence": [record],
+    }
+    document = {"schema": "ykn-doubts/1", "doubts": [doubt]}
+    (root / "doubts.json").write_text(json.dumps(document), encoding="utf-8")
+    with (root / "pyproject.toml").open("a", encoding="utf-8") as config:
+        config.write('doubts = ["doubts.json"]\n')
+    assert audited()[CLAIM]["support"] == "supported"
+    assert main(["evidence", "revoke", record, "--reason", "the bound is wrong"]) == ExitCode.OK
+    claim = audited()[CLAIM]
+    assert claim["support"] == "review_required"
+    assert claim["held"] == [
+        f"doubt D-slope is open again, because {record} no longer counts: the error may change "
+        "faster than stated"
+    ]
 
 
 def test_the_same_points_support_a_part_of_the_box_and_no_more(make: Any) -> None:

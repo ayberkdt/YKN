@@ -711,17 +711,25 @@ def _stated(evidence: Evidence) -> tuple[str, ...]:
 _REFERENCE: Final = re.compile(r"(?<![A-Za-z0-9-])REF-[A-Z0-9]+(?:-[A-Z0-9]+)*(?![A-Za-z0-9-])")
 
 
-def _same_sources(evidence: Evidence, entry: Mapping[str, Any] | None) -> tuple[str, ...]:
-    """References the oracle names that the method cites too: an error there is in both."""
+def _unstated(
+    evidence: Evidence, entry: Mapping[str, Any] | None, study: Mapping[str, Any] | None
+) -> tuple[str, ...]:
+    """What the record rests on beside the shared dependencies that it states.
+
+    These are references the oracle names and the method cites too, because an error there is in
+    both, and what the slopes of a ``cover`` study rest on: the audit rechecks all the rest.
+    """
     links = entry["spec"].get("citations") if entry is not None else None
     cited = {
         link.get("reference_id")
         for link in (links if isinstance(links, list) else [])
         if isinstance(link, Mapping)
     }
-    named = set(_REFERENCE.findall(evidence.oracle.revision or ""))
+    found = set(_REFERENCE.findall(evidence.oracle.revision or "")) & cited
+    if study is not None and isinstance(basis := study["values"].get("slope_basis"), str):
+        found.add(basis)
     stated = {assumption_key(name) for name in _stated(evidence)}
-    return tuple(sorted(r for r in named & cited if assumption_key(r) not in stated))
+    return tuple(sorted(name for name in found if assumption_key(name) not in stated))
 
 
 def _condition_ids(entry: Mapping[str, Any] | None) -> list[str] | None:
@@ -1323,8 +1331,8 @@ def run_audit(
             )
         elif ranged and evidence.kind in _SAMPLED_KINDS:
             sampled.append(evidence_id)
-        judged.found = _same_sources(
-            evidence, methods.get(claims[evidence.claim_id].claim.method_id)
+        judged.found = _unstated(
+            evidence, methods.get(claims[evidence.claim_id].claim.method_id), judged.study
         )
         if evidence.trust == "ci_attested":
             unverified = verify(evidence.to_dict(), attestation_key)
