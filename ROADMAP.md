@@ -108,7 +108,7 @@ Bağımsız inceleme (aynı gece, ayrı bir ajan; aynı modelin iki örneği ba�
 | Madde | Durum | Kanıt ya da açık koşul |
 |---|---|---|
 | En küçük kareler GCI (4+ ızgara) | verified in scope | `observe_lsq_grids`; elle türetilmiş dört dal ve numpy ile bağımsız kaba kuvvet uyumu (`tests/unit/test_order.py`); altı yapay formül hatasının altısı da yakalandı |
-| ASME V&V 20 karşılaştırması | implemented | `observe_validation`; `E`, `u_val`, model hatası aralığı. Kabul kuralı (`|E| + u_val ≤ required`) bizim tasarımımız |
+| ASME V&V 20 karşılaştırması | implemented | `observe_validation`; `E`, `u_val`, model hatası aralığı. Kabul kuralı (`\|E\| + u_val ≤ required`) bizim tasarımımız |
 | Alan ölçütü | implemented | `observe_area`; iki deneysel dağılım arasında tam alan. Sınır beyan edilir |
 | `validated` basamağı ölçüm ister | verified in scope | `test_a_measured_comparison_reaches_validated`, `test_an_experimental_validation_without_a_study_does_not_validate` |
 | 2014 sürümü, MAVM, ilişkili hatalar, V&V 20.1 | pending | Kaynaklar açılmadı ya da okunmadı |
