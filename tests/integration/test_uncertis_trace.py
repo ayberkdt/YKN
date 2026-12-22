@@ -102,7 +102,11 @@ def test_report_is_well_formed(report: dict[str, Any]) -> None:
     for key in ("python", "platform", "uncertis", "workflow", "usability", "trace", "lineage"):
         assert key in report
     assert report["uncertis"]["catalog"]["mode"] == "subset"
-    assert len(report["uncertis"]["catalog"]["methods"]) == 7
+    # those of the pilot of 13 December 2026; Uncertis has registered more in these files since
+    pilot = json.loads((SCRIPT.parent / "uncertis_trace_20261213.json").read_text("utf-8"))
+    methods = pilot["uncertis"]["catalog"]["methods"]
+    assert len(methods) == 7
+    assert set(methods) <= set(report["uncertis"]["catalog"]["methods"])
     trace = report["trace"]
     executed = report["lineage"]["recorded_catalog"]["executed"]
     assert trace["operations"] == executed["structure"]["operations"] == executed["operations"]
