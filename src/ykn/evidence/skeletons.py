@@ -101,9 +101,9 @@ _STATEMENT: Final = 200
 #: Names the module itself uses: no implementation and no dimension may take one.
 _RESERVED: Final = frozenset(
     {
-        *("abs", "expected", "falsify", "found", "itertools", "levels", "margin", "observe"),
-        *("observe_order", "observe_scenario", "observe_study", "observe_validation"),
-        *("pytest", "tolerance"),
+        *("abs", "at", "cover", "expected", "falsify", "found", "itertools", "levels", "margin"),
+        *("observe", "observe_order", "observe_scenario", "observe_study"),
+        *("observe_validation", "pytest", "tolerance"),
     }
 )
 _SKIP: Final = '    pytest.skip("not written yet")  # delete this line when every ... is replaced'
@@ -383,42 +383,93 @@ def _compare(
     return [*lines, *against, f"{indent}assert abs(found - expected) <= tolerance{case}"]
 
 
+def _ranges(scope: Mapping[str, Any]) -> dict[str, list[Any]]:
+    """The ends of the dimensions of a scope that no tested value covers."""
+    return {name: ends for name, c in scope.items() if (ends := range_of(c)) is not None}
+
+
+def _box(ranges: Mapping[str, Sequence[Any]]) -> dict[str, Sequence[Any]]:
+    """The ranges that hold more than one value."""
+    return {name: ends for name, ends in ranges.items() if ends[0] < ends[1]}
+
+
+def _margin(module: _Module, entry: Any, names: Mapping[str, str], box: Iterable[str]) -> list[str]:
+    """The function that says how far the claim is from failing at one input of the box."""
+    used = module.parameters(box, taken=names.values())
+    plain = all(name == parameter for name, parameter in used.items())
+    lines = ["", f"    def margin({', '.join(used) if plain else '**at'}):"]
+    if not plain:  # a dimension whose name is no Python name keeps it in the record
+        lines += [f"        {p} = at[{_literal(name)}]" for name, p in used.items()]
+    return [
+        *lines,
+        *_against(module, entry, {**names, **used}, "        "),
+        "        return tolerance - abs(found - expected)  # negative where the claim is false",
+        "",
+    ]
+
+
+def _stated(claim: Mapping[str, Any], box: Mapping[str, Sequence[Any]]) -> list[str]:
+    """What a search or a cover study says of the claim: the statement and its box."""
+    statement = " ".join(str(claim["proposition"]).split())[:_STATEMENT]
+    return [f"        statement={_literal(statement)},", f"        box={_literal(box)},"]
+
+
 def _search(
     module: _Module, claim: Mapping[str, Any], kind: str, scope: Mapping[str, Any], entry: Any
 ) -> list[str]:
     """A search for a case where the claim fails, over the ranges of the scope."""
-    ranges = {name: ends for name, c in scope.items() if (ends := range_of(c)) is not None}
+    ranges = _ranges(scope)
     kept = {name: c for name, c in scope.items() if name not in ranges}
     note = _comment(
         f"Tested values never cover the range of {', '.join(ranges)} (SSS-PRV-006). Name the "
         "values that matter in the claim, or let its requirement ask for a bound or a proof. A "
         "search for a case where the claim fails is worth having either way."
     )
-    drawn = {name: ends for name, ends in ranges.items() if ends[0] < ends[1]}
-    if not drawn:
+    box = _box(ranges)
+    if not box:
         return [*note, *_compare(module, claim, kind, kept, entry)]
     module.plugin.add("falsify")
     head, names = _per_case(module, claim, kind, kept, "search")
-    box = module.parameters(drawn, taken=names.values())
-    statement = " ".join(str(claim["proposition"]).split())[:_STATEMENT]
     return [
         *note,
         *head,
-        "",
-        f"    def margin({', '.join(box.values())}):",
-        *_against(module, entry, {**names, **box}, "        "),
-        "        return tolerance - abs(found - expected)  # negative where the claim is false",
-        "",
+        *_margin(module, entry, names, box),
         "    # a failure rate of 1% shows in 300 random cases with 95% confidence; a range of",
         '    # whole numbers is written {"integer": [low, high]}',
         "    falsify(",
         "        margin,",
-        f"        statement={_literal(statement)},",
-        f"        box={_literal({box[name]: ends for name, ends in drawn.items()})},",
+        *_stated(claim, box),
         "        trials=300,",
         "        directed=100,",
         "        max_failure_rate=0.01,",
         "        confidence=0.95,",
+        "    )",
+    ]
+
+
+def _whole_range(
+    module: _Module, claim: Mapping[str, Any], kind: str, scope: Mapping[str, Any], entry: Any
+) -> list[str]:
+    """A test that shows the claim over the ranges of the scope, given how fast it can change."""
+    box = _box(_ranges(scope))
+    module.plugin.add("cover")
+    head, names = _per_case(module, claim, kind, scope, kind)
+    slopes = ", ".join(f"{_literal(name)}: ..." for name in box)
+    return [
+        *_comment(
+            "Values at points cover the range only with a bound on how fast the margin changes "
+            "(ADR-0035). The output of a tool for validated numerics shows it too: report that "
+            'with observe_study("enclosure", tool=..., certificate_path=..., certificate=..., '
+            "intervals=..., max_width=...) instead (ADR-0020)."
+        ),
+        *head,
+        *_margin(module, entry, names, box),
+        "    cover(",
+        "        margin,",
+        *_stated(claim, box),
+        f"        slopes={{{slopes}}},  # the most the margin changes per unit of each input",
+        "        slope_basis=...,  # what shows these slopes: a derivation, a paper, an enclosure",
+        "        evaluation_error=...,  # the most a computed margin is off by rounding",
         "    )",
     ]
 
@@ -428,7 +479,7 @@ def _study(
 ) -> list[str]:
     """A test that reports the raw numbers of a study; the audit works out the verdict."""
     form = kind
-    if kind == "certified_numeric_bound" and any(range_of(c) is not None for c in scope.values()):
+    if kind == "certified_numeric_bound" and _ranges(scope):
         form = "enclosure"  # a certificate holds for its own numbers only
     helper, body = _STUDIES[form]
     module.plugin.add(helper)
@@ -456,15 +507,23 @@ def _skeleton(
     if kind not in _TESTED and kind not in _STUDIES:
         return _comment(f"{kind}: needs a person or a document, not a test.")
     module.tests += 1
+    if _by_margin(kind, scope):
+        return _whole_range(module, claim, kind, scope, entry)
     if kind in _STUDIES:
         return _study(module, claim, kind, scope)
-    ranged = any(range_of(c) is not None for c in scope.values())
-    return (_search if ranged else _compare)(module, claim, kind, scope, entry)
+    return (_search if _ranges(scope) else _compare)(module, claim, kind, scope, entry)
+
+
+def _by_margin(kind: str, scope: Mapping[str, Any]) -> bool:
+    return kind == "certified_numeric_bound" and bool(_box(_ranges(scope)))
 
 
 def _calls(step: Mapping[str, Any]) -> bool:
     """Whether a skeleton of this step calls the implementation."""
-    return step["action"] == "separate_oracle" or any(k in _TESTED for k in step.get("kinds", ()))
+    return step["action"] == "separate_oracle" or any(
+        kind in _TESTED or _by_margin(kind, step.get("scope") or {})
+        for kind in step.get("kinds", ())
+    )
 
 
 def _blocks(

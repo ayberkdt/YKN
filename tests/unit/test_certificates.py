@@ -449,6 +449,7 @@ def test_a_certificate_backs_points_never_a_range() -> None:
     assert fits("certificate", "certified_numeric_bound", "certified_bound") is None
     assert fits("certificate", "code_test", "none") is None
     assert fits("certificate", "experimental_validation", "experimental") is not None
-    assert scope_misfit("certificate", {"n": {"points": [5]}}) is None
-    assert "not over the range" in str(scope_misfit("certificate", {"n": {"interval": [1, 9]}}))
-    assert scope_misfit("enclosure", {"n": {"interval": [1, 9]}}) is None
+    certificate = {"kind": "certificate"}
+    assert scope_misfit(certificate, {"n": {"points": [5]}}) is None
+    assert "not over the range" in str(scope_misfit(certificate, {"n": {"interval": [1, 9]}}))
+    assert scope_misfit({"kind": "enclosure"}, {"n": {"interval": [1, 9]}}) is None

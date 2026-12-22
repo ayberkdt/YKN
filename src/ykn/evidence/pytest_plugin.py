@@ -115,6 +115,12 @@ and the audit recomputes the verdict from them
     falsify(lambda e, n: 1e-9 - error(e, n), statement="the error stays below 1e-9",
             box={"e": [0.0, 0.9], "n": {"integer": [8, 64]}}, trials=300, directed=100,
             max_failure_rate=0.01, confidence=0.95)
+    # show it in the whole box from points, given how fast the margin can change (ADR-0035);
+    # the marker's kind is certified_numeric_bound and its scope states the range, in the
+    # unit of the box: {"altitude": {"quantity": {"interval": [100, 900], "unit": "km"}}}
+    cover(lambda altitude: 1e-9 - error(altitude), statement="the error stays below 1e-9",
+          box={"altitude": [100, 900]}, slopes={"altitude": 4e-12},
+          slope_basis="notes, eq. 7", evaluation_error=1e-15)
 
 Each writes its numbers, floats as decimal strings, to the run artifact under
 ``study`` and checks at once what the audit will read (``ValueError`` when the
@@ -143,6 +149,7 @@ from ykn._core.enums import EvidenceKind
 from ykn._core.errors import EvidenceMismatch, SchemaError
 from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.evidence.attestation import key_from_environ, sign
+from ykn.evidence.cover import MAX_POINTS, refinement
 from ykn.evidence.falsification import candidates, read_search
 from ykn.evidence.order import check_study, encode, fits, scope_misfit
 from ykn.evidence.records import (
@@ -163,6 +170,7 @@ __all__ = [
     "MarkerError",
     "NotWritten",
     "Recorder",
+    "cover",
     "falsify",
     "narrow_scope",
     "narrow_scopes",
@@ -239,8 +247,8 @@ def parse_marker(args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> ClaimMark:
     if kind in TESTED_KINDS and ranged:
         raise MarkerError(
             f"{MARKER}: a test ({kind}) covers the values it ran, not a range; "
-            f"scope {ranged} uses interval or quantity (write points or set; "
-            "provenance/04_evidence.md, SSS-PRV-006)"
+            f"scope {ranged} uses interval or quantity (write points or set, or show the range "
+            "with a certified_numeric_bound; provenance/04_evidence.md, SSS-PRV-006)"
         )
     if not isinstance(oracle, Mapping) or set(oracle) - {"kind", "revision", "shared_dependencies"}:
         raise MarkerError(f"{MARKER}: oracle is a mapping with kind, revision, shared_dependencies")
@@ -350,7 +358,7 @@ def _study(study: dict[str, Any]) -> None:
     for mark in test.marks:
         misfit = fits(study["kind"], mark.kind, mark.oracle.get("kind"))
         if misfit is None:
-            misfit = scope_misfit(study["kind"], mark.scope)
+            misfit = scope_misfit(encoded, mark.scope)
         if misfit is not None:
             raise ValueError(f"{study['kind']} study in a test tagged {mark.kind}: {misfit}")
     if test.study is not None:
@@ -536,6 +544,61 @@ def falsify(
     if any(m is None or m < 0.0 for m in margins):
         raise AssertionError(judged["reasons"][0])
     values: dict[str, Any] = judged["values"]
+    return values
+
+
+def cover(
+    margin: Callable[..., Any],
+    *,
+    statement: str,
+    box: Mapping[str, Any],
+    slopes: Mapping[str, float],
+    slope_basis: str,
+    evaluation_error: float,
+    max_points: int = 1000,
+) -> dict[str, Any]:
+    """Show that ``margin(**input)`` is not negative anywhere in ``box`` (ADR-0035).
+
+    ``margin`` returns how far the property is from failing, as for :func:`falsify`. In every
+    dimension ``slopes`` bounds how fast it can change, ``slope_basis`` says where that bound
+    comes from and ``evaluation_error`` bounds the error of a computed margin. The points are
+    chosen where they are needed (:func:`ykn.evidence.cover.refinement`) and reported as a
+    ``cover`` study, whose covering the audit decides again. A margin below
+    ``-evaluation_error``, or one that is not finite, raises :class:`AssertionError`.
+
+    Returns the computed values. When ``max_points`` did not suffice, ``covered`` in them is
+    not true and the audit does not count the record: that is no failure of the property, so do
+    not assert it.
+    """
+    if not 1 <= max_points <= MAX_POINTS:
+        raise ValueError(f"max_points must be 1 to {MAX_POINTS}")
+    study: dict[str, Any] = {
+        "kind": "cover",
+        "statement": statement,
+        "box": dict(box),
+        "slopes": dict(slopes),
+        "slope_basis": slope_basis,
+        "evaluation_error": evaluation_error,
+        "points": [],
+    }
+    search = refinement(box, slopes, evaluation_error)
+    point = next(search)
+    while len(study["points"]) < max_points:
+        found = float(margin(**point))
+        failed = math.isnan(found) or found < -evaluation_error
+        # an infinite margin contradicts every slope: the study refuses it as no number
+        study["points"].append({"at": point, "margin": found if found > -math.inf else None})
+        if failed or found == math.inf:
+            break  # one counterexample settles it
+        try:
+            point = search.send(found)
+        except StopIteration:
+            break
+    _study(study)
+    judged = check_study(encode(study))
+    values: dict[str, Any] = judged["values"]
+    if values["counterexamples"]:
+        raise AssertionError(judged["reasons"][0])
     return values
 
 

@@ -684,6 +684,16 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * ASME yordamının Tablo 1'indeki iki tekdüze örnek basılı değerleri veriyor (`p` ±0,01; GCI ±%0,05). Salınımlı üçüncü örnek hüküm almıyor.
 * Eşit oranda sonuç kapalı biçimle aynı; NPARC örneği değişmedi.
 
+#### V-133 · Noktalardan aralığa: `cover` (ADR-0035) · `verified in scope`
+
+22 Aralık 2026, Linux x86-64, Python 3.13.
+
+* Tek boyutta 3000 rastgele çalışmanın kararı, aralıkların bütün uçlarını ve aralarındaki orta noktaları kesirli sayılarla deneyen ayrı bir denetimle aynı. Boşluk diye yazılan nokta hiçbir komşulukta değil.
+* İki ve üç boyutta 300 rastgele çalışmada "örtülü" denen kutudan çekilen 40'ar nokta en az bir komşulukta; "boşluk" denen nokta hiçbirinde değil. Bu sınama örtü kararını çürütebilir ama tek başına ispatlamaz.
+* Köşeleri üzerinde duran karelerle paysız döşenen kutu `covered: null` alıyor ve doğrulanmış sayılmıyor.
+* Uçtan uca: `sin x ≈ x − x³/6` iddiası 0–600 mrad aralığında `supported`; 0–1000 mrad aralığında karşı örneğin yerinde `contradicted`; eğim yanlış ya da nokta az olduğunda `unsupported`.
+* Eğimin doğruluğu denetlenmez; yazarın beyanıdır.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

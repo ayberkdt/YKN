@@ -31,6 +31,7 @@ Açık [ADR-0032](ADR-0032-joined-support.md) ile büyüyecekti: aralık yazan i
 
 - İddiayı önem taşıyan değerler için kurar.
 - `falsify` ile karşı örnek arar. Arama kapsam vermez ama başarısızlık oranını sınırlar ([ADR-0024](ADR-0024-falsification.md)).
+- Marjın ne kadar hızlı değişebileceğini biliyorsa aralığı `cover` çalışmasıyla gösterir ([ADR-0035](ADR-0035-cover-study.md)).
 - Aralık aritmetiği yapan bir aracın sonucunu `enclosure` çalışmasıyla bildirir (ADR-0020).
 
 ## Reddedilen seçenekler

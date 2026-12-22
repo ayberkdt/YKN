@@ -589,6 +589,18 @@
       "read": "denklem 1–7 ve Tablo 1, metin çıkarma aracının aktarımından",
       "bytes": null,
       "sha256": null
+    },
+    {
+      "key": "malherbe-2017-lipschitz",
+      "file": "pdf/malherbe-2017-lipschitz.pdf",
+      "title": "Global optimization of Lipschitz functions",
+      "authors": "C. Malherbe, N. Vayatis",
+      "url": "https://arxiv.org/pdf/1703.02628",
+      "id": "arXiv:1703.02628",
+      "used_in": "ADR-0035 (noktalardan aralığa)",
+      "read": "bölüm 2.1, 3.1, 4.1 ve 4.2, metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
     }
   ]
 }

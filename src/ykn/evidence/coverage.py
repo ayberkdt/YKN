@@ -364,7 +364,7 @@ _DIMENSION_STUDIES: Final = {
         {"grid", "lsq_grid", "gauss_richardson", "effectivity", "goal"}
     ),
     "numerical_reliability": frozenset({"precision", "mca"}),
-    "formal_assurance": frozenset({"enclosure", "certificate"}),
+    "formal_assurance": frozenset({"enclosure", "certificate", "cover"}),
     "uncertainty_calibration": frozenset(
         {"coverage", "sbc", "nees", "online_coverage", "crps", "energy_score"}
     ),
@@ -506,7 +506,7 @@ _DIMENSION_HINT: Final = {
     "solution_verification": "a grid, lsq_grid, gauss_richardson, effectivity or goal study",
     "numerical_reliability": "a precision sweep or mca study",
     "formal_assurance": "a certificate study at each case, or an independently reviewed "
-    "formal_proof or enclosure record",
+    "formal_proof, enclosure or cover record",
     "uncertainty_calibration": "a coverage, sbc, nees, online_coverage, crps or energy_score study",
     "physical_validation": "a measured comparison (observe_validation, observe_area, "
     "validation_set, or a monitor study in use)",

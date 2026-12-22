@@ -49,7 +49,8 @@ Yönlendirilmiş arama yordamı ve tohumun türetilmesi YKN'nin tasarımıdır.
 
 - Marjlar testin bildirdiği sayılardır. Denetim kodu koşturmadığı için onları yeniden hesaplamaz; bu, YKN'nin bütün çalışmalarında geçerlidir.
 - Oran, kutudaki örnekleme dağılımına göredir, yöntemin gerçek kullanımındaki girdilere göre değil.
-- Dağılım ölçüleri (Corso ve diğerleri, denklem 18–23), ayrık seçenek boyutları ve boyutlar arası kısıtlar.
+- Ayrık seçenek boyutları ve boyutlar arası kısıtlar.
+- Dağılım ölçüleri (Corso ve diğerleri, denklem 18–23) aramaya eklenmedi. Noktaların kutuyu ne kadar sık örttüğü sorusunu [ADR-0035](ADR-0035-cover-study.md) eğim beyanıyla birlikte ele alır.
 
 ## Geri alma
 

@@ -94,6 +94,8 @@ quantity, not how small it must be, unless noted. Sources and how far each was r
                   (:mod:`ykn.evidence.falsification`, ADR-0024).
 ``certificate``   a witness for one numerical result, checked by the audit in exact arithmetic
                   (:mod:`ykn.evidence.certificates`, ADR-0025).
+``cover``         a property at points and a declared bound on how fast it changes, which
+                  together show it in a whole box (:mod:`ykn.evidence.cover`, ADR-0035).
 ``adjoint``, ``taylor``, ``goal``  derivatives and error estimates of a quantity of interest
                   (:mod:`ykn.evidence.goals`, ADR-0026).
 ``monitor``       residuals of a model in use, with a change detector and an interval that hold
@@ -116,6 +118,7 @@ from statistics import NormalDist
 from typing import Any, Final
 
 from ykn.evidence.certificates import judge_certificate
+from ykn.evidence.cover import judge_cover
 from ykn.evidence.diversity import judge_diversity
 from ykn.evidence.falsification import judge_falsification
 from ykn.evidence.goals import judge_adjoint, judge_goal, judge_taylor
@@ -1011,6 +1014,7 @@ JUDGES: Final[dict[str, Judge]] = {
     "diversity": judge_diversity,
     "falsification": judge_falsification,
     "certificate": judge_certificate,
+    "cover": judge_cover,
     "adjoint": judge_adjoint,
     "taylor": judge_taylor,
     "goal": judge_goal,
@@ -1052,6 +1056,7 @@ FITS: Final[dict[str, tuple[tuple[frozenset[str], frozenset[str] | None], ...]]]
         (frozenset({"certified_numeric_bound"}), frozenset({"certified_bound"})),
         (_NUMERIC, _ANY),
     ),
+    "cover": ((frozenset({"certified_numeric_bound"}), frozenset({"certified_bound"})),),
     "adjoint": ((_NUMERIC, _ANY),),
     "taylor": ((_NUMERIC, _ANY),),
     "goal": ((frozenset({"convergence_study"}), _ANY),),

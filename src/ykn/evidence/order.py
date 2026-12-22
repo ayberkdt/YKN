@@ -85,6 +85,7 @@ from typing import Any, Final
 
 from ykn.evidence import reliability
 from ykn.evidence.records import ranged_dimensions
+from ykn.evidence.scope import contains
 from ykn.evidence.studybase import ASSUMPTIONS as _ASSUMPTIONS
 from ykn.evidence.studybase import BISECTIONS as _BISECTIONS
 from ykn.evidence.studybase import MAX_TRIALS as _MAX_TRIALS
@@ -586,18 +587,41 @@ def fits(study_kind: object, evidence_kind: object, oracle: object) -> str | Non
     return None
 
 
-def scope_misfit(study_kind: object, scope: Mapping[str, Any]) -> str | None:
-    """Why a record with this ``scope`` cannot rest on a study of ``study_kind``, or ``None``.
+def _inside(constraint: Mapping[str, Any], side: Sequence[Any]) -> bool:
+    """Whether what a record states of one dimension stays in that side of the box."""
+    whole: dict[str, Any] = {"interval": [_number(end, "box") for end in side]}
+    if "quantity" in constraint:  # the box is in the unit the record states
+        whole = {"quantity": {**whole, "unit": constraint["quantity"]["unit"]}}
+    return contains({"side": whole}, {"side": constraint}) == "true"
 
-    A ``certificate`` is a theorem about the numbers it holds (ADR-0025): a record that
-    states a range would claim it for inputs the certificate never saw.
+
+def scope_misfit(study: Mapping[str, Any], scope: Mapping[str, Any]) -> str | None:
+    """Why a record with this ``scope`` cannot rest on ``study``, or ``None``.
+
+    ``study`` is a study as reported, or what :func:`check_study` found for it. A
+    ``certificate`` is a theorem about the numbers it holds (ADR-0025): a record that states a
+    range would claim it for inputs the certificate never saw. A ``cover`` study shows its
+    property in its box and nowhere else (ADR-0035).
     """
-    ranged = ranged_dimensions(scope) if study_kind == "certificate" else []
-    if not ranged:
+    ranged = ranged_dimensions(scope)
+    if study.get("kind") == "certificate" and ranged:
+        return (
+            f"a certificate shows the claim for its own numbers, not over the range the record "
+            f"states for {', '.join(ranged)}"
+        )
+    box = (study.get("values") or study).get("box") if study.get("kind") == "cover" else None
+    if not box:  # another study, or a cover study whose own verdict says what is wrong with it
+        return None
+    beyond = [
+        name
+        for name in sorted(scope)
+        if (not _inside(scope[name], box[name]) if name in box else name in ranged)
+    ]
+    if not beyond:
         return None
     return (
-        f"a certificate shows the claim for its own numbers, not over the range the record "
-        f"states for {', '.join(ranged)}"
+        f"a cover study shows the claim inside its box, and the record states more than that for "
+        f"{', '.join(beyond)}"
     )
 
 

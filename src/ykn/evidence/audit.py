@@ -718,7 +718,7 @@ def _study_check(
             summary["verdict"] = "invalid"
     misfit = fits(found["kind"], evidence.kind, oracle)
     if misfit is None:
-        misfit = scope_misfit(found["kind"], evidence.to_dict()["scope"])
+        misfit = scope_misfit(found, evidence.to_dict()["scope"])
     if misfit is not None:
         summary["reasons"] = [f"the study does not fit a {evidence.kind} record: {misfit}"]
         summary["verdict"] = "invalid"
@@ -791,15 +791,26 @@ def _blind_spots(
         )
 
 
+def _one_value(constraint: Mapping[str, Any] | None, value: Any) -> dict[str, Any]:
+    """``value`` as a constraint, in the unit that the record states for the dimension."""
+    if constraint is not None and "quantity" in constraint:
+        unit = constraint["quantity"]["unit"]
+        return {"quantity": {"interval": [value, value], "unit": unit}}
+    return {"points": [value]}
+
+
 def _failed_at(evidence: Evidence, data: bytes | None) -> list[dict[str, Any]] | None:
-    """The scopes of the inputs at which a failing ``falsification`` study failed (ADR-0024)."""
+    """The scopes of the inputs at which a failing study failed, when it names them.
+
+    A ``falsification`` study does (ADR-0024), and a ``cover`` study (ADR-0035).
+    """
     study = run_study(data) if data is not None and evidence.outcome == "fail" else None
-    if not isinstance(study, Mapping) or study.get("kind") != "falsification":
+    if not isinstance(study, Mapping) or study.get("kind") not in ("falsification", "cover"):
         return None
     stated = evidence.to_dict()["scope"]
     found = check_study(study)["values"].get("counterexamples") or ()
     return [
-        {**stated, **{name: {"points": [value]} for name, value in row["point"].items()}}
+        {**stated, **{n: _one_value(stated.get(n), value) for n, value in row["point"].items()}}
         for row in found
     ] or None
 

@@ -337,15 +337,54 @@ def test_every_form_of_scope_gives_a_module_that_runs(
     pytester.runpytest(*PLUGIN, OUT, "--ykn-evidence").assert_outcomes(skipped=1)
 
 
-def test_a_bound_over_a_range_asks_for_an_enclosure(
+def test_a_bound_over_a_range_is_shown_from_points_and_slopes(
     make: Make, pytester: pytest.Pytester, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    make({"kind": "certified_numeric_bound"}, {**RANGE, "times": {"points": [2, 3]}})
+    root = make({"kind": "certified_numeric_bound"}, {**RANGE, "times": {"points": [2, 3]}})
     source = _compiled(capsys, "--output", OUT)["source"]
-    assert '"enclosure"' in source
+    assert 'observe_study("enclosure"' in _flat(source)  # the other way is named
     assert '"certificate"' not in source
     assert '"x": {"interval": [0, 9]},' in source  # such a record may state the range
     pytester.runpytest(*PLUGIN, OUT, "--ykn-evidence").assert_outcomes(skipped=2)
+
+    answers = {"revision": '"x + x and x + x + x"', "expected": "sum([x] * times)"}
+    answers |= {"tolerance": "1e-9", "x": "1e-12", "slope_basis": '"rounding only"'}
+    _fill(root, **answers, evaluation_error="1e-14")
+    pytester.runpytest(*PLUGIN, OUT, "--ykn-evidence").assert_outcomes(passed=2)
+    claim = _claim(root)
+    assert claim["support"] == "supported"
+    studies = {(r["study"]["kind"], r["study"]["verdict"]) for r in claim["evidence"] if r["study"]}
+    assert studies == {("cover", "verified")}
+    assert _compiled(capsys)["skeletons"] == 0
+
+
+def test_a_bound_over_a_range_of_one_value_with_a_unit_asks_for_an_enclosure(
+    make: Make, pytester: pytest.Pytester, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make(
+        {"kind": "certified_numeric_bound"}, {"x": {"quantity": {"interval": [5, 5], "unit": "m"}}}
+    )
+    source = _compiled(capsys, "--output", OUT)["source"]
+    assert '"enclosure",' in source
+    assert "cover(" not in source
+    pytester.runpytest(*PLUGIN, OUT, "--ykn-evidence").assert_outcomes(skipped=1)
+
+
+def test_a_dimension_keeps_its_name_in_the_record(
+    make: Make, pytester: pytest.Pytester, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``mesh size`` is no Python name; the box and the record have to agree on it."""
+    root = make({"kind": "certified_numeric_bound"}, {"mesh size": {"interval": [1, 8]}})
+    source = _compiled(capsys, "--output", OUT)["source"]
+    assert "def margin(**at):" in source
+    assert 'mesh_size = at["mesh size"]' in source
+    _fill(
+        root,
+        **{"revision": '"r"', "expected": "2 * mesh_size", "tolerance": "1", "mesh size": "0"},
+        **{"slope_basis": '"none"', "evaluation_error": "0", "x": "mesh_size", "times": "2"},
+    )
+    pytester.runpytest(*PLUGIN, OUT, "--ykn-evidence").assert_outcomes(passed=1)
+    assert _claim(root)["support"] == "supported"
 
 
 # --- steps that are not a new test --------------------------------------------------------------
