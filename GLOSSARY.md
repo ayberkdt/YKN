@@ -39,6 +39,7 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Shim | shim | Projeye kopyalanan, yalnızca üstveri iliştiren tek dosyalık dekoratör modülü |
 | Soy | lineage | Belirli bir çıktının bağlı olduğu işlem ve kaynaklar |
 | Sözleşme | contract | Yöntemin işlem, kapı, koşul ve iddia bildirimi (`MethodSpec`) |
+| Test iskeleti | test skeleton | Bir kanıt boşluğu için üretilen, kişinin doldurmadığı yerleri `...` olan ve o zamana kadar atlanan test |
 | Şüphe | doubt | Kayıtlar geçerken iddianın neden yanlış olabileceğini söyleyen kayıtlı itiraz |
 | Tanı | diagnostic | `SE` kodlu, makinece okunur bulgu |
 | Uygulama | implementation | Bir yöntemin belirli arka uçtaki kodu; özetle kimliklenir |

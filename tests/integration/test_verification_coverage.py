@@ -9,7 +9,9 @@ project is never imported.
 
 from __future__ import annotations
 
+import itertools
 import json
+import random
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +20,7 @@ import pytest
 from ykn._core.config import load_config
 from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.cli import ExitCode, main
-from ykn.evidence.coverage import claim_coverage, scenarios
+from ykn.evidence.coverage import _merge, claim_coverage, scenarios
 from ykn.evidence.records import Evidence
 from ykn.evidence.store import EvidenceLog
 from ykn.evidence.subject import subject_revision
@@ -276,16 +278,33 @@ def test_plan_orders_failures_first_and_merges_points_without_widening(
     assert steps[0]["scenarios"] == [point(3, 1)]
     assert steps[1]["scenarios"] == [point(6, 1), point(6, 3)]
     assert steps[2]["scope"] == point(3, 3)  # the only scenario no record may cover
-    # nothing at all recorded: the four scenarios merge into two scopes listing points
+    # nothing at all recorded: one record over the four scenarios supports the claim, and two
+    # records never do, because the audit joins none (ADR-0031)
     for path in (project / ".science").rglob("*"):
         if path.is_file():
             path.unlink()
-    steps = run(capsys, "plan")["steps"]
-    assert [s["action"] for s in steps] == ["new_evidence", "new_evidence"]
-    assert sum(s["scenarios"] for s in steps) == 4
-    for step in steps:
-        assert step["kinds"] == ["code_test"]
-        assert all(next(iter(c)) == "points" for c in step["scope"].values())
+    (step,) = run(capsys, "plan")["steps"]
+    assert (step["action"], step["kinds"]) == ("new_evidence", ["code_test"])
+    assert (step["scope"], step["scenarios"], step["points_only"]) == (TARGET, 4, [])
+
+
+def test_missing_scenarios_are_joined_without_adding_one() -> None:
+    chosen = random.Random(5)
+    axes = {"a": [1, 2, 3], "b": ["u", "v"], "c": [0, 1]}
+    grid = [dict(zip(axes, values, strict=True)) for values in itertools.product(*axes.values())]
+
+    def listed(point_: dict[str, Any]) -> dict[str, Any]:
+        return {n: {"set" if n == "b" else "points": [v]} for n, v in point_.items()}
+
+    for size in range(1, len(grid) + 1):
+        for _ in range(20):
+            wanted = [listed(p) for p in chosen.sample(grid, size)]
+            merged = _merge(wanted)
+            found = [s for scope in merged for s in scenarios(scope)]
+            assert sorted(map(str, found)) == sorted(map(str, wanted))  # each once, none added
+    assert len(_merge([listed(p) for p in grid])) == 1
+    ranged = [{**listed(p), "h": {"interval": [0, 1]}} for p in grid]
+    assert len(_merge(ranged)) == 1
 
 
 def test_plan_asks_to_rerun_a_stale_record_before_asking_for_new_evidence(

@@ -625,6 +625,17 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * gsn2x aracı çalıştırılmadı.
 * Tam takım çıkış 0 verdi: 3.13'te 3037 geçti, 22 atlandı; 3.11'de 3024 geçti, 35 atlandı.
 
+#### V-127 · Kanıt boşluğundan test iskeleti (ADR-0031) · `verified in scope`
+
+22 Aralık 2026, Linux x86-64, Python 3.13.
+
+* b19c44a'da planın iki adımı izlendi, iki test de geçti: iddia `unsupported` kaldı, `gaps` 0 boşluk saydı. Aynı betik şimdi tek adım alıyor ve iddia ilk turda `supported` oluyor.
+* Altı kanıt türünün iskeleti üretildi, eklentiyle koşuldu ve atlandı; bir kişinin yazacağı değerlerle doldurulunca altı iddia da `supported` oldu. Hatalı uygulamada doldurulmuş iskelet `contradicted` verdi.
+* 200 rastgele iddia kümesinin çıktısında `ruff check` (E, F, W, B, PT, SIM) ve `ruff format --check` (satır 100) çıkış 0 verdi. Bu denetim elle koşuldu, takımın parçası değildir.
+* Mutasyon: `skeletons.py`'deki 117 değişiklikten 8'i sağ kaldı. Beşi satır genişliği ve metin kesme sınırıdır. Kalan üçünün biri aynı adlı üçüncü testin numarasını değiştirir, ikisi hiçbir girdide fark yaratmaz.
+* Demo projesinin eksik senaryosu döngüye eklenince iddia `supported`, ayrı bir testle kapatılınca `unsupported` oldu; `plan` ikincisinde `one_record` istedi (`tests/integration/test_demo.py`).
+* Tam takım çıkış 0 verdi: 3.13'te 3079 geçti, 22 atlandı; 3.11'de 3066 geçti, 35 atlandı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

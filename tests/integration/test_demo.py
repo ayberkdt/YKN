@@ -73,6 +73,52 @@ def test_the_demo_finds_the_one_scenario_its_tests_never_run(
     assert step["scope"] == gap["scenario"]
 
 
+SEPARATE_TEST = """
+
+
+@pytest.mark.ykn_claim(CLAIM, scope=SCOPE)
+def test_the_missing_scenario():
+    observe_scenario(integrand="exp", n=64)
+    f, exact, curvature = CASES["exp"]
+    assert abs(trapezoid(f, 0.0, 1.0, 64) - exact) <= curvature / (12 * 64**2)
+"""
+
+
+@pytest.mark.parametrize("apart", [False, True])
+def test_the_missing_scenario_supports_the_claim_only_in_the_same_test(
+    apart: bool, demo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = demo / "tests" / "test_rules.py"
+    text = path.read_text(encoding="utf-8")
+    if apart:
+        text += SEPARATE_TEST
+    else:
+        text = text.replace('("exp", 8)):', '("exp", 8), ("exp", 64)):')
+    path.write_text(text, encoding="utf-8")
+    assert main(["catalog", "build"]) == ExitCode.OK
+    run = _pytest(demo, "--ykn-evidence")
+    assert run.returncode == 0, run.stdout + run.stderr
+    claim = _json(capsys, "verification", "coverage")["claims"][0]
+    assert claim["counts"]["covered"] == 4
+    assert claim["support"] == ("unsupported" if apart else "supported")
+    (step,) = _json(capsys, "verification", "plan")["steps"]
+    assert step["action"] == ("one_record" if apart else "raise_level")
+
+
+def test_the_compiled_skeleton_names_the_scenario_and_is_skipped(
+    demo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _pytest(demo, "--ykn-evidence").returncode == 0
+    written = _json(capsys, "verification", "compile", "--output", "tests/test_gaps.py")
+    assert written["skeletons"] == 1
+    source = (demo / "tests" / "test_gaps.py").read_text(encoding="utf-8")
+    assert "from quad.rules import trapezoid" in source
+    assert "found = trapezoid(f=..., a=..., b=..., n=n)" in source
+    run = _pytest(demo, "tests/test_gaps.py", "--ykn-evidence")
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert "1 skipped" in run.stdout
+
+
 ORDER_TEST = """
 
 

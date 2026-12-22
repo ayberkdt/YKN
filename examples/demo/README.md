@@ -39,6 +39,8 @@ quad.rules.trapezoid#error_bound (audit: unsupported): 4 scenario(s): 3 covered,
 
 The claim stays `unsupported`: three of four is not the target. `ykn verification plan` names the one record that would close the gap, and `ykn verification explain --claim quad.rules.trapezoid#error_bound --at integrand=exp --at n=64` shows why no record applies there. Had the test been tagged with the whole target and no `observe_scenario` call, the claim would have looked fully covered.
 
+**The test that closes the gap.** Add `("exp", 64)` to the loop and run the tests again: the four scenarios are now one record and the claim is `supported`. A second test for that scenario alone would cover it and leave the claim `unsupported`, because the audit never joins records; `ykn verification plan` then asks for `ONE RECORD` over the whole target. `ykn verification compile --output tests/test_gaps.py` writes the missing test as a skeleton. It fills in the call, the claim and the scope, and leaves the expected value and the tolerance to you; until you write them the test is skipped and is no evidence.
+
 **What may be said, and where.** Before stating the bound as established, ask:
 
 ```sh

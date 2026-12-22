@@ -21,7 +21,8 @@ Enable it with ``-p ykn.evidence.pytest_plugin`` (no installation needed when
               "shared_dependencies": ["lapack dpotrf"]}   # [] when they share nothing
 
   A malformed marker is a test error (raised during setup), never a silent
-  record.
+  record. A ``...`` in a marker means that it is not written yet: the test is skipped and
+  nothing is recorded (``ykn verification compile`` writes such skeletons, ADR-0031).
 
 * ``--ykn-evidence`` (optionally ``=DIR``; default the ``evidence`` setting of
   ``[tool.ykn]`` or ``.science/evidence``) turns recording on. For every
@@ -160,6 +161,7 @@ from ykn.evidence.worktree import work_tree_state
 __all__ = [
     "MARKER",
     "MarkerError",
+    "NotWritten",
     "Recorder",
     "falsify",
     "narrow_scope",
@@ -187,6 +189,10 @@ class MarkerError(ValueError):
     """A ``ykn_claim`` marker that cannot be turned into a record."""
 
 
+class NotWritten(MarkerError):
+    """A ``ykn_claim`` marker that still holds a ``...``: its test is skipped."""
+
+
 @dataclass(frozen=True)
 class ClaimMark:
     """One ``ykn_claim`` marker, validated."""
@@ -197,8 +203,22 @@ class ClaimMark:
     oracle: Mapping[str, Any]
 
 
+def _blanks(value: Any, where: str) -> list[str]:
+    """The places in a marker argument that hold ``...``."""
+    if value is Ellipsis:
+        return [where]
+    if isinstance(value, Mapping):
+        return [b for k, v in value.items() for b in _blanks(v, f"{where}.{k}")]
+    if isinstance(value, list | tuple):
+        return [b for i, v in enumerate(value) for b in _blanks(v, f"{where}[{i}]")]
+    return []
+
+
 def parse_marker(args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> ClaimMark:
     """Validate the arguments of one ``ykn_claim`` marker (module notes)."""
+    blank = [b for name, value in kwargs.items() for b in _blanks(value, name)]
+    if blank or Ellipsis in args:
+        raise NotWritten(f"{MARKER}: not written yet: {', '.join(blank) or 'the claim_id'}")
     if len(args) != 1 or not isinstance(args[0], str):
         raise MarkerError(f"{MARKER} takes exactly one positional argument, the claim_id")
     unknown = set(kwargs) - {"kind", "scope", "oracle"}
@@ -249,6 +269,13 @@ def parse_marker(args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> ClaimMark:
         shown = "; ".join(str(p) for p in problems[:3])
         raise MarkerError(f"{MARKER}: {shown}")
     return ClaimMark(args[0], kind, dict(scope), dict(oracle))
+
+
+def _refuse(error: MarkerError) -> None:
+    """Skip the test when its marker is not written yet, else raise the error of its setup."""
+    if isinstance(error, NotWritten):
+        sys.modules["pytest"].skip(str(error))
+    raise error
 
 
 def _marks(item: Any) -> list[ClaimMark]:
@@ -690,8 +717,10 @@ class Recorder:
         _RUNNING.clear()
         if test is not None:
             _RUNNING.append(test)
-        if test is not None and test.error is not None:
-            raise test.error  # a setup error of this test; nothing is recorded for it
+        if test is not None and test.error is not None:  # nothing is recorded for it
+            if isinstance(test.error, NotWritten):
+                self.skipped.append(f"{item.nodeid}: {test.error}")
+            _refuse(test.error)
 
     def pytest_runtest_logreport(self, report: Any) -> None:
         test = self.tests.get(report.nodeid)
@@ -878,4 +907,7 @@ def pytest_configure(config: Any) -> None:
 def pytest_runtest_setup(item: Any) -> None:
     """Validate the markers of every test, recording or not (a malformed one is an error)."""
     if item.config.pluginmanager.get_plugin(_PLUGIN_NAME) is None:
-        _marks(item)
+        try:
+            _marks(item)
+        except MarkerError as exc:
+            _refuse(exc)

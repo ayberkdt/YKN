@@ -219,6 +219,7 @@ from ykn.evidence.monitoring import read_time
 from ykn.evidence.mutation import OPERATORS as MUTATION_OPERATORS
 from ykn.evidence.mutation import mutants as make_mutants
 from ykn.evidence.runs import unrecorded_failures
+from ykn.evidence.skeletons import compile_tests
 from ykn.evidence.store import (
     DEFAULT_EVIDENCE_DIR,
     EvidenceLog,
@@ -1295,6 +1296,46 @@ def _cmd_verification_compositions(args: argparse.Namespace) -> _Reply:
     return _Reply(code, payload, lines, list(config.warnings))
 
 
+def _cmd_verification_compile(args: argparse.Namespace) -> _Reply:
+    claims, errors, warnings = _audit_claims(args)
+    config = _config(args)
+    inputs = collect_inputs(config)  # the audit has just read the same files
+    built = build_catalog(inputs.sources, settings=inputs.settings, sidecars=inputs.sidecars)
+    methods = {m["method_id"]: m for m in built.catalog["methods"]} if built.catalog else {}
+    source, count = compile_tests(coverage(claims), claims, methods)
+    lines = source.splitlines() or ["no evidence gap is open"]
+    written = None
+    if args.output is not None and count:
+        path = Path(args.output)
+        if path.exists():
+            raise _CommandError(
+                f"{args.output} exists; it is not overwritten", kind="output_exists"
+            )
+        try:
+            write_replace(path, source.encode("utf-8"))
+        except OSError as exc:
+            raise _CommandError(
+                f"the skeletons could not be written: {exc}",
+                kind="report_unwritable",
+                code=ExitCode.INCOMPLETE,
+            ) from None
+        written = args.output
+        lines = [
+            f"{count} test skeleton(s) written to {written}",
+            "each is skipped, and is no evidence, until every ... in it is replaced",
+        ]
+    elif args.output is not None:
+        lines.append(f"no gap asks for a new test: {args.output} was not written")
+    payload = {
+        "command": "verification compile",
+        "audit_errors": errors,
+        "output": written,
+        "skeletons": count,
+        "source": source,
+    }
+    return _Reply(ExitCode.OK, payload, lines, warnings)
+
+
 def _cmd_verification_case(args: argparse.Namespace) -> _Reply:
     report, config = _audit(args)
     try:
@@ -1391,6 +1432,14 @@ def _cmd_verification_plan(args: argparse.Namespace) -> _Reply:
         elif step["action"] == "new_evidence":
             lines.append(f"     {' + '.join(step['kinds'])} ({step['scenarios']} scenario(s))")
             lines.append(f"     over {_scenario_text(step['scope'])}")
+            if step["points_only"]:
+                kinds = " or ".join(step["points_only"])
+                lines.append(f"     no {kinds} covers a range; a bound or a proof can")
+        elif step["action"] == "one_record":
+            lines.append(
+                f"     {' + '.join(step['kinds'])}: each scenario has a record, none holds"
+            )
+            lines.append(f"     all {step['scenarios']}, and the audit never joins records")
         elif step["action"] == "raise_level":
             lines.append(f"     level {step['level']} ({step['name']}) -> {step['next']}:")
             lines.append(f"     {step['hint']}")
@@ -3282,6 +3331,23 @@ def build_parser() -> argparse.ArgumentParser:
     head_option(sub)
     sub.add_argument("--composition", default=None, metavar="ID", help="only this one")
     plain(sub, "verification compositions", _cmd_verification_compositions)
+
+    text = "write pytest skeletons for the evidence gaps; each is skipped until it is written"
+    sub = actions.add_parser("compile", help=text, description=text)
+    config_option(sub)
+    sub.add_argument(
+        "--policy",
+        choices=POLICIES,
+        default=None,
+        help="development or release (default: [tool.ykn] policy, else development)",
+    )
+    as_of_option(sub)
+    head_option(sub)
+    sub.add_argument("--claim", default=None, metavar="ID", help="only this claim")
+    sub.add_argument(
+        "--output", default=None, metavar="FILE", help="write a new test file instead of printing"
+    )
+    plain(sub, "verification compile", _cmd_verification_compile)
 
     text = "the argument for a claim and what speaks against it, as an assurance case (GSN)"
     sub = actions.add_parser("case", help=text, description=text)

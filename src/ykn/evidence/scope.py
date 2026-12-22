@@ -55,6 +55,7 @@ __all__ = [
     "constraint_kind",
     "contains",
     "parse_version",
+    "range_of",
     "validate_scope",
 ]
 
@@ -144,6 +145,18 @@ def constraint_kind(constraint: object) -> str:
     elif not all(isinstance(v, str) or _numeric([v]) for v in value):
         raise ValueError(f"'{kind}' holds strings and finite numbers only")
     return kind
+
+
+def range_of(constraint: Mapping[str, Any]) -> list[Any] | None:
+    """The ends of a constraint that no tested value covers, or ``None``.
+
+    That is a ``quantity`` or an ``interval`` of more than one value (:func:`contains`).
+    """
+    if "quantity" in constraint:
+        return list(constraint["quantity"]["interval"])
+    if "interval" in constraint and constraint["interval"][0] < constraint["interval"][1]:
+        return list(constraint["interval"])
+    return None
 
 
 def validate_scope(scope: object) -> None:

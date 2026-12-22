@@ -1338,6 +1338,8 @@ def run_audit(
                     "applicability": judged.applicability,
                     # for a fail: does the failing case lie in the claim's target? (ADR-0022)
                     "refutes": lies,
+                    # the pytest id of the test behind it; null: its artifact is no test run
+                    "test": judged.test,
                     # where a search found it failing (ADR-0024); null: only its scope is known
                     "failed_at": judged.failed_at,
                     # why it is stale, or counts, although it is of the current subject

@@ -140,7 +140,7 @@ Depo sahibinin verdiği "Scientific Assurance Roadmap v1.0" paketinin ilk iş pa
 | NEES bağımsız koşular | verified in scope | 100 kopya artık `conditional`; 50 ayrı koşu `verified` |
 | Tek duyarlıkta tarama | verified in scope | `invalid` |
 | Etkin örnek boyutu, metamorfik tasarım alanları, onaylı eşik sürümü, Rust eşdeğeri | pending | ADR-0021 "Kapsam dışı" |
-| SA-WP01–SA-WP10 | pending | Sırayla, her biri ayrı karar ve sahibin kabulüyle |
+| SA-WP01–SA-WP10 | implemented | Her biri ayrı karar, sahibin kabulünü bekliyor; aşağıdaki bölüm. Paketin kendi iş paketi dosyaları okunmadan yazıldı; onlarla karşılaştırma `pending` |
 
 ### Güvence iş paketleri (22 Aralık 2026)
 
@@ -154,6 +154,7 @@ Her satır ayrı bir ADR'dir ve sahibin kabulünü bekler. Açıklar b19c44a üz
 | Yanlışlama koşucusu `falsify` (SA-WP03, [ADR-0024](decisions/ADR-0024-falsification.md)) | verified in scope | `tests/unit/test_falsification.py`, `tests/integration/test_falsification_records.py`. Marjlar testin bildirdiği sayılardır; oran örnekleme dağılımına göredir |
 | Kesin aritmetikle yeniden denetlenen sertifikalar (SA-WP04, [ADR-0025](decisions/ADR-0025-rechecked-certificates.md)) | verified in scope | `tests/unit/test_certificates.py`: Cramer, Leibniz ve kapalı biçimli özdeğerlerle karşılaştırma. Yalnızca verilen sayılar için; denetleyici Lean'de ispatlanmadı |
 | Adjoint, Taylor ve hedef nicelik çalışmaları (SA-WP06, [ADR-0026](decisions/ADR-0026-goal-oriented.md)) | verified in scope | `tests/unit/test_goals.py`: türevi ve hatası bilinen fonksiyonlar. Bileşen başına kestirim ve ızgara uyarlama yok |
+| Kanıt boşluğundan test iskeleti, `ykn verification compile` (SA-WP05, [ADR-0031](decisions/ADR-0031-test-skeletons.md)) | verified in scope | `tests/integration/test_compile_command.py`. Gerçek bir projede denenmedi |
 | Kayıtlı şüpheler, `ykn verification case` (SA-WP07, [ADR-0030](decisions/ADR-0030-assurance-case.md)) | verified in scope | `tests/unit/test_doubts.py`, `tests/integration/test_case_command.py`. gsn2x çıktısı araçla çalıştırılmadı (`not validated`) |
 | İddiaların bileşimi, `ykn verification compositions` (SA-WP02, [ADR-0029](decisions/ADR-0029-composition.md)) | verified in scope | `tests/unit/test_linear.py`, `tests/unit/test_composition.py`, `tests/integration/test_composition_command.py`. Geri besleme, doğrusal olmayan garanti ve gerçek projede deneme `pending` |
 | Silinen başarısızlık, günlüğün kontrol noktaları, `--expect-head`, `ykn evidence revoke` (SA-WP08, [ADR-0028](decisions/ADR-0028-log-checkpoints.md)) | verified in scope | `tests/unit/test_checkpoints.py`, `tests/unit/test_evidence_audit.py`, `tests/unit/test_pytest_plugin.py`. Hiç kaydedilmeyen koşu ve CI'da kendiliğinden karşılaştırma `pending` |

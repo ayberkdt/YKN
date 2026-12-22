@@ -54,6 +54,11 @@ and where it is not, and is never summed into a score. Current validation says t
 physical validation of the code as it is now exists; it watches no sensor, detects no
 drift and lets no confidence decay with time.
 
+The audit supports a claim through one record that holds its whole target, so a claim can
+have every scenario covered and still be ``unsupported``: three parametrized cases give three
+records. ``split`` then names the kinds no single record gives for the whole target
+(ADR-0031).
+
 Review kinds (reference, source text, equation to code, data licence) are
 about the method, not a region of inputs; they are listed per claim under
 ``region_free`` and cover no scenario. A covered scenario is not a validated
@@ -81,8 +86,9 @@ import json
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Final
 
+from ykn.evidence.records import POINT_KINDS
 from ykn.evidence.regions import meets, refutes, union_coverage
-from ykn.evidence.scope import contains
+from ykn.evidence.scope import contains, range_of
 from ykn.evidence.support import obligations
 
 __all__ = [
@@ -842,6 +848,9 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
                 "stale": sorted(f"{e.get('kind')}:{e.get('evidence_id')}" for e in stale),
             }
         )
+    # every scenario has what the requirement asks for, but no record holds them all
+    whole = _missing(requirement, counted, target)
+    met = all(r["status"] == "covered" and r["requirement_met"] for r in rows)
     counts = {s: sum(r["status"] == s for r in rows) for s in STATUSES}
     # covered by some record, but not by the kinds the claim's requirement names
     counts["requirement_unmet"] = sum(r["requirement_met"] is False for r in rows)
@@ -856,6 +865,7 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
         "dimensions": sorted(target),
         "scenarios": rows,
         "counts": counts,
+        "split": whole[0] if met and whole else [],
         "region_free": region_free,
         "considered": len(regional),
         "searches": _searches(
@@ -905,8 +915,9 @@ def gaps(report: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The evidence gaps of a :func:`coverage` report, one row per scenario or claim.
 
     Only *evidence* gaps: a scenario no record covers, one whose coverage is
-    unknown, one a record contradicts, and a claim without a target scope or
-    without a record that covers a region. They are not literature gaps; a
+    unknown, one a record contradicts, a claim without a target scope or
+    without a record that covers a region, and one whose scenarios are all covered
+    but by no single record. They are not literature gaps; a
     missing record says nothing about what is known elsewhere.
     """
     out: list[dict[str, Any]] = []
@@ -941,6 +952,15 @@ def gaps(report: Mapping[str, Any]) -> list[dict[str, Any]]:
                     "gap": kind,
                     "scenario": row["scenario"],
                     "evidence": row["by"] or row["maybe"],
+                }
+            )
+        if claim["split"]:
+            out.append(
+                {
+                    "claim_id": cid,
+                    "gap": "no_single_record",
+                    "detail": "every scenario is covered, but no single record of "
+                    f"{', '.join(claim['split'])} holds them all, and records are never joined",
                 }
             )
     return out
@@ -1014,41 +1034,40 @@ def explain(claim: Mapping[str, Any], scenario: Mapping[str, Any]) -> dict[str, 
 
 
 def _merge(scenarios_: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Fewest scopes that together list exactly these scenarios.
+    """Few scopes that together list exactly these scenarios.
 
     Scenarios that agree on every dimension but one whose values are listed
     (``set`` or ``points``) are joined into one scope listing those values: a
     record whose scope lists several tested points contains each of them. The
-    dimension that gives the fewest scopes is chosen; nothing is widened to an
-    interval.
+    dimension that gives the fewest scopes is chosen, and the scopes are joined again
+    until none can be, so that all the combinations of some values give one scope.
+    Nothing is widened to an interval.
     """
-    if len(scenarios_) <= 1:
-        return [dict(s) for s in scenarios_]
-    best: list[dict[str, Any]] | None = None
+    merged = [dict(s) for s in scenarios_]
     names = sorted({n for s in scenarios_ for n in s})
-    for name in names:
-        groups: dict[str, dict[str, Any]] = {}
-        ok = True
-        for s in scenarios_:
-            constraint = s.get(name)
-            if not isinstance(constraint, Mapping) or not constraint:
-                ok = False
-                break
-            kind = next(iter(constraint))
-            if kind not in _SPLIT:
-                ok = False
-                break
-            rest = json.dumps({k: v for k, v in s.items() if k != name}, sort_keys=True)
-            group = groups.setdefault(rest, {**s, name: {kind: []}})
-            if kind not in group[name]:
-                ok = False
-                break
-            for value in constraint[kind]:
-                if value not in group[name][kind]:
-                    group[name][kind].append(value)
-        if ok and (best is None or len(groups) < len(best)):
-            best = list(groups.values())
-    return best if best is not None else [dict(s) for s in scenarios_]
+    while len(merged) > 1:
+        tried = [g for name in names if (g := _merge_along(name, merged)) is not None]
+        best = min(tried, key=len, default=merged)
+        if len(best) == len(merged):
+            break
+        merged = best
+    return merged
+
+
+def _merge_along(name: str, scopes: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+    """The scopes with those joined that differ in ``name`` alone, or ``None``."""
+    groups: dict[str, dict[str, Any]] = {}
+    for scope in scopes:
+        constraint = scope.get(name)
+        kind = next(iter(constraint)) if isinstance(constraint, Mapping) and constraint else None
+        if constraint is None or kind not in _SPLIT:
+            return None
+        rest = json.dumps({k: v for k, v in scope.items() if k != name}, sort_keys=True)
+        group = groups.setdefault(rest, {**scope, name: {kind: []}})
+        if kind not in group[name]:
+            return None
+        group[name][kind] += [v for v in constraint[kind] if v not in group[name][kind]]
+    return list(groups.values())
 
 
 #: Plan steps in the order they are listed: cheap and decisive first.
@@ -1057,6 +1076,7 @@ PLAN_ACTIONS: Final = (
     "refresh_stale",
     "state_scope",
     "new_evidence",
+    "one_record",
     "review",
     "separate_oracle",
     "raise_level",
@@ -1078,7 +1098,13 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         artifact shows the value).
     ``new_evidence``
         no record covers these scenarios: one record of these kinds over this
-        scope (scenarios merged into the fewest scopes, never into a range).
+        scope (scenarios merged into the fewest scopes, never into a range). ``points_only``
+        lists the kinds that can never do so, because the scope holds a range and their
+        records hold tested values: the claim or its requirement has to change.
+    ``one_record``
+        every scenario has a record of these kinds, but no record holds the whole target and
+        the audit never joins records: run the cases in one test, or make a claim of each case
+        when a record can hold only one, as a study does (ADR-0031).
     ``review``
         a region-free kind the requirement still needs (a review, a reference).
     ``separate_oracle``
@@ -1147,8 +1173,21 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
                         "kinds": list(kinds),
                         "scope": scope,
                         "scenarios": len(scenarios(scope)),
+                        "points_only": sorted(POINT_KINDS.intersection(kinds))
+                        if any(range_of(c) is not None for c in scope.values())
+                        else [],
                     }
                 )
+        if claim["split"]:
+            steps.append(
+                {
+                    "claim_id": cid,
+                    "action": "one_record",
+                    "kinds": list(claim["split"]),
+                    "scope": claim["target"],
+                    "scenarios": len(rows),
+                }
+            )
         if refresh:
             listed = [s for ids in refresh.values() for s in ids]
             steps.append(

@@ -33,7 +33,9 @@ Paketin karşı örnek matrisinde olup belgede geçmeyen bir açık daha yeniden
 
 ## İş paketleri
 
-Durum sözcükleri paketin istediği beşlidir: `not started`, `implemented`, `tested in scope`, `externally validated`, `pending`. "Yeniden kullanılabilir" sütunu paketin eşlemesinden ve depo belgelerinden gelir; SA-WP01–SA-WP10 dosyaları sırası gelince ayrıntılı okunacak.
+Durum sözcükleri paketin istediği beşlidir: `not started`, `implemented`, `tested in scope`, `externally validated`, `pending`. "Yeniden kullanılabilir" sütunu paketin eşlemesinden ve depo belgelerinden gelir; SA-WP01–SA-WP10 dosyaları 21 Aralık'ta ayrıntılı okunmadı.
+
+SA-WP01–SA-WP10 kararları (ADR-0023–ADR-0031, 22 Aralık 2026) bu dosyalar okunmadan yazıldı: paket o oturumda erişilebilir değildi. Her birinin kapsamı aşağıdaki başlıktan, koddaki karşı örneklerden ve literatürden çıkarıldı. Paketin her iş paketi için istediğiyle karşılaştırma `pending`.
 
 | İş paketi | Konu | Durum | YKN'de yeniden kullanılabilir olan |
 |---|---|---|---|
@@ -43,7 +45,7 @@ Durum sözcükleri paketin istediği beşlidir: `not started`, `implemented`, `t
 | SA-WP02 | Bileşimsel varsay–güvence | `tested in scope` ([ADR-0029](../decisions/ADR-0029-composition.md), önerildi) | Kapsam ve koşul çözücü ([ADR-0013](../decisions/ADR-0013-condition-solver.md)) |
 | SA-WP03 | Yanlışlama koşucusu | `tested in scope` ([ADR-0024](../decisions/ADR-0024-falsification.md), önerildi) | Mutasyon yeterliliği ([ADR-0016](../decisions/ADR-0016-mutation-adequacy.md)) |
 | SA-WP04 | İspat taşıyan hesap | `tested in scope` ([ADR-0025](../decisions/ADR-0025-rechecked-certificates.md), önerildi) | `formal/` (Lean), `enclosure` sertifika özeti |
-| SA-WP05 | Doğrulama derleyicisi | `not started` | `plan` ve `raise_level` |
+| SA-WP05 | Doğrulama derleyicisi | `tested in scope` ([ADR-0031](../decisions/ADR-0031-test-skeletons.md), önerildi) | `plan` ve `raise_level` |
 | SA-WP06 | Hedef niceliğe yönelik doğrulama | `tested in scope` ([ADR-0026](../decisions/ADR-0026-goal-oriented.md), önerildi) | `effectivity` çalışması |
 | SA-WP07 | Güvence vakası motoru | `tested in scope` ([ADR-0030](../decisions/ADR-0030-assurance-case.md), önerildi) | Dışa aktarma (P5) |
 | SA-WP08 | Kanıt tedarik zinciri | `tested in scope` ([ADR-0028](../decisions/ADR-0028-log-checkpoints.md), önerildi) | HMAC tasdiki (`SE4012`) |

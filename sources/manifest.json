@@ -553,6 +553,18 @@
       "read": "tamamı",
       "bytes": 779,
       "sha256": "b95cbfeb05ef3cdf10041e6dc1f9df94017361989443ba73d2e7b45a6014105e"
+    },
+    {
+      "key": "hypothesis-ghostwriter",
+      "file": "text/hypothesis-ghostwriter.txt",
+      "title": "Hypothesis: extra/ghostwriter.py",
+      "authors": "HypothesisWorks",
+      "url": "https://raw.githubusercontent.com/HypothesisWorks/hypothesis/4003edf239e77e9fd5d179fa009e241992173613/hypothesis/src/hypothesis/extra/ghostwriter.py",
+      "id": "commit 4003edf",
+      "used_in": "ADR-0031 (test kaynağı üretmek)",
+      "read": "modül belgesi, fuzz ve magic belgeleri, nothing() kuralı",
+      "bytes": 76237,
+      "sha256": "4c76aac3302601bccdab911dac43d41470d40397065a63eff9bde3ad9d256d6d"
     }
   ]
 }
