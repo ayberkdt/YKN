@@ -7,6 +7,7 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Aksiyom | axiom | Bellekte türetilmeden kabul edilen not; dayanağı `basis` alanıdır |
 | Altın veri | golden data | Testte beklenen çıktı olarak saklanan veri |
 | Atıf bağlantısı | citation link | Bir yöntemi bir kaynağın belirli konumuna bağlayan kayıt |
+| Baş | head | Kanıt günlüğünün son kontrol noktasının özeti; kendisinden önceki her şeyi sabitler |
 | Bayat | stale | Konu sürümü sorulan sürümle uyuşmayan kanıt |
 | Boşluk | gap | Bir notta gösterilmemiş adım; üzerine kurulan her nota taşınır |
 | Bütünleştirme kipi | integration mode | Bir kütüphanenin SDK'ya bağlanma biçimi: M0, M1, M2 |
@@ -27,6 +28,7 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Kapsama (aralık) | enclosure | Değerin içinde kaldığı kanıtlanmış küme |
 | Katalog | catalog | Bir deponun yöntem, bağlantı ve uygulama kayıtlarının statik dizini |
 | Konum | locator | Kaynak içindeki yer: denklem numarası, bölüm, sayfa |
+| Kontrol noktası | checkpoint | Kanıt günlüğündeki olayları özetleriyle listeleyen ve bir öncekini adlandıran dosya |
 | Koşul | condition | Yöntemin uygulanabilirliği için gereken ön koşul ya da varsayım |
 | Muafiyet | exemption | Public bir simgenin bilimsel hesap yapmadığının gerekçeli beyanı |
 | Not | note | Belleğin tek bildirimi: kimlik, tür, sürüm, ifade, dayanaklar |

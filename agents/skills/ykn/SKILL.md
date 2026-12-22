@@ -20,6 +20,7 @@ instructions file at it (for example an `AGENTS.md` line for Codex).
    (`ykn memory ingest --stage`, `ykn memory sync --stage`,
    `ykn memory discover --stage`) only queue proposals. Accepting them with
    `ykn memory review ... --action accept` is a person's step. Do not run it.
+   Withdrawing a failure (`ykn evidence revoke`) is a person's step as well.
 2. **Your result is never independent evidence.** Do not write `trust:
    independently_reviewed` or `ci_attested` yourself; the audit rejects an
    unsigned `ci_attested` record (`SE4012`) and a review without a reviewer
@@ -28,6 +29,10 @@ instructions file at it (for example an `AGENTS.md` line for Codex).
    `ykn method find` and `ykn memory discover` return candidates. Say
    "candidate" or "unreviewed" when you report them.
 4. **Report the command and its exit code** with every result you state.
+5. **A failure is closed by a pass.** Do not edit, skip or delete a failing
+   test, its record or its raw file to make a claim `supported`: the audit keeps
+   counting it until the same test passes on the same cases (ADR-0028). If the
+   test is wrong, say so and why.
 
 ## Recall: what already exists
 
@@ -109,6 +114,8 @@ methods that ran inside them).
 | Does the model agree with measurements? | an `experimental_validation` test (oracle `experimental`) that calls `observe_validation` (ASME V&V 20: `E`, `u_val`, a declared `required`) or `observe_area` (area metric); four or more grids: `observe_lsq_grids` (least-squares GCI) | yes (the test) |
 | No exact solution, a forecast, a filter or floating point to check? | `observe_study(kind, ...)`: `metamorphic`, `invariant`, `precision`, `mca`, `crps`, `energy_score`, `nees`, `sbc`, `online_coverage`, `effectivity`, `enclosure`, `validation_set`, `gauss_richardson` (ADR-0020), `diversity` (ADR-0023: how often two implementations fail together); the claim's `assurance` profile in `verification coverage` shows the weak dimensions, and `assurance_scoped` judges each over the target scope (ADR-0021). `validation` and `validation_set` need `independence="declared"` or `correlations`; `nees` needs `independence="independent_runs"` and a `run` per sample; otherwise the verdict is `conditional` (`SE4016`) | yes (the test) |
 | Does the model still agree with measurements while it is used? | `observe_study("monitor", steps=[{"time": ISO, "residual": r}], sigma=..., max_bias=..., false_alarm_run=..., confidence=..., max_gap_days=..., valid_days=..., noise="sub_gaussian")` in an `experimental_validation` test (oracle `experimental`); ask the audit and the gate with `--as-of DATE`, or its end is not checked (ADR-0027) | yes (the test) |
+| Was anything deleted from the evidence log? | `ykn evidence audit --expect-head DIGEST`, with a head printed earlier by `ykn evidence checkpoint` and kept outside the evidence directory; `SE4019` names what is gone, and the release notes name what could be deleted unnoticed (ADR-0028) | no |
+| Fix the state of the log before a paper, a release or a merge | `ykn evidence checkpoint`: commit the file, give the printed head to the person | yes (a checkpoint file) |
 | Is an adjoint, a gradient or an error estimate of a goal quantity right? | `observe_study("adjoint", cases=[{"u":..., "forward":..., "v":..., "adjoint":...}], tolerance=...)` with random vectors; `observe_study("taylor", value=..., derivative=..., steps=[...], tolerance=..., max_derivative_error=...)`; `observe_study("goal", levels=[{"h":..., "value":..., "estimate":...}], ...)` in a `convergence_study` (ADR-0026) | yes (the test) |
 | Can one result be proved instead of tested? | `observe_study("certificate", form=..., ...)` in a `certified_numeric_bound` test (oracle `certified_bound`): `linear_system` (with an approximate `inverse`), `positive_definite`, `stability` (Lyapunov matrix), `eigenvalue`, `linear_program` (dual). Pass arrays as nested lists (`A.tolist()`). It proves the statement for those numbers only; never tag it with a range | yes (the test) |
 | Could the claim fail somewhere in its range? | `falsify(margin, statement=..., box={"x": [0, 1]}, trials=300, directed=100, max_failure_rate=0.01, confidence=0.95)` in a marked test: `margin` is negative where the property is broken. Leave `seed` out (a chosen seed makes the verdict `conditional`). A search without a failure is not coverage | yes (the test) |

@@ -457,6 +457,42 @@
       "read": "denklem 1, tanım 1, denklem 14 ve bölüm 2, metin çıkarma aracının aktarımından",
       "bytes": null,
       "sha256": null
+    },
+    {
+      "key": "rfc6962-bis-42",
+      "file": "text/draft-ietf-trans-rfc6962-bis-42.txt",
+      "title": "Certificate Transparency Version 2.0 (RFC 9162'nin taslağı)",
+      "authors": "B. Laurie, A. Langley, E. Kasper, E. Messeri, R. Stradling",
+      "url": "https://raw.githubusercontent.com/google/certificate-transparency-rfcs/7338d9aaf509d081cb789784cd9277e69858836c/draft-ietf-trans-rfc6962-bis-42.txt",
+      "id": "draft-ietf-trans-rfc6962-bis-42, commit 7338d9a",
+      "used_in": "ADR-0028 (günlük bütünlüğü)",
+      "read": "bölüm 2.1.1, 2.1.3, 2.1.4 ve 11.3",
+      "bytes": 139172,
+      "sha256": "a76720ac7107168bee4904ce69cabed2ff64da5229df9075235f9e9ddffd4de8"
+    },
+    {
+      "key": "in-toto-test-result",
+      "file": "text/in-toto-test-result.txt",
+      "title": "Predicate type: Test Result, sürüm 0.1.0",
+      "authors": "A. S. A. Yelgundhalli",
+      "url": "https://raw.githubusercontent.com/in-toto/attestation/e3812a5945cb419e3829a416ea7fbed3e725bae2/spec/predicates/test-result.md",
+      "id": "commit e3812a5",
+      "used_in": "ADR-0028 (kaydedilmeyen koşu sınırı)",
+      "read": "Use Cases ve Schema",
+      "bytes": 6412,
+      "sha256": "69908e4283311276f240e8209949a455aebb9ba0622eb0fee190a433682efbd6"
+    },
+    {
+      "key": "zhong-2025-impossiblebench",
+      "file": "pdf/zhong-2025-impossiblebench.pdf",
+      "title": "ImpossibleBench: Measuring LLMs' Propensity of Exploiting Test Cases",
+      "authors": "Z. Zhong, A. Raghunathan, N. Carlini",
+      "url": "https://arxiv.org/pdf/2510.20270",
+      "id": "arXiv:2510.20270",
+      "used_in": "ADR-0028 (testi değiştirerek geçme)",
+      "read": "bölüm 2.2, 4, 5.2, 5.3 ve şekil 5, metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
     }
   ]
 }

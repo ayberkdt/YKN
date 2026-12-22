@@ -52,13 +52,14 @@ flowchart LR
 | T12 | Tedarik zinciri: değiştirilmiş CI eylemi ya da bağımlılık | SHA'ya sabitleme, en az yetki, açık taraması | [SSS-SEC-002](../standards/04_release_security.md) |
 | T13 | Rapor üzerinden betik çalıştırma | Markdown raporu HTML çalıştırmaz; metin kaçışlanır | [interop](../provenance/08_interop.md) |
 | T14 | Özetten hassas veri çıkarımı | Herkese açık ve özel dışa aktarma profilleri | [SSS-SEC-005](../standards/04_release_security.md) |
+| T15 | Başarısız sonucun silinmesi: olay dosyası, ham dosya, testin kendisi ya da kontrol noktaları silinir veya değiştirilir | Kalan koşunun ham dosyası kaydın yerine geçer (`SE4020`); testi düzenlemek başarısızlığı kapatmaz; kontrol noktalarının listelediği kaybolursa `SE4019` ve hiçbir iddia `supported` olmaz. Kontrol noktalarının kendisi silinirse bunu yalnızca dışarıda saklanan baş gösterir (`--expect-head`, [ADR-0028](../decisions/ADR-0028-log-checkpoints.md)) | [SSS-PRV-005](../provenance/04_evidence.md) |
 
 T5 için yapısal önlem şudur: `find` yanıtı serbest metin olarak yalnızca 200 karakterlik `summary` ve sınırlı `warnings` taşır; diğer alanlar kimlik ve enum değeridir ([find_response.schema.json](../schemas/find_response.schema.json)). Bu, enjeksiyon yüzeyini daraltır ama kapatmaz; ajanın içeriği talimat saymama kuralı yine gereklidir.
 
 ## Kapsam dışı
 
-Bu model şunlara karşı koruma sağlamaz: CI koşucusunun kendisinin ele geçirilmesi, bağımsız inceleyicinin kasıtlı yanlış beyanı, doğru çalışan ama bilimsel olarak yanlış bir oracle, ve SDK kodundaki hatalar. İlk ikisi kurumsal süreç, üçüncüsü bağımsız oracle çeşitliliği ([SSS-TST-002](../standards/03_testing_vv.md)), dördüncüsü SDK'nın kendi test takımı ile azaltılır. İmza ve özet, kaydın kimden geldiğini ve değişmediğini gösterir; içeriğinin doğru olduğunu göstermez.
+Bu model şunlara karşı koruma sağlamaz: hiç kaydedilmeyen bir koşu, CI koşucusunun kendisinin ele geçirilmesi, bağımsız inceleyicinin kasıtlı yanlış beyanı, doğru çalışan ama bilimsel olarak yanlış bir oracle, ve SDK kodundaki hatalar. Kaydedilmeyen koşuyu, CI'ın işaretli bütün testleri koşması önler. CI koşucusu ve inceleyici kurumsal süreç, oracle bağımsız oracle çeşitliliği ([SSS-TST-002](../standards/03_testing_vv.md)), SDK hatası SDK'nın kendi test takımı ile azaltılır. İmza ve özet, kaydın kimden geldiğini ve değişmediğini gösterir; içeriğinin doğru olduğunu göstermez.
 
 ## Kabul testleri
 
-Her tehdit için en az bir olumsuz test yazılır: içe aktarmada hata fırlatan modülün taranması (T1; prototipte var), üstverideki ifadenin çalışmaması (T2), sınırı aşan girdi ve `..` içeren yol (T3), yinelenen anahtar (T4; prototipte var), elle yazılmış `pass` ile `release` politikasının geçmemesi (T6), değiştirilmiş dosya (T7), sürüm uyuşmazlığı (T8; prototipte var), izinli olmayan alan adı ve yönlendirme (T9), kaçışlanmamış HTML (T13).
+Her tehdit için en az bir olumsuz test yazılır: içe aktarmada hata fırlatan modülün taranması (T1; prototipte var), üstverideki ifadenin çalışmaması (T2), sınırı aşan girdi ve `..` içeren yol (T3), yinelenen anahtar (T4; prototipte var), elle yazılmış `pass` ile `release` politikasının geçmemesi (T6), değiştirilmiş dosya (T7), sürüm uyuşmazlığı (T8; prototipte var), izinli olmayan alan adı ve yönlendirme (T9), kaçışlanmamış HTML (T13), başarısız kaydın silinmesi (T15; `tests/unit/test_evidence_audit.py`).

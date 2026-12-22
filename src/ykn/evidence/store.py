@@ -5,6 +5,7 @@ Layout under the evidence directory (``[tool.ykn] evidence``, default
 
     events/EE-<16 hex>.json      one EvidenceEvent per file, named by its event_id
     artifacts/<64 hex>.<ext>     raw outputs, named by the SHA-256 of their bytes
+    checkpoints/CP-<16 hex>.json which events there were (ykn.evidence.checkpoints)
     index.json                   derived; rebuilt from events/ whenever it is stale
 
 Persistence rules (the "Kalicilik" section):
@@ -75,6 +76,7 @@ MAX_EVENTS: Final = 1_000_000
 MAX_ARTIFACT_BYTES: Final = 64 * 1024 * 1024
 
 _EVENT_NAME: Final = re.compile(r"^EE-[0-9a-f]{16}\.json$")
+_ARTIFACT_NAME: Final = re.compile(r"^[0-9a-f]{64}\.json$")
 _EXTENSION: Final = re.compile(r"^[a-z0-9]{1,8}$")
 
 
@@ -138,12 +140,18 @@ class EvidenceState:
     superseded_by: list[str] = field(default_factory=list)
     disputed: list[str] = field(default_factory=list)  # reasons
     events: list[str] = field(default_factory=list)
+    recorded: bool = True  # False: derived by the audit from a run artifact (ADR-0028)
 
     @property
     def status(self) -> str:
-        """``revoked``, ``superseded``, ``active`` or ``missing`` (no ``created`` event)."""
+        """``revoked``, ``superseded``, ``active``, ``unrecorded`` or ``missing``.
+
+        ``missing``: no ``created`` event; ``unrecorded``: only its run artifact exists.
+        """
         if self.evidence is None:
             return "missing"
+        if not self.recorded:
+            return "unrecorded"
         if self.revoked:
             return "revoked"
         if self.superseded_by:
@@ -351,6 +359,16 @@ class EvidenceLog:
         )
 
     # --- reading ---------------------------------------------------------------------
+
+    def artifact_files(self) -> list[tuple[str, str]]:
+        """``(project-relative path, digest in its name)`` of every JSON artifact."""
+        if not self.artifacts_dir.is_dir():
+            return []
+        return [
+            (self._relative(path), f"sha256:{path.stem}")
+            for path in sorted(self.artifacts_dir.iterdir())
+            if _ARTIFACT_NAME.fullmatch(path.name)
+        ]
 
     def _event_files(self) -> list[Path]:
         if not self.events_dir.is_dir():

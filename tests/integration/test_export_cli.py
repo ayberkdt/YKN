@@ -304,6 +304,18 @@ def test_round_trip_keeps_ids_decimals_and_revocation(
     assert "<script>" not in audit
 
 
+def test_the_export_carries_the_head_of_the_log(
+    project: tuple[Path, str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, _, _ = project
+    assert main(["evidence", "checkpoint", "--json"]) == ExitCode.OK
+    (head,) = _json(capsys)["heads"]
+    assert _export(root / "pkgout") == ExitCode.OK
+    log = read_package(root / "pkgout").documents["evidence.json"]["log"]
+    assert (log["heads"], log["unlisted_events"]) == ([head], 0)
+    assert head in (root / "pkgout" / "audit.md").read_text(encoding="utf-8")
+
+
 def test_bibtex_round_trip_with_a_brace_aware_reader(
     project: tuple[Path, str, str], capsys: pytest.CaptureFixture[str]
 ) -> None:

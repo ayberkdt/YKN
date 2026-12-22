@@ -160,7 +160,9 @@ def to_markdown(snapshot: Mapping[str, Any], *, purpose: str | None = None) -> s
             for s in snapshot["evidence"]
         ),
     )
-    lines += [""]
+    log = snapshot["evidence_log"]
+    head = ", ".join(log["heads"]) or "none (no checkpoint)"
+    lines += ["", f"Evidence log head: {head}; events after it: {log['unlisted_events']}.", ""]
     lines += _table(
         ["Claim", "Support", "Unmet requirement"],
         (

@@ -100,6 +100,12 @@ Evidence (ROADMAP P3, provenance/04_evidence.md, architecture/02_sdk_design.md):
   (atomically). ``2`` on a schema error (``SE1xxx``), ``1`` on any other
   error under the policy, ``3`` if an input could not be read, ``0``
   otherwise. Nothing is imported or run; a test file is never evidence.
+  ``--expect-head DIGEST`` names a head of the log kept outside it (ADR-0028).
+* ``evidence checkpoint``: list the events no checkpoint lists yet and print
+  the head of the log. ``1``, and nothing is written, when the log does not
+  agree with its checkpoints or an event file cannot be used.
+* ``evidence revoke EV-ID --reason TEXT``: withdraw one record. Nothing is
+  deleted; the audit names a withdrawn failure and the reason in its notes.
 
 Tracing (ROADMAP P4, provenance/05_tracing.md). Runs are recorded by an
 opt-in ``ykn.tracing.ScientificSession`` and stored as
@@ -196,6 +202,7 @@ from ykn.citations.store import json_depth, load_references
 from ykn.citations.verify import DEFAULT_MAX_AGE_DAYS, Transport, verify_references
 from ykn.evidence.assumptions import without
 from ykn.evidence.audit import AuditIncomplete, run_audit
+from ykn.evidence.checkpoints import add_checkpoint, check_log
 from ykn.evidence.coverage import (
     ASSURANCE_DIMENSIONS,
     STATUSES,
@@ -211,7 +218,13 @@ from ykn.evidence.coverage import (
 from ykn.evidence.monitoring import read_time
 from ykn.evidence.mutation import OPERATORS as MUTATION_OPERATORS
 from ykn.evidence.mutation import mutants as make_mutants
-from ykn.evidence.store import write_replace
+from ykn.evidence.runs import unrecorded_failures
+from ykn.evidence.store import (
+    DEFAULT_EVIDENCE_DIR,
+    EvidenceLog,
+    derive_states,
+    write_replace,
+)
 from ykn.memory import (
     DEFAULT_CANDIDATES,
     DEFAULT_LIMIT,
@@ -1070,7 +1083,13 @@ def _cmd_catalog_check(args: argparse.Namespace) -> _Reply:
 def _audit(args: argparse.Namespace) -> tuple[Any, Any]:
     config = _config(args)
     try:
-        return run_audit(config, policy=args.policy, as_of=getattr(args, "as_of", None)), config
+        report = run_audit(
+            config,
+            policy=args.policy,
+            as_of=getattr(args, "as_of", None),
+            expected_heads=getattr(args, "expect_head", None) or (),
+        )
+        return report, config
     except ConfigError as exc:
         raise _CommandError(str(exc), kind="bad_config", warnings=config.warnings) from None
     except AuditIncomplete as exc:
@@ -1117,6 +1136,12 @@ def _moment(text: str) -> datetime:
         return read_time(text, "the date")
     except ValueError as exc:
         raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+def _head(text: str) -> str:
+    if not is_valid(IdKind.DIGEST, text):
+        raise argparse.ArgumentTypeError(f"expected sha256:<64 hex>, got {text!r}")
+    return text
 
 
 def _at(text: str) -> tuple[str, str]:
@@ -1633,6 +1658,83 @@ def _cmd_evidence_audit(args: argparse.Namespace) -> _Reply:
         f"{report.errors} error(s), {report.warnings} warning(s)"
     )
     return _Reply(code, payload, lines, list(config.warnings), None, report.catalog_digest)
+
+
+def _cmd_evidence_checkpoint(args: argparse.Namespace) -> _Reply:
+    config = _config(args)
+    try:
+        log = EvidenceLog(config.root, config.evidence or DEFAULT_EVIDENCE_DIR)
+        contents = log.read()
+        events = [event for _, event in contents.events]
+        # a file the log cannot read would be left out of the checkpoint without a word
+        unread = bool(contents.diagnostics)
+        check, added = (check_log(log, events), 0) if unread else add_checkpoint(log, events)
+    except ConfigError as exc:
+        raise _CommandError(str(exc), kind="bad_config", warnings=config.warnings) from None
+    except OSError as exc:
+        raise _CommandError(
+            f"the checkpoint could not be written: {exc}",
+            kind="checkpoint_unwritable",
+            code=ExitCode.INCOMPLETE,
+        ) from None
+    problems = [*contents.diagnostics, *check.problems]
+    payload = {
+        "command": "evidence checkpoint",
+        "events": len(events),
+        "events_added": added,
+        "checkpoints": check.checkpoints,
+        "heads": list(check.heads),
+        "diagnostics": [d.as_dict() for d in problems],
+    }
+    lines = [str(d) for d in problems]
+    if problems:
+        lines.append("no checkpoint was written: it would hide what the log is missing")
+    elif not check.heads:
+        lines.append("the evidence log is empty: there is nothing to list")
+    else:
+        lines.append(f"{added} event(s) added; {check.checkpoints} checkpoint(s) in the log")
+        lines.extend(f"head {head}" for head in check.heads)
+        lines.append(
+            "keep the head outside the evidence directory (a paper, a release, a CI variable) and "
+            "give it to 'ykn evidence audit --expect-head': only it shows that the newest "
+            "checkpoints were deleted"
+        )
+    code = ExitCode.POLICY_VIOLATION if problems else ExitCode.OK
+    return _Reply(code, payload, lines, list(config.warnings))
+
+
+def _cmd_evidence_revoke(args: argparse.Namespace) -> _Reply:
+    config = _config(args)
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    wrote: list[str] = []
+    try:
+        log = EvidenceLog(config.root, config.evidence or DEFAULT_EVIDENCE_DIR)
+        states, _ = derive_states(log.read().events)
+        state = states.get(args.id)
+        if state is None or state.evidence is None:
+            # the audit lists a failing run without a record under the id it would have
+            unrecorded = {e.evidence_id: e for e in unrecorded_failures(log, states)}
+            if args.id not in unrecorded:
+                raise _CommandError(f"no record {args.id!r} in the log", kind="unknown_evidence")
+            why = "its run artifact had no record"
+            path = log.record(unrecorded[args.id], reason=why, source=args.source, at=now)
+            wrote.append(log._relative(path))
+        if state is None or state.status != "revoked":
+            path = log.revoke(args.id, reason=args.reason, source=args.source, at=now)
+            wrote.append(log._relative(path))
+    except ConfigError as exc:
+        raise _CommandError(str(exc), kind="bad_config", warnings=config.warnings) from None
+    except SchemaError as exc:
+        raise _CommandError(exc.message, kind="bad_usage") from None
+    except OSError as exc:
+        raise _CommandError(
+            f"the event could not be written: {exc}",
+            kind="event_unwritable",
+            code=ExitCode.INCOMPLETE,
+        ) from None
+    payload = {"command": "evidence revoke", "evidence_id": args.id, "written": wrote}
+    line = f"{args.id} is revoked: {args.reason}" if wrote else f"{args.id} was revoked before"
+    return _Reply(ExitCode.OK, payload, [line, *(f"  {p}" for p in wrote)], list(config.warnings))
 
 
 def _open_catalog(args: argparse.Namespace) -> tuple[Catalog, list[str]]:
@@ -2814,6 +2916,17 @@ def build_parser() -> argparse.ArgumentParser:
             "is stale (the clock is never read; ADR-0027)",
         )
 
+    def head_option(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument(
+            "--expect-head",
+            type=_head,
+            action="append",
+            default=None,
+            metavar="DIGEST",
+            help="a head of the evidence log kept outside it ('ykn evidence checkpoint' prints "
+            "it); the log must still have it (repeatable; ADR-0028)",
+        )
+
     def rebuild_option(sub: argparse.ArgumentParser) -> None:
         sub.add_argument(
             "--no-rebuild-check",
@@ -2976,10 +3089,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="development or release (default: [tool.ykn] policy, else development)",
     )
     as_of_option(sub)
+    head_option(sub)
     sub.add_argument(
         "--output", default=None, metavar="FILE", help="also write the report to FILE as JSON"
     )
     plain(sub, "evidence audit", _cmd_evidence_audit)
+    text = "list the events of the evidence log, so that one deleted later is missed"
+    sub = actions.add_parser("checkpoint", help=text, description=text)
+    config_option(sub)
+    plain(sub, "evidence checkpoint", _cmd_evidence_checkpoint)
+    text = "withdraw a record with a reason; the record, its artifact and the reason stay"
+    sub = actions.add_parser("revoke", help=text, description=text)
+    sub.add_argument("id", metavar="EV-ID", help="the evidence id, as the audit reports it")
+    sub.add_argument("--reason", required=True, metavar="TEXT", help="kept in the log")
+    sub.add_argument(
+        "--source", default="ykn evidence revoke", metavar="TEXT", help="who or what withdraws it"
+    )
+    config_option(sub)
+    plain(sub, "evidence revoke", _cmd_evidence_revoke)
 
     text = "which scenarios of each claim's target scope some evidence record covers"
     group = commands.add_parser("verification", help=text, description=text)
@@ -3030,6 +3157,7 @@ def build_parser() -> argparse.ArgumentParser:
             help="development or release (default: [tool.ykn] policy, else development)",
         )
         as_of_option(sub)
+        head_option(sub)
         sub.add_argument(
             "--claim",
             default=None,
@@ -3071,6 +3199,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="development or release (default: [tool.ykn] policy, else development)",
     )
     as_of_option(sub)
+    head_option(sub)
     sub.add_argument("--claim", required=True, action="append", metavar="ID", help="repeatable")
     sub.add_argument(
         "--at",

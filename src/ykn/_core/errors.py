@@ -72,6 +72,10 @@ DIAGNOSTIC_CODES: Final = MappingProxyType(
         "counted under release",
         "SE4018": "the support of a claim rests on one dependency that the tested code and "
         "the oracle share: an error in it would show in no counted record",
+        "SE4019": "the evidence log no longer has something a checkpoint lists, or a head its "
+        "reader expects: an event or a checkpoint was deleted or changed",
+        "SE4020": "the artifact of a failing run that no record names; it counts as a failing "
+        "record",
         "SE5001": "trace incomplete; lineage set reported as an upper bound, not a lower bound",
         "SE5002": "value handle belongs to another session",
         "SE6001": "certificate arithmetic or structure is invalid",

@@ -164,3 +164,101 @@ def test_the_policy_comes_from_the_configuration(
     code, doc = run_json(capsys)
     assert doc["policy"] == "release"
     assert code == ExitCode.POLICY_VIOLATION
+
+
+# --- checkpoints and revocations (ADR-0028) -----------------------------------------------
+
+
+def _run(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, dict[str, Any]]:
+    code = main([*argv, "--json"])
+    return code, json.loads(capsys.readouterr().out)
+
+
+def test_a_checkpoint_and_its_head(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code, doc = _run(capsys, "evidence", "checkpoint")
+    assert (code, doc["heads"], doc["events_added"]) == (ExitCode.OK, [], 0)
+    _record(project)
+    code, doc = _run(capsys, "evidence", "checkpoint")
+    assert (code, doc["events_added"], doc["checkpoints"]) == (ExitCode.OK, 1, 1)
+    (head,) = doc["heads"]
+    assert main(["evidence", "checkpoint"]) == ExitCode.OK
+    out = capsys.readouterr().out
+    assert "0 event(s) added; 1 checkpoint(s) in the log" in out
+    assert f"head {head}" in out
+
+    code, doc = run_json(capsys, "--expect-head", head)
+    assert (code, doc["log"]["expected_heads"]) == (ExitCode.OK, [head])
+    code, doc = run_json(capsys, "--expect-head", "sha256:" + "0" * 64)
+    assert code == ExitCode.POLICY_VIOLATION
+    assert [d["code"] for d in doc["diagnostics"]] == ["SE4019"]
+    ask = ["verification", "assertable", "--claim", "pkg.arith.double#exact", "--expect-head"]
+    assert _run(capsys, *ask, head)[0] == ExitCode.OK
+    assert _run(capsys, *ask, "sha256:" + "0" * 64)[0] == ExitCode.POLICY_VIOLATION
+    assert main(["evidence", "audit", "--expect-head", head[7:]]) == ExitCode.USAGE_ERROR
+
+
+def test_no_checkpoint_hides_a_missing_or_unreadable_event(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _record(project)
+    assert main(["evidence", "checkpoint"]) == ExitCode.OK
+    (event,) = (project / ".science/evidence/events").iterdir()
+    kept = event.read_bytes()
+    event.unlink()
+    _record(project, "inconclusive")
+    capsys.readouterr()
+    code, doc = _run(capsys, "evidence", "checkpoint")
+    assert (code, doc["events_added"]) == (ExitCode.POLICY_VIOLATION, 0)
+    assert [d["code"] for d in doc["diagnostics"]] == ["SE4019"]
+    event.write_bytes(kept)
+    (event.parent / "EE-0000000000000000.json").write_text("{}", encoding="utf-8")
+    code, doc = _run(capsys, "evidence", "checkpoint")
+    assert (code, doc["events_added"]) == (ExitCode.POLICY_VIOLATION, 0)
+    assert [d["code"] for d in doc["diagnostics"]] == ["SE1001"]
+    assert len(list((project / ".science/evidence/checkpoints").iterdir())) == 1
+
+
+def test_a_failure_is_withdrawn_with_a_reason_and_stays_visible(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _record(project)
+    bad = _record(project, "fail").evidence_id
+    assert run_json(capsys)[1]["claims"][0]["support"] == "review_required"
+    revoke = ["evidence", "revoke", bad, "--reason", "the test used the wrong unit"]
+    code, doc = _run(capsys, *revoke)
+    assert (code, len(doc["written"])) == (ExitCode.OK, 1)
+    assert (project / doc["written"][0]).is_file()
+    assert _run(capsys, *revoke)[1]["written"] == []  # once is enough
+    code, doc = run_json(capsys)
+    assert (code, doc["claims"][0]["support"]) == (ExitCode.OK, "supported")
+    assert f"{bad} (revoked: the test used the wrong unit)" in doc["notes"][0]
+
+    assert main(["evidence", "revoke", "EV-0000000000000000", "--reason", "x"]) != ExitCode.OK
+    assert main(["evidence", "revoke", bad]) == ExitCode.USAGE_ERROR  # a reason is required
+
+
+def test_a_failing_run_without_a_record_can_be_recorded_and_withdrawn(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    good = _record(project)
+    run = {
+        "schema": "ykn-pytest-artifact/1",
+        "nodeid": "tests/test_a.py::test_double",
+        "claim_id": good.claim_id,
+        "kind": "code_test",
+        "scope": {},
+        "oracle": {"kind": "none", "revision": None},
+        "phases": {"setup": {"outcome": "passed"}, "call": {"outcome": "failed"}},
+        "outcome": "fail",
+        "subject_revision": good.subject_revision,
+        "executed_at": "2026-12-22T10:00:00Z",
+    }
+    EvidenceLog(project).write_artifact(json.dumps(run).encode())
+    code, doc = run_json(capsys)
+    assert [d["code"] for d in doc["diagnostics"]] == ["SE4020", "SE4010"]
+    (row,) = [r for r in doc["claims"][0]["evidence"] if r["status"] == "unrecorded"]
+    code, doc = _run(capsys, "evidence", "revoke", row["evidence_id"], "--reason", "power cut")
+    assert (code, len(doc["written"])) == (ExitCode.OK, 2)  # recorded, then withdrawn
+    code, doc = run_json(capsys)
+    assert (doc["claims"][0]["support"], doc["diagnostics"]) == ("supported", [])
+    assert "revoked: power cut" in doc["notes"][0]

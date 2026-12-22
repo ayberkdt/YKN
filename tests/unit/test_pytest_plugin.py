@@ -243,6 +243,37 @@ def test_editing_the_test_makes_its_evidence_stale(
     assert "test_claims.py is missing" in {d.code: d.message for d in report.diagnostics}["SE4002"]
 
 
+def test_a_failing_test_cannot_be_deleted_away(project: Path, pytester: pytest.Pytester) -> None:
+    """ADR-0028 with real runs: the event, the test and its result, deleted one by one."""
+
+    def support() -> str:
+        report = run_audit(load_config(cwd=project), policy="development")
+        return str(report.claims[0]["support"])
+
+    head = "import pytest\n\n@pytest.mark.ykn_claim('pkg.arith.double#exact')\n"
+    (project / "test_claims.py").write_text(head + "def test_a():\n    pass\n", encoding="utf-8")
+    bad = project / "test_bad.py"
+    bad.write_text(head + "def test_b():\n    assert 1 == 2\n", encoding="utf-8")
+    pytester.runpytest(*PLUGIN, "--ykn-evidence").assert_outcomes(passed=1, failed=1)
+    assert support() == "review_required"
+
+    kept = bad.read_text(encoding="utf-8")
+    bad.unlink()  # the failing test goes: its verdict on this code stays
+    assert support() == "review_required"
+    pytester.runpytest(*PLUGIN, "--ykn-evidence").assert_outcomes(passed=1)
+    assert support() == "review_required"
+    record = _records(project)["test_b"]
+    for path, event in EvidenceLog(project).read().events:
+        if event.evidence_id == record.evidence_id:
+            (project / path).unlink()  # its event goes: the run artifact still says it failed
+    assert support() == "review_required"
+
+    bad.write_text(kept.replace("1 == 2", "1 == 1"), encoding="utf-8")  # the test is mended
+    assert support() == "review_required"
+    pytester.runpytest(*PLUGIN, "--ykn-evidence").assert_outcomes(passed=2)
+    assert support() == "supported"
+
+
 def test_the_directory_can_be_given(project: Path, pytester: pytest.Pytester) -> None:
     pytester.runpytest(*PLUGIN, "--ykn-evidence=out/ev", "-k", "test_pass")
     assert len(EvidenceLog(project, "out/ev").read().events) == 1

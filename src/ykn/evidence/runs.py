@@ -28,9 +28,20 @@ from collections.abc import Mapping
 from typing import Any, Final
 
 from ykn._core.canonical import loads_strict
+from ykn._core.config import project_path
+from ykn._core.errors import EvidenceMismatch, SchemaError
 from ykn.evidence.records import Evidence
+from ykn.evidence.store import EvidenceLog, EvidenceState, artifact_problem
 
-__all__ = ["ARTIFACT_SCHEMA", "map_outcome", "mismatch", "run_study", "run_test_file"]
+__all__ = [
+    "ARTIFACT_SCHEMA",
+    "map_outcome",
+    "mismatch",
+    "run_study",
+    "run_test_file",
+    "run_test_id",
+    "unrecorded_failures",
+]
 
 #: What :func:`run_study` returns for data that is not a run artifact.
 NOT_A_RUN: Final = object()
@@ -68,6 +79,13 @@ def run_test_file(data: bytes) -> tuple[str, str] | None:
     if _DIGEST.fullmatch(digest) is None:
         return None
     return path, digest
+
+
+def run_test_id(data: bytes) -> str | None:
+    """The pytest id of the test a run artifact is about, or ``None``."""
+    document = _document(data)
+    name = document.get("nodeid") if document is not None else None
+    return name if isinstance(name, str) and name else None
 
 
 def run_study(data: bytes) -> object:
@@ -141,3 +159,44 @@ def mismatch(evidence: Evidence, data: bytes, *, strict: bool = False) -> str | 
     ):
         return "the phases in the run artifact do not give the recorded outcome"
     return None
+
+
+def _failing_run(data: bytes, uri: str, digest: str) -> Evidence | None:
+    """The record of the failing run in the artifact ``data``; ``None`` for anything else."""
+    document = _document(data)
+    phases = document.get("phases") if document is not None else None
+    if document is None or not isinstance(phases, dict):
+        return None
+    if not all(isinstance(p, dict) for p in phases.values()) or map_outcome(phases) != "fail":
+        return None
+    names = ("claim_id", "kind", "subject_revision", "scope", "oracle", "executed_at")
+    try:
+        return Evidence.create(
+            **{name: document.get(name) for name in names},
+            outcome="fail",
+            artifact_uri=uri,
+            artifact_digest=digest,
+            trust="self_declared",
+            producer="ykn.evidence.runs",
+            reviewer=None,
+            limitations=["derived from a run artifact that no record names"],
+        )
+    except (SchemaError, EvidenceMismatch):
+        return None
+
+
+def unrecorded_failures(log: EvidenceLog, states: Mapping[str, EvidenceState]) -> list[Evidence]:
+    """A record for every failing run whose artifact is in ``log`` but which no record names.
+
+    A record is derived from its artifact, so one that was deleted can be derived again
+    (ADR-0028). A run that did not fail supports nothing without its record.
+    """
+    named = {s.evidence.artifact_digest for s in states.values() if s.evidence is not None}
+    out = []
+    for uri, digest in log.artifact_files():
+        if digest in named or artifact_problem(log.root, uri, digest) is not None:
+            continue
+        evidence = _failing_run(project_path(log.root, uri).read_bytes(), uri, digest)
+        if evidence is not None:
+            out.append(evidence)
+    return out

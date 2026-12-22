@@ -28,6 +28,7 @@ from ykn.evidence.assumptions import without
 from ykn.evidence.attestation import ENV_KEY, ENV_KEY_ID, AttestationKey
 from ykn.evidence.attestation import sign as attest
 from ykn.evidence.audit import POLICY_TABLE, REVIEW_SCHEMA, AuditReport, run_audit, severity
+from ykn.evidence.checkpoints import add_checkpoint
 from ykn.evidence.coverage import claim_coverage, coverage, plan
 from ykn.evidence.records import Evidence, content_id
 from ykn.evidence.runs import ARTIFACT_SCHEMA
@@ -125,19 +126,19 @@ def _key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(ENV_KEY_ID, raising=False)
 
 
-def _run_artifact(root: Path, body: dict[str, Any], tag: str) -> bytes:
+def _run_artifact(root: Path, body: dict[str, Any], tag: str, file: str = TEST_FILE) -> bytes:
     """A run artifact as the pytest plugin writes it (:mod:`ykn.evidence.pytest_plugin`)."""
-    test = root / TEST_FILE
+    test = root / file
     if not test.exists():
         test.parent.mkdir(parents=True, exist_ok=True)
         test.write_bytes(b"def test_double():\n    assert 2 * 2 == 4\n")
     artifact = {
         "schema": ARTIFACT_SCHEMA,
-        "nodeid": f"{TEST_FILE}::test_double",
+        "nodeid": f"{file}::test_double",
         "tag": tag,
         "phases": PHASES[body["outcome"]],
         "test_file": {
-            "path": TEST_FILE,
+            "path": test.relative_to(root).as_posix(),
             "digest": "sha256:" + hashlib.sha256(test.read_bytes()).hexdigest(),
         },
         **{
@@ -163,7 +164,13 @@ def _review(body: dict[str, Any], tag: str = "") -> dict[str, Any]:
 
 
 def _record(
-    root: Path, *, revision: str | None = None, tag: str = "", sign: bool = True, **fields: Any
+    root: Path,
+    *,
+    revision: str | None = None,
+    tag: str = "",
+    sign: bool = True,
+    file: str = TEST_FILE,
+    **fields: Any,
 ) -> Evidence:
     """Write one record. A ``ci_attested`` one gets a run artifact and, with ``sign``,
 
@@ -187,7 +194,7 @@ def _record(
     body.update(fields)
     if "artifact_uri" not in body:
         if body["trust"] == "ci_attested":
-            raw = _run_artifact(root, body, tag)
+            raw = _run_artifact(root, body, tag, file)
         elif body["trust"] == "independently_reviewed":
             raw = json.dumps(_review(body, tag)).encode()
         else:
@@ -201,8 +208,9 @@ def _record(
     return evidence
 
 
-def _audit(root: Path, policy: str, tree: WorkTreeState = CLEAN) -> AuditReport:
-    return run_audit(load_config(cwd=root), policy=policy, work_tree=tree)
+def _audit(root: Path, policy: str, tree: WorkTreeState = CLEAN, *heads: str) -> AuditReport:
+    config = load_config(cwd=root)
+    return run_audit(config, policy=policy, work_tree=tree, expected_heads=heads)
 
 
 def _codes(report: AuditReport) -> dict[str, str]:
@@ -233,7 +241,7 @@ def test_a_ci_pass_supports_the_claim_under_both_policies(tmp_path: Path) -> Non
         ]
         body = report.to_dict()
         assert body["summary"]["support"] == {"supported": 1}
-        assert len(body["policy_table"]) == len(POLICY_TABLE) == 14  # SE4018 (ADR-0023)
+        assert len(body["policy_table"]) == len(POLICY_TABLE) == 16  # SE4020 (ADR-0028)
 
 
 def test_severity_table() -> None:
@@ -1276,3 +1284,278 @@ def test_the_report_carries_the_basis_through_coverage(tmp_path: Path) -> None:
     (claim,) = _audit(root, "release").claims
     assert claim_coverage(claim)["rests_on"] == claim["rests_on"]
     json.dumps(claim)  # the report is JSON
+
+
+# --- a failure cannot be erased (ADR-0028) ------------------------------------------------
+
+
+def _created(root: Path, evidence: Evidence) -> Path:
+    """The file of the ``created`` event of ``evidence``."""
+    for path, event in EvidenceLog(root).read().events:
+        if event.evidence_id == evidence.evidence_id and event.action == "created":
+            return root / path
+    raise AssertionError(f"{evidence.evidence_id} is not in the log")
+
+
+def _artifact(root: Path, evidence: Evidence) -> Path:
+    assert evidence.artifact_uri is not None
+    return root / evidence.artifact_uri
+
+
+def _checkpoint(root: Path) -> str:
+    log = EvidenceLog(root)
+    check, _ = add_checkpoint(log, [event for _, event in log.read().events])
+    assert not check.problems
+    (head,) = check.heads
+    return head
+
+
+@pytest.mark.parametrize("policy", ["development", "release"])
+def test_deleting_the_event_of_a_failing_run_changes_nothing(tmp_path: Path, policy: str) -> None:
+    root = _project(tmp_path)
+    _record(root, tag="good")
+    bad = _record(root, outcome="fail", tag="bad")
+    assert _support(_audit(root, policy)) == "review_required"
+    _created(root, bad).unlink()
+    report = _audit(root, policy)
+    assert _support(report) == "review_required"
+    level = "warning" if policy == "development" else "error"
+    assert _codes(report) == {"SE4010": level, "SE4020": level}
+    rows = {row["outcome"]: row for row in report.claims[0]["evidence"]}
+    assert (rows["fail"]["status"], rows["fail"]["counted"]) == ("unrecorded", True)
+    assert rows["pass"]["status"] == "active"
+    _created(root, _record(root, tag="other")).unlink()  # a pass without its record is no record
+    assert len(_audit(root, policy).claims[0]["evidence"]) == 2
+
+
+def test_an_unrecorded_failure_is_judged_like_a_recorded_one(tmp_path: Path) -> None:
+    """Of older code it is stale; it is not a finding then, and the claim stays supported."""
+    root = _project(tmp_path)
+    old = _record(root, outcome="fail", revision="sha256:" + "0" * 64, tag="old")
+    _record(root, tag="good")
+    _created(root, old).unlink()
+    report = _audit(root, "release")
+    assert (_support(report), _codes(report)) == ("supported", {})
+    assert {r["applicability"] for r in report.claims[0]["evidence"]} == {"applicable", "stale"}
+
+
+@pytest.mark.parametrize("damage", ["missing", "changed"])
+@pytest.mark.parametrize("policy", ["development", "release"])
+def test_a_failing_record_counts_without_its_artifact(
+    tmp_path: Path, policy: str, damage: str
+) -> None:
+    root = _project(tmp_path)
+    _record(root, tag="good")
+    bad = _record(root, outcome="fail", tag="bad")
+    path = _artifact(root, bad)
+    path.unlink() if damage == "missing" else path.write_text("{}", encoding="utf-8")
+    report = _audit(root, policy)
+    assert _support(report) == "review_required"
+    assert _codes(report)["SE4001"] == "error"
+
+
+def test_a_log_known_to_be_incomplete_supports_nothing(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    good, spare = _record(root, tag="good"), _record(root, tag="spare")
+    head = _checkpoint(root)
+    assert _support(_audit(root, "release", CLEAN, head)) == "supported"
+    for path in (_created(root, spare), _artifact(root, spare)):
+        path.unlink()
+    for policy in ("development", "release"):
+        report = _audit(root, policy)
+        assert _codes(report) == {"SE4019": "error"}
+        assert _support(report) == "review_required"  # what is gone may have been a failure
+        assert "a failing record may be missing" in report.claims[0]["reasons"][0]
+        assert report.methods[0]["supported"] is False
+    # an event file that cannot be read may be a failing record as well
+    _created(root, good).write_text("{", encoding="utf-8")
+    _record(root, tag="new")
+    assert _support(_audit(root, "development")) == "review_required"
+
+
+def test_the_expected_head_shows_that_checkpoints_were_deleted(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    _record(root, tag="good")
+    old = _checkpoint(root)
+    bad = _record(root, outcome="fail", tag="bad")
+    head = _checkpoint(root)
+    newest = root / f".science/evidence/checkpoints/CP-{head[7:23]}.json"
+    for path in (_created(root, bad), _artifact(root, bad), newest):
+        path.unlink()
+    assert _support(_audit(root, "release", CLEAN, old)) == "supported"  # nothing shows it
+    report = _audit(root, "release", CLEAN, old, head)
+    assert (_support(report), _codes(report)) == ("review_required", {"SE4019": "error"})
+    assert report.to_dict()["log"] == {
+        "events": 1,
+        "checkpoints": 1,
+        "heads": [old],
+        "unlisted_events": 0,
+        "expected_heads": [old, head],
+    }
+
+
+def test_release_names_what_could_be_deleted_unnoticed(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    assert not any("checkpoint" in n for n in _audit(root, "release").notes)  # an empty log
+    _record(root, tag="a")
+    assert any("has no checkpoint" in n for n in _audit(root, "release").notes)
+    head = _checkpoint(root)
+    notes = _audit(root, "release").notes
+    assert [n for n in notes if "checkpoint" in n] == [n for n in notes if "--expect-head" in n]
+    assert _audit(root, "release", CLEAN, head).notes == []
+    _record(root, tag="b")
+    (note,) = _audit(root, "release", CLEAN, head).notes
+    assert note.startswith("1 event(s) are newer than the last checkpoint")
+    assert _audit(root, "development").notes == []
+
+
+def test_a_withdrawn_failure_is_named_in_the_notes(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    _record(root, tag="good")
+    bad = _record(root, outcome="fail", tag="bad")
+    old = _record(root, outcome="fail", revision="sha256:" + "0" * 64, tag="old")
+    log = EvidenceLog(root)
+    for evidence in (bad, old):
+        log.revoke(evidence.evidence_id, reason="the test was wrong", source="me", at=None)
+    report = _audit(root, "development")
+    assert (_support(report), _codes(report)) == ("supported", {})
+    assert report.notes == [
+        "failing records withdrawn by a later event: "
+        f"{bad.evidence_id} (revoked: the test was wrong)"
+    ]
+
+
+def test_no_deletion_makes_a_claim_supported(tmp_path: Path) -> None:
+    """Whatever is deleted from the log, a claim it did not support stays unsupported.
+
+    Every subset of the files of a log with a failing, a revoked and a disputed record; the
+    auditor knows the head. Without the head the newest checkpoints could go as well.
+    """
+    (tmp_path / "project").mkdir()
+    root = _project(tmp_path / "project")
+    log = EvidenceLog(root)
+    for case in ("fail", "revoked", "disputed"):
+        shutil.rmtree(log.directory, ignore_errors=True)
+        if case == "fail":
+            _record(root, tag="good")
+            _record(root, outcome="fail", tag="bad")
+        else:
+            good = _record(root, tag="good").evidence_id
+            change = log.revoke if case == "revoked" else log.dispute
+            change(good, reason="wrong", source="me", at=None)
+        head = _checkpoint(root)
+        assert _support(_audit(root, "release", CLEAN, head)) != "supported"
+        files = sorted(p for p in log.directory.rglob("*") if p.is_file())
+        assert len(files) == {"fail": 5, "revoked": 4, "disputed": 4}[case]
+        shutil.copytree(log.directory, tmp_path / case)
+        for mask in range(1, 2 ** len(files)):
+            for number, path in enumerate(files):
+                if mask >> number & 1:
+                    path.unlink()
+            for policy in ("development", "release"):
+                assert _support(_audit(root, policy, CLEAN, head)) != "supported", (case, mask)
+            shutil.copytree(tmp_path / case, log.directory, dirs_exist_ok=True)
+
+
+OTHER = "tests/test_other.py"
+
+
+def _touch(root: Path, how: str) -> None:
+    path = root / OTHER
+    path.unlink() if how == "deleted" else path.write_bytes(path.read_bytes() + b"# touched\n")
+
+
+@pytest.mark.parametrize("how", ["edited", "deleted"])
+@pytest.mark.parametrize("policy", ["development", "release"])
+def test_editing_or_deleting_the_failing_test_closes_nothing(
+    tmp_path: Path, policy: str, how: str
+) -> None:
+    """The code that failed is the same code; another test passing does not answer the failure."""
+    root = _project(tmp_path)
+    _record(root, tag="good")
+    bad = _record(root, outcome="fail", tag="bad", file=OTHER)
+    _touch(root, how)
+    report = _audit(root, policy)
+    assert _support(report) == "review_required"
+    reason = report.claims[0]["reasons"][-1]
+    assert reason.startswith(f"{bad.evidence_id} failed and its test file {OTHER} ")
+    row = next(r for r in report.claims[0]["evidence"] if r["outcome"] == "fail")
+    assert (row["applicability"], row["outdated"] is not None) == ("applicable", True)
+
+
+def _about(root: Path, scope: dict[str, Any]) -> None:
+    """A claim file that gives the contract's claim the target ``scope``."""
+    (root / "claims").mkdir()
+    claim = {
+        "schema_version": "1.0",
+        "claim_id": CLAIM,
+        "subject": {"kind": "method", "id": METHOD},
+        "proposition": "doubles exactly",
+        "scope": scope,
+        "requirement": {"kind": "code_test"},
+    }
+    (root / "claims" / "c.json").write_text(json.dumps(claim), encoding="utf-8")
+
+
+def _again(root: Path, **fields: Any) -> None:
+    """The failing test is edited and run again (``fields`` of the new record)."""
+    scope = {"n": {"points": [1, 2]}}
+    _about(root, scope)
+    _record(root, tag="good", scope=scope)
+    _record(root, outcome="fail", tag="bad", file=OTHER, scope=scope)
+    _touch(root, "edited")
+    _record(root, **{"tag": "again", "file": OTHER, "scope": scope, **fields})
+
+
+def test_the_same_test_passing_again_closes_its_failure(tmp_path: Path) -> None:
+    root = _project(tmp_path, toml='claims = ["claims/*.json"]\n')
+    _again(root)
+    for policy in ("development", "release"):
+        assert _support(_audit(root, policy)) == "supported"
+    rows = _audit(root, "release").claims[0]["evidence"]
+    assert [r["applicability"] for r in rows if r["outcome"] == "fail"] == ["stale"]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"file": TEST_FILE},  # another test
+        {"scope": {"n": {"points": [1]}}},  # not on the case that failed
+        {"outcome": "not_run"},  # skipped
+        {"outcome": "inconclusive"},
+        {"revision": "sha256:" + "0" * 64},  # other code
+        {"sign": False},  # nobody vouches for the pass
+    ],
+    ids=["other-test", "narrower", "skipped", "inconclusive", "other-code", "unsigned"],
+)
+def test_what_does_not_close_a_failure(tmp_path: Path, fields: dict[str, Any]) -> None:
+    root = _project(tmp_path, toml='claims = ["claims/*.json"]\n')
+    _again(root, **fields)
+    assert _support(_audit(root, "release")) == "review_required"
+
+
+def test_a_failure_outside_the_target_needs_no_second_run(tmp_path: Path) -> None:
+    root = _project(tmp_path, toml='claims = ["claims/*.json"]\n')
+    _about(root, {"n": {"points": [1]}})
+    _record(root, tag="good", scope={"n": {"points": [1]}})
+    _record(root, outcome="fail", tag="bad", file=OTHER, scope={"n": {"points": [9]}})
+    _touch(root, "deleted")
+    report = _audit(root, "release")
+    assert (_support(report), report.claims[0]["reasons"]) == ("supported", [])
+
+
+def test_release_names_tests_that_failed_on_earlier_code_and_never_ran_again(
+    tmp_path: Path,
+) -> None:
+    root = _project(tmp_path)
+    _record(root, tag="good")
+    head = _checkpoint(root)
+    _record(root, outcome="fail", revision="sha256:" + "0" * 64, tag="old", file=OTHER)
+    report = _audit(root, "release", CLEAN, _checkpoint(root), head)
+    assert _support(report) == "supported"  # the code that failed is gone (ADR-0022)
+    assert report.notes == [
+        "1 test(s) failed on earlier code and have no verdict on the current code: "
+        f"{OTHER}::test_double"
+    ]
+    _record(root, tag="ran", file=OTHER)
+    assert _audit(root, "release", CLEAN, _checkpoint(root)).notes == []

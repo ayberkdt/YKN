@@ -594,6 +594,17 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * 90 günlük benzetilmiş kayıt 22 Aralık 2026 tarihiyle `supported`, 2 Ocak 2027 tarihiyle `stale` verdi. 61. günde başlayan kayma alarm verdi, başlangıcı bir adım içinde kestirildi.
 * Tam takım çıkış 0 verdi: 3.13'te 2877 geçti, 22 atlandı; 3.11'de 2864 geçti, 35 atlandı.
 
+#### V-124 · Silinen başarısızlık ve günlüğün kontrol noktaları (ADR-0028) · `verified in scope`
+
+22 Aralık 2026, Linux x86-64, Python 3.13.
+
+* Biri geçen biri kalan iki testi olan iddiada başarısızlığı ortadan kaldıran altı işlem `b19c44a` üzerinde iki politikada da `supported` verdi; bugünkü kod altısında da `review_required` veriyor.
+* Kalan, geri çekilmiş ve itiraz edilmiş kayıt taşıyan üç küçük günlükte (5, 4 ve 4 dosya) boş olmayan her dosya kümesi silindi: baş biliniyorken 61 kümenin hiçbiri iki politikada da iddiayı `supported` yapmadı.
+* Gerçek pytest koşularıyla: kalan test silindi, takım yeniden koşuldu, olay dosyası silindi; iddia `review_required` kaldı. Test düzeltilip geçince `supported` oldu.
+* Yeni testler bir önceki işlemenin (`8924042`) kaynaklarıyla koşulduğunda 25'i kaldı; birkaçı orada kontrol noktası işlevi bulunmadığı için.
+* Günlüğün başı YKN kullanılmadan, sıralı ve boşluksuz JSON'un SHA-256 özetiyle yeniden hesaplandı.
+* Tam takım çıkış 0 verdi: 3.13'te 2929 geçti, 22 atlandı; 3.11'de 2916 geçti, 35 atlandı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

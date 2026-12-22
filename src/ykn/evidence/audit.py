@@ -32,6 +32,10 @@ a passing independent test that does not state     warning      error; not count
 its independence (``SE4017``)
 support that one shared dependency can take away   warning      error
 (``SE4018``)
+a log without something a checkpoint or an         error        error
+expected head lists (``SE4019``)
+a failing run that no record names (``SE4020``)    warning      error; counts against
+                                                                the claim under both
 =================================================  ===========  ======================
 
 Verification studies (ADR-0018): a ``convergence_study`` record, or one whose oracle is
@@ -50,6 +54,14 @@ failing case inside it is an applicable ``fail`` even though one point covers no
 A failure that may lie in the target (a dimension not stated, a scope that only overlaps)
 is ``unknown`` and keeps the claim from being ``supported``. Trust is asked only of evidence
 that supports: a failing record counts under ``release`` whoever recorded it.
+
+A failure is not undone by losing its paperwork (ADR-0028). A failing record counts even
+when its artifact is missing or changed (``SE4001``). The artifact of a failing run that no
+record names is read as the record it should have (``SE4020``). When the log is known to be
+incomplete, because an event file cannot be read or something a checkpoint lists is gone
+(``SE4019``, :mod:`ykn.evidence.checkpoints`), a failing record may be missing and no claim
+is ``supported``. A failing record that was revoked or superseded stops counting; the notes
+name it.
 
 An ``independent_numerical_test`` says in its name that the oracle is independent of the
 tested code (SSS-TST-002). Its record names an oracle and states what the oracle shares with
@@ -97,7 +109,7 @@ is built in memory, as ``catalog check`` does; nothing is imported or run),
 the reference store, the claim files, the evidence log with its artifact
 files, and the ``.git`` directory. It writes nothing; the CLI writes the
 report. A test file that exists is never evidence: only records in the log
-count, and only when their artifact files still have the recorded digest.
+count, and a pass only when its artifact file still has the recorded digest.
 With ``static-dependencies = true`` the subject revisions also cover the
 static call closure of every implementation (``ykn.evidence.subject``); an
 incomplete closure of a claimed method is listed in the notes, never an error.
@@ -107,7 +119,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -128,16 +140,25 @@ from ykn.citations.check import MAX_SIDECAR_BYTES, expand_sidecars
 from ykn.citations.store import load_references, read_json_file
 from ykn.evidence.assumptions import INDEPENDENT_KINDS, Support, rests_on
 from ykn.evidence.attestation import key_from_environ, verify
+from ykn.evidence.checkpoints import LogCheck, check_log
 from ykn.evidence.monitoring import expires
 from ykn.evidence.order import check_study, encode, fits, scope_misfit
 from ykn.evidence.records import Claim, Evidence
 from ykn.evidence.regions import refutes
-from ykn.evidence.runs import NOT_A_RUN, mismatch, run_study, run_test_file
-from ykn.evidence.scope import applicability
+from ykn.evidence.runs import (
+    NOT_A_RUN,
+    mismatch,
+    run_study,
+    run_test_file,
+    run_test_id,
+    unrecorded_failures,
+)
+from ykn.evidence.scope import applicability, contains
 from ykn.evidence.store import (
     DEFAULT_EVIDENCE_DIR,
     EvidenceLog,
     EvidenceState,
+    LogContents,
     artifact_problem,
     derive_states,
 )
@@ -202,6 +223,8 @@ _SEVERITY: Final[Mapping[str, tuple[str | None, str | None]]] = {
     "SE4016": ("warning", "error"),
     "SE4017": ("warning", "error"),
     "SE4018": ("warning", "error"),
+    "SE4019": ("error", "error"),
+    "SE4020": ("warning", "error"),
 }
 
 #: The policy table of architecture/02_sdk_design.md as data: row, codes, development, release.
@@ -230,6 +253,8 @@ POLICY_TABLE: Final = (
     ("passing study whose verdict is conditional", ("SE4016",), "warning", "error"),
     ("independent test that does not state its independence", ("SE4017",), "warning", "error"),
     ("support that one shared dependency can take away", ("SE4018",), "warning", "error"),
+    ("log without something a checkpoint or a head lists", ("SE4019",), "error", "error"),
+    ("failing run that no record names", ("SE4020",), "warning", "error"),
 )
 
 #: Codes that explain why one leaf of a requirement is unmet, most specific first.
@@ -280,6 +305,8 @@ class AuditReport:
     orphans: list[str]
     diagnostics: list[Diagnostic]
     log_events: int = 0
+    log_check: LogCheck | None = None
+    expected_heads: tuple[str, ...] = ()
     evidence_dir: str = DEFAULT_EVIDENCE_DIR
     notes: list[str] = field(default_factory=list)
     as_of: str | None = None
@@ -317,6 +344,15 @@ class AuditReport:
             "as_of": self.as_of,
             "catalog_digest": self.catalog_digest,
             "evidence_dir": self.evidence_dir,
+            "log": None
+            if self.log_check is None
+            else {
+                "events": self.log_events,
+                "checkpoints": self.log_check.checkpoints,
+                "heads": list(self.log_check.heads),
+                "unlisted_events": len(self.log_check.unlisted),
+                "expected_heads": list(self.expected_heads),
+            },
             "work_tree": self.work_tree.to_dict(),
             "summary": {
                 "claims": len(self.claims),
@@ -470,6 +506,7 @@ class _Judged:
     trust: str = "self_declared"  # effective trust after the reviewer check
     formal_review: bool = False
     outdated: str | None = None  # why a record of the current subject is stale all the same
+    test: str | None = None  # the pytest id of the test that made it
     study: dict[str, Any] | None = None  # the recomputed verdict of its verification study
     found: tuple[str, ...] = ()  # dependencies the audit found shared, beside the stated ones
     failed_at: list[dict[str, Any]] | None = None  # scopes of the counterexamples of a search
@@ -565,6 +602,68 @@ def _study_check(
     if evidence.outcome == "pass" and summary["verdict"] != "verified":
         return "SE4014", summary
     return None, summary
+
+
+def _passed_again(
+    failed: _Judged, others: Iterable[_Judged], current: str | None, policy: str
+) -> bool:
+    """Has the test of ``failed`` passed since, on the current code and file and those cases?"""
+    return failed.test is not None and any(
+        other.test == failed.test
+        and other.evidence.outcome == "pass"
+        and other.excluded is None
+        and other.outdated is None
+        and _trust_counts(other.evidence.kind, other.trust, policy)
+        and other.evidence.subject_revision == current
+        and contains(other.evidence.scope, failed.evidence.scope) == "true"
+        for other in others
+    )
+
+
+def _ran_since(failed: _Judged, others: Iterable[_Judged], current: str | None) -> bool:
+    """Has the test of ``failed`` given a verdict on the current code (or is it not known)?"""
+    return (
+        failed.test is None
+        or current is None
+        or any(
+            other.test == failed.test
+            and other.evidence.outcome in ("pass", "fail")
+            and other.evidence.subject_revision == current
+            for other in others
+        )
+    )
+
+
+def _lost(contents: LogContents, integrity: LogCheck) -> str | None:
+    """Why a failing record may be missing from what the audit sees, or ``None`` (ADR-0028)."""
+    codes = sorted({d.code for d in (*contents.diagnostics, *integrity.problems)})
+    if not codes:
+        return None
+    return f"the evidence log is incomplete ({', '.join(codes)}): a failing record may be missing"
+
+
+def _blind_spots(
+    contents: LogContents, integrity: LogCheck, expected: Sequence[str]
+) -> Iterator[str]:
+    """What could be deleted from the log without the audit noticing it."""
+    if not contents.events:
+        return
+    if not integrity.checkpoints:
+        yield (
+            "the evidence log has no checkpoint, so deleting an event and its artifact would not "
+            "show ('ykn evidence checkpoint')"
+        )
+        return
+    if integrity.unlisted:
+        yield (
+            f"{len(integrity.unlisted)} event(s) are newer than the last checkpoint; deleting "
+            "one with its artifact would not show"
+        )
+    if not expected:
+        yield (
+            "no head kept outside the log was given (--expect-head), so deleting the newest "
+            "checkpoints with their events would not show"
+        )
 
 
 def _failed_at(evidence: Evidence, data: bytes | None) -> list[dict[str, Any]] | None:
@@ -736,14 +835,16 @@ def run_audit(
     work_tree: WorkTreeState | None = None,
     environ: Mapping[str, str] | None = None,
     as_of: datetime | None = None,
+    expected_heads: Sequence[str] = (),
 ) -> AuditReport:
     """Audit the project of ``config`` under ``policy`` (default: the configured one).
 
     ``as_of`` (with a time zone) is the date the answer is for: monitoring that ended before
     it is stale (ADR-0027). The clock is never read, so the same inputs give the same
     report; without ``as_of`` the notes list the monitoring whose end was not checked.
-    ``work_tree`` replaces the work tree check (tests); by default the ``.git``
-    directory above the project root is read. ``environ`` (default
+    ``expected_heads`` are heads of the evidence log kept outside it; the log must still
+    have them (ADR-0028). ``work_tree`` replaces the work tree check (tests); by default the
+    ``.git`` directory above the project root is read. ``environ`` (default
     :data:`os.environ`) is where the attestation key and the Git configuration
     variables are read. Raises :class:`ConfigError` for
     a bad configuration and :class:`AuditIncomplete` when an input exists but
@@ -861,13 +962,19 @@ def run_audit(
     contents = log.read()
     if contents.io_failed:
         raise AuditIncomplete("the evidence log could not be read", contents.diagnostics)
-    for diagnostic in contents.diagnostics:
-        found.append(diagnostic)
+    integrity = check_log(log, (event for _, event in contents.events), expected=expected_heads)
+    found.extend((*contents.diagnostics, *integrity.problems))
+    lost = _lost(contents, integrity)
     states, log_found = derive_states(contents.events)
     found.extend(log_found)
     paths = {
         event.evidence_id: path for path, event in contents.events if event.action == "created"
     }
+    for evidence in unrecorded_failures(log, states):
+        if evidence.claim_id in claims:
+            state = EvidenceState(evidence.evidence_id, evidence, recorded=False)
+            states[evidence.evidence_id] = state
+            paths[evidence.evidence_id] = str(evidence.artifact_uri)
     reviewers = frozenset(config.reviewers)
     by_claim: dict[str, list[_Judged]] = {}
     orphans: list[str] = []
@@ -900,8 +1007,8 @@ def run_audit(
                 ran = run_test_file(data) if problem is None else None
                 if ran is not None:
                     judged.outdated = _test_change(config.root, *ran)
+                    judged.test = run_test_id(data)
             if problem is not None:
-                judged.excluded, judged.code = f"artifact: {problem}", "SE4001"
                 _report(
                     found,
                     chosen,
@@ -910,7 +1017,10 @@ def run_audit(
                     evidence.claim_id,
                     f"{evidence_id}: {problem}",
                 )
-                continue
+                data = None
+                if evidence.outcome != "fail":  # losing its raw data does not undo a failure
+                    judged.excluded, judged.code = f"artifact: {problem}", "SE4001"
+                    continue
         study_code, judged.study = _study_check(evidence, data, config.root)
         judged.failed_at = _failed_at(evidence, data)
         if state.status in ("revoked", "superseded"):
@@ -994,6 +1104,8 @@ def run_audit(
     withdrawn = {assumption_key(n): n for n in config.withdrawn_assumptions}
     seen_names = set(spelling)
     undated: list[str] = []  # monitoring whose end was not compared with a date
+    undone: list[str] = []  # failing records that a later event withdrew
+    unseen: set[str] = set()  # tests that failed on earlier code and have not run since
 
     # Claims, one by one.
     claim_rows: list[dict[str, Any]] = []
@@ -1017,7 +1129,10 @@ def run_audit(
         supports: list[Support] = []
         backed_by: dict[str, list[str]] = {}
         rows: list[dict[str, Any]] = []
-        for judged in by_claim.get(claim_id, []):
+        kept: list[str] = []
+        # passes first: whether a failure is closed depends on the passes that count
+        tried = sorted(by_claim.get(claim_id, []), key=lambda j: j.evidence.outcome == "fail")
+        for judged in tried:
             evidence = judged.evidence
             if judged.excluded is None:
                 expected = claim.oracle
@@ -1062,9 +1177,20 @@ def run_audit(
                     undated.append(f"{evidence.evidence_id} until {until.isoformat()}")
                 elif as_of > until:
                     judged.outdated = f"its monitoring was current until {until.isoformat()}"
-            if judged.outdated is not None:
+            same_code = current is not None and evidence.subject_revision == current
+            failing = evidence.outcome == "fail" and judged.excluded is None
+            if failing and same_code and not _passed_again(judged, tried, current, chosen):
+                # the code that failed is unchanged, so editing its test closes nothing (ADR-0028)
+                if judged.outdated is not None and judged.applicability != "out_of_scope":
+                    kept.append(
+                        f"{evidence.evidence_id} failed and {judged.outdated}: it counts until "
+                        "the same test passes on the same cases or the record is revoked"
+                    )
+            elif judged.outdated is not None:
                 # the evidence revision includes the test file; monitoring ends (ADR-0027)
                 judged.applicability = "stale"
+            if failing and not same_code and not _ran_since(judged, tried, current):
+                unseen.add(str(judged.test))
             counts_by_trust = _trust_counts(evidence.kind, judged.trust, chosen)
             if (
                 judged.excluded is None
@@ -1108,6 +1234,8 @@ def run_audit(
                     "refutes": lies,
                     # where a search found it failing (ADR-0024); null: only its scope is known
                     "failed_at": judged.failed_at,
+                    # why it is stale, or counts, although it is of the current subject
+                    "outdated": judged.outdated,
                     # False: one revision is not known, so currency cannot be decided (ADR-0021)
                     "revision_known": evidence.subject_revision is not None and current is not None,
                     "scope": evidence.to_dict()["scope"],
@@ -1125,7 +1253,25 @@ def run_audit(
                     "study": judged.study,
                 }
             )
+            lies_here = evidence.outcome == "fail" and judged.applicability in (
+                "applicable",
+                "unknown",
+            )
+            if lies_here and judged.state.status in ("revoked", "superseded"):
+                undone.append(f"{evidence.evidence_id} ({judged.excluded})")
+            if lies_here and judged.state.status == "unrecorded":
+                _report(
+                    found,
+                    chosen,
+                    "SE4020",
+                    judged.path,
+                    claim_id,
+                    "this run failed and no record names it: its event was deleted, or the run "
+                    "stopped before writing it; it counts as a failing record",
+                )
+        rows.sort(key=lambda row: str(row["evidence_id"]))
         support, reasons = claim_status(claim.requirement, items)
+        reasons.extend(kept)
         _, unmet = satisfied(claim.requirement, items)
         routes, routes_cut = obligations(claim.requirement, items)
         unmet_kinds = sorted({line.split(":", 1)[0] for line in unmet})
@@ -1134,6 +1280,8 @@ def run_audit(
             _report(found, chosen, "SE4004", where, claim_id, "; ".join(reasons))
         if support == "review_required":
             _report(found, chosen, "SE4010", where, claim_id, "; ".join(reasons))
+        if support == "supported" and lost is not None:
+            support, reasons = "review_required", [lost]
         basis = rests_on(
             claim.requirement,
             supports,
@@ -1232,6 +1380,15 @@ def run_audit(
                 "supported": all_supported and unknown == [],
             }
         )
+    if undone:
+        notes.append("failing records withdrawn by a later event: " + "; ".join(sorted(undone)))
+    if chosen == "release":
+        notes.extend(_blind_spots(contents, integrity, expected_heads))
+        if unseen:
+            notes.append(
+                f"{len(unseen)} test(s) failed on earlier code and have no verdict on the current "
+                "code: " + "; ".join(sorted(unseen)[:5]) + ("; ..." if len(unseen) > 5 else "")
+            )
     if undated:
         notes.append(
             "no date was given (as_of), so it was not checked that this monitoring is still "
@@ -1262,6 +1419,8 @@ def run_audit(
         orphans=orphans,
         diagnostics=sort_diagnostics(_unique(found)),
         log_events=len(contents.events),
+        log_check=integrity,
+        expected_heads=tuple(expected_heads),
         evidence_dir=directory,
         notes=notes,
         as_of=None if as_of is None else as_of.isoformat(),

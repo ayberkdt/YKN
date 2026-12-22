@@ -309,6 +309,9 @@ def build_snapshot(
         "evidence_log": {
             "directory": config.evidence or DEFAULT_EVIDENCE_DIR,
             "log_digest": index["log_digest"],
+            # a reader can keep the head and ask for it later (ADR-0028)
+            "heads": report["log"]["heads"],
+            "unlisted_events": report["log"]["unlisted_events"],
             "diagnostics": index["diagnostics"],
         },
         "claims": report["claims"],

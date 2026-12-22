@@ -45,7 +45,7 @@ public-manifest = "api_snapshot.json"
 
 ## Kalıcılık
 
-İlk fazlarda değişmez veri sınıfları, JSON dosyaları ve belirlenimci sıralama yeterlidir. Bellekteki `dict[str, MethodSpec]` bir görünümdür; yetkili biçim diskteki kanonik şemadır. Kanıt olayları yalnızca eklemeli bir günlükte tutulur; türetilmiş dizinler günlükten yeniden kurulur. Eşzamanlı yazımda dosya atomik yeniden adlandırmayla yerine konur; yarım yazılmış dosya okunmaz. P3 düzeni: `.science/evidence/events/EE-*.json` (olay başına bir dosya, adı içerikten türetilir), `.science/evidence/artifacts/<sha256>.<uzantı>` (ham çıktılar) ve türetilmiş `.science/evidence/index.json`; dizin silinirse ya da günlük özeti değişirse yeniden kurulur ([src/ykn/evidence/store.py](../src/ykn/evidence/store.py)). P4 düzeni: koşu başına bir `.science/runs/<run_id>.json` dosyası; şemaya ve çizge kurallarına uymayan koşu yazılmaz ve okunmaz, dizin Git'e girmez ([src/ykn/tracing/runs.py](../src/ykn/tracing/runs.py)).
+İlk fazlarda değişmez veri sınıfları, JSON dosyaları ve belirlenimci sıralama yeterlidir. Bellekteki `dict[str, MethodSpec]` bir görünümdür; yetkili biçim diskteki kanonik şemadır. Kanıt olayları yalnızca eklemeli bir günlükte tutulur; türetilmiş dizinler günlükten yeniden kurulur. Eşzamanlı yazımda dosya atomik yeniden adlandırmayla yerine konur; yarım yazılmış dosya okunmaz. P3 düzeni: `.science/evidence/events/EE-*.json` (olay başına bir dosya, adı içerikten türetilir), `.science/evidence/artifacts/<sha256>.<uzantı>` (ham çıktılar), `.science/evidence/checkpoints/CP-*.json` (hangi olayların bulunduğu, [ADR-0028](../decisions/ADR-0028-log-checkpoints.md)) ve türetilmiş `.science/evidence/index.json`; dizin silinirse ya da günlük özeti değişirse yeniden kurulur ([src/ykn/evidence/store.py](../src/ykn/evidence/store.py)). P4 düzeni: koşu başına bir `.science/runs/<run_id>.json` dosyası; şemaya ve çizge kurallarına uymayan koşu yazılmaz ve okunmaz, dizin Git'e girmez ([src/ykn/tracing/runs.py](../src/ykn/tracing/runs.py)).
 
 Salt okunur SQLite modeli ve çizge veritabanı için karar ölçütü [provenance/03_registry.md](../provenance/03_registry.md) içindedir.
 
@@ -99,6 +99,8 @@ Ajan bütünleştirmesi bu CLI ile başlar. MCP sunucusu, CLI kararlı olduktan 
 | Geçen ama çalışma hükmü `conditional` olan kayıt: bağımsızlık ya da ilişki beyanı yok (`SE4016`, [ADR-0021](../decisions/ADR-0021-scoped-assurance.md)) | Uyarı | Hata; kayıt sayılmaz |
 | Bağımsızlığını beyan etmeyen geçen `independent_numerical_test` kaydı: oracle ya da paylaşılan bağımlılık listesi yok (`SE4017`, [ADR-0023](../decisions/ADR-0023-common-causes.md)) | Uyarı | Hata; kayıt sayılmaz |
 | Tek bir paylaşılan bağımlılığa dayanan destek (`SE4018`, [ADR-0023](../decisions/ADR-0023-common-causes.md)) | Uyarı | Hata |
+| Bir kontrol noktasının ya da beklenen başın listelediğini yitirmiş günlük (`SE4019`, [ADR-0028](../decisions/ADR-0028-log-checkpoints.md)) | Hata; hiçbir iddia `supported` olmaz | Hata; hiçbir iddia `supported` olmaz |
+| Kaydı olmayan başarısız koşu (`SE4020`, [ADR-0028](../decisions/ADR-0028-log-checkpoints.md)) | Uyarı; iddiaya karşı sayılır | Hata; iddiaya karşı sayılır |
 | Koşulu `unknown` yöntem | Kabul | Kabul; `supported` sayılmaz |
 | Kirli çalışma ağacı | Kabul | Hata |
 
