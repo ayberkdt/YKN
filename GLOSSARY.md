@@ -18,7 +18,10 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Destek | support | Bir iddianın kanıt gereksiniminin karşılanma durumu; türetilir |
 | Doğrulama | verification | Denklemin doğru uygulandığının ve hesabın sayısal hatasının gösterilmesi |
 | Geçerleme | validation | Modelin amaçlanan gerçek dünya kullanımıyla uyumunun ölçülmesi |
+| Genişletilmiş belirsizlik | expanded uncertainty | Standart belirsizliğin genişletme katsayısıyla çarpımı; model hatası aralığının yarı genişliği |
+| Genişletme katsayısı | coverage factor | İstenen güvenilirlik düzeyi ve hata dağılımı için standart belirsizliğin çarpanı (`k`) |
 | Güven düzeyi | trust | Kanıt kaydını kimin ürettiği: elle, CI ya da bağımsız inceleyici |
+| Güvenilirlik düzeyi | level of confidence | Bir aralığın ya da sınırın tutma olasılığı (`confidence`); kaydı kimin ürettiğini söyleyen güven düzeyinden ayrıdır |
 | Güvence vakası | assurance case | Bir iddianın gerekçesi, varsayımları ve karşısındaki şüpheler; denetim raporundan üretilir |
 | İddia | claim | Bir yöntem, uygulama ya da çıktı hakkında kapsamı belirli önerme |
 | İlgi niceliği | quantity of interest (QoI) | Hata sınırının hedeflediği çıktı |

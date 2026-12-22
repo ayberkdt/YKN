@@ -236,6 +236,43 @@ def test_a_required_dimension_is_judged_at_the_asked_point() -> None:
     assert assertion(row, {"e": 0.5}, ["code_verification"])["may_assert"] is False
 
 
+def test_the_sentence_says_how_likely_its_statistics_hold() -> None:
+    def measured(eid: str, n: int, level: str | None, kind: str = "validation") -> dict[str, Any]:
+        study = {"kind": kind, "verdict": "verified", "values": {"confidence": level}}
+        scope = {"n": {"points": [n]}}
+        return _record(eid, scope, kind="experimental_validation", study=study)
+
+    claim = _claim(
+        measured("a", 1, "0.95"),
+        measured("b", 2, "0.99"),
+        measured("b2", 2, None),  # states none: an audit older than ADR-0038
+        measured("c", 2, "0.9", "nees"),  # a passed test says nothing of the kind
+        measured("d", 1, "0.6") | {"outcome": "inconclusive"},
+        measured("e", 1, "0.5") | {"applicability": "stale"},
+        target={"n": {"points": [1, 2]}},
+    )
+    claim["requirement"] = {"kind": "experimental_validation"}
+    row = claim_coverage(claim)
+    assert row["levels"] == {"a": "0.95", "b": "0.99"}
+    whole = assertion(row, {})
+    assert (whole["verdict"], whole["confidence"]) == (
+        "established",
+        {"records": 2, "at_least": "0.94"},
+    )
+    assert whole["say"].endswith("all hold with probability at least 0.94.")
+    here = assertion(row, {"n": 1})
+    assert here["confidence"] == {"records": 1, "at_least": "0.95"}
+    claim["support"] = "unsupported"
+    restricted = assertion(claim_coverage(claim), {"n": 2})
+    assert restricted["verdict"] == "established_here"
+    assert restricted["say"].endswith("all hold with probability at least 0.99.")
+    refused = assertion(claim_coverage(claim), {})
+    assert (refused["may_assert"], refused["confidence"]) == (False, None)
+    assert "probability" not in refused["say"]
+    # nothing statistical behind it: no probability is made up
+    assert assertion(_row(_record("a", TARGET)), {})["confidence"] is None
+
+
 def test_an_unknown_required_dimension_is_refused() -> None:
     row = _row(_record("a", _iv(0.0, 0.9)))
     with pytest.raises(ValueError, match="unknown assurance dimension"):

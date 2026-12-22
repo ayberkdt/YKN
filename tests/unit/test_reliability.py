@@ -313,16 +313,23 @@ def _point(condition: str, simulation: float, measured: float) -> dict[str, Any]
 
 
 def test_validation_across_conditions_finds_a_systematic_model_error() -> None:
-    # hand derivation: E = 0.2 and 0.3, u_val = 0.15 at both; both intervals exclude zero on
-    # the same side, the reach is 0.35 and 0.45
-    points = [_point("Re=1e4", 10.2, 10.0), _point("Re=1e5", 5.3, 5.0)]
-    found = _check("validation_set", points=points, required=0.5, independence="declared")
+    # hand derivation: E = 0.4 and 0.5, u_val = 0.15 at both. Both intervals hold at once with
+    # probability 0.5 when each fails with at most 0.25: k = 2 by Chebyshev, U = 0.3. Both
+    # intervals exclude zero on the same side, the reach is 0.7 and 0.8
+    points = [_point("Re=1e4", 10.4, 10.0), _point("Re=1e5", 5.5, 5.0)]
+    stated = {"independence": "declared", "confidence": 0.5, "error_distribution": "any"}
+    found = _check("validation_set", points=points, required=0.9, **stated)
     assert found["verdict"] == "verified"
-    assert found["values"]["systematic_model_error"] is True
-    assert found["values"]["worst_reach"] == pytest.approx(0.45)
-    found = _check("validation_set", points=points, required=0.4, independence="declared")
+    values = found["values"]
+    assert values["systematic_model_error"] is True
+    assert values["worst_reach"] == pytest.approx(0.8)
+    assert (values["confidence"], values["error_distribution"]) == (0.5, "any")
+    assert [p["coverage_factor"] for p in values["points"]] == [2.0, 2.0]
+    assert values["points"][0]["model_error_interval"] == pytest.approx([0.1, 0.7])
+    found = _check("validation_set", points=points, required=0.75, **stated)
     assert found["verdict"] == "not_verified"
     assert "Re=1e5" in found["reasons"][0]
+    assert "Re=1e4" not in found["reasons"][0]
 
 
 # --- probabilistic Richardson extrapolation -----------------------------------------------------
@@ -474,7 +481,9 @@ def test_a_gap_that_admits_a_trivial_method_is_invalid() -> None:
 
 def test_a_repeated_condition_is_invalid() -> None:
     points = [_point("Re=1e4", 10.2, 10.0), _point("Re=1e4", 10.2, 10.0)]
-    assert _check("validation_set", points=points, required=0.5)["verdict"] == "invalid"
+    found = _check("validation_set", points=points, required=0.5)
+    assert found["verdict"] == "invalid"
+    assert "repeats the condition" in found["reasons"][0]
 
 
 def test_work_beyond_the_budget_is_refused_before_computing() -> None:

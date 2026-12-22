@@ -54,7 +54,7 @@ Doğrusal eşitsizliklerde çıkarımın çarpanlarla (Farkas, Motzkin) gösteri
 
 6. **Hüküm.** `holds`, `open` (çıkarım doğru, bir bileşen iddiası `supported` değil), `not_shown` ya da `vacuous`. `holds` dışındaki hüküm `SE4021`dir: `development`'ta uyarı, `release`'te hata. `ykn verification compositions` çıkarımı yazar ve hepsi `holds` değilse 1 ile çıkar.
 
-7. **İnsanın okuması gerekenler.** Eşitsizliğin iddianın söylediğini söyleyip söylemediğini YKN bilemez. Rapor her iddianın önermesini garantisinin yanına koyar, iddianın hiç sözünü etmediği kapsam boyutlarını (`silent_on`) ve yöntemlerin koşullarını listeler. Bileşenlerin arkasındaki istatistiksel kayıtların hepsinin birden doğru olma olasılığı için alt sınır, güven düzeylerinin eksikleri toplanarak verilir.
+7. **İnsanın okuması gerekenler.** Eşitsizliğin iddianın söylediğini söyleyip söylemediğini YKN bilemez. Rapor her iddianın önermesini garantisinin yanına koyar, iddianın hiç sözünü etmediği kapsam boyutlarını (`silent_on`) ve yöntemlerin koşullarını listeler. Bileşenlerin arkasındaki istatistiksel kayıtların hepsinin birden doğru olma olasılığı için alt sınır, güvenilirlik düzeylerinin eksikleri toplanarak verilir. `nees` gibi bir testi geçmek böyle bir olasılık vermediği için toplama girmez ([ADR-0038](ADR-0038-confidence-level.md)).
 
 ## Reddedilen seçenekler
 

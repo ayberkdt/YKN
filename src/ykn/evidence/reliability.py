@@ -73,8 +73,10 @@ quantity, not how small it must be, unless noted. Sources and how far each was r
                   independently reviewed.
 ``validation_set`` the ASME V&V 20 comparison (as in ``validation``) at several conditions:
                   the model error interval at each shows where the model form falls short.
-                  Verified when every point has ``|E| + u_val <= required``. Independence or
-                  correlations as in ``validation``; without either, ``conditional``.
+                  Verified when every point has ``|E| + U <= required``. Independence or
+                  correlations, ``confidence`` and ``error_distribution`` as in
+                  ``validation``; the confidence is that all the intervals hold at once
+                  (:mod:`ykn.evidence.expanded`).
 ``gauss_richardson`` probabilistic Richardson extrapolation (Oates et al., JRSS-B 87:457,
                   2025, eq. 3-8 and 10): a Gaussian process with covariance
                   ``b(h) b(h') exp(-(h - h')^2 / l^2)``, ``b(h) = h^r``, gives the limit
@@ -120,6 +122,7 @@ from typing import Any, Final
 from ykn.evidence.certificates import judge_certificate
 from ykn.evidence.cover import judge_cover
 from ykn.evidence.diversity import judge_diversity
+from ykn.evidence.expanded import expand
 from ykn.evidence.falsification import judge_falsification
 from ykn.evidence.goals import judge_adjoint, judge_goal, judge_taylor
 from ykn.evidence.monitoring import judge_monitor
@@ -844,6 +847,8 @@ def _judge_enclosure(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any
 
 
 _POINT_KEYS: Final = {"condition", "simulation", "measured", "u_num", "u_input", "u_measured"}
+#: What the level of confidence comes to at each point: its uncertainties may differ.
+_POINT_LEVEL: Final = ("coverage_factor", "expanded_uncertainty", "effective_degrees_of_freedom")
 
 
 def _judge_validation_set(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
@@ -864,16 +869,18 @@ def _judge_validation_set(study: Mapping[str, Any]) -> tuple[list[str], dict[str
         u_val, assumptions, design = validation_uncertainty(parts, study)
         if u_val == 0.0:
             raise Invalid(f"points[{index}] states no uncertainty")
+        expanded, unstated, level = expand(study, parts, u_val, len(rows))
         error = number(row["simulation"], f"points[{index}].simulation") - number(
             row["measured"], f"points[{index}].measured"
         )
-        errors.append((condition, error, u_val))
+        errors.append((condition, error, expanded))
         points.append(
             {
                 "condition": condition,
                 "comparison_error": error,
                 "validation_uncertainty": u_val,
-                "model_error_interval": [error - u_val, error + u_val],
+                "model_error_interval": [error - expanded, error + expanded],
+                **{name: level[name] for name in _POINT_LEVEL if name in level},
             }
         )
     reach = [abs(e) + u for _, e, u in errors]
@@ -892,7 +899,8 @@ def _judge_validation_set(study: Mapping[str, Any]) -> tuple[list[str], dict[str
         "systematic_model_error": systematic,
         "required": required,
         **design,
-        ASSUMPTIONS: assumptions,
+        **{name: level[name] for name in level if name not in _POINT_LEVEL},
+        ASSUMPTIONS: [*assumptions, *unstated],
     }
     return reasons, values
 

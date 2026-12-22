@@ -483,29 +483,38 @@ def _validation(**overrides: float) -> dict:
         "u_num": 0.05,
         "u_input": 0.1,
         "u_measured": 0.1,
-        "required": 0.5,
+        "required": 0.6,
         # the three errors are independent by construction (ADR-0021 needs it stated)
         "independence": "declared",
+        # Chebyshev: at most 1/k^2 lies beyond k standard deviations, so k = 2 (ADR-0038)
+        "confidence": 0.75,
+        "error_distribution": "any",
         **overrides,
     }
     return check_study(study)
 
 
 def test_the_vv20_comparison_error_and_validation_uncertainty() -> None:
-    # hand derivation: E = 10.2 - 10.0 = 0.2, u_val = sqrt(0.05^2 + 0.1^2 + 0.1^2) = 0.15
+    # hand derivation: E = 10.2 - 10.0 = 0.2, u_val = sqrt(0.05^2 + 0.1^2 + 0.1^2) = 0.15,
+    # U = 2 x 0.15 = 0.3
     found = _validation()
     assert found["verdict"] == "verified"
     values = found["values"]
     assert values["comparison_error"] == pytest.approx(0.2)
     assert values["validation_uncertainty"] == pytest.approx(0.15)
-    assert values["model_error_interval"] == pytest.approx([0.05, 0.35])
-    assert values["model_error_distinguishable"] is True
+    assert values["coverage_factor"] == 2.0
+    assert values["expanded_uncertainty"] == pytest.approx(0.3)
+    assert values["model_error_interval"] == pytest.approx([-0.1, 0.5])
+    assert values["model_error_distinguishable"] is False
+    apart = _validation(simulation=10.4, required=0.8)  # E = 0.4 is more than U = 0.3
+    assert apart["verdict"] == "verified"
+    assert apart["values"]["model_error_distinguishable"] is True
 
 
 def test_a_model_error_that_may_exceed_the_requirement_is_not_verified() -> None:
-    found = _validation(required=0.3)
+    found = _validation(required=0.4)
     assert found["verdict"] == "not_verified"
-    assert "may reach 0.35" in found["reasons"][0]
+    assert "may reach 0.5 (|E| 0.2 + 2 x u_val 0.15)" in found["reasons"][0]
     assert _validation(u_num=-0.1)["verdict"] == "invalid"
 
 

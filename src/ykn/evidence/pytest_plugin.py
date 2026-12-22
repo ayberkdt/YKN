@@ -105,7 +105,8 @@ and the audit recomputes the verdict from them
     observe_lsq_grids([(h, value(h)) for h in hs], formal_order=2, error_bound=0.01)
     # validation against measurements (ASME V&V 20 comparison; area metric)
     observe_validation(simulation=s, measured=d, u_num=un, u_input=ui, u_measured=ud,
-                       required=0.5)
+                       required=0.5, independence="declared", confidence=0.95,
+                       error_distribution="normal")
     observe_area(model_samples, measurements, max_area=0.2)
     # any other study kind (ykn.evidence.reliability), its fields as keyword arguments
     observe_study("metamorphic", relation="rotating the frame rotates the orbit",
@@ -452,13 +453,21 @@ def observe_validation(
     required: float,
     independence: str | None = None,
     correlations: Mapping[str, float] | None = None,
+    confidence: float | None = None,
+    error_distribution: str | None = None,
+    degrees_of_freedom: Mapping[str, int] | None = None,
 ) -> None:
     """Report a simulation result, its measurement and the standard uncertainties.
 
     The root-sum-square validation uncertainty needs independent errors: pass
     ``independence="declared"`` when the study asserts that, or ``correlations`` (keys
-    ``"u_num,u_input"``, ``"u_num,u_measured"``, ``"u_input,u_measured"``); without either
-    the audit's verdict is ``conditional`` (ADR-0021, ``SE4016``).
+    ``"u_num,u_input"``, ``"u_num,u_measured"``, ``"u_input,u_measured"``; ADR-0021). It is
+    one standard deviation of the combined error: ``confidence``, such as 0.95, with
+    ``error_distribution`` (``"normal"``, ``"unimodal"`` or ``"any"``) says how often the
+    model error lies within ``required``. ``degrees_of_freedom``, such as
+    ``{"u_measured": 4}`` for five repeated measurements, widens the normal interval for
+    uncertainties estimated from few observations (ADR-0038). A study silent on independence
+    or on confidence is ``conditional`` (``SE4016``).
     """
     study: dict[str, Any] = {
         "kind": "validation",
@@ -473,6 +482,12 @@ def observe_validation(
         study["independence"] = independence
     if correlations is not None:
         study["correlations"] = dict(correlations)
+    if confidence is not None:
+        study["confidence"] = confidence
+    if error_distribution is not None:
+        study["error_distribution"] = error_distribution
+    if degrees_of_freedom is not None:
+        study["degrees_of_freedom"] = dict(degrees_of_freedom)
     _study(study)
 
 

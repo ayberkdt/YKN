@@ -32,7 +32,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
-from ykn.evidence.composition import scope_text
+from ykn.evidence.composition import scope_text, stated_level
 from ykn.evidence.coverage import scoped_assurance
 from ykn.evidence.doubts import UNSETTLED
 from ykn.evidence.scope import scenario_text
@@ -199,7 +199,9 @@ class _Case:
             text += f" for {held}"
         text += f", {record['effective_trust']}"
         if study is not None:
-            text += f", with a {study['kind']} study ({study['verdict']})"
+            level = stated_level(record)
+            at = "" if level is None else f" at confidence {level}"
+            text += f", with a {study['kind']} study ({study['verdict']}{at})"
         name = self.add("Solution", text, about=record["evidence_id"])
         self.link(shown, "supported_by", name)
         if study is not None and study["verdict"] == "conditional":

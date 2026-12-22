@@ -89,6 +89,8 @@ BASE = {
     "u_input": 0.3,
     "u_measured": 0.1,
     "required": 2.0,
+    "confidence": 0.95,
+    "error_distribution": "normal",
 }
 
 
@@ -97,7 +99,8 @@ def test_a_validation_without_independence_or_correlations_is_conditional() -> N
     found = check_study(BASE)
     assert found["verdict"] == "conditional"
     assert found["values"]["validation_uncertainty"] == pytest.approx(math.sqrt(0.19))
-    assert "independent" in found["reasons"][0]
+    (reason,) = found["reasons"]
+    assert "independent" in reason
     declared = check_study({**BASE, "independence": "declared"})
     assert declared["verdict"] == "verified"
     assert declared["values"]["validation_uncertainty"] == pytest.approx(math.sqrt(0.19))
@@ -157,8 +160,12 @@ def test_a_validation_set_needs_the_same_statement() -> None:
         for c in ("a", "b")
     ]
     study = {"kind": "validation_set", "points": points, "required": 1.0}
-    assert check_study(study)["verdict"] == "conditional"
-    assert check_study({**study, "independence": "declared"})["verdict"] == "verified"
+    level = {"confidence": 0.95, "error_distribution": "normal"}
+    assert len(check_study(study)["reasons"]) == 2  # silent on independence and on confidence
+    for part in (level, {"independence": "declared"}):
+        found = check_study({**study, **part})
+        assert (found["verdict"], len(found["reasons"])) == ("conditional", 1)
+    assert check_study({**study, **level, "independence": "declared"})["verdict"] == "verified"
 
 
 # --- precision -----------------------------------------------------------------------------

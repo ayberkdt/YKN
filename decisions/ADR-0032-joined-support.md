@@ -37,7 +37,7 @@ Yan iddianın iki koşulu burada hesapla karşılanır. Bölünmenin eksiksizli�
 
 4. **Rapor.** Hedefin bir kısmını tutan geçen kaydın `applicability` değeri `partial` olur. Kanıt satırındaki `supports`, desteğin o kayda dayanıp dayanmadığını söyler. İddia satırındaki `joined`, hangi parçanın hangi kayıtlara dayandığını listeler. Eksik parça `SE4003` tanısında yazılır.
 
-5. **Güven.** Parçalardaki çalışmalar bir güven düzeyi beyan ediyorsa `joined.confidence`, hepsinin birden doğru olma olasılığının alt sınırını verir: bir eksi şüphelerin toplamı. Sınır kayıtların bağımsızlığını varsaymaz. Çok sayıda parçada sıfıra iner; bu bir hüküm değil, okura bilgidir.
+5. **Ortak olasılık.** Parçalardaki çalışmalar bir aralığın ya da sınırın güvenilirlik düzeyini beyan ediyorsa `joined.confidence`, hepsinin birden doğru olma olasılığının alt sınırını verir: bir eksi şüphelerin toplamı. Sınır kayıtların bağımsızlığını varsaymaz. Çok sayıda parçada sıfıra iner; bu bir hüküm değil, okura bilgidir.
 
 6. **Dayanılan varsayımlar.** Bir varsayım tek bir parçayı düşürüyorsa iddiayı da düşürür. `rests_on` ve `SE4018` bunu hesaplar: bir parçanın tek kaydı sınanan kodla LAPACK paylaşıyorsa, öteki parçaların ayrı oracle'ı onu kurtarmaz.
 

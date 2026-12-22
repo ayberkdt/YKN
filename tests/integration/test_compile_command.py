@@ -162,6 +162,8 @@ ANSWERS: dict[str, dict[str, str]] = {
         "u_measured": "0.03",
         "required": "0.5",
         "independence": '"declared"',
+        "confidence": "0.95",
+        "error_distribution": '"normal"',
     },
 }
 

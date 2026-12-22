@@ -215,6 +215,7 @@ from ykn.evidence.coverage import (
     matrix_rows,
     plan,
     read_at,
+    statistical_level,
 )
 from ykn.evidence.monitoring import read_time
 from ykn.evidence.mutation import OPERATORS as MUTATION_OPERATORS
@@ -1714,6 +1715,11 @@ def _cmd_verification_coverage(args: argparse.Namespace) -> _Reply:
                 )
         for name in (claim.get("rests_on") or {}).get("unaccepted") or ():
             lines.append(f"  no record would show an error in {name} (shared with the oracle)")
+        if (held := statistical_level(claim, claim["scenarios"])) is not None:
+            lines.append(
+                f"  {held['records']} statistical record(s) cover it; all hold with probability "
+                f"at least {held['at_least']}"
+            )
         vv = claim["vv"]
         lines.append(
             f"  V&V level {vv['level']} ({vv['name']})"

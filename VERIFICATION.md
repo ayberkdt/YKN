@@ -799,12 +799,22 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Testteki denetleyici bu listeye daraltıldı. Değişiklikten önceki `case.py` dosyanın o günkü 16 testinden 9'unda kaldı; yenisi 17 testin hepsinden geçiyor. 60 rastgele günlüğün bütün vakaları dar kurala uyuyor.
 * Mutasyon: `case.py`'deki 85 değişiklikten 82'si yakalandı; kalan 3'ü satır genişliği, metin uzunluğu ve gösterilen yer sayısı sınırıdır.
 
+#### V-148 · Geçerlemede güvenilirlik düzeyi (ADR-0038) · `verified in scope`
+
+23 Aralık 2026, Linux x86-64, Python 3.13.
+
+* Genişletme katsayıları GUM'un Tablo G.1'deki altı ve Tablo G.2'den alınan sekiz satırdaki 48 değerine basılı haneleriyle eşit çıktı. SciPy ile sekiz serbestlik derecesi ve dört kuyruk olasılığında bağıl fark `1e-8`in altındaydı.
+* 4.000 rastgele tek tepeli dağılımın kuyrukları kesin hesaplandı; sekiz düzeyin hiçbirinde sınır aşılmadı. Sınırı tam tutturan dağılımlar iki eşitsizlik için de kuruldu: daha küçük bir katsayı yanlış olurdu.
+* Beş gözlemin ortalamasıyla 20.000 benzetilmiş karşılaştırmada aralık %95 düzeyinde beklenen sıklıkla tuttu; serbestlik derecesi yok sayıldığında aynı aralık %90'ın altında kaldı.
+* Eski kaynakla çalıştırılan aynı karşılaştırma `verified` aldı. Kovaryansını yarısı kadar bildiren süzgeç %95 düzeyindeki NEES testini üç koşuyla geçti ve eski kod bunun için ortak olasılığı 0,95 yazdı. Yeni kod ilkine `conditional` diyor, ikincisini toplama katmıyor.
+* Mutasyon: `expanded.py`'deki 80 değişiklikten 76'sı yakalandı, kalan 4'ü eşdeğerdir.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
 |---|---|
 | Güvence vakasının gsn2x ile çizilmesi (ADR-0030) | Çalıştırılmadı; yalnızca belgelenmiş kuralları testte yeniden yazıldı |
-| ADR-0022–ADR-0037'nin gerçek bir projede kullanımı | Denetim, plan ve kayıt Uncertis'in tam kaydında (V-135), `cover`, `falsify`, iskelet ve bileşim üç fonksiyonunda denendi (V-143). Sertifikalar, izleme, `goal` ve `diversity` gerçek bir projede kullanılmadı; bir projenin sahibi hiçbirini henüz kullanmadı |
+| ADR-0022–ADR-0038'in gerçek bir projede kullanımı | Denetim, plan ve kayıt Uncertis'in tam kaydında (V-135), `cover`, `falsify`, iskelet ve bileşim üç fonksiyonunda denendi (V-143). Sertifikalar, izleme, `goal`, `diversity` ve güvenilirlik düzeyi gerçek bir projede kullanılmadı; bir projenin sahibi hiçbirini henüz kullanmadı |
 | Kozmos, RPL ve Toporlogy'nin güncel durumu, Uncertis'in pilot dışı kapsamı | Uncertis için V-111 ve V-135 kapsamı incelendi |
 | İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |
 | V-02, V-03, V-06 kayıtlarının bibliyografik alanları | Sayfalar okunamadı |

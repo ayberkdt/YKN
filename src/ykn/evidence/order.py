@@ -43,13 +43,16 @@ here before it counts the record (ADR-0018). Three kinds of study:
 
 ``validation`` the ASME V&V 20 comparison (as restated in K. Dowding, SAND2016-5342C):
              ``E = S - D`` and, for independent errors, ``u_val = sqrt(u_num^2 +
-             u_input^2 + u_D^2)``; the model error lies in ``[E - u_val, E + u_val]``.
-             The standard leaves adequacy to the intended use, so the study declares
-             ``required`` (YKN's rule): verified when ``|E| + u_val <= required``. The
-             root-sum-square needs independent errors: the study states
-             ``independence: "declared"`` or ``correlations`` (JCGM 100:2008 eq. 16 with
-             the coefficients 1, 1, -1), and without either its verdict is
-             ``conditional`` (ADR-0021; :func:`ykn.evidence.studybase.validation_uncertainty`).
+             u_input^2 + u_D^2)``, one standard deviation of their combined error. The model
+             error lies in ``[E - U, E + U]`` with the stated ``confidence``, where ``U`` is
+             ``u_val`` times the coverage factor of the stated ``error_distribution``
+             (ADR-0038; :mod:`ykn.evidence.expanded`). The standard leaves adequacy to the
+             intended use, so the study declares ``required`` (YKN's rule): verified when
+             ``|E| + U <= required``. The root-sum-square needs independent errors: the
+             study states ``independence: "declared"`` or ``correlations`` (JCGM 100:2008
+             eq. 16 with the coefficients 1, 1, -1; ADR-0021;
+             :func:`ykn.evidence.studybase.validation_uncertainty`). A study silent on
+             either point is ``conditional``.
 
 ``area``     the area validation metric of Ferson, Oberkampf and Ginzburg (REC 2008,
              section 2): ``d = integral |F(x) - S_n(x)| dx`` between the empirical
@@ -84,6 +87,7 @@ from decimal import Decimal
 from typing import Any, Final
 
 from ykn.evidence import reliability
+from ykn.evidence.expanded import expand
 from ykn.evidence.records import ranged_dimensions
 from ykn.evidence.scope import contains
 from ykn.evidence.studybase import ASSUMPTIONS as _ASSUMPTIONS
@@ -453,22 +457,25 @@ def _judge_validation(study: Mapping[str, Any]) -> tuple[list[str], dict[str, An
             "u_num, u_input and u_measured are all zero: a comparison with no stated "
             "uncertainty cannot be judged"
         )
-    reach = abs(comparison) + uncertainty
+    expanded, unstated, level = expand(study, parts, uncertainty)
+    reach = abs(comparison) + expanded
     reasons = []
     if reach > required:
+        factor = float(level["coverage_factor"])
         reasons.append(
-            f"the model error may reach {reach:.4g} (|E| {abs(comparison):.4g} + u_val "
-            f"{uncertainty:.4g}), more than the required {required:g}"
+            f"the model error may reach {reach:.4g} (|E| {abs(comparison):.4g} + {factor:.4g} x "
+            f"u_val {uncertainty:.4g}), more than the required {required:g}"
         )
     values = {
         "comparison_error": comparison,
         "validation_uncertainty": uncertainty,
-        "model_error_interval": [comparison - uncertainty, comparison + uncertainty],
-        "model_error_distinguishable": abs(comparison) > uncertainty,
+        "model_error_interval": [comparison - expanded, comparison + expanded],
+        "model_error_distinguishable": abs(comparison) > expanded,
         "required": required,
         **parts,
         **design,
-        _ASSUMPTIONS: assumptions,
+        **level,
+        _ASSUMPTIONS: [*assumptions, *unstated],
     }
     return reasons, values
 

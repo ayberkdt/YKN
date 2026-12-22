@@ -87,6 +87,8 @@ _STUDIES: Final[Mapping[str, tuple[str, Sequence[str]]]] = {
             "        u_measured=...,",
             "        required=...,  # the largest error the intended use allows",
             '        independence=...,  # "declared" when the three errors are independent',
+            "        confidence=...,  # that the model error is within required, such as 0.95",
+            '        error_distribution=...,  # of the three together: "normal", "unimodal", "any"',
             "    )",
         ],
     ),

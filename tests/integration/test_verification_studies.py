@@ -13,9 +13,10 @@ from typing import Any
 import pytest
 
 from ykn._core.config import load_config
+from ykn.cli import ExitCode, main
 from ykn.evidence.attestation import ENV_KEY, ENV_KEY_ID
 from ykn.evidence.audit import run_audit
-from ykn.evidence.coverage import coverage, plan
+from ykn.evidence.coverage import assertion, coverage, plan
 from ykn.evidence.store import EvidenceLog, derive_states
 from ykn.evidence.worktree import WorkTreeState
 
@@ -153,14 +154,32 @@ def test_validation():
     # the "measurement" is the exact value with a stated uncertainty
     observe_validation(simulation=midpoint(math.exp, 0.0, 1.0, 64), measured=math.e - 1.0,
                        u_num=1e-5, u_input=0.0, u_measured=1e-4, required=1e-3,
-                       independence="declared")
+                       independence="declared", confidence=0.95, error_distribution="normal")
 """,
     "undeclared_validation": """
 @pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
 def test_undeclared_validation():
     # the same comparison, silent on whether its errors are independent (ADR-0021)
     observe_validation(simulation=midpoint(math.exp, 0.0, 1.0, 64), measured=math.e - 1.0,
-                       u_num=1e-5, u_input=0.0, u_measured=1e-4, required=1e-3)
+                       u_num=1e-5, u_input=0.0, u_measured=1e-4, required=1e-3,
+                       confidence=0.95, error_distribution="normal")
+""",
+    "unqualified_validation": """
+@pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
+def test_unqualified_validation():
+    # the same comparison, silent on how often the model error may lie beyond u_val (ADR-0038)
+    observe_validation(simulation=midpoint(math.exp, 0.0, 1.0, 64), measured=math.e - 1.0,
+                       u_num=1e-5, u_input=0.0, u_measured=1e-4, required=1e-3,
+                       independence="declared")
+""",
+    "repeated_validation": """
+@pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
+def test_repeated_validation():
+    # the uncertainty of the measurement comes from three repetitions
+    observe_validation(simulation=midpoint(math.exp, 0.0, 1.0, 64), measured=math.e - 1.0,
+                       u_num=0.0, u_input=0.0, u_measured=1e-4, required=1e-3,
+                       independence="declared", confidence=0.95, error_distribution="normal",
+                       degrees_of_freedom={"u_measured": 2})
 """,
     "area": """
 @pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
@@ -390,7 +409,9 @@ def test_wrong_kind():
     result.stdout.fnmatch_lines(["*order study in a test tagged code_test*"])
 
 
-def test_a_measured_comparison_reaches_validated(make: Any) -> None:
+def test_a_measured_comparison_reaches_validated(
+    make: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
     root = make("point", "order", "lsq_grids", "validation")
     claim, codes = _claim(root)
     assert codes == {}
@@ -402,6 +423,26 @@ def test_a_measured_comparison_reaches_validated(make: Any) -> None:
     assert rows["convergence_study:lsq_grid"]["study"]["values"]["error_bound"] == "0.0001"
     (row,) = coverage([claim])["claims"]
     assert (row["vv"]["level"], row["vv"]["name"], row["vv"]["next"]) == (4, "validated", None)
+    # what may be said about the claim says how sure its measurement makes it (ADR-0038)
+    measured = rows["experimental_validation:validation"]["evidence_id"]
+    assert row["levels"] == {measured: "0.95"}
+    answer = assertion(row, {})
+    assert (answer["may_assert"], answer["confidence"]) == (
+        True,
+        {"records": 1, "at_least": "0.95"},
+    )
+    assert answer["say"].endswith(
+        " It rests on 1 statistical record(s), which all hold with probability at least 0.95."
+    )
+    capsys.readouterr()
+    assert main(["verification", "coverage"]) == ExitCode.OK
+    shown = "  1 statistical record(s) cover it; all hold with probability at least 0.95\n"
+    assert shown in capsys.readouterr().out
+    assert main(["verification", "case"]) == ExitCode.OK
+    argued = capsys.readouterr().out.replace("\\", "")
+    assert f"Record {measured}: passing experimental_validation" in argued
+    assert "with a validation study (verified at confidence 0.95)" in argued
+    assert "with a lsq_grid study (verified)" in argued
     root = make("point", "order", "grids", "area")
     claim, codes = _claim(root)
     assert codes == {}
@@ -409,13 +450,33 @@ def test_a_measured_comparison_reaches_validated(make: Any) -> None:
     assert row["vv"]["level"] == 4
 
 
-def test_a_validation_silent_on_independence_is_conditional(make: Any) -> None:
-    # ADR-0021: the root-sum-square u_val needs independent errors; before, this was verified
-    root = make("point", "order", "lsq_grids", "undeclared_validation")
+def test_the_degrees_of_freedom_reach_the_audit(make: Any) -> None:
+    claim, codes = _claim(make("point", "repeated_validation"))
+    assert codes == {}
+    study = _rows(claim)["experimental_validation:validation"]["study"]
+    assert study["verdict"] == "verified"
+    assert study["values"]["degrees_of_freedom"] == {"u_measured": 2}
+    assert study["values"]["effective_degrees_of_freedom"] == 2
+    # Student's factor for two degrees of freedom, not the 1.96 of a known u (GUM Table G.2)
+    assert float(study["values"]["coverage_factor"]) == pytest.approx(4.30, abs=0.005)
+
+
+@pytest.mark.parametrize(
+    ("test", "silent_on"),
+    [("undeclared_validation", "independent"), ("unqualified_validation", "level of confidence")],
+)
+def test_a_validation_silent_on_an_assumption_is_conditional(
+    make: Any, test: str, silent_on: str
+) -> None:
+    # ADR-0021: the root-sum-square u_val needs independent errors. ADR-0038: u_val is one
+    # standard deviation. Before, both were verified
+    root = make("point", "order", "lsq_grids", test)
     claim, codes = _claim(root, "development")
     assert codes == {"SE4016": "warning"}
     record = _rows(claim)["experimental_validation:validation"]
     assert record["study"]["verdict"] == "conditional"
+    (reason,) = record["study"]["reasons"]
+    assert silent_on in reason
     assert record["counted"] is True  # development: it counts towards support only
     (row,) = coverage([claim])["claims"]
     assert row["vv"]["level"] == 3  # the validated rung needs a verified study

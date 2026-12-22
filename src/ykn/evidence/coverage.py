@@ -88,6 +88,7 @@ import json
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Final
 
+from ykn.evidence.composition import all_hold, stated_level
 from ykn.evidence.records import TESTED_KINDS
 from ykn.evidence.regions import meets, parts, refutes, union_coverage
 from ykn.evidence.scope import contains, range_of
@@ -115,6 +116,7 @@ __all__ = [
     "read_at",
     "scenarios",
     "scoped_assurance",
+    "statistical_level",
     "vv_level",
 ]
 
@@ -992,6 +994,12 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
         "joined": claim.get("joined"),
         "region_free": region_free,
         "considered": len(regional),
+        # with what probability the records that rest on statistics hold (ADR-0038)
+        "levels": {
+            str(e.get("evidence_id")): level
+            for e in regional
+            if e.get("outcome") == "pass" and (level := stated_level(e)) is not None
+        },
         "searches": _searches(
             e
             for e in claim.get("evidence", ())
@@ -1527,6 +1535,15 @@ def _failed_elsewhere(inside: Sequence[Mapping[str, Any]], request: Mapping[str,
     return out
 
 
+def statistical_level(
+    row: Mapping[str, Any], over: Iterable[Mapping[str, Any]]
+) -> dict[str, Any] | None:
+    """How likely it is at least that every statistical record that covers ``over`` holds."""
+    levels = row.get("levels") or {}
+    behind = sorted({name for scenario in over for name in scenario.get("by", ())})
+    return all_hold(levels.get(name) for name in behind)
+
+
 def assertion(
     row: Mapping[str, Any], at: Mapping[str, Any], require: Sequence[str] = ()
 ) -> dict[str, Any]:
@@ -1552,7 +1569,8 @@ def assertion(
     (ADR-0021: unknown, partial, stale or disputed never opens a release assertion).
     Raises :class:`ValueError` for a dimension that does not exist.
 
-    ``say`` is a sentence that states no more than the verdict allows.
+    ``say`` is a sentence that states no more than the verdict allows. When the records behind
+    it hold with a stated probability only, the sentence says so (``confidence``).
     """
     unknown_names = sorted(set(require) - set(ASSURANCE_DIMENSIONS))
     if unknown_names:
@@ -1659,6 +1677,8 @@ def assertion(
             verdict = "not_established"
             reasons.extend(f"required assurance: {p}" for p in lacking)
     forms = sorted({f for s in inside for f in s.get("forms", [])})
+    may_assert = verdict in ("established", "established_here")
+    level = statistical_level(row, inside) if may_assert else None
     say = {
         "established": f"{claim_id} is supported at {where} ({', '.join(forms)}).",
         "established_here": (
@@ -1671,11 +1691,17 @@ def assertion(
             f"{claim_id} says nothing about {where}: it lies outside the claim's target scope."
         ),
     }[verdict]
+    if level is not None:
+        say += (
+            f" It rests on {level['records']} statistical record(s), which all hold with "
+            f"probability at least {level['at_least']}."
+        )
     return {
         "claim_id": claim_id,
         "at": dict(at),
         "verdict": verdict,
-        "may_assert": verdict in ("established", "established_here"),
+        "may_assert": may_assert,
+        "confidence": level,
         "support": support,
         "scenarios": len(inside),
         "statuses": {k: statuses.count(k) for k in STATUSES if statuses.count(k)},
