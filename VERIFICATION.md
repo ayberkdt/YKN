@@ -645,7 +645,9 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * `meets`, `refutes` ve `union_coverage`, sürüm aralıkları ile birimli aralıklarda da ayrı yazılmış bir üyelik tanımıyla karşılaştırıldı (alan başına 500 rastgele durum).
 * `falsify` girdi dizisi sabit değerlerle ve bir özetle donduruldu; 3.11, 3.13 ve 3.15 aynı özeti verdi.
 * Tam takım beş sürümde çıkış 0 verdi: 3.11'de 3113 geçti, 35 atlandı; 3.12, 3.13, 3.14 ve 3.15'te 3126 geçti, 22 atlandı.
-* CI'ın öteki işleri yerelde çıkış 0 verdi: z3 5.5.0 ile 84 test; Rust 1.97.0 ile `cargo fmt`, `cargo clippy` ve 29 test; yerel wheel ile `native/tests` (64 geçti, 1 atlandı); `python -m build` ve `tools/check_install.py`. RO-Crate doğrulayıcısı `w3id.org` adresine erişilemediği için, Lean adımı araç zinciri kurulu olmadığı için yerelde koşmadı.
+* CI'ın öteki işleri yerelde çıkış 0 verdi: z3 5.5.0 ile 84 test; Rust 1.97.0 ile `cargo fmt`, `cargo clippy` ve 29 test; yerel wheel ile `native/tests` (64 geçti, 1 atlandı); `python -m build` ve `tools/check_install.py`. RO-Crate doğrulayıcısı `w3id.org` adresine erişilemediği için, Lean adımı araç zinciri kurulu olmadığı için yerelde koşmadı; ikisi de aşağıdaki CI koşusunda geçti.
+* GitHub Actions, cbc29d8, [51142835327](https://github.com/ayberkdt/YKN/actions/runs/51142835327): 15 işin 15'i başarılı. Linux 3.11–3.15, Windows ve macOS 3.11 ile 3.15, üç platformda Rust, Linux'ta Lean, z3, paket ve RO-Crate. Bir önceki koşuda (4c80cfb, 51140730033) Linux 3.12 işi kaldı: bir `falsify` testi iki koşunun aynı saniyeye düşmesine dayanıyordu. Test düzeltildi; takım, kayıt saatini her çağrıda ilerleten ve donduran iki kipte koşuldu ve saate bağlı başka test bulunmadı.
+* numpy 2.5.5, scipy 1.18.1 ve z3 5.5.0 kurulu temiz bir ortamda takımın 13 testi kaldı; b19c44a'da da aynı 13'ü kalıyor (`cannot load module more than once per process`). `pytester`, iç koşunun ilk kez yüklediği modülü bellekten düşürüyor ve C uzantısı ikinci kez yüklenemiyor. `tests/conftest.py` bu kütüphaneleri artık önceden yüklüyor: 3143 geçti, 5 atlandı, çıkış 0.
 
 ## Doğrulanmayanlar
 
@@ -656,12 +658,10 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 | Kozmos, RPL ve Toporlogy'nin güncel durumu, Uncertis'in pilot dışı kapsamı | Uncertis için yalnız V-111 kapsamı incelendi |
 | İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |
 | V-02, V-03, V-06 kayıtlarının bibliyografik alanları | Sayfalar okunamadı |
-| Güncel CI matrisi ve paket işi | V-109 yerel Windows koşusudur. GitHub Actions üzerindeki yeni iş akışı bu çalışma sırasında çalıştırılmadı |
+| numpy ve scipy ile karşılaştırma testlerinin CI'da koşması | 14 test bu kütüphaneler olmadan atlanıyor ve hiçbir CI işi onları kurmuyor. Yerelde geçtiler (V-128). CI'a iş eklemek inceleme ister ([SSS-REL-001](standards/04_release_security.md)) |
 | [Şablondaki](templates/01_bootstrap.md) CI iş akışı | Çalıştırılmadı. Bu deponun CI'ı `checkout@v7` ve `setup-python@v7` etiketlerini 3.11–3.13 ile kullandı; şablonun 3.14–3.15 hücreleri, `upload-artifact@v7` ve derleme işi denenmedi |
 | `CITATION.cff` | YAML olarak ayrıştı; CFF şemasına karşı doğrulanmadı |
 | README rozetleri ve GitHub görünümü | Depo gönderildi; sayfa tarayıcıda açılıp bakılmadı |
-| Python 3.14 ve 3.15 ile uyum | Koşulmadı. Prototip testleri CI'da 3.11, 3.12 ve 3.13 ile geçti; `mypy`, `ruff` ve şablon derlemesi yalnızca 3.12.1'de koştu |
-| macOS'ta aynı özet | Koşulmadı. Testler Windows ve Ubuntu'da geçti |
 | Bellek katmanının faydası | Ölçülmedi. Not çekirdeği, M1 komutları, M2 dizini ile araması ve M3 bağlam paketi yalnızca yedi notluk yapay örnekle ve test verisiyle sınandı; gerçek notla M0 ölçümü yapılmadı |
 | `memory/04_deferred.md` içindeki süre ölçümleri | Özgün paketin referans koduyla tek makinede tek koşu; yinelenmedi, 6 saniyelik aykırı değerin nedeni araştırılmadı |
 | Kùzu deposunun arşiv durumu | Bir alt ajanın getirdiği sayfadan; sayfa doğrudan görülmedi |

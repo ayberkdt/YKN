@@ -1,5 +1,7 @@
 """Shared platform checks for filesystem tests."""
 
+import contextlib
+import importlib
 import os
 import platform
 import sys
@@ -7,6 +9,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+# A C extension cannot be loaded twice in one process, and pytester forgets the modules that an
+# inner run was the first to import. The optional ones are loaded here, before any such run.
+for _name in ("numpy", "scipy.stats"):
+    with contextlib.suppress(ImportError):
+        importlib.import_module(_name)
 
 
 @pytest.fixture(autouse=True)
