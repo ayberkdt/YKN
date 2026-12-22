@@ -35,6 +35,7 @@ def _record(identity: str = "EV-1", **fields: Any) -> dict[str, Any]:
         "effective_trust": "self_declared",
         "study": None,
         "test": f"tests/test_double.py::test_{identity}",
+        "skip_reason": None,
         **fields,
     }
     if row["excluded_by"] is not None:
@@ -124,13 +125,35 @@ def test_the_values_of_a_test_never_mend_a_range() -> None:
 
 
 def test_a_skipped_test_is_run_before_a_new_one_is_written() -> None:
-    (step,) = _steps(_record(outcome="not_run"))
+    (step,) = _steps(_record(outcome="not_run", skip_reason="needs a compiler"))
     assert step == {
         "claim_id": CLAIM,
         "action": "run_skipped",
+        "tests": ["tests/test_double.py::test_EV-1"],
+        "why": ["needs a compiler"],
         "evidence": ["EV-1"],
         "scenarios": [{"n": {"points": [1]}}, {"n": {"points": [2]}}],
     }
+
+
+def test_a_test_that_a_run_left_out_is_run_before_a_new_one_is_written() -> None:
+    """It has no record: only the manifest of the run names it (ADR-0037)."""
+    absent = {"test": "tests/test_a.py::test_x", "kind": "code_test"}
+    out = [{**absent, "outcome": "deselected", "reason": None}]
+    (step,) = _steps(left_out=out)
+    assert (step["action"], step["evidence"]) == ("run_skipped", [])
+    assert (step["tests"], step["why"]) == (["tests/test_a.py::test_x"], ["deselected"])
+    # another kind than the one that is missing does not help
+    (step,) = _steps(left_out=[{**out[0], "kind": "benchmark"}])
+    assert step["action"] == "new_evidence"
+    # a test with a record is told once
+    idle = _record(outcome="not_run", skip_reason="slow")
+    (step,) = _steps(idle, left_out=[{**out[0], "test": idle["test"]}])
+    assert (step["evidence"], step["why"]) == (["EV-1"], ["slow"])
+    claim = _claim(left_out=out)
+    source, count = compile_tests(coverage([claim]), [claim], {})
+    assert count == 0
+    assert "python -m pytest tests/test_a.py::test_x --ykn-evidence" in source
 
 
 def test_who_recorded_a_skip_does_not_matter_but_a_withdrawal_does() -> None:
@@ -172,8 +195,9 @@ def test_the_gaps_name_what_is_there_already() -> None:
         [{"evidence_id": "EV-1", "kind": "code_test", "reason": "study"}]
     ] * 2
     rows = gaps(coverage([_claim(_record(outcome="not_run"))]))
+    test = "tests/test_double.py::test_EV-1"
     assert [r["skipped"] for r in rows if "skipped" in r] == [
-        [{"evidence_id": "EV-1", "kind": "code_test"}]
+        [{"evidence_id": "EV-1", "kind": "code_test", "test": test, "reason": None}]
     ] * 2
 
 
@@ -187,7 +211,7 @@ def test_a_module_of_skeletons_says_what_to_mend_and_writes_no_test() -> None:
     claim = _claim(_record(outcome="not_run"))
     source, count = compile_tests(coverage([claim]), [claim], {})
     assert count == 0
-    assert "These tests were skipped. Run them where what they need is installed:" in source
+    assert "These tests did not run. Run them where what they need is installed:" in source
 
 
 def test_every_step_has_its_place_in_the_order() -> None:

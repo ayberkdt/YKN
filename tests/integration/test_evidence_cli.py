@@ -183,7 +183,7 @@ def test_a_checkpoint_and_its_head(project: Path, capsys: pytest.CaptureFixture[
     (head,) = doc["heads"]
     assert main(["evidence", "checkpoint"]) == ExitCode.OK
     out = capsys.readouterr().out
-    assert "0 event(s) added; 1 checkpoint(s) in the log" in out
+    assert "0 event(s) added; 1 checkpoint(s) and 0 run manifest(s) in the log" in out
     assert f"head {head}" in out
 
     code, doc = run_json(capsys, "--expect-head", head)

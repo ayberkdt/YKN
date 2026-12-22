@@ -863,6 +863,37 @@ def _uncounted(claim: Mapping[str, Any], scenario: Mapping[str, Any]) -> list[di
     ]
 
 
+def _skipped(claim: Mapping[str, Any], scenario: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The tests that are there for ``scenario`` and did not run."""
+    records = claim.get("evidence", ())
+    found = [
+        {
+            "evidence_id": str(e.get("evidence_id")),
+            "kind": str(e.get("kind")),
+            "test": e.get("test"),
+            "reason": e.get("skip_reason"),
+        }
+        for e in records
+        if e.get("outcome") == "not_run"
+        and e.get("applicability") != "stale"
+        # who recorded a skip is no matter: it has to run either way
+        and (e.get("counted") or e.get("excluded_by") in MENDS)
+        and _would_hold(e, scenario)
+    ]
+    # a test that a run left out has no record, so where it would hold is not known (ADR-0037)
+    recorded = {e.get("test") for e in records}
+    return found + [
+        {
+            "evidence_id": None,
+            "kind": t["kind"],
+            "test": t["test"],
+            "reason": t["reason"] or t["outcome"],
+        }
+        for t in claim.get("left_out", ())
+        if t["test"] not in recorded
+    ]
+
+
 def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
     """The coverage of one audit claim row (``evidence audit``'s ``claims`` entry)."""
     target = claim.get("scope") or {}
@@ -928,15 +959,7 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
                 # passing records that would apply here and do not count, and tests that were
                 # skipped: mending or running those comes before new evidence (ADR-0036)
                 "uncounted": _uncounted(claim, scenario),
-                "skipped": [
-                    {"evidence_id": str(e.get("evidence_id")), "kind": str(e.get("kind"))}
-                    for e in claim.get("evidence", ())
-                    if e.get("outcome") == "not_run"
-                    and e.get("applicability") != "stale"
-                    # who recorded a skip is no matter: it has to run either way
-                    and (e.get("counted") or e.get("excluded_by") in MENDS)
-                    and _would_hold(e, scenario)
-                ],
+                "skipped": _skipped(claim, scenario),
                 # whether the records in "by" cover it only between them, and what is left of a
                 # range that they cover in part (ADR-0032)
                 "joined": joined,
@@ -1186,8 +1209,8 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         a passing record of a missing kind holds these scenarios and does not count, for a
         ``reason`` that can be mended (:data:`MENDS`, ADR-0036): a new test would not help.
     ``run_skipped``
-        the test of a missing kind exists and was skipped: run it where what it needs is
-        installed.
+        the test of a missing kind exists and was skipped or left out of the run (``tests``,
+        ``why``): run it where what it needs is installed.
     ``state_scope``
         records may cover these scenarios but do not state every dimension:
         re-record them with the dimension written down (no new run if the
@@ -1242,7 +1265,7 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         reviews: set[str] = set()
         refresh: dict[str, list[dict[str, Any]]] = {}
         mend: dict[str, dict[str, list[dict[str, Any]]]] = {}
-        skipped: dict[str, list[dict[str, Any]]] = {}
+        idle_tests: dict[tuple[str, ...], list[dict[str, Any]]] = {}
         for r in rows:
             if r["status"] in ("failed", "unknown") or not r["missing"]:
                 continue
@@ -1257,7 +1280,8 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
                     ids = mend.setdefault(e["reason"], {})
                     ids.setdefault(e["evidence_id"], []).append(r["scenario"])
                 for e in [] if stale or broken else idle:
-                    skipped.setdefault(e["evidence_id"], []).append(r["scenario"])
+                    named = tuple(str(e[k] or "") for k in ("evidence_id", "test", "reason"))
+                    idle_tests.setdefault(named, []).append(r["scenario"])
                 if not (stale or broken or idle):
                     first.append(kind)
             regional = tuple(k for k in first if k in FORM_OF_KIND)
@@ -1291,7 +1315,14 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
                 for why in MENDS
                 if why in mend
             ),
-            ({"action": "run_skipped"}, skipped),
+            (
+                {
+                    "action": "run_skipped",
+                    "tests": sorted({test for _, test, _ in idle_tests if test}),
+                    "why": sorted({why for _, _, why in idle_tests if why}),
+                },
+                {name: scenes for (name, _, _), scenes in idle_tests.items()},
+            ),
         ]
         for what, found in again:
             if found:
@@ -1300,7 +1331,7 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
                     {
                         "claim_id": cid,
                         **what,
-                        "evidence": sorted(found),
+                        "evidence": sorted(name for name in found if name),
                         "scenarios": [s for i, s in enumerate(listed) if s not in listed[:i]],
                     }
                 )

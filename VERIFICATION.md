@@ -721,6 +721,19 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 
 `development` raporunun JSON'u, eklenen `excluded_by` alanı dışında öncekiyle aynı. Bellek 340–370 MB, değişmedi. Süreler tek makinede birer koşudur.
 
+#### V-137 · Koşu bildirimi (ADR-0037) · `verified in scope`
+
+23 Aralık 2026, Linux x86-64, Python 3.13. Aynı dört durum fb98879 ve bu değişiklikle, `release` altında, tasdikli gerçek pytest koşularıyla çalıştırıldı:
+
+| Durum | fb98879 | Şimdi |
+|---|---|---|
+| Kalan test `-k` ile dışarıda | çıkış 0, `supported`, tanı yok | çıkış 1, `SE4024` |
+| Kalan testin dosyası toplanamıyor | çıkış 0, `supported`, tanı yok | çıkış 1, `SE4024` |
+| Koşu `-x` ile iki işaretli testin arasında duruyor | çıkış 0, `supported`, tanı yok | çıkış 1, `SE4024` |
+| Kalan kayıt ham dosyasıyla birlikte silinmiş | çıkış 0, `supported`, tanı yok | çıkış 1, `review_required`, `SE4019` |
+
+`tests/integration/test_run_manifests.py` bunlara bölünmüş takımı, silinen testi, değiştirilen bildirimi, kontrol noktasını ve tasdiki ekler. `pytest-xdist` ile elle bir deneme yapıldı (iki işçi, 13 test): `-m "not slow"` koşusundan sonra dışarıda kalan test `SE4024` aldı, bütün takım koşunca tanı kalktı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

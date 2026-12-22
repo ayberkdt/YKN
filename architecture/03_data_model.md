@@ -145,11 +145,12 @@ stateDiagram-v2
 | `SE4016` | Geçen kaydın çalışma hükmü `conditional`: sayıların gösteremediği bir varsayım (hataların bağımsızlığı, NEES örneklerinin bağımsız koşulardan gelmesi) beyan edilmemiş; `release` altında kayıt sayılmaz ([ADR-0021](../decisions/ADR-0021-scoped-assurance.md)) |
 | `SE4017` | Geçen `independent_numerical_test` kaydı bağımsızlığını beyan etmiyor: oracle yok ya da oracle'ın sınanan kodla ne paylaştığı yazılmamış; `release` altında kayıt sayılmaz ([ADR-0023](../decisions/ADR-0023-common-causes.md)) |
 | `SE4018` | İddianın desteği, sınanan kod ile oracle'ın paylaştığı tek bir bağımlılığa dayanıyor: oradaki bir hatayı sayılan hiçbir kayıt göstermezdi ([ADR-0023](../decisions/ADR-0023-common-causes.md)) |
-| `SE4019` | Kanıt günlüğünde, bir kontrol noktasının listelediği ya da okurun beklediği bir şey artık yok: bir olay ya da kontrol noktası silinmiş veya değiştirilmiş; bulgu varken hiçbir iddia `supported` olmaz ([ADR-0028](../decisions/ADR-0028-log-checkpoints.md)) |
+| `SE4019` | Kanıt günlüğünde, bir kontrol noktasının ya da koşu bildiriminin listelediği ya da okurun beklediği bir şey artık yok: silinmiş veya değiştirilmiş; bulgu varken hiçbir iddia `supported` olmaz ([ADR-0028](../decisions/ADR-0028-log-checkpoints.md), [ADR-0037](../decisions/ADR-0037-run-manifest.md)) |
 | `SE4020` | Başarısız bir koşunun dosyası var, onu adlandıran kayıt yok; koşu başarısız kayıt sayılır ([ADR-0028](../decisions/ADR-0028-log-checkpoints.md)) |
 | `SE4021` | Bir bileşim belgesi tutmuyor: bileşen iddiasının gösterildiği yerin dışında kullanılmış, bütünün sınırı garantilerden çıkmıyor, bir garanti sağlanamıyor ya da bir bileşen iddiası `supported` değil ([ADR-0029](../decisions/ADR-0029-composition.md)) |
 | `SE4022` | Bir iddia ya da bileşim hakkında kayıtlı bir şüphe açık, ya da onu yanıtlayan kanıt artık sayılmadığı için yeniden açık; iddia `supported` olmaz ([ADR-0030](../decisions/ADR-0030-assurance-case.md)) |
 | `SE4023` | Geçen `independent_numerical_test` kaydı bir aralık beyan ediyor. Test yalnızca koştuğu değerleri kapsar ve hangilerini koştuğu yazılmamıştır; kayıt iki politikada da sayılmaz ([ADR-0033](../decisions/ADR-0033-tested-ranges.md)) |
+| `SE4024` | Desteklenen bir iddiaya işaretli bir test bugünkü kodda hüküm vermemiş (atlanmış, dışarıda bırakılmış ya da koşu ondan önce bitmiş) veya bir test dosyası toplanamamış; destek durumu değişmez ([ADR-0037](../decisions/ADR-0037-run-manifest.md)) |
 | `SE5001` | İz eksik; soy kümesi alt sınır değil üst sınır olarak raporlandı |
 | `SE5002` | Değer tutamacı başka bir oturuma ait |
 | `SE6001` | Sertifika aritmetiği ya da yapısı geçersiz |

@@ -1439,12 +1439,13 @@ def _cmd_verification_plan(args: argparse.Namespace) -> _Reply:
         if "evidence" in step:
             where = "; ".join(_scenario_text(s) for s in step["scenarios"][:3])
             more = len(step["scenarios"]) - 3
-            lines.append(f"     {', '.join(step['evidence'])}")
+            lines.append(f"     {', '.join(step.get('tests') or step['evidence'])}")
             lines.append(f"     at {where}" + (f" and {more} more" if more > 0 else ""))
             if step["action"] == "mend_record":
                 lines.append(f"     it passed and does not count: {step['hint']}")
             elif step["action"] == "run_skipped":
-                lines.append("     its test was skipped: run it where what it needs is installed")
+                said = f" ({'; '.join(step['why'][:3])})" if step["why"] else ""
+                lines.append(f"     it did not run{said}: run it where what it needs is installed")
         elif step["action"] == "new_evidence":
             lines.append(f"     {' + '.join(step['kinds'])} ({step['scenarios']} scenario(s))")
             lines.append(f"     over {_scenario_text(step['scope'])}")
@@ -1765,7 +1766,8 @@ def _cmd_verification_gaps(args: argparse.Namespace) -> _Reply:
         if reasons := sorted({e["reason"] for e in row.get("uncounted", ())}):
             lines.append(f"    a passing record does not count here: {', '.join(reasons)}")
         elif row.get("skipped"):
-            lines.append("    its test was skipped")
+            why = sorted({e["reason"] for e in row["skipped"] if e["reason"]})
+            lines.append("    its test did not run" + (f": {'; '.join(why[:3])}" if why else ""))
         if left := [region_text(region) for region in row.get("open_regions", ())]:
             lines.append(f"    of which this is open: {'; '.join(left[:3])}")
     if len(rows) > _DIFF_LINES * 5:
@@ -1881,6 +1883,7 @@ def _cmd_evidence_checkpoint(args: argparse.Namespace) -> _Reply:
         "command": "evidence checkpoint",
         "events": len(events),
         "events_added": added,
+        "runs": len(check.runs),
         "checkpoints": check.checkpoints,
         "heads": list(check.heads),
         "diagnostics": [d.as_dict() for d in problems],
@@ -1891,7 +1894,10 @@ def _cmd_evidence_checkpoint(args: argparse.Namespace) -> _Reply:
     elif not check.heads:
         lines.append("the evidence log is empty: there is nothing to list")
     else:
-        lines.append(f"{added} event(s) added; {check.checkpoints} checkpoint(s) in the log")
+        lines.append(
+            f"{added} event(s) added; {check.checkpoints} checkpoint(s) and {len(check.runs)} run "
+            "manifest(s) in the log"
+        )
         lines.extend(f"head {head}" for head in check.heads)
         lines.append(
             "keep the head outside the evidence directory (a paper, a release, a CI variable) and "

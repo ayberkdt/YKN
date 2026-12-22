@@ -93,10 +93,14 @@ def key_from_environ(environ: Mapping[str, str]) -> tuple[AttestationKey | None,
     return AttestationKey(secret, key_id), None
 
 
-def message(record: Mapping[str, Any], key_id: str | None) -> bytes:
-    """The authenticated bytes for ``record`` under the key named ``key_id`` (module notes)."""
+def message(record: Mapping[str, Any], key_id: str | None, domain: bytes = DOMAIN) -> bytes:
+    """The authenticated bytes for ``record`` under the key named ``key_id`` (module notes).
+
+    Another kind of document names its own ``domain``, so that no code of one kind verifies as
+    one of the other.
+    """
     body = {k: v for k, v in record.items() if k not in ("evidence_id", "attestation")}
-    return DOMAIN + canonical_bytes(
+    return domain + canonical_bytes(
         {
             "scheme": SCHEME,
             "key_id": key_id,
@@ -106,16 +110,22 @@ def message(record: Mapping[str, Any], key_id: str | None) -> bytes:
     )
 
 
-def _mac(secret: bytes, record: Mapping[str, Any], key_id: str | None) -> str:
-    return "sha256:" + hmac.new(secret, message(record, key_id), hashlib.sha256).hexdigest()
+def _mac(secret: bytes, record: Mapping[str, Any], key_id: str | None, domain: bytes) -> str:
+    signed = message(record, key_id, domain)
+    return "sha256:" + hmac.new(secret, signed, hashlib.sha256).hexdigest()
 
 
-def sign(record: Mapping[str, Any], key: AttestationKey) -> dict[str, Any]:
+def sign(
+    record: Mapping[str, Any], key: AttestationKey, *, domain: bytes = DOMAIN
+) -> dict[str, Any]:
     """The ``attestation`` block for ``record`` (its ``evidence_id`` and any old block ignored)."""
-    return {"scheme": SCHEME, "key_id": key.key_id, "mac": _mac(key.secret, record, key.key_id)}
+    mac = _mac(key.secret, record, key.key_id, domain)
+    return {"scheme": SCHEME, "key_id": key.key_id, "mac": mac}
 
 
-def verify(record: Mapping[str, Any], key: AttestationKey | None) -> str | None:
+def verify(
+    record: Mapping[str, Any], key: AttestationKey | None, *, domain: bytes = DOMAIN
+) -> str | None:
     """Why the attestation of ``record`` does not verify with ``key``, or ``None``."""
     block = record.get("attestation")
     if not isinstance(block, Mapping):
@@ -130,7 +140,7 @@ def verify(record: Mapping[str, Any], key: AttestationKey | None) -> str | None:
     if key.key_id is not None and key_id != key.key_id:
         return f"signed with key id {key_id!r}, the auditor holds {key.key_id!r}"
     mac = block.get("mac")
-    expected = _mac(key.secret, record, key_id).encode("ascii")
+    expected = _mac(key.secret, record, key_id, domain).encode("ascii")
     if not isinstance(mac, str) or not hmac.compare_digest(mac.encode("utf-8"), expected):
         return "the attestation code does not match the record and its artifact digest"
     return None

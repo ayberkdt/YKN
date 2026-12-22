@@ -5,6 +5,7 @@
 [ADR-0015](ADR-0015-verification-coverage.md) bir iddianın hedef kapsamını senaryolara bölüp her senaryoyu kapsayan kaydı ve kanıt biçimini raporlar, `ykn verification` (kabul edildi ve uygulandı, 14 Aralık 2026).
 [ADR-0016](ADR-0016-mutation-adequacy.md) testlerin yanlış bir formülü fark edip etmeyeceğini yöntemi projenin kopyasında mutasyona uğratarak ölçer, `ykn verification adequacy` (kabul edildi ve uygulandı, 14 Aralık 2026).
 [ADR-0017](ADR-0017-trace-package-versions.md) koşu izine içe aktarılan dağıtımların sürümlerini ayrı bir `packages` alanında yazar ve `trace diff` koşullarına ekler; değişen kodun dağıtımı dışarıda kalır (önerildi, uygulanmadı: `tracing` katmanının `importlib` yasağı için sahibin kararı bekleniyor, 14 Aralık 2026).
+[ADR-0037](ADR-0037-run-manifest.md) kayıtlı her koşunun işaretli testlerin ne olduğunu bildirmesini sağlar; dışarıda bırakılan ya da atlanan test `SE4024` ile görünür (önerildi ve uygulandı, 23 Aralık 2026).
 [ADR-0036](ADR-0036-mend-first.md) planın yeni kanıttan önce sayılmayan kaydı onarmasını ve atlanan testi koşmayı istemesini sağlar; bulgu Uncertis'in bütün test takımının denetiminden geldi (önerildi ve uygulandı, 23 Aralık 2026).
 [ADR-0035](ADR-0035-cover-study.md) noktalarda bulunan marjlarla beyan edilen eğimi birleştirip özelliği bütün bir kutuda gösteren `cover` çalışmasını tanımlar (önerildi ve uygulandı, 22 Aralık 2026).
 [ADR-0034](ADR-0034-varying-refinement.md) üç ızgaralı çözüm doğrulamasında iki farklı inceltme oranına izin verir (önerildi ve uygulandı, 22 Aralık 2026).

@@ -487,10 +487,12 @@ def _study(
     return [*head, *body]
 
 
-def _run_again(claim: Mapping[str, Any], ids: Sequence[str], why: str, options: str) -> list[str]:
-    """The tests behind the records ``ids``, as a command."""
+def _run_again(
+    claim: Mapping[str, Any], ids: Sequence[str], why: str, options: str, also: Iterable[str] = ()
+) -> list[str]:
+    """The tests behind the records ``ids``, and those of ``also``, as a command."""
     named = {str(r["evidence_id"]): r["test"] for r in claim["evidence"]}
-    tests = sorted({named[i] for i in ids if named.get(i)})
+    tests = sorted({*also, *(named[i] for i in ids if named.get(i))})
     others = sorted(i for i in ids if not named.get(i))
     lines = _comment(why)
     if tests:
@@ -553,7 +555,9 @@ def _blocks(
             " --ykn-evidence",
         ),
         "run_skipped": (
-            "These tests were skipped. Run them where what they need is installed:",
+            "These tests did not run"
+            + (f" ({'; '.join(step['why'])})" if step.get("why") else "")
+            + ". Run them where what they need is installed:",
             " --ykn-evidence",
         ),
         "investigate_failure": ("This failed. Look at it before writing anything new:", ""),
@@ -566,7 +570,7 @@ def _blocks(
             "",
         ),
     }[action]
-    return [_run_again(claim, step["evidence"], why, options)]
+    return [_run_again(claim, step["evidence"], why, options, step.get("tests", ()))]
 
 
 def compile_tests(

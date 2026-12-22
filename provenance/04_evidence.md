@@ -181,6 +181,8 @@ ykn evidence checkpoint                             # head sha256:...
 ykn evidence audit --policy release --expect-head sha256:...
 ```
 
+Her kayıtlı koşu sonunda bir bildirim yazar ([ADR-0037](../decisions/ADR-0037-run-manifest.md)): `runs/RUN-<16 hex>.json`. Bildirim işaretli her testin ne olduğunu söyler; `-k` ile dışarıda kalan, atlanan, koşu yarıda kesildiği için çalışmayan testler ve toplanamayan dosyalar dahil. Desteklenen bir iddianın böyle bir testi varsa ve hiçbir koşu onu bugünkü kodda çalıştırmadıysa denetim `SE4024` verir. Bildirim hiçbir iddiayı desteklemez.
+
 Baş makalede, sürüm notunda ya da CI değişkeninde durabilir. Çekme isteğinde hedef dalın başları kullanılabilir: hedef dalın temiz bir kopyasında `ykn evidence audit --json` çıktısının `log.heads` alanı, birleştirilecek dalın denetimine `--expect-head` ile verilir. Bir olayın silinmesi gerçekten gerekiyorsa (örneğin içine gizli bilgi yazıldıysa) kontrol noktaları da silinip yeniden başlanır; eski baş artık bulunmaz ve bu, başı saklayan herkese görünür.
 
 Bir iddianın eksik kanıtı için testin iskeletini `ykn verification compile [--claim ID] [--output DOSYA]` yazar ([ADR-0031](../decisions/ADR-0031-test-skeletons.md)). İskelet uygulamayı çağırır, işareti ve kapsamı doldurur; oracle, beklenen değer ve tolerans yerinde `...` durur. İşaretinde `...` kalan test atlanır ve kaydı yazılmaz. Listelenen değerler tek testin içindeki döngüde koşar ve bir kayıt verir. Aynı değerleri `parametrize` ile koşan testler durum başına kayıt yazar; hiçbir durum açıkta kalmıyorsa iddia onlarla da desteklenir ([ADR-0032](../decisions/ADR-0032-joined-support.md)).

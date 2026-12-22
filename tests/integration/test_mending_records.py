@@ -156,8 +156,10 @@ def test_a_skipped_test_is_run_where_it_can(make: Any, capsys: pytest.CaptureFix
         for policy in ("development", "release"):
             (step,) = _plan(capsys, policy)
             assert step["action"] == "run_skipped"
-    assert "its test was skipped: run it where" in _text(capsys, "verification", "plan")
-    assert "missing_scenario x=3\n    its test was skipped\n" in _text(
+    said = _text(capsys, "verification", "plan")
+    assert "     test_arith.py::test_double\n     at x=3\n" in said
+    assert "it did not run (no such tool here): run it where" in said
+    assert "missing_scenario x=3\n    its test did not run: no such tool here\n" in _text(
         capsys, "verification", "gaps"
     )
 

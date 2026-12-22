@@ -72,8 +72,8 @@ DIAGNOSTIC_CODES: Final = MappingProxyType(
         "counted under release",
         "SE4018": "the support of a claim rests on one dependency that the tested code and "
         "the oracle share: an error in it would show in no counted record",
-        "SE4019": "the evidence log no longer has something a checkpoint lists, or a head its "
-        "reader expects: an event or a checkpoint was deleted or changed",
+        "SE4019": "the evidence log no longer has something a checkpoint or a run manifest "
+        "lists, or a head its reader expects: it was deleted or changed",
         "SE4020": "the artifact of a failing run that no record names; it counts as a failing "
         "record",
         "SE4021": "a composition does not hold: a component is used where its claim was not "
@@ -83,6 +83,9 @@ DIAGNOSTIC_CODES: Final = MappingProxyType(
         "the evidence that answered it no longer counts",
         "SE4023": "a passing independent_numerical_test that states a range: a test covers the "
         "values it ran; not counted",
+        "SE4024": "a supported claim with a test that is marked for it and has no verdict on the "
+        "current code (the run skipped it, deselected it or ended before it), or a test file "
+        "that the run could not collect",
         "SE5001": "trace incomplete; lineage set reported as an upper bound, not a lower bound",
         "SE5002": "value handle belongs to another session",
         "SE6001": "certificate arithmetic or structure is invalid",

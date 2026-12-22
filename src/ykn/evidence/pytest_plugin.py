@@ -122,6 +122,11 @@ and the audit recomputes the verdict from them
           box={"altitude": [100, 900]}, slopes={"altitude": 4e-12},
           slope_basis="notes, eq. 7", evaluation_error=1e-15)
 
+At the end of the run the recorder writes one manifest (ADR-0037, :mod:`ykn.evidence.manifests`):
+every marked test that was collected, what became of it, and the tests that ``-k``, ``-m`` or
+an import error left out. The audit reports a claim whose tests have no verdict on the
+current code.
+
 Each writes its numbers, floats as decimal strings, to the run artifact under
 ``study`` and checks at once what the audit will read (``ValueError`` when the
 numbers cannot be judged, or when the test's marker is not a kind and oracle the
@@ -136,6 +141,7 @@ from __future__ import annotations
 import math
 import os
 import platform
+import secrets
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -151,6 +157,7 @@ from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.evidence.attestation import key_from_environ, sign
 from ykn.evidence.cover import MAX_POINTS, refinement
 from ykn.evidence.falsification import candidates, read_search
+from ykn.evidence.manifests import write_run
 from ykn.evidence.order import check_study, encode, fits, scope_misfit
 from ykn.evidence.records import (
     ORACLE_KINDS,
@@ -304,6 +311,8 @@ class _Test:
     observed: dict[str, list[Any]] = field(default_factory=dict)
     scenarios: list[dict[str, Any]] = field(default_factory=list)
     study: dict[str, Any] | None = None
+    #: For each mark, its records and their artifacts; ``None`` until the test has ended.
+    records: list[dict[str, str]] | None = None
 
 
 #: The test being recorded, while its phases run (``observe`` writes to it).
@@ -713,14 +722,50 @@ def _test_file(
     return {"path": relative, "digest": digests[relative]}, None
 
 
+def _skip_reason(report: Any) -> str | None:
+    """What a skipped test said, as one line of at most 200 characters."""
+    found = getattr(report, "longrepr", None)
+    if report.outcome != "skipped" or not isinstance(found, tuple) or len(found) != 3:
+        return None
+    return " ".join(str(found[2]).removeprefix("Skipped: ").split())[:200] or None
+
+
+def _selection(config: Any) -> dict[str, Any]:
+    """What the run was asked for: ``targets`` is empty when it is the whole test suite."""
+    root = Path(str(config.rootpath)).resolve()
+
+    def shown(target: str) -> str:
+        path, mark, rest = target.partition("::")
+        where = Path(str(config.invocation_params.dir), path).resolve()
+        inside = where == root or root in where.parents
+        return (where.relative_to(root).as_posix() if inside else where.name) + mark + rest
+
+    named = getattr(getattr(config, "args_source", None), "name", "ARGS") == "ARGS"
+    return {
+        "targets": [shown(str(target)) for target in config.args] if named else [],
+        "keyword": str(config.getoption("keyword", None) or ""),
+        "markers": str(config.getoption("markexpr", None) or ""),
+    }
+
+
 class Recorder:
     """Collects phase reports of marked tests and writes their evidence."""
 
     def __init__(
-        self, project: ProjectConfig, directory: str, *, environ: Mapping[str, str]
+        self,
+        project: ProjectConfig,
+        directory: str,
+        *,
+        environ: Mapping[str, str],
+        selection: Mapping[str, Any] | None = None,
     ) -> None:
         self.project = project
         self.log = EvidenceLog(project.root, directory)
+        self.session = secrets.token_hex(16)
+        self.selection = selection or {"targets": [], "keyword": "", "markers": ""}
+        self.deselected: dict[str, list[ClaimMark]] = {}
+        self.not_collected: list[str] = []
+        self.manifest: str | None = None
         self.tests: dict[str, _Test] = {}
         self.written: list[str] = []
         self.skipped: list[str] = []
@@ -779,6 +824,20 @@ class Recorder:
                 test.test_file, test.test_file_problem = _test_file(self.project.root, item, read)
                 self.tests[item.nodeid] = test
 
+    def pytest_deselected(self, items: Sequence[Any]) -> None:
+        for item in items:
+            self.tests.pop(item.nodeid, None)
+            try:
+                marks = _marks(item)
+            except MarkerError:
+                continue  # it names no claim that could miss it
+            if marks:
+                self.deselected[item.nodeid] = marks
+
+    def pytest_collectreport(self, report: Any) -> None:
+        if report.failed:
+            self.not_collected.append(str(report.nodeid) or "the test session")
+
     def pytest_runtest_setup(self, item: Any) -> None:
         test = self.tests.get(item.nodeid)
         _RUNNING.clear()
@@ -794,12 +853,65 @@ class Recorder:
         if test is None:
             return
         phase: dict[str, Any] = {"outcome": report.outcome}
+        if (reason := _skip_reason(report)) is not None:
+            phase["reason"] = reason
         if getattr(report, "wasxfail", None) is not None and report.when == "call":
             phase["xfailed" if report.outcome == "skipped" else "xpassed"] = True
         test.phases[report.when] = phase
         if report.when == "teardown":
             _RUNNING.clear()
             self._write(report.nodeid, test)
+
+    def pytest_sessionfinish(self) -> None:
+        rows = []
+        for nodeid, test in self.tests.items():
+            outcome, reason = map_outcome(test.phases), "the run ended before this test did"
+            if test.records is None:
+                outcome = "not_run"
+            else:
+                said = [p["reason"] for p in test.phases.values() if "reason" in p]
+                reason = said[0] if said else ""
+            records = test.records or [{} for _ in test.marks]
+            for mark, ids in zip(test.marks, records, strict=True):
+                rows.append(self._row(nodeid, mark, outcome, reason or None, ids))
+        for nodeid, marks in self.deselected.items():
+            rows += [self._row(nodeid, mark, "deselected", None, {}) for mark in marks]
+        if self.catalog_problem is not None or not (rows or self.not_collected):
+            return
+        document = {
+            "session": self.session,
+            "finished_at": _now(),
+            "selection": dict(self.selection),
+            "not_collected": sorted(set(self.not_collected)),
+            "tests": sorted(rows, key=lambda r: (r["test"], r["claim_id"], r["kind"])),
+        }
+        try:
+            run_id = write_run(self.log, document, self.key)
+        except (OSError, ValueError) as exc:
+            self.failed.append(f"the run manifest: {exc}")
+            return
+        silent = sum(r["outcome"] not in ("pass", "fail") for r in rows)
+        self.manifest = f"{run_id}: {len(rows)} marked test(s), {silent} without a verdict"
+        if self.not_collected:
+            self.manifest += f", {len(document['not_collected'])} file(s) not collected"
+
+    def _row(
+        self,
+        nodeid: str,
+        mark: ClaimMark,
+        outcome: str,
+        reason: str | None,
+        records: Mapping[str, str],
+    ) -> dict[str, Any]:
+        return {
+            "test": nodeid,
+            "claim_id": mark.claim_id,
+            "kind": mark.kind,
+            "subject_revision": self.revisions.get(mark.claim_id.partition("#")[0]),
+            "outcome": outcome,
+            "reason": reason,
+            "records": dict(records),
+        }
 
     def pytest_terminal_summary(self, terminalreporter: Any) -> None:
         write = terminalreporter.write_line
@@ -808,6 +920,8 @@ class Recorder:
             write(self.catalog_problem)
         where = self.log._relative(self.log.directory)
         write(f"{len(self.written)} evidence record(s) written to {where}")
+        if self.manifest is not None:
+            write(f"run manifest {self.manifest}")
         for line in self.narrowed:
             write(f"scope narrowed to the observed values: {line}")
         write(self.attestation_note)
@@ -819,6 +933,7 @@ class Recorder:
     # --- writing ---------------------------------------------------------------------
 
     def _write(self, nodeid: str, test: _Test) -> None:
+        test.records = [{} for _ in test.marks]
         if self.catalog_problem is not None:
             return
         outcome = map_outcome(test.phases)
@@ -826,7 +941,7 @@ class Recorder:
             for mark in test.marks:
                 self.skipped.append(f"{nodeid} -> {mark.claim_id}: {test.test_file_problem}")
             return
-        for mark in test.marks:
+        for mark, made in zip(test.marks, test.records, strict=True):
             method_id = mark.claim_id.partition("#")[0]
             revision = self.revisions.get(method_id)
             if revision is None:
@@ -848,6 +963,7 @@ class Recorder:
                 executed_at = _now()
                 artifact: dict[str, Any] = {
                     "schema": ARTIFACT_SCHEMA,
+                    "session": self.session,
                     "nodeid": nodeid,
                     "claim_id": mark.claim_id,
                     "kind": mark.kind,
@@ -907,6 +1023,7 @@ class Recorder:
                     self.failed.append(f"{nodeid} -> {mark.claim_id}: {exc}")
                     break
                 self.written.append(evidence.evidence_id)
+                made[evidence.evidence_id] = digest
 
 
 # --- module-level hooks -----------------------------------------------------------------
@@ -965,7 +1082,7 @@ def pytest_configure(config: Any) -> None:
                 "--ykn-evidence=DIR with an evidence directory"
             )
     try:
-        recorder = Recorder(project, chosen, environ=os.environ)
+        recorder = Recorder(project, chosen, environ=os.environ, selection=_selection(config))
     except ConfigError as exc:
         raise _usage_error(f"ykn: {exc}") from None
     config.pluginmanager.register(recorder, _PLUGIN_NAME)

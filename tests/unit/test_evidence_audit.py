@@ -219,6 +219,11 @@ def _codes(report: AuditReport) -> dict[str, str]:
     return {d.code: d.severity for d in report.diagnostics}
 
 
+def _notes(report: AuditReport) -> list[str]:
+    """The notes, without the one on runs: the records of this file are made without pytest."""
+    return [note for note in report.notes if "left no manifest" not in note]
+
+
 def _support(report: AuditReport, claim_id: str = CLAIM) -> str:
     return next(c["support"] for c in report.claims if c["claim_id"] == claim_id)
 
@@ -243,7 +248,7 @@ def test_a_ci_pass_supports_the_claim_under_both_policies(tmp_path: Path) -> Non
         ]
         body = report.to_dict()
         assert body["summary"]["support"] == {"supported": 1}
-        assert len(body["policy_table"]) == len(POLICY_TABLE) == 19  # SE4023 (ADR-0033)
+        assert len(body["policy_table"]) == len(POLICY_TABLE) == 20  # SE4024 (ADR-0037)
 
 
 @pytest.mark.parametrize("origin", ["contract", "claim_file"])
@@ -1447,6 +1452,7 @@ def test_the_expected_head_shows_that_checkpoints_were_deleted(tmp_path: Path) -
         "checkpoints": 1,
         "heads": [old],
         "unlisted_events": 0,
+        "runs": [],
         "expected_heads": [old, head],
     }
 
@@ -1459,9 +1465,9 @@ def test_release_names_what_could_be_deleted_unnoticed(tmp_path: Path) -> None:
     head = _checkpoint(root)
     notes = _audit(root, "release").notes
     assert [n for n in notes if "checkpoint" in n] == [n for n in notes if "--expect-head" in n]
-    assert _audit(root, "release", CLEAN, head).notes == []
+    assert _notes(_audit(root, "release", CLEAN, head)) == []
     _record(root, tag="b")
-    (note,) = _audit(root, "release", CLEAN, head).notes
+    (note,) = _notes(_audit(root, "release", CLEAN, head))
     assert note.startswith("1 event(s) are newer than the last checkpoint")
     assert _audit(root, "development").notes == []
 
@@ -1610,12 +1616,12 @@ def test_release_names_tests_that_failed_on_earlier_code_and_never_ran_again(
     _record(root, outcome="fail", revision="sha256:" + "0" * 64, tag="old", file=OTHER)
     report = _audit(root, "release", CLEAN, _checkpoint(root), head)
     assert _support(report) == "supported"  # the code that failed is gone (ADR-0022)
-    assert report.notes == [
+    assert _notes(report) == [
         "1 test(s) failed on earlier code and have no verdict on the current code: "
         f"{OTHER}::test_double"
     ]
     _record(root, tag="ran", file=OTHER)
-    assert _audit(root, "release", CLEAN, _checkpoint(root)).notes == []
+    assert _notes(_audit(root, "release", CLEAN, _checkpoint(root))) == []
 
 
 # --- support from records that each hold a part of the target (ADR-0032) --------------------------

@@ -34,13 +34,16 @@ a passing independent test that states a range     warning      error; not count
 (``SE4023``)                                                    either
 support that one shared dependency can take away   warning      error
 (``SE4018``)
-a log without something a checkpoint or an         error        error
-expected head lists (``SE4019``)
+a log without something a checkpoint, a run        error        error
+manifest or an expected head lists (``SE4019``)
 a failing run that no record names (``SE4020``)    warning      error; counts against
                                                                 the claim under both
 a composition that does not hold (``SE4021``)      warning      error
 an open doubt about a claim or a composition       warning      error; not supported under
 (``SE4022``)                                                    either
+a supported claim with a marked test that has no   warning      error
+verdict on the current code, or a test file that
+the run could not collect (``SE4024``)
 =================================================  ===========  ======================
 
 Verification studies (ADR-0018): a ``convergence_study`` record, or one whose oracle is
@@ -72,8 +75,11 @@ when its artifact is missing or changed (``SE4001``). The artifact of a failing 
 record names is read as the record it should have (``SE4020``). When the log is known to be
 incomplete, because an event file cannot be read or something a checkpoint lists is gone
 (``SE4019``, :mod:`ykn.evidence.checkpoints`), a failing record may be missing and no claim
-is ``supported``. A failing record that was revoked or superseded stops counting; the notes
-name it.
+is ``supported``. A run manifest (:mod:`ykn.evidence.manifests`, ADR-0037) lists the marked
+tests of a run: a claim whose test was skipped, deselected or stopped and has no verdict on
+the current code since is reported (``SE4024``); its support rests on the other tests. So is
+a file that the run could not collect: nobody knows which claims its tests are about.
+A failing record that was revoked or superseded stops counting; the notes name it.
 
 An ``independent_numerical_test`` says in its name that the oracle is independent of the
 tested code (SSS-TST-002). Its record names an oracle and states what the oracle shares with
@@ -137,6 +143,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -162,6 +169,7 @@ from ykn.evidence.attestation import key_from_environ, verify
 from ykn.evidence.checkpoints import LogCheck, check_log
 from ykn.evidence.composition import evaluate, joint_confidence
 from ykn.evidence.doubts import UNSETTLED, judge, read_doubts
+from ykn.evidence.manifests import left_out, marked_tests, not_collected, run_notes
 from ykn.evidence.monitoring import expires
 from ykn.evidence.order import check_study, encode, fits, scope_misfit
 from ykn.evidence.records import TESTED_KINDS, Claim, Evidence, ranged_dimensions
@@ -170,6 +178,8 @@ from ykn.evidence.regions import parts as cut_target
 from ykn.evidence.runs import (
     NOT_A_RUN,
     mismatch,
+    run_session,
+    run_skip_reason,
     run_study,
     run_test_file,
     run_test_id,
@@ -267,6 +277,7 @@ _SEVERITY: Final[Mapping[str, tuple[str | None, str | None]]] = {
     "SE4021": ("warning", "error"),
     "SE4022": ("warning", "error"),
     "SE4023": ("warning", "error"),
+    "SE4024": ("warning", "error"),
 }
 
 #: The policy table of architecture/02_sdk_design.md as data: row, codes, development, release.
@@ -296,10 +307,16 @@ POLICY_TABLE: Final = (
     ("independent test that does not state its independence", ("SE4017",), "warning", "error"),
     ("independent test that states a range", ("SE4023",), "warning", "error"),
     ("support that one shared dependency can take away", ("SE4018",), "warning", "error"),
-    ("log without something a checkpoint or a head lists", ("SE4019",), "error", "error"),
+    (
+        "log without something a checkpoint, a run manifest or a head lists",
+        ("SE4019",),
+        "error",
+        "error",
+    ),
     ("failing run that no record names", ("SE4020",), "warning", "error"),
     ("composition that does not hold", ("SE4021",), "warning", "error"),
     ("open doubt about a claim or a composition", ("SE4022",), "warning", "error"),
+    ("marked test without a verdict on the current code", ("SE4024",), "warning", "error"),
 )
 
 #: Codes that explain why one leaf of a requirement is unmet, most specific first.
@@ -410,6 +427,16 @@ class AuditReport:
                 "checkpoints": self.log_check.checkpoints,
                 "heads": list(self.log_check.heads),
                 "unlisted_events": len(self.log_check.unlisted),
+                "runs": [
+                    {
+                        "run_id": run.run_id,
+                        "finished_at": run.finished_at,
+                        "restricted_to": run.restriction() or None,
+                        "marked_tests": len(run.tests),
+                        "not_collected": list(run.document["not_collected"]),
+                    }
+                    for run in self.log_check.runs
+                ],
                 "expected_heads": list(self.expected_heads),
             },
             "work_tree": self.work_tree.to_dict(),
@@ -653,6 +680,7 @@ class _Judged:
     formal_review: bool = False
     outdated: str | None = None  # why a record of the current subject is stale all the same
     test: str | None = None  # the pytest id of the test that made it
+    skip_reason: str | None = None  # what the test said when it was skipped
     study: dict[str, Any] | None = None  # the recomputed verdict of its verification study
     found: tuple[str, ...] = ()  # dependencies the audit found shared, beside the stated ones
     failed_at: list[dict[str, Any]] | None = None  # scopes of the counterexamples of a search
@@ -1187,6 +1215,7 @@ def run_audit(
     by_claim: dict[str, list[_Judged]] = {}
     orphans: list[str] = []
     sampled: list[str] = []  # passing records whose range their author vouches for (ADR-0033)
+    sessions: Counter[str | None] = Counter()  # records by the run that made them (ADR-0037)
     for evidence_id, state in sorted(states.items()):
         if state.evidence is None:
             continue
@@ -1217,6 +1246,8 @@ def run_audit(
                 if ran is not None:
                     judged.outdated = _test_change(config.root, *ran, read)
                     judged.test = run_test_id(data)
+                    judged.skip_reason = run_skip_reason(data)
+                    sessions[run_session(data)] += 1
             if problem is not None:
                 _report(
                     found,
@@ -1333,6 +1364,10 @@ def run_audit(
 
     # Claims, one by one.
     claim_rows: list[dict[str, Any]] = []
+    marked = marked_tests(integrity.runs)
+    for path, file in not_collected(integrity.runs):
+        why = f"{file} could not be collected: which claims its tests are marked for is not known"
+        _report(found, chosen, "SE4024", path, None, why)
     calls = static_index(config, inputs)
     revisions = {
         key: subject_revision(entry, root=config.root, calls=calls, known=read)
@@ -1462,6 +1497,7 @@ def run_audit(
                     "refutes": lies,
                     # the pytest id of the test behind it; null: its artifact is no test run
                     "test": judged.test,
+                    "skip_reason": judged.skip_reason,
                     # where a search found it failing (ADR-0024); null: only its scope is known
                     "failed_at": judged.failed_at,
                     # why it is stale, or counts, although it is of the current subject
@@ -1609,6 +1645,11 @@ def run_audit(
                             claim_id,
                             f"{kind} required: {', '.join(codes[code])} {messages[code]}",
                         )
+        judged_tests = {
+            str(j.test)
+            for j in tried
+            if j.evidence.outcome in ("pass", "fail") and j.evidence.subject_revision == current
+        }
         claim_rows.append(
             {
                 "claim_id": claim_id,
@@ -1627,6 +1668,8 @@ def run_audit(
                 # the parts of the target and what covers each, when no record or set of records
                 # holds it whole but every part has all it needs (ADR-0032)
                 "joined": _joined_support(parts, passes) if joined else None,
+                # tests marked for the claim that have no verdict on the current code (ADR-0037)
+                "left_out": left_out(marked.get(claim_id, ()), current, judged_tests),
                 "evidence": rows,
             }
         )
@@ -1647,6 +1690,15 @@ def run_audit(
         row["held"] = everywhere + held
         if row["held"] and row["support"] == "supported":
             row["support"], row["reasons"] = "review_required", list(row["held"])
+        if row["left_out"] and row["support"] == "supported":
+            told = [
+                f"{t['test']} ({t['outcome'].replace('_', ' ')}"
+                + (f": {t['reason']})" if t["reason"] else ")")
+                for t in row["left_out"]
+            ]
+            more = f" and {len(told) - 3} more" if len(told) > 3 else ""
+            why = f"no verdict on the current code from {'; '.join(told[:3])}{more}"
+            _report(found, chosen, "SE4024", str(row["path"]), str(row["claim_id"]), why)
     compositions = _compositions(config, claim_rows, methods, chosen, found)
     for row in compositions:
         held = _hold(row, str(row["composition_id"]), doubts, chosen, found)
@@ -1680,6 +1732,7 @@ def run_audit(
         notes.append("failing records withdrawn by a later event: " + "; ".join(sorted(undone)))
     if chosen == "release":
         notes.extend(_blind_spots(contents, integrity, expected_heads))
+        notes.extend(run_notes(integrity.runs, sessions, attestation_key))
         if accepted_doubts:
             notes.append("doubts that a person left standing: " + "; ".join(accepted_doubts))
         if unseen:

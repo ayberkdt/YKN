@@ -100,10 +100,11 @@ Ajan bütünleştirmesi bu CLI ile başlar. MCP sunucusu, CLI kararlı olduktan 
 | Bağımsızlığını beyan etmeyen geçen `independent_numerical_test` kaydı: oracle ya da paylaşılan bağımlılık listesi yok (`SE4017`, [ADR-0023](../decisions/ADR-0023-common-causes.md)) | Uyarı | Hata; kayıt sayılmaz |
 | Aralık beyan eden geçen `independent_numerical_test` kaydı (`SE4023`, [ADR-0033](../decisions/ADR-0033-tested-ranges.md)) | Uyarı; kayıt sayılmaz | Hata; kayıt sayılmaz |
 | Tek bir paylaşılan bağımlılığa dayanan destek (`SE4018`, [ADR-0023](../decisions/ADR-0023-common-causes.md)) | Uyarı | Hata |
-| Bir kontrol noktasının ya da beklenen başın listelediğini yitirmiş günlük (`SE4019`, [ADR-0028](../decisions/ADR-0028-log-checkpoints.md)) | Hata; hiçbir iddia `supported` olmaz | Hata; hiçbir iddia `supported` olmaz |
+| Bir kontrol noktasının, koşu bildiriminin ya da beklenen başın listelediğini yitirmiş günlük (`SE4019`, [ADR-0028](../decisions/ADR-0028-log-checkpoints.md)) | Hata; hiçbir iddia `supported` olmaz | Hata; hiçbir iddia `supported` olmaz |
 | Kaydı olmayan başarısız koşu (`SE4020`, [ADR-0028](../decisions/ADR-0028-log-checkpoints.md)) | Uyarı; iddiaya karşı sayılır | Hata; iddiaya karşı sayılır |
 | Tutmayan bileşim (`SE4021`, [ADR-0029](../decisions/ADR-0029-composition.md)) | Uyarı | Hata |
 | Açık şüphe (`SE4022`, [ADR-0030](../decisions/ADR-0030-assurance-case.md)) | Uyarı; iddia `supported` olmaz | Hata; iddia `supported` olmaz |
+| Desteklenen iddianın bugünkü kodda hüküm vermemiş işaretli testi ya da toplanamayan test dosyası (`SE4024`, [ADR-0037](../decisions/ADR-0037-run-manifest.md)) | Uyarı | Hata |
 | Koşulu `unknown` yöntem | Kabul | Kabul; `supported` sayılmaz |
 | Kirli çalışma ağacı | Kabul | Hata |
 

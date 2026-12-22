@@ -40,7 +40,7 @@ ADR-0015'teki `refresh_stale` adımı aynı dersin ilk örneğidir: o zaman da b
 ## Kapsam dışı ve açık kalanlar (`pending`)
 
 - Denetim bir kaydı saymamak için bulduğu ilk nedeni tutar. İki eksiği olan kayıtta ikincisi, birincisi giderilip test yeniden koşunca görünür.
-- Bir testin neden atlandığı koşu dosyasında yazılı değildir.
+- Bir testin neden atlandığı koşu dosyasında yazılı değildi; [ADR-0037](ADR-0037-run-manifest.md) ile yazılıyor ve planda görünüyor.
 
 ## Geri alma
 

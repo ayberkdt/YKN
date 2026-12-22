@@ -38,6 +38,8 @@ __all__ = [
     "ARTIFACT_SCHEMA",
     "map_outcome",
     "mismatch",
+    "run_session",
+    "run_skip_reason",
     "run_study",
     "run_test_file",
     "run_test_id",
@@ -89,6 +91,23 @@ def run_test_id(data: bytes) -> str | None:
     document = _document(data)
     name = document.get("nodeid") if document is not None else None
     return name if isinstance(name, str) and name else None
+
+
+def run_session(data: bytes) -> str | None:
+    """The run that wrote an artifact (``ykn.evidence.manifests``), or ``None``."""
+    document = _document(data)
+    session = document.get("session") if document is not None else None
+    return session if isinstance(session, str) else None
+
+
+def run_skip_reason(data: bytes) -> str | None:
+    """What a skipped test said, or ``None``."""
+    document = _document(data)
+    phases = document.get("phases") if document is not None else None
+    for phase in phases.values() if isinstance(phases, dict) else ():
+        if isinstance(phase, dict) and isinstance(phase.get("reason"), str):
+            return str(phase["reason"])
+    return None
 
 
 def run_study(data: bytes) -> object:

@@ -5,7 +5,8 @@ Layout under the evidence directory (``[tool.ykn] evidence``, default
 
     events/EE-<16 hex>.json      one EvidenceEvent per file, named by its event_id
     artifacts/<64 hex>.<ext>     raw outputs, named by the SHA-256 of their bytes
-    checkpoints/CP-<16 hex>.json which events there were (ykn.evidence.checkpoints)
+    runs/RUN-<16 hex>.json       what a run did with every marked test (ykn.evidence.manifests)
+    checkpoints/CP-<16 hex>.json which events and runs there were (ykn.evidence.checkpoints)
     index.json                   derived; rebuilt from events/ whenever it is stale
 
 Persistence rules (the "Kalicilik" section):
@@ -296,6 +297,10 @@ class EvidenceLog:
         path = self.artifacts_dir / f"{hexdigest}.{extension}"
         write_once(path, data)
         return self._relative(path), f"sha256:{hexdigest}"
+
+    def artifact_uri(self, digest: str, extension: str = "json") -> str:
+        """Where the artifact with this digest is, or would be."""
+        return self._relative(self.artifacts_dir / f"{digest.removeprefix('sha256:')}.{extension}")
 
     def record(self, evidence: Evidence, *, reason: str, source: str, at: str | None) -> Path:
         """Append the ``created`` event of ``evidence``."""
