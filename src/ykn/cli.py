@@ -1275,8 +1275,8 @@ def _cmd_verification_compositions(args: argparse.Namespace) -> _Reply:
         if row["joint_confidence"] is not None:
             joint = row["joint_confidence"]
             lines.append(
-                f"  the {joint['records']} statistical record(s) behind it are all right with "
-                f"probability at least {joint['at_least']}"
+                f"  the {joint['records']} interval(s) or bound(s) behind it with a stated "
+                f"confidence all hold with probability at least {joint['at_least']}"
             )
     lines.append(
         "a guarantee is what its author reads in the claim: compare it with the text above it"

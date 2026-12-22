@@ -55,7 +55,15 @@ from ykn.evidence.linear import Conflict, Derived, Row, eliminate, follows, larg
 from ykn.evidence.scope import contains, validate_scope
 from ykn.evidence.studybase import Invalid
 
-__all__ = ["COMPOSITION_SCHEMA", "VERDICTS", "evaluate", "scope_text"]
+__all__ = [
+    "COMPOSITION_SCHEMA",
+    "VERDICTS",
+    "all_hold",
+    "evaluate",
+    "joint_confidence",
+    "scope_text",
+    "stated_level",
+]
 
 COMPOSITION_SCHEMA: Final = "ykn-composition/1"
 #: The verdicts, worst first.
@@ -384,22 +392,37 @@ def _whole(document: Mapping[str, Any]) -> _Argument:
     return _Argument(rows, scope, units)
 
 
-def joint_confidence(evidence: Iterable[Mapping[str, Any]]) -> dict[str, Any] | None:
-    """How likely it is at least that every statistical one of these audit rows is right.
+#: Studies that test a hypothesis. Their ``confidence`` says how often a right result passes; a
+#: wrong one passes with a probability that nobody states, so it bounds nothing.
+_TESTS: Final = frozenset({"nees"})
 
-    Each record is wrong with probability at most one minus its confidence; the sum bounds the
-    probability that any of them is (Boole), whatever their dependence. ``None`` when no
-    record states a confidence.
-    """
-    risk, records = Fraction(0), 0
-    for record in evidence:
-        values = (record.get("study") or {}).get("values") or {}
-        stated = values.get("confidence") if isinstance(values, Mapping) else None
-        if stated is not None:
-            risk, records = risk + 1 - _rational(stated, "confidence"), records + 1
-    if not records:
+
+def stated_level(record: Mapping[str, Any]) -> str | None:
+    """With what probability the interval or bound of an audit row holds, if it says so."""
+    study = record.get("study") or {}
+    values = study.get("values")
+    stated = values.get("confidence") if isinstance(values, Mapping) else None
+    if stated is None or study.get("kind") in _TESTS:
         return None
-    return {"records": records, "at_least": _shown(max(Fraction(0), 1 - risk))}
+    return _shown(_rational(stated, "confidence"))
+
+
+def all_hold(levels: Iterable[str | None]) -> dict[str, Any] | None:
+    """How likely it is at least that all of these intervals and bounds hold.
+
+    Each fails with probability at most one minus its level; the sum bounds the probability
+    that any of them does (Boole), whatever their dependence. ``None`` when none has a level.
+    """
+    stated = [Fraction(level) for level in levels if level is not None]
+    if not stated:
+        return None
+    risk = sum((1 - level for level in stated), Fraction(0))
+    return {"records": len(stated), "at_least": _shown(max(Fraction(0), 1 - risk))}
+
+
+def joint_confidence(evidence: Iterable[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """:func:`all_hold` of what these audit rows state."""
+    return all_hold(map(stated_level, evidence))
 
 
 def evaluate(

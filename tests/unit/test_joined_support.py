@@ -14,6 +14,7 @@ import pytest
 
 from ykn.evidence.assumptions import Support, rests_on, without
 from ykn.evidence.composition import joint_confidence
+from ykn.evidence.order import check_study
 from ykn.evidence.regions import parts
 from ykn.evidence.support import PARTIAL, claim_status, met_by, met_in_parts, met_over
 
@@ -263,3 +264,26 @@ def test_the_confidences_of_joined_records_add_up() -> None:
     assert joint_confidence([study("0.95")] * 4) == {"records": 4, "at_least": "0.8"}
     assert joint_confidence([study("0.95")] * 30) == {"records": 30, "at_least": "0"}
     assert joint_confidence([study(None), {"study": None}]) is None
+
+
+def test_a_passed_test_bounds_no_probability_of_being_wrong() -> None:
+    """A filter that states half its real covariance passes NEES at 95 % with three runs."""
+    runs = [
+        {"error": [2.0 * x, 2.0 * y], "covariance": [[1.0, 0.0], [0.0, 1.0]], "run": name}
+        for name, x, y in (("a", 1.0, 0.0), ("b", 0.0, 1.0), ("c", -1.0, 0.0))
+    ]
+    found = check_study(
+        {
+            "kind": "nees",
+            "statistic": "nees",
+            "confidence": 0.95,
+            "samples": runs,
+            "independence": "independent_runs",
+        }
+    )
+    assert (found["verdict"], found["values"]["mean"]) == ("verified", 4.0)  # and not 2
+    assert found["values"]["confidence"] == 0.95
+    # one minus that confidence is not how likely it is that the filter is wrong
+    assert joint_confidence([{"study": found}]) is None
+    interval = {"study": {"kind": "validation", "values": {"confidence": "0.95"}}}
+    assert joint_confidence([{"study": found}, interval]) == {"records": 1, "at_least": "0.95"}
