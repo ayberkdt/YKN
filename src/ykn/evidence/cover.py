@@ -127,7 +127,7 @@ def refinement(
     asked = 0
     while waiting:
         piece = waiting.popleft()
-        point = [min(max(float((low + high) / 2), float(low)), float(high)) for low, high in piece]
+        point = [float((low + high) / 2) for low, high in piece]  # rounding stays in the box
         margin = yield dict(zip(names, point, strict=True))
         asked += 1
         if piece is whole:  # the ends test the slopes, and a property often fails at one first

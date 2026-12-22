@@ -181,6 +181,44 @@ def test_several_dimensions_agree_with_points_of_the_box() -> None:
     assert min(seen.values()) > 50
 
 
+def test_a_corner_may_be_reached_exactly() -> None:
+    box = {"box": {"x": [0, 1], "y": [0, 1]}, "slopes": {"x": 1, "y": 1}}
+    cross = [({"x": 0.5, "y": y}, 0.5) for y in (0, 1)] + [({"x": 0, "y": 0.5}, 0.5)]
+    middle = {"x": 0.5, "y": 0.5}
+    found = _check([(middle, 1), *cross], **box)
+    assert (found["verdict"], found["values"]["largest_slope_use"]) == ("verified", 1.0)
+    assert _check([(middle, 0.999), *cross], **box)["values"]["covered"] is False
+
+
+def test_the_smallest_gap_is_a_gap() -> None:
+    """Between 0 and 2^-150 nothing is shown: far below what a rounded sum could tell."""
+    starts = [(2.0**-100, 2.0**-150), (2.0**-60, 2.0**-100), (2.0**-10, 2.0**-60), (0.5, 2.0**-10)]
+    points = [(0, 0), *((c, c - start) for c, start in starts), (1, 0.5)]
+    for (centre, margin), (_, start) in zip(points[1:], starts, strict=False):
+        assert Fraction(centre) - Fraction(margin) == Fraction(start)  # the margins are exact
+    found = _check(points, box={"x": [0, 1]})
+    assert found["values"]["covered"] is False
+    assert 0 < found["values"]["uncovered_at"]["x"] < 2.0**-150
+    points[1] = (2.0**-100, 2.0**-100)
+    assert _check(points, box={"x": [0, 1]})["verdict"] == "verified"
+
+
+def test_a_hole_is_told_in_every_dimension() -> None:
+    corners = [({"x": x, "y": y}, 1) for x in (0, 4) for y in (1, 3)]
+    found = _check(corners, box={"x": [0, 4], "y": [1, 3]}, slopes={"x": 1, "y": 0})
+    assert found["values"]["uncovered_at"] == {"x": 2.0, "y": 2.0}  # any y would do
+
+
+def test_the_largest_study() -> None:
+    names = [f"x{i}" for i in range(8)]
+    middle = dict.fromkeys(names, 0.5)
+    points = [(middle, 4), *(({**middle, n: 0}, 4) for n in names)]
+    unit = {"box": {n: [0, 1] for n in names}, "slopes": dict.fromkeys(names, 1)}
+    assert _check(points, **unit)["verdict"] == "verified"
+    many = [(4 * i / (MAX_POINTS - 1), 1) for i in range(MAX_POINTS)]
+    assert _check(many)["verdict"] == "verified"
+
+
 def test_a_covering_without_slack_is_not_assumed() -> None:
     """Squares on their corners tile the box exactly; no piece of a halved box lies in one."""
     cells = [(i / 2, j / 2) for i in range(7) for j in range(7) if (i + j) % 2 == 0]
@@ -295,6 +333,14 @@ def test_what_is_not_declared_makes_the_verdict_conditional(missing: str, said: 
         ({"points": [{"at": {"x": 1}}]}, "points[0] must be an object"),
         ({"points": [{"at": {"y": 1}, "margin": 1}]}, "must give a value for x"),
         ({"points": [{"at": {"x": 5}, "margin": 1}]}, "outside the box"),
+        (
+            {
+                "box": {"x": [0, 4], "y": [0, 4]},
+                "slopes": {"x": 1, "y": 1},
+                "points": [{"at": {"x": 1, "y": -1}, "margin": 1}],
+            },
+            "outside the box",
+        ),
         ({"points": [{"at": {"x": 1}, "margin": "nan"}]}, "must be finite"),
         ({"points": [{"at": {"x": 1}, "margin": 9}] * (MAX_POINTS + 1)}, "at most"),
     ],
