@@ -213,8 +213,8 @@
       "authors": "Oates, Karvonen, Teckentrup, Strocchi, Niederer",
       "url": "https://arxiv.org/pdf/2401.07562",
       "id": "arXiv:2401.07562",
-      "used_in": "ADR-0020 (gauss_richardson)",
-      "read": "dergi sürümü okundu (PMC HTML)",
+      "used_in": "ADR-0020 ve ADR-0040 (gauss_richardson)",
+      "read": "s. 7–26 ve 32–33, sayfanın kendisi (23 Aralık 2026)",
       "bytes": 6937479,
       "sha256": "a563266dc5996a9669d755120b8b7801db20ad9a749255a5ab6464155a0069d9"
     },
@@ -225,7 +225,7 @@
       "authors": "Oates, Karvonen, Teckentrup, Strocchi, Niederer",
       "url": "https://tskarvone.github.io/pdf/JRSSB-2025.pdf",
       "id": "doi:10.1093/jrsssb/qkae098",
-      "used_in": "ADR-0020 (gauss_richardson)",
+      "used_in": "ADR-0020 ve ADR-0040 (gauss_richardson)",
       "read": "bölüm 2.1–2.8 ve 3.1 (PMC HTML)",
       "bytes": 7899841,
       "sha256": "71b4a0f5fe20c36e4a58ac52529fce67c8060d9237a61e326fe4da973eb69f3a"

@@ -1,8 +1,8 @@
 """The studies of ADR-0020: each verdict against a hand derivation or an independent oracle.
 
 Oracles: hand arithmetic, the sources' own statements, and NumPy and SciPy where installed
-(``importorskip``): the chi-square and binomial quantiles, the linear algebra of the
-normalised error and of the probabilistic Richardson extrapolation.
+(``importorskip``): the chi-square and binomial quantiles and the linear algebra of the
+normalised error.
 """
 
 from __future__ import annotations
@@ -21,7 +21,6 @@ from ykn.evidence.reliability import (
     crps_ensemble,
     digits_lost,
     energy_score,
-    gauss_richardson,
     runs_needed,
 )
 
@@ -470,90 +469,6 @@ def test_validation_across_conditions_finds_a_systematic_model_error() -> None:
     assert found["verdict"] == "not_verified"
     assert "Re=1e5" in found["reasons"][0]
     assert "Re=1e4" not in found["reasons"][0]
-
-
-# --- probabilistic Richardson extrapolation -----------------------------------------------------
-
-
-def test_gauss_richardson_matches_an_independent_numpy_computation() -> None:
-    # Oates et al. eq. 6 and 8 written again with numpy, the scale profiled out of eq. 10;
-    # the study must pick the same (r, l) and report the same limit and spread
-    numpy = pytest.importorskip("numpy")
-    hs = numpy.array([0.4, 0.2, 0.1, 0.05, 0.025])
-    # scattered, so the scale estimate is not lost in rounding
-    f = 1.0 + 0.3 * hs**2 + numpy.array([2e-3, -1e-3, 5e-4, -2e-4, 1e-4])
-    x = hs / hs.max()
-
-    def fit(order: float, length: float) -> tuple[float, float, float]:
-        correlation = numpy.exp(-(numpy.subtract.outer(x, x) ** 2) / length**2)
-        if numpy.diag(numpy.linalg.cholesky(correlation)).min() < 1e-7:  # declared rule
-            return 0.0, 0.0, -math.inf
-        kernel = numpy.outer(x**order, x**order) * correlation
-        a, c = numpy.linalg.solve(kernel, f), numpy.linalg.solve(kernel, numpy.ones(5))
-        sigma2 = (f @ a - a.sum() ** 2 / c.sum()) / 5
-        profile = -5 * math.log(sigma2) - numpy.linalg.slogdet(kernel)[1]
-        return a.sum() / c.sum(), sigma2 / c.sum(), profile
-
-    grid = [(r, 2 ** (k / 2)) for r in (1.0, 2.0) for k in range(-6, 7)]
-    (limit, variance, _), order, length = max(
-        ((fit(r, ell), r, ell) for r, ell in grid), key=lambda u: u[0][2]
-    )
-    levels = [{"h": h, "value": v} for h, v in zip(hs.tolist(), f.tolist(), strict=True)]
-    found = _check(
-        "gauss_richardson", levels=levels, orders=[1, 2], confidence=0.95, error_bound=0.01
-    )["values"]
-    assert (found["order"], found["length_scale"]) == (order, pytest.approx(0.4 * length))
-    assert found["limit"] == pytest.approx(limit, rel=1e-9)
-    assert found["standard_deviation"] == pytest.approx(math.sqrt(variance), rel=1e-6, abs=0)
-    direct = gauss_richardson(list(zip(hs.tolist(), f.tolist(), strict=True)), order, length)
-    assert direct[0] == pytest.approx(limit, rel=1e-9)
-
-
-@pytest.mark.parametrize(("f_scale", "h_scale"), [(1e-3, 1.0), (1e6, 1.0), (1.0, 1e3)])
-def test_gauss_richardson_does_not_depend_on_units(f_scale: float, h_scale: float) -> None:
-    # found in review: eq. 10 without the scale chose another (r, l) when f changed units
-    hs = [0.4 / 2**k for k in range(6)]
-    smooth = [1.0 + 0.3 * h * h + 0.1 * h**3 for h in hs]
-    kw = {"orders": [1, 2, 3], "confidence": 0.95, "error_bound": 0.01}
-
-    def run(fs: float, hc: float) -> dict[str, Any]:
-        levels = [{"h": h * hc, "value": v * fs} for h, v in zip(hs, smooth, strict=True)]
-        return _check("gauss_richardson", levels=levels, **kw)
-
-    base, scaled = run(1.0, 1.0), run(f_scale, h_scale)
-    assert scaled["verdict"] == base["verdict"]
-    assert scaled["values"]["order"] == base["values"]["order"]
-    assert scaled["values"]["relative_half_width"] == pytest.approx(
-        base["values"]["relative_half_width"], rel=1e-6
-    )
-
-
-@pytest.mark.parametrize("scale", [1e-3, 1.0, 1e3])
-def test_gauss_richardson_refuses_data_that_do_not_converge(scale: float) -> None:
-    # found in review: f = 1 +- 5 % alternating was verified at scale 1e-3
-    levels = [{"h": 0.4 / 2**k, "value": scale * (1.0 + 0.05 * (-1) ** k)} for k in range(5)]
-    kw = {"orders": [1, 2], "confidence": 0.95, "error_bound": 0.01}
-    assert _check("gauss_richardson", levels=levels, **kw)["verdict"] == "not_verified"
-
-
-def test_gauss_richardson_keeps_high_orders_on_many_levels() -> None:
-    # found in review: the conditioning rule measured h^r and dropped r = 4 on 8 levels
-    levels = [{"h": 0.4 / 2**k, "value": 1.0 + 2.0 * (0.4 / 2**k) ** 4} for k in range(8)]
-    found = _check("gauss_richardson", levels=levels, orders=[4], confidence=0.95, error_bound=0.01)
-    assert found["verdict"] == "verified", found["reasons"]
-    assert found["values"]["order"] == 4
-
-
-def test_gauss_richardson_widens_on_scattered_data() -> None:
-    hs = [0.4, 0.2, 0.1, 0.05, 0.025]
-    smooth = [{"h": h, "value": 1.0 + 0.3 * h * h} for h in hs]
-    noisy = [
-        {"h": h, "value": 1.0 + 0.3 * h * h + e}
-        for h, e in zip(hs, (0.01, -0.01, 0.008, -0.006, 0.004), strict=True)
-    ]
-    kw = {"orders": [1, 2], "confidence": 0.95, "error_bound": 1e-3}
-    assert _check("gauss_richardson", levels=smooth, **kw)["verdict"] == "verified"
-    assert _check("gauss_richardson", levels=noisy, **kw)["verdict"] == "not_verified"
 
 
 # --- which record each study backs --------------------------------------------------------------

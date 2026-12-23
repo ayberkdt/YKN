@@ -46,6 +46,7 @@ __all__ = [
     "coverage_factor",
     "effective_degrees",
     "expand",
+    "student_cdf",
     "student_factor",
 ]
 
@@ -84,6 +85,12 @@ def student_factor(beyond: float, degrees: int) -> float:
         else:
             high = middle
     return math.sqrt(degrees) * math.tan(high)
+
+
+def student_cdf(value: float, degrees: int) -> float:
+    """``P(T <= value)`` for Student's distribution with whole ``degrees``."""
+    inside = _within(math.atan(abs(value) / math.sqrt(degrees)), degrees - 1)
+    return 0.5 + math.copysign(inside / 2.0, value)
 
 
 def coverage_factor(beyond: float, distribution: str, degrees: int | None = None) -> float:

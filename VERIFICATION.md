@@ -819,12 +819,24 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * 100.000 rastgele özdeş örnek kümesinin %6,8'inde hesaplanan ortalama örneklerden bir yuvarlama farklıydı. Eski kod böyle yedi örneğe "15,9 basamak, `verified`" dedi; yenisi reddediyor.
 * Mutasyon: çalışmanın kodundaki 49 değişikliğin 49'u yakalandı.
 
+#### V-150 · Ağ yakınsamasında limitin aralığı (ADR-0040) · `verified in scope`
+
+23 Aralık 2026, Linux x86-64, Python 3.13.
+
+* Kaynağın Şekil 2'sinin sağ panelinden okunan altı Matérn değeri, hesapla 0,06 içinde uyuştu. Aynı hesap Gauss çekirdeğiyle `h = 0,01`'de gerçek değeri kestirimden 6,7 standart sapma uzakta buldu; şekilde de öyledir.
+* Altı model kesin kesir aritmetiğiyle `1e-8` içinde aynı çıktı. Üç değer için modellerin ağırlıkları ve limitin dağılımı sayısal integralle `1e-6` içinde uyuştu. Numpy ve SciPy ile yazılmış ikinci uygulama altı çalışmada aynı olasılığı ve aralığı verdi.
+* Ölçüm: `python benchmarks/extrapolation_coverage.py --trials 200`, 18 tür veri, 3–8 ağ. Oran 2 ve 1,5'te %95'lik aralık en çok %7,5 oranında kaçırdı, yanlış `verified` en çok %1 oldu. Aynı betik `e3c7b3a` sürümüyle çalıştırıldığında aralık on üç türde en az bir ağ sayısında %97 ya da daha sık kaçırdı ve limiti olmayan bütün veriler `verified` aldı. Tablo [karardadır](decisions/ADR-0040-extrapolated-limit.md).
+* Karardaki duyarlılık sayıları C ile yazılmış, depoda bulunmayan ayrı bir çekirdekle ölçüldü (tür ve ağ sayısı başına 300–400 çalışma). Çekirdek 120 rastgele çalışmada Python ile aynı olasılığı `1e-7`, aynı uçları aralığın binde biri içinde verdi.
+* Tam düzgün logaritmik veri ağırlıkların taşmasını, rastgele uç girdiler de ilk kestirimin (sonsal ortalama) aralığın dışına düşebildiğini gösterdi. İkisi de düzeltildi. Sonraki 1.737 uç girdide aritmetik hata çıkmadı.
+* Aynı veriler `grid` ve `lsq_grid` çalışmalarına verildi: limiti olmayan veri hiç kabul edilmedi, salt gürültü en çok %3 kabul edildi.
+* Mutasyon: `extrapolation.py`'deki 300 değişikliğin 274'ü yakalandı. Kalan 26'sının 11'i `strict` seçeneği, ötekiler duyarlık sabitleri, eşitlik sınırları ve sonucu değiştirmeyen ölçekler.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
 |---|---|
 | Güvence vakasının gsn2x ile çizilmesi (ADR-0030) | Çalıştırılmadı; yalnızca belgelenmiş kuralları testte yeniden yazıldı |
-| ADR-0022–ADR-0039'un gerçek bir projede kullanımı | Denetim, plan ve kayıt Uncertis'in tam kaydında (V-135), `cover`, `falsify`, iskelet ve bileşim üç fonksiyonunda denendi (V-143). Sertifikalar, izleme, `goal`, `diversity`, `mca` ve güvenilirlik düzeyi gerçek bir projede kullanılmadı; bir projenin sahibi hiçbirini henüz kullanmadı |
+| ADR-0022–ADR-0040'ın gerçek bir projede kullanımı | Denetim, plan ve kayıt Uncertis'in tam kaydında (V-135), `cover`, `falsify`, iskelet ve bileşim üç fonksiyonunda denendi (V-143). Sertifikalar, izleme, `goal`, `diversity`, `mca`, `gauss_richardson` ve güvenilirlik düzeyi gerçek bir projede kullanılmadı; bir projenin sahibi hiçbirini henüz kullanmadı |
 | Kozmos, RPL ve Toporlogy'nin güncel durumu, Uncertis'in pilot dışı kapsamı | Uncertis için V-111 ve V-135 kapsamı incelendi |
 | İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |
 | V-02, V-03, V-06 kayıtlarının bibliyografik alanları | Sayfalar okunamadı |

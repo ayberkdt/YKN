@@ -29,7 +29,7 @@ Bütün kaynakların yerel kopyası, özeti ve hangi bölümlerinin okunduğu [`
    | `effectivity` | Hata kestiriminin gerçek hataya oranı | Chaudhry ve Collins, arXiv:2003.03399 |
    | `enclosure` | Rigoröz bir aracın aralıklarının sırası, genişliği ve raporlanan değeri içerip içermediği; aracın çıktı dosyası (`certificate_path`) ve SHA-256 özeti (`certificate`) zorunlu, denetim dosyayı özetleyip karşılaştırır | Aracın kendi sertifikası; YKN rigörü yeniden denetlemez |
    | `validation_set` | Birden çok koşulda V&V 20 karşılaştırması ve sistematik model hatası | Dowding, SAND2016-5342C ([ADR-0019](ADR-0019-modern-vv.md)) |
-   | `gauss_richardson` | Olasılıksal Richardson kestirimi: GP ile limit ve güvenilir aralık; ölçek profillenir | Oates ve diğerleri, JRSS-B 87:457, denklem 3–8 ve 10 |
+   | `gauss_richardson` | Olasılıksal Richardson kestirimi: GP ile limit ve güvenilir aralık; çekirdek, ölçek ve model seçimi [ADR-0040](ADR-0040-extrapolated-limit.md) ile değişti | Oates ve diğerleri, JRSS-B 87:457, denklem 3–8 ve 10 |
 
 2. **Eşleşme.** Her çalışma yalnızca uygun kayıt türünü ve oracle'ı destekler (`reliability.FITS`). Bazı örnekler:
    - `precision` yalnızca `symbolic_or_high_precision` oracle'ıyla kullanılır;
@@ -73,7 +73,7 @@ Bir kanıt, denetim onu ham sayıdan yeniden hesaplayabildiği ölçüde güçl�
 
 - Yeni bağımlılık yoktur. `ykn.evidence.reliability` ve `ykn.evidence.studybase` saf modüllerdir ve yalnızca standart kütüphaneyi kullanır. Ortak okuma yardımcıları döngüsel içe aktarmayı önlemek için `order.py`'den `studybase.py`'ye taşındı; davranış değişmedi.
 - `precision` çalışması, 53 bit ve altındaki sonuçları ikili değerleriyle karşılaştırır, çünkü koşu dosyası kayan noktalı sayıları en kısa ondalık yazımla saklar. Bu sorun yazım sırasında bulundu.
-- `gauss_richardson`'da ölçek, kaynağın denklem 8'deki gibi kestirimden çıkarılır; `(r, ℓ)` seçimi `-n log σ_n² - log det K` ile yapılır. Okunduğu biçimiyle denklem 10'da ölçek yoktur. Bu yüzden seçim `f`'nin birimine bağlı kalıyordu: bağımsız incelemede, yakınsamayan bir veri yalnız birimi değiştirilince `verified` aldı. Profilli biçim `f` ve `h` birimlerinden bağımsızdır; limit ve varyans da bağımsızdır. Koşullanma kuralı Gauss korelasyon matrisine uygulanır: Cholesky köşegeni `1e-7`'nin altına düşen `ℓ` atlanır. `h^r` çarpanı sınamaya katılmaz, çünkü o koşullanmayı değil ölçeği ölçer. Bu kurallar YKN'nindir.
+- (Bu madde [ADR-0040](ADR-0040-extrapolated-limit.md)'a kadar geçerliydi.) `gauss_richardson`'da ölçek, kaynağın denklem 8'deki gibi kestirimden çıkarılır; `(r, ℓ)` seçimi `-n log σ_n² - log det K` ile yapılır. Okunduğu biçimiyle denklem 10'da ölçek yoktur. Bu yüzden seçim `f`'nin birimine bağlı kalıyordu: bağımsız incelemede, yakınsamayan bir veri yalnız birimi değiştirilince `verified` aldı. Profilli biçim `f` ve `h` birimlerinden bağımsızdır; limit ve varyans da bağımsızdır. Koşullanma kuralı Gauss korelasyon matrisine uygulanır: Cholesky köşegeni `1e-7`'nin altına düşen `ℓ` atlanır. `h^r` çarpanı sınamaya katılmaz, çünkü o koşullanmayı değil ölçeği ölçer. Bu kurallar YKN'nindir.
 - Bağımsız inceleme ayrıca şunları buldu; hepsi düzeltildi ve her biri için regresyon testi yazıldı:
   - `decimal` taşması denetimi durduruyordu;
   - ölçüme karşı bir CRPS `uq_checked` bayrağını açıyordu;

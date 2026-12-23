@@ -86,19 +86,10 @@ quantity, not how small it must be, unless noted. Sources and how far each was r
                   correlations, ``confidence`` and ``error_distribution`` as in
                   ``validation``; the confidence is that all the intervals hold at once
                   (:mod:`ykn.evidence.expanded`).
-``gauss_richardson`` probabilistic Richardson extrapolation (Oates et al., JRSS-B 87:457,
-                  2025, eq. 3-8 and 10): a Gaussian process with covariance
-                  ``b(h) b(h') exp(-(h - h')^2 / l^2)``, ``b(h) = h^r``, gives the limit
-                  ``1^T K^-1 f / 1^T K^-1 1`` and its variance ``sigma_n^2 / 1^T K^-1 1``.
-                  ``r`` (from the declared ``orders``) and ``l`` (a fixed grid of 13
-                  length-scales around the coarsest ``h``, YKN's choice) maximise the
-                  likelihood. YKN profiles the scale out of eq. 10 as eq. 8 does
-                  (``-n log sigma_n^2 - log det K``): eq. 10 as read holds no scale, so its
-                  maximiser changes with the units of ``f``. A length-scale whose Gaussian
-                  correlation matrix has a Cholesky diagonal below ``1e-7`` is skipped
-                  (YKN's rule; the ``h^r`` factor is left out of that test because it
-                  measures scale, not conditioning). Verified when the credible half-width
-                  at ``confidence`` over ``|limit|`` is at most ``error_bound``.
+``gauss_richardson`` the limit of a quantity on several meshes, from probabilistic Richardson
+                  extrapolation (Oates et al., JRSS-B 87:457, 2025) averaged over the orders,
+                  smoothnesses and noise levels that the values allow, with models that do not
+                  converge as rivals (:mod:`ykn.evidence.extrapolation`, ADR-0040).
 ``diversity``     how often implementations fail on the same input
                   (:mod:`ykn.evidence.diversity`, ADR-0023).
 ``falsification`` a search of a box for a counterexample, its inputs drawn again by the audit
@@ -132,6 +123,7 @@ from ykn.evidence.certificates import judge_certificate
 from ykn.evidence.cover import judge_cover
 from ykn.evidence.diversity import judge_diversity
 from ykn.evidence.expanded import expand
+from ykn.evidence.extrapolation import judge_gauss_richardson
 from ykn.evidence.falsification import judge_falsification
 from ykn.evidence.goals import judge_adjoint, judge_goal, judge_taylor
 from ykn.evidence.monitoring import judge_monitor
@@ -157,7 +149,6 @@ __all__ = [
     "chi_square_quantile",
     "crps_ensemble",
     "energy_score",
-    "gauss_richardson",
     "misfit",
 ]
 
@@ -176,7 +167,6 @@ _MAX_REPLICATE_DRAWS: Final = 4 * 10**7
 _SHA256: Final = re.compile(r"[0-9a-f]{64}")
 #: Pairwise distance terms one energy-score study may cost (a few seconds of audit time).
 _MAX_WORK: Final = 10**8
-_LENGTH_STEPS: Final = tuple(2.0 ** (k / 2.0) for k in range(-6, 7))
 #: Significand bits of a binary64 float: results at or below it are binary floats.
 _DOUBLE_BITS: Final = 53
 
@@ -982,105 +972,6 @@ def _judge_validation_set(study: Mapping[str, Any]) -> tuple[list[str], dict[str
     return reasons, values
 
 
-def gauss_richardson(
-    levels: Sequence[tuple[float, float]], order: float, length: float
-) -> tuple[float, float, float]:
-    """``(limit, variance, profile likelihood)`` of Oates et al. eq. 6 and 8 at ``r``, ``l``.
-
-    ``h`` is measured in units of the coarsest level and ``l`` with it. The likelihood is
-    ``-n log sigma_n^2 - log det K``, eq. 10 with the scale profiled out as in eq. 8: it
-    does not change when ``f`` or ``h`` change units, and neither do the limit and its
-    variance. Raises :class:`Invalid` when the Gaussian correlation matrix is singular to
-    seven digits in its Cholesky diagonal (YKN's rule).
-    """
-    coarsest = max(h for h, _ in levels)
-    hs = [h / coarsest for h, _ in levels]
-    f = [v for _, v in levels]
-    n = len(levels)
-    correlation = [[math.exp(-((a - b) ** 2) / (length * length)) for b in hs] for a in hs]
-    unit = _cholesky(correlation, "the correlation matrix")
-    if min(unit[i][i] for i in range(n)) < 1e-7:  # unit[0][0] is 1
-        raise Invalid("the correlation matrix is too ill-conditioned")
-    # K = B C B with B = diag(h^r): its Cholesky factor is B times that of C
-    scale = [h**order for h in hs]
-    lower = [[scale[i] * unit[i][k] for k in range(n)] for i in range(n)]
-
-    def solve(vector: Sequence[float]) -> list[float]:
-        y = _forward(lower, vector)
-        out = [0.0] * n
-        for i in reversed(range(n)):
-            out[i] = (y[i] - math.fsum(lower[k][i] * out[k] for k in range(i + 1, n))) / lower[i][i]
-        return out
-
-    c = solve([1.0] * n)
-    ones_c = math.fsum(c)
-    limit = math.fsum(x * y for x, y in zip(c, f, strict=True)) / ones_c
-    # f^T K^-1 f - (1^T K^-1 f)^2 / 1^T K^-1 1 equals |L^-1 (f - limit 1)|^2: no cancellation
-    whitened = _forward(lower, [v - limit for v in f])
-    residual = math.fsum(w * w for w in whitened)
-    log_det = 2.0 * math.fsum(math.log(lower[i][i]) for i in range(n))
-    sigma2 = residual / n
-    likelihood = math.inf if sigma2 == 0.0 else -n * math.log(sigma2) - log_det
-    return limit, sigma2 / ones_c, likelihood
-
-
-def _judge_gauss_richardson(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
-    rows = _rows(study, "levels", {"h", "value"}, minimum=3)
-    if len(rows) > _MAX_DIMENSION:
-        raise Invalid(f"levels must hold at most {_MAX_DIMENSION} entries")
-    levels = sorted(
-        (
-            (
-                number(r["h"], f"levels[{i}].h", positive=True),
-                number(r["value"], f"levels[{i}].value"),
-            )
-            for i, r in enumerate(rows)
-        ),
-        reverse=True,
-    )
-    if len({h for h, _ in levels}) != len(levels):
-        raise Invalid("levels repeat a mesh size h")
-    orders = _numbers(study.get("orders"), "orders", most=8)
-    if min(orders) <= 0.0:
-        raise Invalid("every candidate order must be positive")
-    confidence = fraction(study.get("confidence"), "confidence")
-    bound = number(study.get("error_bound"), "error_bound", positive=True)
-    coarsest = levels[0][0]
-    best: tuple[float, float, float, float, float] | None = None
-    for order, step in itertools.product(orders, _LENGTH_STEPS):
-        try:
-            limit, variance, likelihood = gauss_richardson(levels, order, step)
-        except Invalid:
-            continue
-        if best is None or likelihood > best[0]:
-            best = (likelihood, order, coarsest * step, limit, variance)
-    if best is None:
-        raise Invalid("no candidate order and length-scale gives a usable kernel matrix")
-    likelihood, order, length, limit, variance = best
-    if limit == 0.0:
-        raise Invalid("the extrapolated limit is zero: a relative bound is undefined")
-    half = NormalDist().inv_cdf(0.5 + confidence / 2.0) * math.sqrt(variance)
-    relative = half / abs(limit)
-    reasons = []
-    if relative > bound:
-        reasons.append(
-            f"the {confidence:g} credible half-width {half:.4g} is {relative:.4g} of the limit, "
-            f"more than error_bound {bound:g}"
-        )
-    values = {
-        "limit": limit,
-        "standard_deviation": math.sqrt(variance),
-        "interval": [limit - half, limit + half],
-        "relative_half_width": relative,
-        "order": order,
-        "length_scale": length,
-        "profile_likelihood": likelihood if math.isfinite(likelihood) else None,
-        "confidence": confidence,
-        "error_bound": bound,
-    }
-    return reasons, values
-
-
 #: The judges, by study kind.
 JUDGES: Final[dict[str, Judge]] = {
     "metamorphic": _judge_metamorphic,
@@ -1095,7 +986,7 @@ JUDGES: Final[dict[str, Judge]] = {
     "effectivity": _judge_effectivity,
     "enclosure": _judge_enclosure,
     "validation_set": _judge_validation_set,
-    "gauss_richardson": _judge_gauss_richardson,
+    "gauss_richardson": judge_gauss_richardson,
     "diversity": judge_diversity,
     "falsification": judge_falsification,
     "certificate": judge_certificate,
