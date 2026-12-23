@@ -118,6 +118,7 @@ __all__ = [
     "scenarios",
     "scoped_assurance",
     "statistical_level",
+    "unexamined",
     "vv_level",
 ]
 
@@ -391,6 +392,16 @@ def _dimension_of(record: Mapping[str, Any], dimension: str) -> bool:
     if dimension == "uncertainty_calibration" and kind in ("crps", "energy_score"):
         return oracle == "manufactured_universe"
     return True
+
+
+def unexamined(claim: Mapping[str, Any]) -> list[str]:
+    """The assurance dimensions that no record of an audit claim row speaks of, counted or not.
+
+    ``applicability`` is not among them: every record speaks of where it holds.
+    """
+    records = claim.get("evidence", ())
+    out = [d for d in _DIMENSION_STUDIES if not any(_dimension_of(e, d) for e in records)]
+    return [*out, "current_validation"] if "physical_validation" in out else out
 
 
 def _rechecked(record: Mapping[str, Any]) -> bool:

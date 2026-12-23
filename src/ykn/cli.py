@@ -254,6 +254,7 @@ from ykn.memory import (
 from ykn.memory.search import PostingSource
 from ykn.reporting.case import UnknownSubject, build_case, case_markdown, gsn_remarks, to_gsn
 from ykn.reporting.package import FORMATS, parse_formats, write_package
+from ykn.reporting.page import case_page
 from ykn.reporting.snapshot import ExportError, build_snapshot
 from ykn.tracing.compare import compare_runs
 from ykn.tracing.lineage import LINEAGE_SCOPES, LineageError, lineage_report
@@ -1357,8 +1358,10 @@ def _cmd_verification_case(args: argparse.Namespace) -> _Reply:
             drawn = to_gsn(case)
             warnings += gsn_remarks(case, drawn)
             text = json.dumps(drawn, indent=2, ensure_ascii=False) + "\n"
+        elif path.suffix == ".html":
+            text = case_page(report.to_dict(), args.about or (), report.entries)
         elif path.suffix != ".md":
-            raise _CommandError("--output ends in .md, .json or .gsn.yaml", kind="bad_usage")
+            raise _CommandError("--output ends in .html, .md, .json or .gsn.yaml", kind="bad_usage")
         try:
             write_replace(path, text.encode("utf-8"))
         except OSError as exc:
@@ -1367,8 +1370,8 @@ def _cmd_verification_case(args: argparse.Namespace) -> _Reply:
                 kind="report_unwritable",
                 code=ExitCode.INCOMPLETE,
             ) from None
-        lines = [f"{len(case['elements'])} element(s) written to {args.output}"]
-        lines.append(f"{len(case['open'])} open point(s)")
+        what = "a page" if path.suffix == ".html" else f"{len(case['elements'])} element(s)"
+        lines = [f"{what} written to {args.output}", f"{len(case['open'])} open point(s)"]
     else:
         lines = _readable(
             lines,
@@ -3487,7 +3490,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         default=None,
         metavar="FILE",
-        help="write FILE.md, FILE.json or FILE.gsn.yaml (for gsn2x) instead of printing",
+        help="write FILE.html (a page for people), FILE.md, FILE.json or FILE.gsn.yaml (for "
+        "gsn2x) instead of printing",
     )
     plain(sub, "verification case", _cmd_verification_case)
 

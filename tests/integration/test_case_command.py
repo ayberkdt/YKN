@@ -7,6 +7,7 @@ used: a strategy rests on goals only. How gsn2x formats a text is written again 
 The tests at the end run the tool itself; they are skipped where no ``gsn2x`` is installed.
 """
 
+# ruff: noqa: RUF001 (the signs of typeset formulas)
 from __future__ import annotations
 
 import json
@@ -32,8 +33,10 @@ from ykn.evidence.store import EvidenceLog
 from ykn.evidence.subject import subject_revision
 from ykn.evidence.worktree import WorkTreeState
 from ykn.reporting import case as case_module
+from ykn.reporting import page as page_module
 from ykn.reporting.case import UnknownSubject, build_case, case_markdown, gsn_remarks, to_gsn
 from ykn.reporting.markdown import md_escape
+from ykn.reporting.page import case_page
 
 CLEAN = WorkTreeState("clean", (), "0" * 40, None)
 FIELD, ORBIT, WHOLE = "lunar.field#accuracy", "lunar.orbit#growth", "lunar.position"
@@ -812,6 +815,856 @@ def test_the_command_writes_three_formats(
     assert main(["verification", "case", "--about", "lunar.none#x"]) == ExitCode.USAGE_ERROR
     (project / "file").write_text("x", encoding="utf-8")
     assert main(["verification", "case", "--output", "file/case.md"]) == ExitCode.INCOMPLETE
+
+
+# --- the page for people ----------------------------------------------------------------------
+
+NOT_LOOKED_AT = (
+    "not looked at [quiet] order of convergence, discretisation error, rounding error, formal "
+    "proof, calibration of uncertainties, agreement with measurements, behaviour in use."
+)
+
+
+def _page(report: dict[str, Any], *about: str, entries: Any = None) -> ElementTree.Element:
+    """The page read as XML: it has to be well formed."""
+    text = case_page(report, about, entries)
+    assert text == case_page(json.loads(json.dumps(report)), about, entries)
+    first, _, rest = text.partition("\n")
+    assert first == "<!DOCTYPE html>"
+    text.encode("utf-8")
+    return ElementTree.fromstring(rest)
+
+
+def _words(node: ElementTree.Element) -> str:
+    """What a reader sees of an element before anything is opened."""
+    out = node.text or ""
+    for child in node:
+        if child.tag == "sup":
+            out += f"^{_words(child)}"
+        elif child.tag == "q":
+            out += f'"{_words(child)}"'
+        elif child.tag not in ("dl", "ul", "table"):
+            out += _words(child)
+        out += child.tail or ""
+    return out.replace("\u00a0", " ").replace("\u202f", " ")
+
+
+def _outline(node: ElementTree.Element, depth: int = 0) -> list[str]:
+    """The tree of the page, a line for each clause: conjunction, mark and words."""
+    out = []
+    for item in node:
+        if item.tag == "li" and item.get("class"):
+            what = next(child for child in item if (child.get("class") or "") == "what")
+            blocks = [_words(b) for b in what if b.tag not in ("ul", "div")]
+            why = next((_words(c) + " " for c in item if c.get("class") == "why"), "")
+            mark = item.get("class", "").split()[0]
+            out.append(f"{'  ' * depth}{why}[{mark}] {' | '.join(blocks)}")
+            for part in (what, item):
+                for below in part.findall("ul"):
+                    out += _outline(below, depth + 1)
+        elif item.tag != "footer":
+            out += _outline(item, depth)
+    return out
+
+
+def _behind(page: ElementTree.Element, sentence: str) -> dict[str, str]:
+    """What opens behind a sentence."""
+    (fold,) = (d for d in page.iter("details") if _words(d.find("summary")) == sentence)
+    names = [_words(e) for e in fold.find("dl").findall("dt")]
+    return dict(zip(names, (_words(e) for e in fold.find("dl").findall("dd")), strict=True))
+
+
+def test_a_page_reads_as_the_argument(project: Path) -> None:
+    field, bound, test = _supported(project)
+    page = _page(_report(project), WHOLE)
+    shared = "The code and a check of it share it: nothing here shows the claim without it."
+    assert _outline(page.find("body/main")) == [
+        "[shown] the position error is at most 1 m | Holds: it follows from 2 claims. | "
+        "lunar.position",
+        f"  because [shown] {FIELD} | *holds* <b> | Shown for altitude from 10 to 200. | "
+        "lunar.field",
+        "    because [shown] a certified numerical bound shows it over the whole range.",
+        f'    as long as [given] "lapack" is right. | {shared} The project has accepted that.',
+        "    and [given] its condition holds.",
+        f"  and [shown] {ORBIT} | *holds* <b> | Shown for da = 1. | lunar.orbit",
+        "    because [shown] a certified numerical bound shows it.",
+        "    and [shown] a test shows it.",
+        "    it fits [shown] the first claim keeps da at 1, as this one needs.",
+        "  as long as [given] the inequalities it adds up mean the same as the claims.",
+        "  and [given] altitude makes no difference to the second claim.",
+        f"  {NOT_LOOKED_AT}",
+    ]
+    assert page.find("head/title").text == WHOLE
+    assert page.find("body/main").get("class") == "one three"
+    assert "commit 0000000000, work tree clean." in _words(page.find("body/main/footer"))
+    # what a program needs is behind the sentence it belongs to
+    assert list(_behind(page, "a test shows it.")) == [test]
+    assert _behind(page, "a certified numerical bound shows it over the whole range.") == {
+        field: "recorded by its author, not attested by CI; altitude from 10 to 200"
+    }
+    assert list(_behind(page, "a certified numerical bound shows it.")) == [bound]
+    about = _behind(page, "lunar.orbit")
+    assert list(about) == ["Claim", "Asked for", "Not shown for every case", "Code version"]
+    assert (about["Claim"], about["Code version"][:7]) == (ORBIT, "sha256:")
+    assert about["Asked for"] == "a certified numerical bound and (a test or a benchmark)"
+    assert about["Not shown for every case"].startswith("order of convergence, ")
+    bare = _report(project)
+    bare["compositions"][0].update(scope={}, assume=[])
+    assert list(_behind(_page(bare, WHOLE), "lunar.position")) == ["dr ≤ 0.7"]
+    whole = _behind(page, "lunar.position")
+    assert list(whole) == ["It is about", "dr ≤ 0.7"]
+    assert whole["It is about"] == "altitude from 20 to 100"
+    assert whole["dr ≤ 0.7"] == f"0.5 × ({FIELD}: da ≤ 1) + 1 × ({ORBIT}: dr − 0.5 da ≤ 0.2)"
+    assert _behind(page, "the first claim keeps da at 1, as this one needs.") == {
+        "da ≥ 1": f"1 × ({FIELD}: da ≥ 1)",
+        "da ≤ 1": f"1 × ({FIELD}: da ≤ 1)",
+    }
+    assert _behind(page, "the inequalities it adds up mean the same as the claims.") == {
+        "the first claim": "da ≥ 1; da ≤ 1",
+        "the second claim": "dr − 0.5 da ≤ 0.2",
+    }
+
+
+def test_a_page_says_what_speaks_against_a_claim(project: Path) -> None:
+    _supported(project)
+    bad = _record(project, ORBIT, "benchmark", "fail")
+    answer = {"answer": "random points agree", "answered_by": "the owner"}
+    _doubt(
+        project,
+        {**_open(FIELD), "scope": _altitude(150, 200)},
+        {**_open(FIELD, "D-2"), **answer, "status": "answered", "evidence": [bad]},
+        {**_open(WHOLE, "D-3"), **answer, "status": "accepted"},
+    )
+    decide = "Someone has to decide: something speaks against it."
+    doubted = 'a reader doubts it: "the points lie on the grid"'
+    lines = _outline(_page(_report(project), WHOLE).find("body/main"))
+    assert lines[0] == (
+        "[hole] the position error is at most 1 m | Not shown yet: none of the 2 claims it "
+        "follows from is settled. | lunar.position"
+    )
+    assert lines[1] == f"  because [asks] {FIELD} | *holds* <b> | {decide} | lunar.field"
+    assert lines[3:5] == [
+        f"    but [asks] {doubted.replace(':', ' for altitude from 150 to 200:')}",
+        f"    and [asks] {doubted} | Doubt D-2 is open again, because {bad} no longer counts.",
+    ]
+    assert "    but [fails] a benchmark fails for da = 1." in lines
+    assert (
+        '  although [given] a reader doubted it: "the points lie on the grid"; the owner left it '
+        'standing: "random points agree"'
+    ) in lines
+    # what is said of the claims is not said again of the whole
+    assert [line for line in lines if line.startswith("  but")] == []
+
+
+def test_a_page_draws_what_is_missing_as_a_hole(project: Path) -> None:
+    lines = _outline(_page(_report(project), WHOLE).find("body/main"))
+    assert "    but [hole] it still takes a certified numerical bound." in lines
+    assert (
+        "    but [hole] it still takes a certified numerical bound, and a benchmark or a test."
+        in lines
+    )
+    assert (
+        "    it fits [shown] the first claim keeps da between 0 and 1, and this one covers 0 to 10."
+        in lines
+    )
+    _record(project, ORBIT, "code_test", "not_run")
+    _record(project, ORBIT, "benchmark", "inconclusive")
+    lines = _outline(_page(_report(project), ORBIT).find("body/main"))
+    assert lines[1].startswith("  but [hole] it still takes a certified numerical bound, and a ")
+    notes = lines[1].split(" | ")[1:]
+    assert sorted(re.sub("EV-[0-9a-f]{16}", "EV", note) for note in notes) == [
+        "A benchmark, EV, gave no verdict.",
+        "A test, EV, did not run.",
+    ]
+
+
+def test_a_record_of_another_case_shows_nothing(project: Path) -> None:
+    other = _record(project, ORBIT, "code_test", scope={"da": {"points": [99]}})
+    lines = _outline(_page(_report(project), ORBIT).find("body/main"))
+    assert not any("because" in line for line in lines)
+    assert lines[1].endswith(f" | A test, {other}, passed, but for da = 99.")
+
+
+def test_a_page_says_where_a_range_is_open(project: Path) -> None:
+    kind = "certified_numeric_bound"
+    for span in ((150, 200), (10, 50)):
+        _record(project, FIELD, kind, scope=_altitude(*span))
+    page = _page(_report(project), FIELD)
+    assert _outline(page.find("body/main"))[:3] == [
+        f"[hole] {FIELD} | *holds* <b> | Not shown yet. | lunar.field",
+        "  because [shown] 2 certified numerical bounds show it for altitude from 10 to 50 and "
+        "from 150 to 200.",
+        "  but [hole] it still takes a certified numerical bound for altitude between 50 and 150.",
+    ]
+    assert page.find("body/main").get("class") == "one two"
+    _record(project, FIELD, kind, scope=_altitude(50, 150))
+    lines = _outline(_page(_report(project), FIELD).find("body/main"))
+    assert lines[1].endswith(
+        "3 certified numerical bounds show it over the whole range, part by part."
+    )
+    assert not any("[hole]" in line for line in lines)
+    # a record of the whole says all, and those of the parts stay behind its sentence
+    whole = _record(project, FIELD, kind)
+    page = _page(_report(project), FIELD)
+    said = "a certified numerical bound shows it over the whole range."
+    assert _outline(page.find("body/main"))[1] == f"  because [shown] {said}"
+    assert len(_behind(page, said)) == 4
+    assert whole in _behind(page, said)
+
+
+def test_a_page_says_how_a_record_could_count(project: Path) -> None:
+    _supported(project)
+    page = _page(_report(project, "release"), ORBIT)
+    mend = "record it in CI with the attestation key, or have someone else review it"
+    first, hole, *_ = _outline(page.find("body/main"))
+    assert first == f"[hole] {ORBIT} | *holds* <b> | Not shown yet. | lunar.orbit"
+    said, *notes = hole.split(" | ")
+    assert (
+        said
+        == "  but [hole] it still takes a certified numerical bound, and a benchmark or a test."
+    )
+    assert sorted(re.sub("EV-[0-9a-f]{16}", "EV", note) for note in notes) == [
+        f"A certified numerical bound, EV, passed but does not count yet: {mend}.",
+        f"A test, EV, passed but does not count yet: {mend}.",
+    ]
+
+
+def _unused(**changes: Any) -> str:
+    record = {
+        "outcome": "pass",
+        "applicability": "applicable",
+        "counted": True,
+        "excluded": None,
+        "excluded_by": None,
+        "excluded_also": [],
+        "outdated": None,
+        "skip_reason": None,
+        "scope": {"da": {"points": [2]}},
+    }
+    return str(page_module._unused({**record, **changes}))
+
+
+def test_why_a_record_is_no_evidence_yet() -> None:
+    assert _unused() == ""
+    assert _unused(outcome="fail") == ""
+    assert _unused(applicability="partial") == ""
+    assert _unused(outcome="not_run", skip_reason="no GPU") == "did not run: no GPU"
+    assert _unused(outcome="unavailable") == "could not run"
+    assert _unused(applicability="stale") == "passed on an earlier version: run it again"
+    assert _unused(applicability="stale", outdated="its test file changed") == (
+        "passed on an earlier version (its test file changed): run it again"
+    )
+    assert _unused(applicability="out_of_scope") == "passed, but for da = 2"
+    assert _unused(applicability="unknown") == (
+        "passed for da = 2: it is not known whether the claim speaks of that"
+    )
+    assert _unused(applicability="unknown", scope={}) == (
+        "passed and does not say where: it is not known whether the claim speaks of that"
+    )
+    uncounted = {"counted": False, "excluded": "superseded by EV-1"}
+    assert _unused(**uncounted, excluded_by="superseded") == (
+        "passed but does not count: superseded by EV-1"
+    )
+    # all of it has to be mended, or none of it can be
+    both = _unused(**uncounted, excluded_by="artifact", excluded_also=["range"])
+    assert both == (
+        "passed but does not count yet: its raw data is missing or was changed: run the test "
+        "again; and write the values that the test ran, as points or set, then run it again"
+    )
+    assert _unused(**uncounted, excluded_by="artifact", excluded_also=["withdrawn"]) == (
+        "passed but does not count: superseded by EV-1"
+    )
+
+
+def test_a_list_of_records_that_do_not_count_ends(project: Path) -> None:
+    report = _report(project)
+    row = next(c for c in report["claims"] if c["claim_id"] == ORBIT)
+    _record(project, ORBIT, "code_test", "inconclusive")
+    record = _report(project)["claims"][1]["evidence"][0]
+    listed = [f"A test, test_{n}, gave no verdict." for n in range(3)]
+    for many in (3, 4, 5):
+        more = [f"And {many - 3} more like these."] if many > 3 else []
+        named = [{**record, "test": f"tests/t.py::test_{n}[a::b]"} for n in range(many)]
+        row["evidence"] = named
+        hole = _outline(_page(report, ORBIT).find("body/main"))[1]
+        assert hole.split(" | ")[1:] == [*listed, *more]
+        for one in named:
+            one.update(outcome="pass", applicability="partial", scope={"da": {"points": [1]}})
+        shown = _outline(_page(report, ORBIT).find("body/main"))[1]
+        names = "test_0, test_1, test_2" + (f" and {many - 3} more" if more else "")
+        assert shown == f"  because [shown] {many} tests show it for da = 1. | {names}"
+
+
+def test_a_contradicted_claim_on_a_page(project: Path) -> None:
+    bad = _record(project, FIELD, "certified_numeric_bound", "fail")
+    log = EvidenceLog(project)
+    (log.events_dir / "EE-0000000000000000.json").write_text("{}", encoding="utf-8")
+    report = _report(project)
+    page = _page(report, FIELD)
+    lines = _outline(page.find("body/main"))
+    said = "a certified numerical bound fails for altitude from 10 to 200."
+    assert lines[:2] == [
+        f"[fails] {FIELD} | *holds* <b> | Contradicted: it fails in a case it speaks of. | "
+        "lunar.field",
+        f"  but [fails] {said}",
+    ]
+    assert list(_behind(page, said)) == [bad]
+    assert any(line.startswith("  and [asks] the evidence log is incomplete") for line in lines)
+    row = next(c for c in report["claims"] if c["claim_id"] == FIELD)
+    row["evidence"][0].update(
+        applicability="unknown", failed_at=[_altitude(n, n) for n in range(5)]
+    )
+    assert _outline(_page(report, FIELD).find("body/main"))[1] == (
+        "  but [fails] a certified numerical bound fails for altitude = 0; altitude = 1; "
+        "altitude = 2; and 2 more, and it is not known whether the claim speaks of that case."
+    )
+    row["evidence"][0].update(applicability="applicable", failed_at=None, scope={})
+    assert _outline(_page(report, FIELD).find("body/main"))[1] == (
+        "  but [fails] a certified numerical bound fails."
+    )
+
+
+def test_a_page_says_what_a_method_and_a_study_leave_open(project: Path) -> None:
+    _supported(project)
+    report = _report(project)
+    row = next(c for c in report["claims"] if c["claim_id"] == FIELD)
+    record = row["evidence"][0]
+    record["disputed"] = ["the seed was chosen"]
+    record["test"] = "tests/test_field.py::Slow::test_bound[1]"
+    record["study"] = {
+        "kind": "nees",
+        "verdict": "conditional",
+        "reasons": ["the samples are not stated to be independent"],
+    }
+    row["left_out"] = [
+        {"test": record["test"], "kind": "code_test", "outcome": "not_run", "reason": None},
+        {"test": "tests/a.py::test_a", "kind": "code_test", "outcome": "not_run", "reason": None},
+    ]
+    spec = {
+        "summary": "the field of <Moon>",
+        "conditions": [{"id": "A.smooth", "description": "h' <= 2*h"}, "no mapping"],
+        "limitations": ["valid for r > 1e3 m.", "not near the poles"],
+    }
+    page = _page(report, FIELD, entries={"lunar.field": {"spec": spec}})
+    lines = _outline(page.find("body/main"))
+    assert lines[1:4] == [
+        "  because [shown] a certified numerical bound shows it over the whole range. | test_bound",
+        "    but [asks] the samples are not stated to be independent.",
+        '    and [asks] someone disputes it: "the seed was chosen"',
+    ]
+    late = "a test written for it has no verdict on this version of the code."
+    assert lines[6:9] == [
+        "  mind that [given] valid for r > 10^3 m.",
+        "  and [given] not near the poles.",
+        f"  and [asks] {late}",
+    ]
+    assert _behind(page, late) == {"tests/a.py::test_a": "not_run"}
+    assert _behind(page, "its condition holds.") == {"A.smooth": "h′ ≤ 2 h"}
+    assert _behind(page, "valid for r > 10^3 m.") == {"As written": "valid for r > 1e3 m."}
+    assert _behind(page, "lunar.field")["What it does"] == "the field of <Moon>"
+    # numerical studies of this kind speak of the calibration of uncertainties
+    assert "calibration of uncertainties" not in lines[-1]
+    lacking = _behind(page, "lunar.field")["Not shown for every case"]
+    assert lacking.startswith("order of convergence, ")
+    assert "calibration of uncertainties" in lacking  # it does not show them either
+    record["study"] = {"kind": "order", "verdict": "verified", "values": {"confidence": 0.95}}
+    record["disputed"] = []
+    page = _page(report, FIELD)
+    lacking = _behind(page, "lunar.field")["Not shown for every case"]
+    assert lacking.startswith("discretisation error, ")
+    (told,) = _behind(page, "a certified numerical bound shows it over the whole range.").values()
+    assert told.endswith("; altitude from 10 to 200; order study: verified at confidence 0.95")
+    row["rests_on"].update(conditions=None, single_points=[], accepted=[])
+    row["left_out"][0]["test"] = "tests/a.py::test_b"
+    lines = _outline(_page(report, FIELD).find("body/main"))
+    assert (
+        '  as long as [given] "lapack" is right. | The code and a check of it share it; other '
+        "evidence shows the claim without it."
+    ) in lines
+    assert (
+        "  and [given] it is used as it was meant: the method does not state its conditions."
+    ) in lines
+    assert "  mind that [asks] 2 tests for it have no verdict on this version of the code." in lines
+    row["rests_on"].update(conditions=["A.x", "A.y"], met=False, unaccepted=["2*x"])
+    row["rests_on"]["shared_dependencies"] = ["2*x", "lapack"]
+    page = _page(report, FIELD)
+    lines = _outline(page.find("body/main"))
+    nowhere = (
+        'a mistake in "2 x" would show nowhere: the code and every independent check of it use it.'
+    )
+    assert f"  but [asks] {nowhere}" in lines
+    assert _behind(page, nowhere) == {"As written": "2*x"}
+    assert '  as long as [given] "lapack" is right. | The code and a check of it share it.' in lines
+    assert _behind(page, "its 2 conditions hold.") == dict.fromkeys(("A.x", "A.y"), "not described")
+
+
+def _cells(page: ElementTree.Element) -> list[list[str]] | None:
+    table = page.find(".//table")
+    if table is None:
+        return None
+    return [[_words(cell) for cell in line] for line in table.iter("tr")]
+
+
+def test_the_cases_of_a_claim_side_by_side(project: Path) -> None:
+    path = project / "claims" / "lunar.claims.json"
+    claims = json.loads(path.read_text(encoding="utf-8"))
+
+    def scoped(scope: dict[str, Any]) -> dict[str, Any]:
+        claims[1]["scope"] = scope
+        path.write_text(json.dumps(claims), encoding="utf-8")
+        return _report(project)
+
+    grid = {"da": {"points": [1, 2]}, "mode": {"set": ["a", "b", "c"]}}
+    _record(project, ORBIT, "certified_numeric_bound", scope=grid)
+    assert _cells(_page(scoped(grid), ORBIT)) is None  # nothing is shown: no table is needed
+    for da, mode in ((1, "a"), (1, "b"), (2, "c")):
+        at = {"da": {"points": [da]}, "mode": {"set": [mode]}}
+        _record(project, ORBIT, "code_test", scope=at)
+    at = {"da": {"points": [2]}, "mode": {"set": ["b"]}}
+    _record(project, ORBIT, "benchmark", "fail", scope=at)
+    report = scoped(grid)
+    page = _page(report, ORBIT)
+    assert _cells(page) == [
+        ["", "mode = a", "mode = b", "mode = c"],
+        ["da = 1", "shown", "shown", "in part"],  # the bound is there and the test is not
+        ["da = 2", "in part", "fails", "shown"],
+    ]
+    assert _outline(page.find("body/main"))[:5] == [
+        f"[fails] {ORBIT} | *holds* <b> | Contradicted: it fails in a case it speaks of. | "
+        "lunar.orbit",
+        "  because [shown] a certified numerical bound shows it in every case.",
+        "  and [shown] 3 tests show it in 3 of 6 cases.",
+        "  but [fails] a benchmark fails for da = 2, mode = b.",
+        "  and [hole] it still takes a benchmark or a test for da = 1, mode = c; da = 2, "
+        "mode = a or b.",
+    ]
+    # one quantity: one line; nothing is drawn that a reader could not take in
+    del grid["da"]
+    report = scoped(grid)
+    row = next(c for c in report["claims"] if c["claim_id"] == ORBIT)
+    for record in row["evidence"]:
+        record["scope"].pop("da")
+    page = _page(report, ORBIT)
+    assert _cells(page) == [["mode = a", "mode = b", "mode = c"], ["shown", "fails", "shown"]]
+    for size, drawn in ((8, (2, 8)), (9, (9, 2)), (12, (12, 2)), (13, None)):
+        row["scope"] = {"mode": {"set": [chr(ord("a") + n) for n in range(size)]}}
+        cells = _cells(_page(report, ORBIT))
+        assert (cells and (len(cells), len(cells[0]))) == drawn, size
+    # without a target nobody knows what the records are about
+    row.update(scope={}, support="unsupported")
+    assert (
+        " | Not shown yet. It does not say for which cases. | "
+        in _outline(_page(report, ORBIT).find("body/main"))[0]
+    )
+
+
+def test_a_page_of_a_composition_that_does_not_hold(project: Path) -> None:
+    field, _, _ = _supported(project)
+    path = project / "claims" / "p.composition.json"
+    composition = json.loads(path.read_text(encoding="utf-8"))
+
+    def drawn(**changes: Any) -> list[str]:
+        path.write_text(json.dumps({**composition, **changes}), encoding="utf-8")
+        return _outline(_page(_report(project), WHOLE).find("body/main"))
+
+    # the first part is used where it was not shown: said there, and only there
+    lines = drawn(scope=_altitude(5, 100))
+    assert lines[0].split(" | ")[1] == "Does not follow from its parts."
+    assert lines[0].startswith("[fails] ")
+    (told,) = [line for line in lines if "was shown only for" in line]
+    assert told.startswith("    but [hole] it was shown only for altitude within [10, 200]; ")
+    EvidenceLog(project).revoke(field, reason="r", source="s", at=None)
+    lines = drawn(scope=_altitude(5, 100))
+    at = lines.index(told)  # what is missing besides hangs from the same conjunction
+    assert lines[at + 1].startswith("    and [hole] it still takes a certified numerical bound.")
+    # a promise that does not follow
+    lines = drawn(guarantee=[{"terms": {"dr": 1}, "op": "<=", "value": 0.5}])
+    (told,) = [line for line in lines if "does not follow: at" in line]
+    assert told.startswith("  but [asks] the whole promises dr ≤ 0.5, which does not follow: at ")
+    # assumptions that cannot hold together
+    low = {"terms": {"altitude": 1}, "op": "<=", "value": 1}
+    lines = drawn(assume=[low])
+    assert lines[0].split(" | ")[1] == "Says nothing: what it assumes cannot all be true."
+    # a requirement of a part that no range describes
+    first, second = json.loads(json.dumps(composition["components"]))
+    second["assume"] = [{"terms": {"da": 2}, "op": "<=", "value": 3}]
+    lines = drawn(components=[first, second])
+    assert "    and [shown] the first claim gives 2 da ≤ 2, and this one needs 2 da ≤ 3." in lines
+    second["assume"][0]["value"] = 1
+    lines = drawn(components=[first, second])
+    (told,) = [line for line in lines if "does not follow: at" in line]
+    assert told.startswith("    but [hole] it needs 2 da ≤ 1, which does not follow: at ")
+
+
+def test_what_the_claims_before_a_part_keep() -> None:
+    keeps = page_module._keeps
+    low, high = "h >= 0", "h <= 85143.4"
+    assert keeps([low, high], "h within [0, 86000] m", True) == (
+        "keeps h between 0 and 85\u202f143.4\u00a0m, and this one covers 0 to 86\u202f000\u00a0m"
+    )
+    assert keeps([high, low], "h within [0, 86000]", False) == (
+        "keep h between 0 and 85\u202f143.4, and this one covers 0 to 86\u202f000"
+    )
+    assert (
+        keeps(["h >= 2", "h <= 2"], "h within {1, 2} m", True) == "keeps h at 2, as this one needs"
+    )
+    # what is no closed range is told as it is
+    for bounds in (
+        ["h > 0", "h <= 9"],
+        ["h <= 9"],
+        ["h <= 9", "h <= 8"],
+        ["2*h >= 0", "x + h <= 9"],
+    ):
+        told = keeps(bounds, "h <= 10", True)
+        assert told == f"gives {' and '.join(bounds)}, and this one needs h <= 10"
+
+
+def test_the_ways_to_what_is_missing() -> None:
+    def ways(*routes: list[str], truncated: bool = False) -> str:
+        found = {"alternatives": list(routes), "truncated": truncated}
+        return str(page_module._ways({"evidence": [], "obligations": found}))
+
+    test, bench, proof, study = "code_test", "benchmark", "formal_proof", "convergence_study"
+    assert ways([test]) == "a test"
+    assert ways([bench, test]) == "a benchmark and a test"
+    assert ways([bench], [test]) == "a benchmark or a test"
+    assert (
+        ways([bench, test], [test, proof]) == "a test, and a benchmark or a machine-checked proof"
+    )
+    assert ways([bench, study, test], [test, proof]) == (
+        "a test, and (a benchmark and a convergence study) or a machine-checked proof"
+    )
+    assert ways([bench, test], [proof, study]) == (
+        "(a benchmark and a test) or (a convergence study and a machine-checked proof)"
+    )
+    assert ways([bench], [test], truncated=True) == (
+        "a benchmark, a test or something else that its requirement names"
+    )
+
+
+def test_where_the_records_of_a_kind_hold() -> None:
+    def reach(target: dict[str, Any], *scopes: dict[str, Any], whole: bool = False) -> str:
+        place = "applicable" if whole else "partial"
+        records = [{"scope": scope, "applicability": place} for scope in scopes]
+        return page_module._reach(target, records)
+
+    n = {"n": {"points": [8, 64]}}
+    x = {"x": {"interval": [0, 9]}}
+    assert reach({}, n, whole=True) == ""
+    assert reach(n, n, whole=True) == " in every case"
+    assert reach({"n": {"set": [8]}}, n, whole=True) == ""
+    assert reach(x, x, whole=True) == " over the whole range"
+    assert reach({**n, **x}, {**n, **x}, whole=True) == " over the whole range"
+    assert reach({**n, "k": {"set": [1]}}, n, whole=True) == " in every case"
+    assert reach(n, {"n": {"points": [8]}}) == " in 1 of 2 cases"
+    assert reach(x, {"x": {"interval": [0, 4]}}) == " for x from 0 to 4"
+    halves = [{"x": {"interval": ends}} for ends in ([0, 5], [5, 9])]
+    assert reach(x, *halves) == " over the whole range, part by part"
+    assert reach({**n, **x}, {**x, "n": {"points": [8]}}) == " for n = 8, x from 0 to 9"
+    # one record of the whole is enough
+    mixed = [{"scope": n, "applicability": p} for p in ("partial", "applicable")]
+    assert page_module._reach(n, mixed) == " in every case"
+
+
+def test_a_case_in_a_word() -> None:
+    def cell(status: str, met: bool = False) -> str:
+        return page_module._cell({"status": status, "requirement_met": met})
+
+    assert [cell("failed", True), cell("covered", True), cell("covered")] == [
+        "fails",
+        "shown",
+        "in part",
+    ]
+    assert [cell("unknown"), cell("uncovered")] == ["not known", "missing"]
+    assert set(page_module._CELLS) == {"fails", "shown", "in part", "not known", "missing"}
+    # a table is for one or two listed quantities
+    cases = [
+        {"status": s, "requirement_met": False, "scenario": {}} for s in ("covered", "unknown")
+    ]
+    for scope in (
+        {},
+        {"x": {"interval": [0, 9]}},
+        {"n": {"set": [1]}, "x": {"interval": [0, 9]}},
+        {name: {"set": [1]} for name in "abc"},
+    ):
+        assert page_module._table({"scope": scope}, cases) is None
+
+
+def test_the_state_of_a_claim_in_a_sentence() -> None:
+    def said(support: str, met: int, of: int) -> str:
+        row = {"scope": {"n": {"set": [*range(of)]}}, "support": support}
+        cases = [{"requirement_met": n < met} for n in range(of)]
+        return page_module._state(row, cases)[0]
+
+    assert said("supported", 1, 1) == "Shown for n = 0."
+    assert said("supported", 2, 2) == "Shown in both cases, n = 0 or 1."
+    assert said("supported", 3, 3) == "Shown in all 3 cases, n = 0, 1 or 2."
+    assert said("unsupported", 1, 2) == "Not shown yet: 1 of 2 cases are."
+    assert said("unsupported", 0, 2) == "Not shown yet."
+    assert page_module._state({"scope": {}, "support": "supported"}, []) == (
+        "Shown. It does not say for which cases.",
+        "shown",
+    )
+
+
+def test_every_sentence_that_opens_has_the_sign_of_it(project: Path) -> None:
+    _supported(project)
+    for about in ([WHOLE], [WHOLE, FIELD]):
+        page = _page(_report(project), *about)
+        opening = list(page.iter("summary"))
+        assert len(opening) == len(list(page.iter("details"))) > 5
+        for summary in opening:
+            (words,) = [e for e in summary.iter("span") if e.get("class") == "opens"]
+            assert _words(words)
+
+
+def test_the_state_of_a_composition_counts_its_parts() -> None:
+    def said(*supports: str, verdict: str = "open") -> tuple[str, str]:
+        row = {"verdict": verdict, "components": [{"support": s} for s in supports]}
+        return page_module._verdict(row)
+
+    good, bad = "supported", "unsupported"
+    assert said(good, verdict="holds") == ("Holds: it follows from one claim.", "shown")
+    assert said(good, bad, bad) == (
+        "Not shown yet: 2 of the 3 claims it follows from are not settled.",
+        "hole",
+    )
+    assert said(good, bad)[0] == "Not shown yet: 1 of the 2 claims it follows from is not settled."
+    assert said("review_required")[0] == "Not shown yet: the claim it follows from is not settled."
+    assert said(good, good)[0] == (
+        "Not settled yet: its parts are shown, but something speaks against it."
+    )
+
+
+def test_a_part_that_no_claim_makes_is_a_hole(project: Path) -> None:
+    _supported(project)
+    report = _report(project)
+    report["claims"] = [c for c in report["claims"] if c["claim_id"] != ORBIT]
+    lines = _outline(_page(report, WHOLE).find("body/main"))
+    assert f"  but [hole] no claim {ORBIT} is known." in lines
+
+
+def test_several_subjects_are_listed_what_needs_somebody_first(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _supported(project)
+    second = json.loads((project / "claims" / "p.composition.json").read_text(encoding="utf-8"))
+    second.update(composition_id="lunar.other", proposition="another whole")
+    (project / "claims" / "q.composition.json").write_text(json.dumps(second), encoding="utf-8")
+    _doubt(project, _open("lunar.other"))
+    report = _report(project)
+    page = _page(report)
+    main_ = page.find("body/main")
+    assert [_words(h) for h in main_.findall("h2")] == ["Not shown yet (1)", "Shown (1)"]
+    lines = _outline(main_)
+    assert [line for line in lines if not line.startswith(" ")] == [
+        "[hole] another wholeNot settled yet: its parts are shown, but something speaks against "
+        "it. | lunar.other",
+        "[shown] the position error is at most 1 mHolds: it follows from 2 claims. | "
+        "lunar.position",
+    ]
+    # the claims are drawn once, and the second time a link leads to them
+    again = [line for line in lines if "drawn above" in line]
+    assert again == [
+        f"  because [shown] {FIELD} | *holds* <b> | Shown for altitude from 10 to 200. Its "
+        "branch is drawn above.",
+        f"  and [shown] {ORBIT} | *holds* <b> | Shown for da = 1. Its branch is drawn above.",
+    ]
+    # how this whole uses the second of them is not a matter of its branch
+    assert lines[lines.index(again[1]) + 1] == (
+        "    it fits [shown] the first claim keeps da at 1, as this one needs."
+    )
+    names = [e.get("id") for e in page.iter() if e.get("id")]
+    assert names == ["claim-1", "claim-2"]
+    assert [a.get("href") for a in page.iter("a")] == ["#claim-1", "#claim-2"]
+    # who names the subjects gets them, also those that are parts
+    lines = _outline(_page(report, ORBIT, FIELD, ORBIT).find("body/main"))
+    assert [line.partition(" | ")[0] for line in lines if not line.startswith(" ")] == [
+        f"[shown] {ORBIT}",
+        f"[shown] {FIELD}",
+    ]
+    # past a limit a subject is only its sentence, with the name to ask for it by
+    monkeypatch.setattr(page_module, "_TREES", 3)
+    page = _page(_report(project), WHOLE, ORBIT, FIELD)
+    assert page.find("body/main/p") is None
+    monkeypatch.setattr(page_module, "_TREES", 1)
+    page = _page(_report(project), WHOLE, ORBIT, FIELD)
+    assert len(page.findall("body/main/ul/li/details")) == 1
+    assert _outline(page.find("body/main"))[-2:] == [
+        f"[shown] {ORBIT} | *holds* <b> | Shown for da = 1. | {ORBIT}",
+        f"[shown] {FIELD} | *holds* <b> | Shown for altitude from 10 to 200. | {FIELD}",
+    ]
+    assert _words(page.find("body/main/p")) == (
+        "The first 1 of 3 open to what stands behind them. For another: ykn verification case "
+        "--about ID --output FILE.html"
+    )
+
+
+def test_a_list_says_what_a_claim_still_takes(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = _report(project)
+    for trees in (400, 0):
+        monkeypatch.setattr(page_module, "_TREES", trees)
+        lines = _outline(_page(report, FIELD, ORBIT).find("body/main"))
+        assert "Not shown yet. It still takes a certified numerical bound." in lines[0]
+
+
+HOSTILE = "</q></details><script>alert('&amp;')</script>\x1b[2J\u202e\x00\ud800 \"x\" ]]>"
+
+
+def test_a_page_runs_and_loads_nothing_and_hides_nothing(project: Path) -> None:
+    """T13 and T17: every text of the project, on a page of its own and on a list."""
+    _, _, test = _supported(project)
+    bad = _record(project, ORBIT, "benchmark", "fail")
+    report = _report(project)
+
+    def poisoned(value: Any, key: str = "") -> Any:
+        if isinstance(value, dict):
+            return {k: poisoned(v, k) for k, v in value.items()}
+        if isinstance(value, list):
+            return [poisoned(v, key) for v in value]
+        free = ("proposition", "doubt", "raised_by", "answer", "answered_by", "reasons", "held")
+        free += ("disputed", "notes", "summary", "description", "limitations", "skip_reason")
+        free += ("test", "reason", "outdated", "guarantee_text", "silent_on", "assume")
+        return f"{value}{HOSTILE}" if key in free and isinstance(value, str) else value
+
+    settled = {"answer": "a", "answered_by": "b", "status": "accepted", "evidence": []}
+    for row in [*report["claims"], *report["compositions"]]:
+        row["doubts"] = [
+            {**_open(FIELD), "state": "open", "why": "w"},
+            {**_open(FIELD), **settled, "state": "accepted", "why": None},
+        ]
+        row["held"] = ["the log is not whole"]
+    for row in report["claims"]:
+        row["left_out"] = [{"test": "t", "kind": "k", "outcome": "not_run", "reason": "r"}]
+        for record in row["evidence"]:
+            record.update(disputed=["d"], test="tests/t.py::t", outdated="o")
+            record["study"] = {"kind": "nees", "verdict": "conditional", "reasons": ["s"]}
+    report["notes"] = ["n"]
+    spec = {
+        "summary": "s",
+        "conditions": [{"id": "A.smooth", "description": "d"}],
+        "limitations": ["l"],
+    }
+    clean = case_page(report, [WHOLE], {"lunar.field": {"spec": spec}})
+    entries = poisoned({"lunar.field": {"spec": spec}})
+    for about in ([WHOLE], [ORBIT], []):
+        text = case_page(poisoned(report), about, entries)
+        page = ElementTree.fromstring(text.partition("\n")[2])
+        assert {e.tag for e in page.iter()} <= {
+            *("html", "head", "meta", "title", "style", "body", "main", "footer", "h1", "h2"),
+            *("ul", "li", "span", "div", "p", "details", "summary", "dl", "dt", "dd", "code"),
+            *("q", "a", "sup", "table", "thead", "tbody", "tr", "th", "td"),
+            *("svg", "circle", "path", "rect"),
+        }
+        assert "<script" not in text
+        assert not re.search(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\ud800-\udfff]", text)
+        assert r"\x1b[2J\u202e\x00\ud800" in text
+        links = {e.get("href") for e in page.iter("a")}
+        assert all(link.startswith("#") for link in links)
+        styles = "".join(e.text or "" for e in page.iter("style"))
+        assert not re.search(r"url\(|@import|https?:", styles)
+        allowed = {"class", "id", "href", "lang", "scope", "viewBox", "aria-hidden"}
+        drawing = {"cx", "cy", "r", "d", "x", "y", "rx", "width", "height"}
+        head = {"charset", "name", "content", "http-equiv"}
+        assert {key for e in page.iter() for key in e.attrib} <= allowed | drawing | head
+        policy = next(e for e in page.iter("meta") if e.get("http-equiv"))
+        assert policy.get("content") == "default-src 'none'; style-src 'unsafe-inline'"
+    assert HOSTILE not in clean
+    # each of these texts is on the page of the whole
+    text = case_page(poisoned(report), [WHOLE], entries)
+    page = ElementTree.fromstring(text.partition("\n")[2])
+    seen = "".join(page.itertext())
+    shown = HOSTILE.replace("\x1b", r"\x1b").replace("\u202e", r"\u202e")
+    shown = shown.replace("\x00", r"\x00").replace("\ud800", r"\ud800")
+    assert seen.count(shown) > 25
+    assert (test in seen, bad in seen) == (True, True)
+
+
+def test_a_page_and_the_case_say_the_same(project: Path) -> None:
+    """Random logs: every record that counts and every open point of the case is on the page."""
+    states: set[str] = set()
+    for report in _random_reports(project):
+        assert len(_page(report).findall(".//h1")) == 1
+        rows = {row["claim_id"]: row for row in report["claims"]}
+        for subject, state in _state(report).items():
+            page, case = _page(report, subject), build_case(report, [subject])
+            (root,) = page.findall("body/main/ul/li")
+            assert (root.get("class") == "shown main") is (state in ("supported", "holds"))
+            clauses = root.findall(".//li")
+            behind = {
+                mark: sorted(
+                    _words(name)
+                    for clause in clauses
+                    if clause.get("class") == mark
+                    for name in clause.findall("div/details/dl/dt/code")
+                )
+                for mark in ("shown", "fails")
+            }
+            solutions = [e["about"] for e in case["elements"] if e["type"] == "Solution"]
+            assert [n for n in behind["shown"] if n.startswith("EV-")] == sorted(solutions)
+            failures = [
+                e["text"].partition(":")[0]
+                for e in case["elements"]
+                if e["type"] == "CounterSolution"
+            ]
+            assert behind["fails"] == sorted(failures)
+            against = [
+                c.get("class") for c in clauses if c.get("class") in ("fails", "asks", "hole")
+            ]
+            assert bool(against) is bool(case["open"]), (subject, state)
+            # one hole for the missing evidence of a claim, a clause for every other point
+            points = [p for p in case["open"] if not p["text"].startswith("Evidence is missing")]
+            holes = (
+                sum(bool(row["required_evidence"]) for row in rows.values())
+                if state
+                in (
+                    "holds",
+                    "open",
+                    "not_shown",
+                    "vacuous",
+                )
+                else int(bool(rows[subject]["required_evidence"]))
+            )
+            assert len(against) == len(points) + holes, (subject, against, case["open"])
+            states.add(state)
+    assert states >= {
+        "supported",
+        "unsupported",
+        "contradicted",
+        "review_required",
+        "holds",
+        "open",
+    }
+
+
+def test_a_page_without_claims_and_an_unknown_subject() -> None:
+    report = {
+        "policy": "development",
+        "as_of": "2026-12-24",
+        "catalog_digest": None,
+        "work_tree": {"head": None, "status": "unknown"},
+        "log": {"heads": ["EE-1", "EE-2"]},
+        "claims": [],
+        "compositions": [],
+        "notes": ["one", "two"],
+    }
+    page = _page(report)
+    assert _words(page.find("body/main/p")) == "Nothing is claimed yet."
+    made = (
+        "Made by ykn verification case from the evidence audit: policy development, commit "
+        "unknown, work tree unknown, as of 2026-12-24. The page adds no evidence and gives no "
+        "score."
+    )
+    behind = page.find("body/main/footer/details")
+    assert _words(behind.find("summary")) == made
+    assert [_words(e) for e in behind.iter("li")] == ["one", "two"]
+    assert "EE-1, EE-2" in "".join(behind.itertext())
+    behind = _behind(_page({**report, "notes": [], "log": None}), made)
+    assert list(behind) == ["Catalog"]
+    with pytest.raises(UnknownSubject, match="no claim or composition 'x'"):
+        case_page(report, ["x"])
 
 
 # --- what gsn2x makes of the texts ------------------------------------------------------------

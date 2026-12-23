@@ -44,6 +44,8 @@ The claim stays `unsupported`: three of four is not the target. `ykn verificatio
 
 **The test that closes the gap.** Add `("exp", 64)` to the loop and run the tests again: the four scenarios are now one record and the claim is `supported`. A second test for that scenario alone does as well: every part of the target then has a record of its own, and the audit lists which record shows which part. `ykn verification compile --output tests/test_gaps.py` writes the missing test as a skeleton. It fills in the call, the claim and the scope, and leaves the expected value and the tolerance to you; until you write them the test is skipped and is no evidence.
 
+**The same, as a page to read.** `ykn verification case --output case.html` writes one file for the browser: the claim, the test it rests on, what the method takes for granted, and the scenario `(exp, 64)` as a hole. What a program needs, such as record ids, opens behind the sentence it belongs to.
+
 **What may be said, and where.** Before stating the bound as established, ask:
 
 ```sh

@@ -876,6 +876,19 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Tam takım beş sürümde çıkış 0 verdi. gsn2x kuruluyken 3.13'te 3705 geçti, 29 atlandı; 3.11'de 3692 geçti, 42 atlandı. Araçsız 3.12, 3.14 ve 3.15'te 3702 geçti, 32 atlandı.
 * GitHub Actions, `9d4bb4d`, [51437877680](https://github.com/ayberkdt/YKN/actions/runs/51437877680): 16 işin 16'sı başarılı.
 
+#### V-155 · Güvence vakasının insan için sayfası (ADR-0030) · `verified in scope`
+
+24 Aralık 2026, Linux x86-64, Python 3.13. Sayfalar Chromium 159.0.8154.112 ile açıldı.
+
+* Vakayla karşılaştırma: 60 rastgele günlükte sayılan her geçen ve kalan kayıt sayfada bir kez yer aldı; vakanın eksik kanıt dışındaki her açık noktasına bir satır, iddianın eksik kanıtına bir boşluk karşılık geldi.
+* Formüller: 20.000 rastgele formül dizildikten sonra, insanın işlem önceliğini kullanan ayrı bir okuyucuyla aynı değeri verdi (testte 3.000). Test ilk sürümdeki iki yanlışı buldu: `9.37 / 4e3`, "9.37 / 4 × 10³" olarak; `1 / 2*x`, "1 / 2 x" olarak diziliyordu.
+* Uncertis: 9.248 iddianın her biri için iki politikada ayrı sayfa üretildi (18.496). Hepsi düzgün XML'dir, işaretleri denetimin hükmüyle aynıdır ve iddianın metni ya başlıkta ya da arkasında harfi harfine durur. Bütün iddiaların tek sayfası 2,3–2,6 saniyede üretildi, 5,5 MB tuttu ve tarayıcıda 1,0–1,4 saniyede açıldı.
+* Düzen: 13 örnek sayfa 320–2.560 piksel arasındaki 19 genişlikte, ayrıntıları kapalı ve açık olarak ölçüldü. 494 düzenin hiçbirinde taşma ya da üst üste binme yoktur; bilerek bozulan sürümde aynı ölçüm 38 düzenin 32'sinde kusur buldu. Ölçüm deponun testlerinde yoktur, tarayıcı ister.
+* Renk: her durumun yazısı iki görünümde de zeminiyle en az 4,5:1 karşıtlıktadır. Açık görünümde yeşil ile kırmızı, kırmızı-yeşil renk körlüğü benzetiminde ayırt edilemez (ΔE yaklaşık 1); işaretlerin dış hatları bu yüzden ayrıdır.
+* Mutasyon: `wording.py`'deki 102 değişikliğin 101'i, `page.py`'deki 321'in 317'si yakalandı. Kalanlar 400 sınırı ve davranışı değiştirmeyen değişikliklerdir.
+* Tam takım gsn2x kuruluyken beş sürümde çıkış 0 verdi: 3.12–3.15'te 3788 geçti, 29 atlandı; 3.11'de 3775 geçti, 42 atlandı.
+* Denenmedi: Firefox, Safari, ekran okuyucu ve gerçek okurlar.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

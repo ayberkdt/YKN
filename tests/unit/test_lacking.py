@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from ykn.evidence.coverage import lacking
+from ykn.evidence.coverage import ASSURANCE_DIMENSIONS, lacking, unexamined
 from ykn.evidence.regions import region_text
 from ykn.reporting.case import _places
 
@@ -153,3 +153,22 @@ def test_a_region_is_named_as_the_audit_names_it() -> None:
     claim = _claim(LEAF, {"x": {"interval": [0, 1]}}, _part("code_test", x={"interval": [0, 0.5]}))
     scopes, (region,) = lacking(claim, "code_test")
     assert (scopes, region_text(region)) == ([], "x in (0.5, 1]")
+
+
+def test_what_no_record_of_a_claim_speaks_of() -> None:
+    def record(study: str | None, kind: str = "code_test", **more: Any) -> dict[str, Any]:
+        return {"kind": kind, "study": study and {"kind": study}, "counted": False, **more}
+
+    every = [name for name in ASSURANCE_DIMENSIONS if name != "applicability"]
+    assert unexamined({"evidence": []}) == every
+    assert unexamined({"evidence": [record(None), record(None, "formal_proof")]}) == [
+        name for name in every if name != "formal_assurance"
+    ]
+    # a record speaks of a dimension also when it does not count, and one of several is enough
+    some = [record(None), record("order"), record("mca")]
+    assert unexamined({"evidence": some}) == [
+        name for name in every if name not in ("code_verification", "numerical_reliability")
+    ]
+    # measurements are what a model in use is compared with
+    measured = record("validation", "experimental_validation", oracle_kind="experimental")
+    assert unexamined({"evidence": [measured]}) == every[:5]
