@@ -40,7 +40,7 @@ from ykn.evidence.coverage import (
 from ykn.evidence.doubts import UNSETTLED
 from ykn.evidence.regions import parts
 from ykn.evidence.support import PARTIAL
-from ykn.reporting.case import UnknownSubject
+from ykn.reporting.case import UnknownSubject, unknown_name
 from ykn.reporting.markup import Html, code, join, tag
 from ykn.reporting.page_style import MARKS, STYLE
 from ykn.reporting.wording import (
@@ -743,7 +743,8 @@ def case_page(report: _Row, about: Sequence[str] = (), entries: _Row | None = No
     subjects = list(dict.fromkeys(about)) or page.roots()
     unknown = [s for s in subjects if s not in page.claims and s not in page.compositions]
     if unknown:
-        raise UnknownSubject(f"no claim or composition {unknown[0]!r} in the audit")
+        said = unknown_name(unknown[0], page.claims.values(), "claim or composition")
+        raise UnknownSubject(said)
     if len(subjects) == 1:
         (title,) = subjects
         shape = "one three" if title in page.compositions else "one two"

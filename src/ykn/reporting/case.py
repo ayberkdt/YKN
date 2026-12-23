@@ -32,7 +32,7 @@ way there; :func:`gsn_remarks` says so.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Final
 
 from ykn._core.text import visible
@@ -43,6 +43,7 @@ from ykn.evidence.regions import parts, region_text
 from ykn.evidence.scope import scenario_text
 from ykn.evidence.support import PARTIAL, leaf_kinds
 from ykn.reporting.markdown import md_escape
+from ykn.reporting.wording import either
 
 __all__ = [
     "CASE_SCHEMA",
@@ -51,6 +52,7 @@ __all__ = [
     "case_markdown",
     "gsn_remarks",
     "to_gsn",
+    "unknown_name",
 ]
 
 CASE_SCHEMA: Final = "ykn-assurance-case/1"
@@ -69,6 +71,8 @@ _WRAP: Final = 44
 _TEXT: Final = 1000
 #: Most places that one text names.
 _PLACES: Final = 3
+#: Most claims that are offered for a name the audit does not have.
+_OFFERED: Final = 8
 #: What gsn2x 4.3.2 (read in its source and tried) does not draw as it is written. It takes an
 #: element text for loose Markdown and has no escape: ``*`` and ``_`` after a space or a
 #: punctuation mark open an emphasis and are dropped, ``[text](address)`` hides the address, an
@@ -87,6 +91,20 @@ _GSN2X_NODES: Final = 250_000
 
 class UnknownSubject(ValueError):
     """The case was asked about a claim or composition that the report does not have."""
+
+
+def unknown_name(name: str, claims: Iterable[Mapping[str, Any]], what: str = "claim") -> str:
+    """The refusal of a name that the audit does not have, with the claims of its method.
+
+    A reader mostly sees the method (``quad.rules.trapezoid``), and what the commands take is
+    the longer name of a claim (``quad.rules.trapezoid#error_bound``).
+    """
+    method = name.partition("#")[0]
+    near = [str(c["claim_id"]) for c in claims if c["method_id"] == method]
+    if len(near) > _OFFERED:
+        near = [*near[:_OFFERED], f"one of {len(near) - _OFFERED} more"]
+    meant = f"; did you mean {either(near)}?" if near else ""
+    return f"no {what} {name!r} in the audit{meant}"
 
 
 class _Case:
@@ -353,7 +371,8 @@ def build_case(report: Mapping[str, Any], about: Sequence[str] = ()) -> dict[str
     subjects = list(dict.fromkeys(about)) or [*case.compositions, *case.claims]
     unknown = [s for s in subjects if s not in case.claims and s not in case.compositions]
     if unknown:
-        raise UnknownSubject(f"no claim or composition {unknown[0]!r} in the audit")
+        said = unknown_name(unknown[0], case.claims.values(), "claim or composition")
+        raise UnknownSubject(said)
     if len(subjects) != 1:
         root = case.add("Goal", "Every claim of the project holds where it is stated")
         plan = case.add("Strategy", "One argument for each composition and claim")

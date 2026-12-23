@@ -886,6 +886,7 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Düzen: 13 örnek sayfa 320–2.560 piksel arasındaki 19 genişlikte, ayrıntıları kapalı ve açık olarak ölçüldü. 494 düzenin hiçbirinde taşma ya da üst üste binme yoktur; bilerek bozulan sürümde aynı ölçüm 38 düzenin 32'sinde kusur buldu. Ölçüm deponun testlerinde yoktur, tarayıcı ister.
 * Renk: her durumun yazısı iki görünümde de zeminiyle en az 4,5:1 karşıtlıktadır. Açık görünümde yeşil ile kırmızı, kırmızı-yeşil renk körlüğü benzetiminde ayırt edilemez (ΔE yaklaşık 1); işaretlerin dış hatları bu yüzden ayrıdır.
 * Mutasyon: `wording.py`'deki 102 değişikliğin 101'i, `page.py`'deki 321'in 317'si yakalandı. Kalanlar 400 sınırı ve davranışı değiştirmeyen değişikliklerdir.
+* Komut: `--output DOSYA.html` sayfanın aynısını yazar. Sayfada iddianın altında yöntemin adı yazıyordu, `--about` ise onu yalnızca reddediyordu. Artık `--about` ve `--claim` o yöntemin iddialarını öneriyor; bu işlevdeki yedi mutasyonun yedisi yakalandı. Bu ekten sonra gsn2x kurulu değilken 3.13'te 3791 test geçti, 32 atlandı; 3.11'de 3778 geçti, 45 atlandı.
 * Tam takım gsn2x kuruluyken beş sürümde çıkış 0 verdi: 3.12–3.15'te 3788 geçti, 29 atlandı; 3.11'de 3775 geçti, 42 atlandı.
 * Denenmedi: Firefox, Safari, ekran okuyucu ve gerçek okurlar.
 * GitHub Actions, `c86ce85`, [51462000450](https://github.com/ayberkdt/YKN/actions/runs/51462000450): 16 işin 16'sı başarılı.

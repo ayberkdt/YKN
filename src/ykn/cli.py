@@ -252,7 +252,14 @@ from ykn.memory import (
     search,
 )
 from ykn.memory.search import PostingSource
-from ykn.reporting.case import UnknownSubject, build_case, case_markdown, gsn_remarks, to_gsn
+from ykn.reporting.case import (
+    UnknownSubject,
+    build_case,
+    case_markdown,
+    gsn_remarks,
+    to_gsn,
+    unknown_name,
+)
 from ykn.reporting.package import FORMATS, parse_formats, write_package
 from ykn.reporting.page import case_page
 from ykn.reporting.snapshot import ExportError, build_snapshot
@@ -1121,7 +1128,7 @@ def _asked_claims(
 ) -> tuple[list[dict[str, Any]], list[str], list[str]]:
     claims = [c for c in report.claims if args.claim is None or c["claim_id"] == args.claim]
     if args.claim is not None and not claims:
-        raise _CommandError(f"no claim {args.claim!r} in the audit", kind="unknown_claim")
+        raise _CommandError(unknown_name(args.claim, report.claims), kind="unknown_claim")
     errors = [str(d) for d in report.diagnostics if d.severity == "error"]
     return claims, errors, list(config.warnings)
 
@@ -1389,7 +1396,7 @@ def _cmd_verification_assertable(args: argparse.Namespace) -> _Reply:
     claims = {c["claim_id"]: c for c in report.claims}
     unknown = [c for c in wanted if c not in claims]
     if unknown:
-        raise _CommandError(f"no claim {unknown[0]!r} in the audit", kind="unknown_claim")
+        raise _CommandError(unknown_name(unknown[0], report.claims), kind="unknown_claim")
     errors = [str(d) for d in report.diagnostics if d.severity == "error"]
     raw = _at_pairs(args)
     found = coverage([claims[c] for c in wanted])

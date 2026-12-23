@@ -71,7 +71,7 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "Yedinci tur
     | *although* | Yanıtlanmış ya da bilerek bırakılmış şüphe |
     | *not looked at* | Hiçbir kaydın ele almadığı güvence boyutları |
 
-    Eksik kanıt kesikli çizgiyle bir boşluk olarak çizilir ve hangi durumda eksik olduğunu söyler. Kimlik, özet, güven düzeyi ve çalışma hükmü ait oldukları cümlenin arkasında açılır. Birden çok iddia bir listede durur: önce kalanlar, sonra karar bekleyenler, gösterilmemişler ve en sonda gösterilenler. Her satır kendi ağacına açılır; 400'üncüden sonrakiler yalnızca cümleleriyle yer alır.
+    Eksik kanıt kesikli çizgiyle bir boşluk olarak çizilir ve hangi durumda eksik olduğunu söyler. Kimlik, özet, güven düzeyi ve çalışma hükmü ait oldukları cümlenin arkasında açılır. Birden çok iddia bir listede durur: önce kalanlar, sonra karar bekleyenler, gösterilmemişler ve en sonda gösterilenler. Her satır kendi ağacına açılır; 400'üncüden sonrakiler yalnızca cümleleriyle yer alır. Cümlenin altında yöntemin adı durur, iddianın daha uzun olan adı arkasındadır. `--about` ve `--claim` yöntemin adını alınca o yöntemin iddialarını önerir.
 
     Her durumun işareti ayrı bir şekildir ve yanında sözü vardır; bu koyulukta yeşil ile kırmızı, kırmızı-yeşil renk körlüğünde aynı renge düşer. Formüller insanların yazdığı gibi dizilir (`n^2` yerine n², `1e-12` yerine 10⁻¹²). Dizginin anlamı değiştirebileceği yerde metin olduğu gibi kalır: `1 / 4e3`, `1 / 2*x`, `x^0.5`. Değişen metnin aslı cümlesinin arkasındadır. Sayfa tek dosyadır, betik çalıştırmaz ve dışarıdan hiçbir şey yüklemez.
 

@@ -34,7 +34,14 @@ from ykn.evidence.subject import subject_revision
 from ykn.evidence.worktree import WorkTreeState
 from ykn.reporting import case as case_module
 from ykn.reporting import page as page_module
-from ykn.reporting.case import UnknownSubject, build_case, case_markdown, gsn_remarks, to_gsn
+from ykn.reporting.case import (
+    UnknownSubject,
+    build_case,
+    case_markdown,
+    gsn_remarks,
+    to_gsn,
+    unknown_name,
+)
 from ykn.reporting.markdown import md_escape
 from ykn.reporting.page import case_page
 
@@ -792,17 +799,21 @@ def test_a_case_too_long_to_read_is_not_printed(
     assert case_markdown(json.loads(capsys.readouterr().out)["case"]) == printed
 
 
-def test_the_command_writes_three_formats(
-    project: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_the_command_writes_every_format(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _supported(project)
     assert main(["verification", "case", "--about", WHOLE]) == ExitCode.OK
     printed = capsys.readouterr().out
     assert printed.startswith("# Assurance case\n")
-    for name in ("case.md", "case.json", "case.gsn.yaml"):
+    for name in ("case.md", "case.json", "case.gsn.yaml", "case.html"):
         assert main(["verification", "case", "--about", WHOLE, "--output", name]) == ExitCode.OK
-        assert "0 open point(s)" in capsys.readouterr().out
+        said = capsys.readouterr().out
+        assert f"{'a page' if name == 'case.html' else 'element(s)'} written to {name}\n" in said
+        assert "0 open point(s)" in said
     assert (project / "case.md").read_text(encoding="utf-8") == printed
+    report = run_audit(load_config(cwd=project), policy="development")
+    page = (project / "case.html").read_text(encoding="utf-8")
+    assert page == case_page(report.to_dict(), [WHOLE], report.entries)
+    assert page != case_page(report.to_dict(), [WHOLE])  # a method says what it does
     case = json.loads((project / "case.json").read_text(encoding="utf-8"))
     assert case["schema"] == "ykn-assurance-case/1"
     nodes = json.loads((project / "case.gsn.yaml").read_text(encoding="utf-8"))
@@ -815,6 +826,48 @@ def test_the_command_writes_three_formats(
     assert main(["verification", "case", "--about", "lunar.none#x"]) == ExitCode.USAGE_ERROR
     (project / "file").write_text("x", encoding="utf-8")
     assert main(["verification", "case", "--output", "file/case.md"]) == ExitCode.INCOMPLETE
+
+
+def test_a_method_is_refused_with_the_names_of_its_claims(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A page shows the method of a claim, and the commands take the longer name of the claim."""
+    assert FIELD.startswith("lunar.field#")
+    for command in (["case", "--about"], ["coverage", "--claim"], ["assertable", "--claim"]):
+        what = "claim or composition" if command[0] == "case" else "claim"
+        for asked in ("lunar.field", "lunar.field#acuracy"):
+            assert main(["verification", *command, asked]) == ExitCode.USAGE_ERROR
+            said = f"no {what} {asked!r} in the audit; did you mean {FIELD}?\n"
+            assert capsys.readouterr().err.endswith(said)
+    report = _report(project)
+    for made in (build_case, case_page):
+        with pytest.raises(UnknownSubject) as refused:
+            made(report, ["lunar.field"])
+        assert str(refused.value) == (
+            f"no claim or composition 'lunar.field' in the audit; did you mean {FIELD}?"
+        )
+
+
+@pytest.mark.parametrize(
+    ("claims", "meant"),
+    [
+        (0, ""),
+        (1, "; did you mean a.b#0?"),
+        (3, "; did you mean a.b#0, a.b#1 or a.b#2?"),
+        (8, "; did you mean a.b#0, a.b#1, a.b#2, a.b#3, a.b#4, a.b#5, a.b#6 or a.b#7?"),
+        (
+            10,
+            "; did you mean a.b#0, a.b#1, a.b#2, a.b#3, a.b#4, a.b#5, a.b#6, a.b#7 "
+            "or one of 2 more?",
+        ),
+    ],
+)
+def test_the_claims_offered_for_an_unknown_name(claims: int, meant: str) -> None:
+    rows = [{"claim_id": "a.bc#x", "method_id": "a.bc"}]
+    rows += [{"claim_id": f"a.b#{n}", "method_id": "a.b"} for n in range(claims)]
+    assert unknown_name("a.b", rows) == f"no claim 'a.b' in the audit{meant}"
+    assert unknown_name("a.b#none", rows) == f"no claim 'a.b#none' in the audit{meant}"
+    assert unknown_name("a", rows, "thing") == "no thing 'a' in the audit"
 
 
 # --- the page for people ----------------------------------------------------------------------
