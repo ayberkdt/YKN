@@ -831,6 +831,17 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Aynı veriler `grid` ve `lsq_grid` çalışmalarına verildi: limiti olmayan veri hiç kabul edilmedi, salt gürültü en çok %3 kabul edildi.
 * Mutasyon: `extrapolation.py`'deki 300 değişikliğin 274'ü yakalandı. Kalan 26'sının 11'i `strict` seçeneği, ötekiler duyarlık sabitleri, eşitlik sınırları ve sonucu değiştirmeyen ölçekler.
 
+#### V-151 · Son denetim · `verified in scope`
+
+23 Aralık 2026, `75b462b`, Linux x86-64.
+
+* Tam takım beş sürümde çıkış 0 verdi: 3.11'de 3639 geçti, 42 atlandı; 3.12, 3.13, 3.14 ve 3.15'te 3652 geçti, 29 atlandı. Atlananlar numpy, SciPy, z3, Uncertis kaynağı ya da Windows ister; 3.11'dekilerin 13'ü `sys.monitoring` ister.
+* `ruff check`, `ruff format --check`, `mypy --strict src` (105 dosya) ve `tools/check_blueprint.py` çıkış 0 verdi.
+* Rust 1.97.0 ile `cargo fmt --check`, `cargo clippy` ve 32 test; yeniden derlenen yerel wheel ile `native/tests`: 77 geçti, 1 atlandı.
+* `python -m build`, `twine check --strict` ve `tools/check_install.py` çıkış 0 verdi.
+* Uncertis'in 9.248 iddialık tam kaydı son kodla yeniden denetlendi: hiçbir iddianın desteği değişmedi. `development` politikası 36 saniyede çıkış 0, `release` 38 saniyede çıkış 1 verdi; desteksiz iddia sayısı 71 ve 4.379'dur. Uncertis kaynağını isteyen 5 izleme testi bu kopyayla geçti.
+* GitHub Actions, `75b462b`, [51234752937](https://github.com/ayberkdt/YKN/actions/runs/51234752937): 16 işin 16'sı başarılı. numpy, SciPy ve en eski pytest ile çalışan işte 3673 test geçti, 8'i atlandı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

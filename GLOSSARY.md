@@ -38,8 +38,10 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Muafiyet | exemption | Public bir simgenin bilimsel hesap yapmadığının gerekçeli beyanı |
 | Not | note | Belleğin tek bildirimi: kimlik, tür, sürüm, ifade, dayanaklar |
 | Oracle | oracle | Testte beklenen değerin bağımsız kaynağı |
+| Önsel olasılık | prior probability | Veri görülmeden önce bir modele verilen olasılık |
 | Sertifika | certificate | Bir sınırın bağımsız denetleyiciyle doğrulanabilir kaydı |
 | Shim | shim | Projeye kopyalanan, yalnızca üstveri iliştiren tek dosyalık dekoratör modülü |
+| Sonsal olasılık | posterior probability | Verinin değiştirdiği olasılık; önsel olasılığa ve veriye bağlıdır |
 | Soy | lineage | Belirli bir çıktının bağlı olduğu işlem ve kaynaklar |
 | Sözleşme | contract | Yöntemin işlem, kapı, koşul ve iddia bildirimi (`MethodSpec`) |
 | Test iskeleti | test skeleton | Bir kanıt boşluğu için üretilen, kişinin doldurmadığı yerleri `...` olan ve o zamana kadar atlanan test |
