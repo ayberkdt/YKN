@@ -1,8 +1,9 @@
 """Hostile and awkward input that must end in a diagnostic, not a traceback.
 
 Covers: huge integers and lone surrogates in JSON (SE1002), Windows junctions
-that point out of a store (SE1003), the encoding of the CLI streams, and ISBN-10
-against ISBN-13 in the reference store (SE2006).
+that point out of a store (SE1003), the encoding of the CLI streams, ISBN-10
+against ISBN-13 in the reference store (SE2006), and text of a project that a
+terminal would obey.
 """
 
 from __future__ import annotations
@@ -17,10 +18,15 @@ from typing import Any
 
 import pytest
 
+from ykn import cli as cli_module
 from ykn._core.canonical import loads_strict
+from ykn._core.diagnostics import Diagnostic
 from ykn._core.errors import SchemaError
 from ykn._core.links import escapes, is_link
+from ykn._core.text import visible
+from ykn.cli import ExitCode, main
 from ykn.memory import load_store
+from ykn.memory.files import FileDefect
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
@@ -207,3 +213,109 @@ def test_escapes_with_a_resolved_root_answers_as_without(tmp_path: Path) -> None
     resolved = inner.resolve()
     for path in (inner / "x.py", inner, other / "y.py", tmp_path):
         assert escapes(inner, path, resolved_root=resolved) == escapes(inner, path)
+
+
+# --- 5. text that a terminal would obey -----------------------------------------------
+
+ESCAPES = "\x1b[1A\x1b[2K\x9b31m\x7f"
+METHOD = """from ykn import scientific_method
+
+
+@scientific_method(
+    "lunar.a", operation="lunar.a", summary="s",
+    inputs=[{"name": "x", "semantic": "x", "shape": [], "unit": None}],
+    outputs=[{"name": "y", "semantic": "y", "shape": [], "unit": None}],
+    conditions=[], capabilities={"deterministic": True}, limitations=[],
+    required_claims=[
+        {"claim_id": "lunar.a#b", "proposition": PROPOSITION, "requirement": {"kind": "code_test"}}
+    ],
+)
+def a(x):
+    return x
+"""
+
+
+@pytest.fixture
+def loud(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A project whose claim and doubt try to erase the line above and write another."""
+    claim = {
+        "schema_version": "1.0",
+        "claim_id": "lunar.a#b",
+        "subject": {"kind": "method", "id": "lunar.a"},
+        "proposition": f"holds{ESCAPES}",
+        "scope": {"x": {"interval": [0, 1]}},
+        "requirement": {"kind": "code_test"},
+    }
+    doubt = {"id": "D-1", "about": "lunar.a#b", "doubt": f"d{ESCAPES}", "status": "open"}
+    doubts = {"schema": "ykn-doubts/1", "doubts": [{**doubt, "raised_by": f"r{ESCAPES}"}]}
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.ykn]\nroots = ["src"]\nclaims = ["a.claims.json"]\ndoubts = ["a.doubts.json"]\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "a.claims.json").write_text(json.dumps([claim]), encoding="utf-8")
+    (tmp_path / "a.doubts.json").write_text(json.dumps(doubts), encoding="utf-8")
+    (tmp_path / "src").mkdir()
+    text = METHOD.replace("PROPOSITION", ascii(f"holds{ESCAPES}"))
+    (tmp_path / "src" / "lunar.py").write_text(text, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def test_no_command_lets_the_project_write_on_the_screen(
+    loud: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["verification", "case"]) == ExitCode.OK
+    assert r"holds\\x1b\[1A\\x1b\[2K\\x9b31m\\x7f" in capsys.readouterr().out
+    assert main(["verification", "case", "--output", "case.md"]) == ExitCode.OK
+    text = (loud / "case.md").read_text(encoding="utf-8")
+    assert visible(text) == text
+    capsys.readouterr()
+    assert main(["verification", "case", "--json"]) == ExitCode.OK
+    texts = [e["text"] for e in json.loads(capsys.readouterr().out)["case"]["elements"]]
+    assert f"holds{ESCAPES} (lunar.a#b)" in texts  # a program still reads what the claim says
+    for command in (
+        ["evidence", "audit"],  # quotes the doubt and who raised it
+        ["evidence", "audit", "--policy", "release", "--json"],
+        ["verification", "case", "--json"],
+        ["verification", "assertable", "--claim", "lunar.a#b"],
+        ["verification", "case", "--about", f"x{ESCAPES}"],
+        ["evidence", "audit", "--config", f"x{ESCAPES}"],
+        ["doctor"],
+    ):
+        main(command)
+        shown = capsys.readouterr()
+        for stream in (shown.out, shown.err):
+            assert visible(stream) == stream, command
+        assert shown.out + shown.err
+
+
+def test_every_way_out_of_a_command_shows_them(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def answers(_: Any) -> Any:
+        return cli_module._Reply(ExitCode.OK, {"x": ESCAPES}, [f"line{ESCAPES}"], [f"w{ESCAPES}"])
+
+    def fails(_: Any) -> Any:
+        raise cli_module._CommandError(
+            f"message{ESCAPES}",
+            kind="bad_config",
+            defects=[FileDefect(f"a{ESCAPES}", 1, "SE1001", "m")],
+            diagnostics=[Diagnostic("SE1001", "error", f"b{ESCAPES}", None, "m")],
+        )
+
+    shown = r"\x1b[1A\x1b[2K\x9b31m\x7f"
+    monkeypatch.setattr(cli_module, "_cmd_doctor", answers)
+    assert main(["doctor"]) == ExitCode.OK
+    assert capsys.readouterr() == (f"line{shown}\n", f"warning: w{shown}\n")
+    assert main(["doctor", "--json"]) == ExitCode.OK
+    text = capsys.readouterr().out
+    assert visible(text) == text
+    assert (json.loads(text)["x"], json.loads(text)["warnings"]) == (ESCAPES, [f"w{ESCAPES}"])
+    monkeypatch.setattr(cli_module, "_cmd_doctor", fails)
+    assert main(["doctor"]) == ExitCode.USAGE_ERROR
+    out, err = capsys.readouterr()
+    assert out == ""
+    defect, diagnostic, error = err.splitlines()
+    assert defect.startswith(f"a{shown}:1: ")
+    assert diagnostic.startswith(f"b{shown}: ")
+    assert error == f"ykn doctor: error: message{shown}"

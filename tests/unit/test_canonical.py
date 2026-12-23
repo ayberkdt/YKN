@@ -106,6 +106,13 @@ def test_unsupported_values_raise_type_error(bad: object) -> None:
         canonical_bytes(bad)
 
 
+@pytest.mark.parametrize("bad", [{"a": "x \ud800"}, {"\udfff": 1}, ["\udce9"]])
+def test_text_that_utf8_cannot_hold_is_rejected_with_se1002(bad: object) -> None:
+    with pytest.raises(SchemaError, match="lone surrogate") as info:
+        canonical_bytes(bad)
+    assert info.value.code == "SE1002"
+
+
 def test_error_path_names_the_offending_field() -> None:
     with pytest.raises(TypeError, match=r"\$\.scope\.interval\[1\]"):
         canonical_bytes({"scope": {"interval": [0, 0.5]}})

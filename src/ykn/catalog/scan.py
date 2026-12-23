@@ -23,7 +23,7 @@ Classification (provenance/03_registry.md, table of what the scanner sees)
 * literal arguments: ``extracted``. Literals are JSON values written as Python
   displays: strings, integers, booleans, ``None``, lists, tuples and dicts with
   string keys. Floats are refused, as the decorators refuse them at run time
-  (decimals are strings, ADR-0004).
+  (decimals are strings, ADR-0004), and so is a string with a lone surrogate.
 * a name, call, starred argument or any other expression as an argument
   (``@source(KEY, ...)``, ``@source(JCGM_EQ_13)``): ``unsupported``, ``SE3002``.
   A reference to a constant is not resolved, because the name may be rebound
@@ -346,13 +346,24 @@ class _NotLiteral(Exception):
     pass
 
 
+def _text(value: str) -> str:
+    """``value``, unless no JSON file in UTF-8 can hold it."""
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise _NotLiteral("lone surrogate code point in a string") from None
+    return value
+
+
 def _literal(node: ast.expr, depth: int = 0) -> Any:
     """The JSON value written by ``node``, or :class:`_NotLiteral` with the reason."""
     if depth > MAX_LITERAL_DEPTH:
         raise _NotLiteral(f"literal nests deeper than {MAX_LITERAL_DEPTH} levels")
     if isinstance(node, ast.Constant):
         value = node.value
-        if value is None or isinstance(value, bool | int | str):
+        if isinstance(value, str):
+            return _text(value)
+        if value is None or isinstance(value, bool | int):
             return value
         kind = "float (write decimals as strings)" if isinstance(value, float) else "value"
         raise _NotLiteral(f"not a JSON {kind}: {ast.unparse(node)}")
@@ -373,7 +384,7 @@ def _literal(node: ast.expr, depth: int = 0) -> Any:
                 raise _NotLiteral("dict keys must be string literals")
             if key.value in out:
                 raise _NotLiteral(f"duplicate key {key.value!r}")
-            out[key.value] = _literal(item, depth + 1)
+            out[_text(key.value)] = _literal(item, depth + 1)
         return out
     if isinstance(node, ast.Name):
         raise _NotLiteral(

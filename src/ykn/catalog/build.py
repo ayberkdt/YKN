@@ -51,6 +51,7 @@ from ykn._core.diagnostics import Diagnostic, sort_diagnostics
 from ykn._core.errors import SchemaError, StaleCatalog
 from ykn._core.identifiers import IdKind, is_valid
 from ykn._core.links import escapes, is_link
+from ykn._core.text import visible
 from ykn.catalog.cache import ScanCache, scan_key, scanner_digest
 from ykn.catalog.scan import (
     MAX_SOURCE_BYTES,
@@ -189,8 +190,15 @@ def _roots(config: ProjectConfig, roots: Sequence[str] | None) -> list[str]:
     return normal
 
 
-def _bad_path(rel: str) -> bool:
-    return ":" in rel or "\\" in rel
+def _path_fault(rel: str) -> str | None:
+    """Why no record can hold the path ``rel``."""
+    if ":" in rel or "\\" in rel:
+        return "path contains ':' or '\\'"
+    try:
+        rel.encode("utf-8")
+    except UnicodeEncodeError:  # how Python reads the bytes of such a name
+        return "path is not UTF-8"
+    return None
 
 
 def _walk_root(base: Path, root: str, found: list[Diagnostic]) -> tuple[list[SourceFile], bool]:
@@ -235,8 +243,8 @@ def _walk_root(base: Path, root: str, found: list[Diagnostic]) -> tuple[list[Sou
                     Diagnostic("SE1003", "error", rel, None, "symbolic link is not followed")
                 )
                 continue
-            if _bad_path(rel):
-                found.append(Diagnostic("SE1003", "error", rel, None, "path contains ':' or '\\'"))
+            if fault := _path_fault(rel):
+                found.append(Diagnostic("SE1003", "error", visible(rel), None, fault))
                 continue
             try:
                 size = path.stat().st_size

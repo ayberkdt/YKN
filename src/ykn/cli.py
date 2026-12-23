@@ -157,6 +157,7 @@ from ykn._core.diagnostics import Diagnostic
 from ykn._core.enums import Check
 from ykn._core.errors import SchemaError, StaleCatalog
 from ykn._core.identifiers import IdKind, is_valid
+from ykn._core.text import visible, visible_json
 from ykn.adapters.http import UrllibTransport
 from ykn.adapters.mutation import analyse as analyse_mutants
 from ykn.adapters.solver import z3_solver
@@ -347,7 +348,7 @@ def emit_json(
     )
     text = json.dumps(document, sort_keys=True, ensure_ascii=False, allow_nan=False)
     out = sys.stdout if stream is None else stream
-    out.write(text + "\n")
+    out.write(visible_json(text) + "\n")
 
 
 # --- note commands (M1) ---------------------------------------------------------
@@ -3029,6 +3030,11 @@ def _cmd_doctor(args: argparse.Namespace) -> _Reply:
     return _Reply(code, {"command": "doctor", "checks": rows}, lines, warnings)
 
 
+def _say(text: object, stream: TextIO | None = None) -> None:
+    """Print for a reader; the text may hold anything that the project holds."""
+    print(visible(str(text)), file=stream)
+
+
 def _run(args: argparse.Namespace) -> int:
     """Run a note command, print human or JSON output and return the exit code."""
     try:
@@ -3044,10 +3050,10 @@ def _run(args: argparse.Namespace) -> int:
             emit_json(body, warnings=exc.warnings)
         else:
             for defect in exc.defects:
-                print(defect, file=sys.stderr)
+                _say(defect, sys.stderr)
             for diagnostic in exc.diagnostics:
-                print(diagnostic, file=sys.stderr)
-            print(f"ykn {args.name}: error: {exc.message}", file=sys.stderr)
+                _say(diagnostic, sys.stderr)
+            _say(f"ykn {args.name}: error: {exc.message}", sys.stderr)
         return int(exc.code)
     if args.json:
         emit_json(
@@ -3059,8 +3065,8 @@ def _run(args: argparse.Namespace) -> int:
         )
     else:
         for warning in reply.warnings:
-            print(f"warning: {warning}", file=sys.stderr)
-        print("\n".join(reply.lines))
+            _say(f"warning: {warning}", sys.stderr)
+        _say("\n".join(reply.lines))
     return int(reply.code)
 
 

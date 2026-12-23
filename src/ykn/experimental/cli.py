@@ -47,6 +47,7 @@ from typing import Any, Final
 from ykn._core.canonical import loads_strict
 from ykn._core.enums import Outcome, PlanStrategy, RevalidationVerdict
 from ykn._core.errors import YknError
+from ykn._core.text import visible, visible_json
 from ykn.experimental.confirm import confirm_impact, parse_cases, parse_junit
 from ykn.experimental.design import parse_design, plan_experiments, sensitivity
 from ykn.experimental.events import parse_events
@@ -332,9 +333,8 @@ def _emit(payload: Mapping[str, Any], warnings: Sequence[str]) -> None:
         "experimental": True,
         **payload,
     }
-    sys.stdout.write(
-        json.dumps(document, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n"
-    )
+    text = json.dumps(document, sort_keys=True, ensure_ascii=False, allow_nan=False)
+    sys.stdout.write(visible_json(text) + "\n")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -452,13 +452,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.json:
             _emit({"command": args.name, "error": {"kind": exc.kind, "message": exc.message}}, [])
         else:
-            print(f"{args.name}: error: {exc.message}", file=sys.stderr)
+            print(visible(f"{args.name}: error: {exc.message}"), file=sys.stderr)
         return exc.code
     if args.json:
         _emit(payload, warnings)
     else:
         for warning in warnings:
-            print(f"warning: {warning}", file=sys.stderr)
+            print(visible(f"warning: {warning}"), file=sys.stderr)
         for line in lines:
-            print(line)
+            print(visible(line))
     return int(code)

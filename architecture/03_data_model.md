@@ -112,7 +112,7 @@ stateDiagram-v2
 |---|---|
 | `SE1001` | Kayıt şemaya uymuyor |
 | `SE1002` | Yinelenen JSON anahtarı, sonlu olmayan sayı, Python'un basamak sınırını aşan tamsayı ya da eşsiz vekil (lone surrogate) kod noktası |
-| `SE1003` | Boyut, derinlik ya da yol sınırı aşıldı; sembolik bağ, Windows junction ya da kök dışına çözülen yol |
+| `SE1003` | Boyut, derinlik ya da yol sınırı aşıldı; sembolik bağ, Windows junction, UTF-8 olmayan dosya adı ya da kök dışına çözülen yol |
 | `SE1004` | Not deposunda notlar arası kural bozuk: tanımsız ya da kaydı olmayan sürüme dayanak, yinelenen sürüm, denemeye dayanan türetilmiş not, döngü |
 | `SE2001` | Tanımsız `reference_id` |
 | `SE2002` | Aynı kaynak ve konum için çelişen bağlantı |

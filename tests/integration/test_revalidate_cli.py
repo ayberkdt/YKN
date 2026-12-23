@@ -13,6 +13,7 @@ import pytest
 
 from ykn.cli import ENVELOPE_FIELDS, ExitCode
 from ykn.cli import main as ykn_main
+from ykn.experimental import cli as experimental
 from ykn.experimental.cli import main
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -62,6 +63,25 @@ def write(tmp_path: Path, name: str, document: Any) -> str:
 
 
 # --- impact -------------------------------------------------------------------------------
+
+
+def test_what_a_terminal_would_obey_is_shown(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name = "x\x1b[2J\x9b.json"
+    command = ("revalidate", "impact", "--graph", name, "--changed", CHANGED)
+    code, out, err = run(capsys, *command)
+    assert (code, out) == (ExitCode.USAGE_ERROR, "")
+    assert r"x\x1b[2J\x9b.json" in err
+    assert not {"\x1b", "\x9b"} & set(err)
+    code, out, err = run(capsys, *command, "--json")
+    assert (code, err) == (ExitCode.USAGE_ERROR, "")
+    assert not {"\x1b", "\x9b"} & set(out)
+    assert name in json.loads(out)["error"]["message"]
+    answer = (ExitCode.OK, {"x": name}, [f"line {name}"], [f"about {name}"])
+    monkeypatch.setattr(experimental, "_cmd_impact", lambda _: answer)
+    shown = r"x\x1b[2J\x9b.json"
+    assert run(capsys, *command) == (0, f"line {shown}\n", f"warning: about {shown}\n")
 
 
 def test_impact_text(capsys: pytest.CaptureFixture[str]) -> None:

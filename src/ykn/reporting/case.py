@@ -34,6 +34,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
+from ykn._core.text import visible
 from ykn.evidence.composition import scope_text, stated_level
 from ykn.evidence.coverage import scoped_assurance
 from ykn.evidence.doubts import UNSETTLED
@@ -76,8 +77,6 @@ _MARKUP: Final = re.compile(
     r"|(?P<marks>(?<![0-9A-Za-z*_])[*_]+)"
 )
 _LOOKALIKE: Final = str.maketrans("*_", "\N{ASTERISK OPERATOR}\N{MODIFIER LETTER LOW MACRON}")
-#: Characters that a YAML file or an SVG drawing cannot hold; their escapes stand for them.
-_UNWRITABLE: Final = re.compile("[^\t\n\r -~\x85\xa0-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 #: The most YAML nodes (mappings, lists, keys and values) that gsn2x 4.3.2 reads in one file.
 _GSN2X_NODES: Final = 250_000
 
@@ -371,7 +370,7 @@ def _plain(text: str) -> str:
         safe = found.lastgroup == "alone" or at == 0 or text[at - 1] in " \t\n"
         return found[0] if safe else f" {found[0]}"
 
-    text = _UNWRITABLE.sub(lambda found: ascii(found[0])[1:-1], text)
+    text = visible(text)  # neither YAML nor SVG can hold a control character
     return _MARKUP.sub(written, text)
 
 

@@ -8,7 +8,9 @@ the same digest and the same bytes. No test imports the scanned code.
 from __future__ import annotations
 
 import json
+import os
 import random
+import sys
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
@@ -292,6 +294,22 @@ def test_symbolic_links_are_not_followed(tmp_path: Path) -> None:
     assert sorted(d.path for d in inputs.diagnostics if d.code == "SE1003") == [
         "src/link",
         "src/pkg/alias.py",
+    ]
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="only Linux keeps any bytes as a name")
+def test_a_name_that_is_not_utf8_is_reported_and_left_out(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    source = os.fsencode(root / "src")
+    os.mkdir(source + b"/d\xff")
+    for name in (b"/caf\xe9.py", b"/d\xff/x.py", b"/caf\xe9.txt"):
+        with open(source + name, "wb") as file:
+            file.write(b"def f(): ...\n")
+    inputs = collect_inputs(load_config(root / "pyproject.toml"))
+    assert {posix_path(s.path) for s in inputs.sources} == set(FILES)
+    assert sorted((d.code, d.severity, d.path, d.message) for d in inputs.diagnostics) == [
+        ("SE1003", "error", r"src/caf\udce9.py", "path is not UTF-8"),
+        ("SE1003", "error", r"src/d\udcff/x.py", "path is not UTF-8"),
     ]
 
 

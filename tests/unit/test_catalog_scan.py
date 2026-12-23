@@ -250,7 +250,10 @@ def test_a_constant_record_reference_is_unsupported() -> None:
 
 @pytest.mark.parametrize(
     "argument",
-    ["0.5", "f(1)", "*args", "**kw", "[1, 0.5]", "{1: 'a'}", "-1.0", "1 + 1", "x.y"],
+    [
+        *("0.5", "f(1)", "*args", "**kw", "[1, 0.5]", "{1: 'a'}", "-1.0", "1 + 1", "x.y"),
+        *(r"'\ud800'", r"['a \udfff']", r"{'\ud800': 1}"),  # no JSON file in UTF-8 can hold these
+    ],
 )
 def test_non_literal_arguments_are_unsupported(argument: str) -> None:
     text = f"from ykn import source\n@source('REF-X', where={argument})\ndef f(): ...\n"

@@ -27,6 +27,7 @@ Katalog, bir deponun bütün yöntem sözleşmelerinin, atıf bağlantılarını
 | `from . import _scimeta as sm` | Modül takma adı çözülür |
 | Sabit kayıt nesnesine başvuru (`@source(JCGM_EQ_13)`) | `unsupported`, `SE3002`; ad çözülmez, çünkü statik okuyucunun göremediği bir yerde yeniden bağlanmış olabilir |
 | Kayan noktalı sayı, çağrı, yıldızlı bağımsız değişken ya da işlem içeren bağımsız değişken | `unsupported`, `SE3002` |
+| Eşsiz vekil taşıyan metin (`"\ud800"`) | `unsupported`, `SE3002`; UTF-8 bir JSON dosyası onu taşıyamaz |
 | Dekoratör adı koşullu deyim (`try`, `if`) altında içe aktarılmış | `unsupported`, `SE3002` |
 | Bildirimli işlev koşullu deyim altında tanımlanmış ya da adı kapsamında birden çok kez bağlanmış | `unsupported`, `SE3002`; hangi tanımın çalışacağı statik değildir |
 | `typing.overload` saplamasındaki bildirim | `unsupported`, `SE3002` (uygulamayı işaretleyin); dekoratörsüz saplama kaydedilmez |
@@ -37,7 +38,7 @@ Katalog, bir deponun bütün yöntem sözleşmelerinin, atıf bağlantılarını
 | Döngülü zincir ya da dinamik `__all__` modülünden yıldızlı içe aktarma | `unresolved_exports` altında listelenir |
 | Ad alanı paketi (`__init__.py` olmayan dizin) | Modül adı dizin yolundan türetilir |
 | Sembolik bağ (dosya ya da dizin) | İzlenmez, `SE1003` |
-| Yolu `:` ya da `\` içeren dosya, kök dışına çıkan yapılandırılmış yol | `SE1003` ya da yapılandırma hatası |
+| Yolu `:` ya da `\` içeren ya da UTF-8 olmayan dosya, kök dışına çıkan yapılandırılmış yol | `SE1003` ya da yapılandırma hatası |
 | `_` ile başlayan dekoratörsüz işlev | Kaydedilmez |
 | Sözdizimi hatası | `error`, `SE3001` |
 | 2 MB'ı aşan dosya | `error`, `SE3004` |

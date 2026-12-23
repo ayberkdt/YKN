@@ -855,6 +855,15 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Mutasyon: yeni kodda 24 değişikliğin hepsi ve düzenli ifadelerdeki 43 bozuk sürümün 42'si araçsız testlerle yakalandı. Kalan biri aracın düğüm sınırıdır; onu aracı çalıştıran test yakalar.
 * Gözle incelenen beş çizimde kutular ve metinler okunuyor. Paylaşılan bağlamlara giden çizgiler başka kutuların üstünden geçebiliyor; yerleşim aracındır.
 
+#### V-153 · Denetlenen projeden gelen metin ve adlar (SSS-SEC-004) · `verified in scope`
+
+23 Aralık 2026, Linux x86-64, Python 3.13. V-152'nin denemesi sırasında bulundu.
+
+* Kaçış dizisi taşıyan iddia ve şüphe metinleri, UTF-8 olmayan dosya ve dizin adları, seçeneklerde bozuk bayt: 162 komutun önceki sürümde (`46fcd0e`) 28'i Python hata dökümüyle bitiyor, 7'si denetim karakterini çıktıya geçiriyordu. Şimdi ikisi de sıfır. Betik depoda değildir; aynı durumların testleri `tests/unit/test_robustness.py`, `tests/unit/test_text.py` ve `tests/unit/test_catalog_build.py` dosyalarındadır.
+* `visible` bütün Unicode kod noktalarında sınandı: yalnızca denetim karakterleri (sekme ve satır sonu dışında), yazı yönü denetimleri, eşsiz vekiller, U+FFFE ve U+FFFF değişiyor. `--json` çıktısı okunduğunda metnin aslını veriyor.
+* Yeni testlerin 10'u önceki kodda kalıyor. Korumalar birer birer kaldırıldığında 22 bozuk sürümün hepsi yakalandı.
+* Kapsam dışı: `catalog.json` ve kanıt kayıtları gibi veri dosyaları U+007F–U+009F aralığını olduğu gibi taşır; bir dosyayı terminale döken okuyucu korunmaz.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

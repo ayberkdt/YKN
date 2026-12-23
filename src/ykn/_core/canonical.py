@@ -78,7 +78,7 @@ def normalize(value: Any, path: str = "$") -> Any:
 
 
 def canonical_bytes(record: Any) -> bytes:
-    """Serialize ``record`` to its SE-CJ1 bytes."""
+    """Serialize ``record`` to its SE-CJ1 bytes; text that UTF-8 cannot hold raises ``SE1002``."""
     text = json.dumps(
         normalize(record),
         sort_keys=True,
@@ -86,7 +86,10 @@ def canonical_bytes(record: Any) -> bytes:
         ensure_ascii=False,
         allow_nan=False,
     )
-    return text.encode("utf-8")
+    try:
+        return text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise SchemaError("lone surrogate code point in a text", code="SE1002") from None
 
 
 def digest(record: Any) -> str:

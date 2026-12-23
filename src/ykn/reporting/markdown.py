@@ -8,13 +8,16 @@ error budget is written ``not established``.
 
 Every piece of text that comes from project files is untrusted: it is escaped
 so that the report renders no HTML, runs no script and cannot inject Markdown
-structure (links, images, headings, tables).
+structure (links, images, headings, tables), and a terminal that shows the file
+obeys no control character in it.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Final
+
+from ykn._core.text import visible
 
 __all__ = ["md_escape", "to_markdown"]
 
@@ -26,7 +29,7 @@ _MAX_ROWS: Final = 200
 def md_escape(value: object, size: int = _MAX_CELL) -> str:
     """Plain, escaped, single-line text of ``value``: no HTML, no Markdown structure."""
     text = "" if value is None else str(value)
-    text = " ".join(text.split())
+    text = visible(" ".join(text.split()))
     if len(text) > size:
         text = text[: size - 3] + "..."
     out = []

@@ -759,7 +759,7 @@ def _written(text: str) -> str:
         ("dr - 0.5*da <= 0.2, h**2, C_h, test_*, a_*_b", None),
         ("see https://d.org/_a_*b* (https://d.org/_a_)\n\thttps://d.org/2\nfile://a", None),
         ("one(https://d.org/1), two (http://d.org/0021-9991(90)90007-M) and file:x", None),
-        ("\u0394v \u2264 3 \u00b5m, 5 % & <b> 'x' \"y\" \\ ` # |\r\n\x85\U0001f680", None),
+        ("\u0394v \u2264 3 \u00b5m, 5 % & <b> 'x' \"y\" \\ ` # |\r\n\U0001f680", None),
     ],
 )
 def test_a_text_that_gsn2x_would_format_is_written_another_way(
