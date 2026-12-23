@@ -97,11 +97,20 @@ def test_mca_counts_significant_digits_as_parker_does() -> None:
     assert found["verdict"] == "verified"
     assert found["values"]["significant_digits"] == pytest.approx(3.0)
     assert _check("mca", samples=samples, required_digits=4)["verdict"] == "not_verified"
-    # identical samples: the random rounding may have been off (found in review)
+    assert _check("mca", samples=[1.0, -1.0], required_digits=1)["verdict"] == "invalid"
+
+
+def test_identical_samples_have_no_digits_to_count() -> None:
+    # the random rounding may have been off (found in review)
     found = _check("mca", samples=[2.0, 2.0], required_digits=15)
     assert found["verdict"] == "not_verified"
     assert "identical" in found["reasons"][0]
-    assert _check("mca", samples=[1.0, -1.0], required_digits=1)["verdict"] == "invalid"
+    # the mean of seven equal numbers can lie one rounding beside them: 15.9 digits before
+    value = 7.911507892829835
+    assert math.fsum([value] * 7) / 7 != value
+    found = _check("mca", samples=[value] * 7, required_digits=3)
+    assert found["verdict"] == "not_verified"
+    assert "identical" in found["reasons"][-1]
 
 
 # --- probabilistic forecasts --------------------------------------------------------------------

@@ -4,6 +4,7 @@
 
 ### Gerçek projede deneme ve açık kalan noktalar (22 Aralık 2026, gece)
 
+- **Düzeltme: özdeş örnekler.** Rastgele yuvarlaması kapalı kalmış bir koşunun özdeş örnekleri reddedilmeliydi. Ortalamanın yuvarlanması yüzünden denemelerin %6,8'inde "15,9 anlamlı basamak" ile `verified` alıyordu; artık alamıyor.
 - **Geçerlemede güvenilirlik düzeyi** ([ADR-0038](decisions/ADR-0038-confidence-level.md), önerildi). `observe_validation` tek standart sapmayla (`|E| + u_val ≤ required`) `verified` alıyordu; normal hatada bu aralık üç karşılaştırmanın birinde aşılır. Artık `confidence` ve `error_distribution` isteniyor, katsayıyı denetim hesaplıyor, az tekrardan kestirilen belirsizlik için `degrees_of_freedom` veriliyor. Düzey söylemeyen eski kayıtlar `conditional` olur (`SE4016`). `verification assertable` izin verdiği cümleye düzeyi ekliyor.
 - **Düzeltme: ortak olasılık.** Bileşimde ve parçalı destekte yazılan ortak olasılık, geçen bir NEES testini de "en çok %5 olasılıkla yanlış" sayıyordu. Bir testi geçmek böyle bir sınır vermez; toplama yalnızca aralık ve sınır bildiren çalışmalar giriyor.
 - **Güvence vakası GSN standardına uyuyor** ([ADR-0030](decisions/ADR-0030-assurance-case.md)). Standardın metni bir stratejiyi yalnızca hedefle destekliyor; vaka ise kayıtları doğrudan stratejiye bağlıyordu, çünkü kuralları daha gevşek olan gsn2x'ten alınmıştı. Araya her kanıt türü için bir alt hedef girdi. Eksik kanıt artık geliştirilmemiş bir iddia cümlesi olarak duruyor ve her açık nokta ilgili iddianın kimliğini taşıyor.

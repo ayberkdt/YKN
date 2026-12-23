@@ -306,7 +306,9 @@ def _judge_mca(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
     mean = math.fsum(samples) / len(samples)
     if mean == 0.0:
         raise Invalid("the samples average to zero: significant digits are undefined")
-    spread = math.sqrt(math.fsum((s - mean) ** 2 for s in samples) / (len(samples) - 1))
+    spread = 0.0  # the mean of equal samples can be one rounding away from them
+    if len(set(samples)) > 1:
+        spread = math.sqrt(math.fsum((s - mean) ** 2 for s in samples) / (len(samples) - 1))
     digits = None if spread == 0.0 else -math.log10(spread / abs(mean))
     reasons = []
     if digits is None:
