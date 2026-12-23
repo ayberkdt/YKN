@@ -38,7 +38,8 @@ from functools import lru_cache
 from statistics import NormalDist
 from typing import Any, Final
 
-from ykn.evidence.studybase import BISECTIONS, Invalid, count, number
+from ykn.evidence.studybase import BISECTIONS, Invalid, count
+from ykn.evidence.studybase import level as read_level
 
 __all__ = [
     "DISTRIBUTIONS",
@@ -53,8 +54,6 @@ DISTRIBUTIONS: Final = ("normal", "unimodal", "any")
 #: More degrees of freedom are counted as this many: the factor is then a little larger than
 #: it has to be (0.1 % at p = 0.95, 0.4 % at p = 0.9999), never smaller.
 _MOST_DEGREES: Final = 1000
-#: Below one half a model error beyond the interval would be the likelier case.
-_LEVELS: Final = (0.5, 0.999999)
 
 
 def _within(angle: float, power: int) -> float:
@@ -159,9 +158,7 @@ def expand(
         raise Invalid("give confidence and error_distribution together")
     if distribution not in DISTRIBUTIONS:
         raise Invalid(f"error_distribution is one of {', '.join(DISTRIBUTIONS)}")
-    level = number(stated, "confidence")
-    if not _LEVELS[0] <= level <= _LEVELS[1]:
-        raise Invalid(f"confidence must lie between {_LEVELS[0]:g} and {_LEVELS[1]:.6f}")
+    level = read_level(stated, "confidence")
     nu = None if degrees is None else effective_degrees(parts, degrees)
     factor = coverage_factor((1.0 - level) / intervals, distribution, nu)
     reach = factor * uncertainty

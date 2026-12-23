@@ -4,6 +4,7 @@
 
 ### Gerçek projede deneme ve açık kalan noktalar (22 Aralık 2026, gece)
 
+- **Monte Carlo aritmetiğinde örneklem belirsizliği** ([ADR-0039](decisions/ADR-0039-stochastic-arithmetic.md), önerildi). `mca` çalışması iki örnekten kestirilen basamak sayısını kesinmiş gibi eşikle karşılaştırıyordu; üç örnekte bu sayı %63 olasılıkla fazla çıkar. Artık `probability`, `confidence` ve `distribution` isteniyor ve basamak sayısı alttan sınırlanıyor. Beyansız eski kayıtlar `conditional` olur.
 - **Düzeltme: özdeş örnekler.** Rastgele yuvarlaması kapalı kalmış bir koşunun özdeş örnekleri reddedilmeliydi. Ortalamanın yuvarlanması yüzünden denemelerin %6,8'inde "15,9 anlamlı basamak" ile `verified` alıyordu; artık alamıyor.
 - **Geçerlemede güvenilirlik düzeyi** ([ADR-0038](decisions/ADR-0038-confidence-level.md), önerildi). `observe_validation` tek standart sapmayla (`|E| + u_val ≤ required`) `verified` alıyordu; normal hatada bu aralık üç karşılaştırmanın birinde aşılır. Artık `confidence` ve `error_distribution` isteniyor, katsayıyı denetim hesaplıyor, az tekrardan kestirilen belirsizlik için `degrees_of_freedom` veriliyor. Düzey söylemeyen eski kayıtlar `conditional` olur (`SE4016`). `verification assertable` izin verdiği cümleye düzeyi ekliyor.
 - **Düzeltme: ortak olasılık.** Bileşimde ve parçalı destekte yazılan ortak olasılık, geçen bir NEES testini de "en çok %5 olasılıkla yanlış" sayıyordu. Bir testi geçmek böyle bir sınır vermez; toplama yalnızca aralık ve sınır bildiren çalışmalar giriyor.

@@ -809,12 +809,22 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Eski kaynakla çalıştırılan aynı karşılaştırma `verified` aldı. Kovaryansını yarısı kadar bildiren süzgeç %95 düzeyindeki NEES testini üç koşuyla geçti ve eski kod bunun için ortak olasılığı 0,95 yazdı. Yeni kod ilkine `conditional` diyor, ikincisini toplama katmıyor.
 * Mutasyon: `expanded.py`'deki 80 değişiklikten 76'sı yakalandı, kalan 4'ü eşdeğerdir.
 
+#### V-149 · Monte Carlo aritmetiğinde basamak sayısının alt sınırı (ADR-0039) · `verified in scope`
+
+23 Aralık 2026, Linux x86-64, Python 3.13.
+
+* Kaynağın Tablo 4'ünden dört satırdaki 76 değer, yukarı yuvarlanmış üç haneleriyle aynı çıktı; Tablo 3'ten üç satırdaki 27 örnek sayısı eşit çıktı.
+* Üç normal örnekli 4.000 benzetilmiş çalışmada alt sınır %95'ten sık tuttu. Eski kuralın kullandığı kestirim, `−log₁₀(σ/|μ|)` değerini bile çalışmaların yarısından çoğunda aştı.
+* Yirmi beş koşudan biri çok sapan, normal olmayan bir dağılımda 59 örnekle bulunan sınır 400 çalışmanın %93'ünden çoğunda tuttu; 58 örnek reddedildi.
+* 100.000 rastgele özdeş örnek kümesinin %6,8'inde hesaplanan ortalama örneklerden bir yuvarlama farklıydı. Eski kod böyle yedi örneğe "15,9 basamak, `verified`" dedi; yenisi reddediyor.
+* Mutasyon: çalışmanın kodundaki 49 değişikliğin 49'u yakalandı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
 |---|---|
 | Güvence vakasının gsn2x ile çizilmesi (ADR-0030) | Çalıştırılmadı; yalnızca belgelenmiş kuralları testte yeniden yazıldı |
-| ADR-0022–ADR-0038'in gerçek bir projede kullanımı | Denetim, plan ve kayıt Uncertis'in tam kaydında (V-135), `cover`, `falsify`, iskelet ve bileşim üç fonksiyonunda denendi (V-143). Sertifikalar, izleme, `goal`, `diversity` ve güvenilirlik düzeyi gerçek bir projede kullanılmadı; bir projenin sahibi hiçbirini henüz kullanmadı |
+| ADR-0022–ADR-0039'un gerçek bir projede kullanımı | Denetim, plan ve kayıt Uncertis'in tam kaydında (V-135), `cover`, `falsify`, iskelet ve bileşim üç fonksiyonunda denendi (V-143). Sertifikalar, izleme, `goal`, `diversity`, `mca` ve güvenilirlik düzeyi gerçek bir projede kullanılmadı; bir projenin sahibi hiçbirini henüz kullanmadı |
 | Kozmos, RPL ve Toporlogy'nin güncel durumu, Uncertis'in pilot dışı kapsamı | Uncertis için V-111 ve V-135 kapsamı incelendi |
 | İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |
 | V-02, V-03, V-06 kayıtlarının bibliyografik alanları | Sayfalar okunamadı |

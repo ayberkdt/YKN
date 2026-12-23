@@ -22,9 +22,18 @@ quantity, not how small it must be, unless noted. Sources and how far each was r
                   bits are both within the relative ``tolerance``: a method right only at
                   high precision is not verified for production. A sweep has results at two
                   or more precisions; a single result is invalid (ADR-0021).
-``mca``           Monte Carlo arithmetic samples of one result (Denis et al., Verificarlo,
-                  arXiv:1509.01347, eq. 3, after Parker): ``s = -log10(sigma / |mu|)``
-                  significant decimal digits. Verified when ``s >= required_digits``.
+``mca``           independent runs of one computation with random rounding. Parker's
+                  ``-log10(sigma / |mu|)`` significant decimal digits (Denis et al.,
+                  Verificarlo, arXiv:1509.01347, eq. 3) are estimated from the ``samples``,
+                  and few samples often come close together by chance. The study therefore
+                  states with what ``probability`` a further run is to agree to the
+                  ``required_digits`` and with what ``confidence`` that is to be shown
+                  (Sohier et al., arXiv:1807.09655; ADR-0039). For ``distribution``
+                  ``"normal"`` the estimate is lowered by :func:`digits_lost`; ``"any"`` takes
+                  the digits to which every sample agrees with a ``reference`` that they did
+                  not determine, such as the result of the ordinary run, and needs
+                  :func:`runs_needed` samples. Verified when these digits are at least
+                  ``required_digits``. Without the three statements: ``conditional``.
 ``crps``          ensemble forecasts against observations: the CRPS of each ensemble
                   (Jordan, Krüger and Lerch, arXiv:1709.04743, eq. 3, equal to eq. 2), mean
                   over cases. Verified when the mean is at most ``max_score``.
@@ -133,6 +142,7 @@ from ykn.evidence.studybase import (
     Invalid,
     Judge,
     fraction,
+    level,
     number,
     validation_uncertainty,
 )
@@ -300,34 +310,99 @@ def _judge_precision(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any
     return reasons, values
 
 
+def digits_lost(probability: float, confidence: float, samples: int) -> float:
+    """By how many decimal digits ``-log10(sigma / |mu|)`` of a few normal runs is lowered.
+
+    Equation (10) of Sohier et al. (arXiv:1807.09655), in decimal digits: with at least
+    ``confidence`` a further run then agrees with the mean to the digits that are left with
+    ``probability``. The first term is for ``sigma``, which the samples only estimate, the
+    second for how far a normal error reaches.
+    """
+    low = chi_square_quantile((1.0 - confidence) / 2.0, samples - 1)
+    reach = -NormalDist().inv_cdf((1.0 - probability) / 2.0)
+    return 0.5 * math.log10((samples - 1) / low) + math.log10(reach)
+
+
+def runs_needed(probability: float, confidence: float) -> int:
+    """How many runs have to agree to show it for ``probability`` of all, whatever their law.
+
+    If less than ``probability`` of the runs agreed, ``n`` in a row would do so with
+    probability below ``probability^n`` (Sohier et al., section 5.1).
+    """
+    return math.ceil(math.log1p(-confidence) / math.log(probability))
+
+
+_MCA_STATED: Final = ("probability", "confidence", "distribution")
+
+
 def _judge_mca(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
     samples = _numbers(study.get("samples"), "samples", minimum=2)
     required = number(study.get("required_digits"), "required_digits", positive=True)
-    mean = math.fsum(samples) / len(samples)
+    count, mean = len(samples), math.fsum(samples) / len(samples)
     if mean == 0.0:
         raise Invalid("the samples average to zero: significant digits are undefined")
     spread = 0.0  # the mean of equal samples can be one rounding away from them
     if len(set(samples)) > 1:
-        spread = math.sqrt(math.fsum((s - mean) ** 2 for s in samples) / (len(samples) - 1))
-    digits = None if spread == 0.0 else -math.log10(spread / abs(mean))
-    reasons = []
-    if digits is None:
-        reasons.append(
-            f"the {len(samples)} samples are identical: either the random rounding was off "
-            "or the result is exact, and the samples cannot tell which"
-        )
-    elif digits < required:
-        reasons.append(
-            f"{digits:.3g} significant digits from {len(samples)} samples, fewer than the "
-            f"required {required:g}"
-        )
-    values = {
-        "samples": len(samples),
+        spread = math.sqrt(math.fsum((s - mean) ** 2 for s in samples) / (count - 1))
+    estimate = None if spread == 0.0 else -math.log10(spread / abs(mean))
+    values: dict[str, Any] = {
+        "samples": count,
         "mean": mean,
         "standard_deviation": spread,
-        "significant_digits": digits,
+        "estimated_digits": estimate,
         "required_digits": required,
+        **dict.fromkeys(_MCA_STATED),
     }
+    stated = [name for name in _MCA_STATED if study.get(name) is not None]
+    reasons: list[str] = []
+    digits = estimate
+    if not stated:
+        values[ASSUMPTIONS] = [
+            f"the digits are estimated from {count} samples and nothing says how often a further "
+            "run agrees to them, or how sure that is (Sohier et al., arXiv:1807.09655); state "
+            "probability, confidence and distribution ('normal' or 'any')"
+        ]
+    elif len(stated) < len(_MCA_STATED):
+        raise Invalid("give probability, confidence and distribution together")
+    else:
+        probability = level(study["probability"], "probability")
+        confidence = level(study["confidence"], "confidence")
+        distribution, reference = study["distribution"], study.get("reference")
+        if distribution not in ("normal", "any"):
+            raise Invalid("distribution is 'normal' or 'any'")
+        if (reference is None) == (distribution == "any"):
+            raise Invalid("a reference goes with distribution: 'any', and only with it")
+        values |= {
+            "probability": probability,
+            "confidence": confidence,
+            "distribution": distribution,
+        }
+        if distribution == "any":
+            fixed = number(reference, "reference")
+            if fixed == 0.0:
+                raise Invalid("the reference is zero: significant digits are undefined")
+            worst = max(abs((s - fixed) / fixed) for s in samples)
+            digits = None if worst == 0.0 else -math.log10(worst)
+            needed = runs_needed(probability, confidence)
+            values |= {"reference": fixed, "samples_needed": needed}
+            if count < needed:
+                reasons.append(
+                    f"{count} samples are too few: that a further run agrees with probability "
+                    f"{probability:g} takes {needed} at confidence {confidence:g}"
+                )
+        elif estimate is not None:
+            digits = estimate - digits_lost(probability, confidence, count)
+    if estimate is None:
+        reasons.append(
+            f"the {count} samples are identical: either the random rounding was off "
+            "or the result is exact, and the samples cannot tell which"
+        )
+    elif digits is not None and digits < required:
+        reasons.append(
+            f"{digits:.3g} significant digits from {count} samples, fewer than the "
+            f"required {required:g}"
+        )
+    values["significant_digits"] = digits
     return reasons, values
 
 

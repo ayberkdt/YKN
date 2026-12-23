@@ -22,6 +22,7 @@ __all__ = [
     "binomial_upper",
     "count",
     "fraction",
+    "level",
     "number",
     "numbers",
     "order_of_three",
@@ -178,6 +179,19 @@ def fraction(value: Any, name: str) -> float:
     found = number(value, name)
     if not 0.0 < found < 1.0:
         raise Invalid(f"{name} must lie strictly between 0 and 1")
+    return found
+
+
+#: Below one half the opposite would be the likelier case; a higher level than the last would
+#: rest on tails that nobody knows (JCGM 100:2008, G.1.2).
+_LEVELS: Final = (0.5, 0.999999)
+
+
+def level(value: Any, name: str) -> float:
+    """``value`` as the probability with which a statement about an error is to hold."""
+    found = number(value, name)
+    if not _LEVELS[0] <= found <= _LEVELS[1]:
+        raise Invalid(f"{name} must lie between {_LEVELS[0]:g} and {_LEVELS[1]:.6f}")
     return found
 
 

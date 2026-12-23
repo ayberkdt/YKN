@@ -10,6 +10,7 @@ from __future__ import annotations
 import itertools
 import math
 import random
+from statistics import NormalDist
 from typing import Any
 
 import pytest
@@ -18,8 +19,10 @@ from ykn.evidence.order import check_study, encode, fits
 from ykn.evidence.reliability import (
     chi_square_quantile,
     crps_ensemble,
+    digits_lost,
     energy_score,
     gauss_richardson,
+    runs_needed,
 )
 
 _CERT = "ab" * 32  # stands for the SHA-256 of a tool's output
@@ -94,10 +97,15 @@ def test_mca_counts_significant_digits_as_parker_does() -> None:
     # Verificarlo eq. 3: s = -log10(sigma / |mu|); mean 1 and sample deviation 0.001 give 3
     samples = [1.0, 1.001, 0.999]
     found = _check("mca", samples=samples, required_digits=2)
-    assert found["verdict"] == "verified"
     assert found["values"]["significant_digits"] == pytest.approx(3.0)
+    # three samples estimate it, and nothing says how sure that is (ADR-0039)
+    assert found["verdict"] == "conditional"
+    assert "estimated from 3 samples" in found["reasons"][0]
     assert _check("mca", samples=samples, required_digits=4)["verdict"] == "not_verified"
     assert _check("mca", samples=[1.0, -1.0], required_digits=1)["verdict"] == "invalid"
+
+
+NORMAL = {"probability": 0.95, "confidence": 0.95, "distribution": "normal"}
 
 
 def test_identical_samples_have_no_digits_to_count() -> None:
@@ -108,9 +116,132 @@ def test_identical_samples_have_no_digits_to_count() -> None:
     # the mean of seven equal numbers can lie one rounding beside them: 15.9 digits before
     value = 7.911507892829835
     assert math.fsum([value] * 7) / 7 != value
-    found = _check("mca", samples=[value] * 7, required_digits=3)
-    assert found["verdict"] == "not_verified"
-    assert "identical" in found["reasons"][-1]
+    for stated in ({}, NORMAL, {**NORMAL, "distribution": "any", "reference": value}):
+        found = _check("mca", samples=[value] * 7, required_digits=3, **stated)
+        assert found["verdict"] == "not_verified"
+        assert "identical" in found["reasons"][-1]
+        assert found["values"]["significant_digits"] is None
+
+
+#: Sohier et al., arXiv:1807.09655, appendix A, Table 4: the shift in bits, rounded up.
+SOHIER_COLUMNS = [
+    *[(0.66, 0.66), (0.66, 0.75), (0.75, 0.66), (0.75, 0.75), (0.75, 0.9), (0.9, 0.75)],
+    *[(0.9, 0.9), (0.9, 0.95), (0.95, 0.9), (0.95, 0.95), (0.95, 0.99), (0.99, 0.95)],
+    *[(0.99, 0.99), (0.99, 0.995), (0.995, 0.99), (0.995, 0.995), (0.995, 0.999)],
+    *[(0.999, 0.995), (0.999, 0.999)],
+]
+SOHIER_SHIFTS = {
+    3: "1.145 1.385 1.415 1.655 2.345 2.171 2.861 3.370 3.114 3.623 4.791 4.017 5.186 5.687 "
+    "5.310 5.811 6.972 6.040 7.202",
+    5: "0.650 0.790 0.919 1.060 1.449 1.576 1.965 2.241 2.218 2.494 3.108 2.888 3.502 3.759 "
+    "3.626 3.883 4.473 4.112 4.703",
+    10: "0.350 0.432 0.620 0.701 0.921 1.217 1.437 1.587 1.690 1.840 2.159 2.234 2.553 2.682 "
+    "2.677 2.806 3.095 3.036 3.324",
+    25: "0.164 0.210 0.434 0.479 0.599 0.995 1.115 1.195 1.368 1.448 1.611 1.842 2.005 2.070 "
+    "2.129 2.194 2.333 2.423 2.562",
+}
+
+
+@pytest.mark.parametrize("samples", SOHIER_SHIFTS)
+def test_the_digits_lost_to_few_samples_are_those_of_the_source(samples: int) -> None:
+    for (probability, confidence), printed in zip(
+        SOHIER_COLUMNS, SOHIER_SHIFTS[samples].split(), strict=True
+    ):
+        bits = digits_lost(probability, confidence, samples) / math.log10(2)
+        assert 0.0 <= float(printed) - bits < 0.001, (probability, confidence)
+
+
+def test_the_runs_needed_without_a_distribution_are_those_of_the_source() -> None:
+    # the same source, Table 3
+    probabilities = (0.66, 0.75, 0.8, 0.85, 0.9, 0.95, 0.99, 0.995, 0.999)
+    for confidence, printed in (
+        (0.66, (3, 4, 5, 7, 11, 22, 108, 216, 1079)),
+        (0.95, (8, 11, 14, 19, 29, 59, 299, 598, 2995)),
+        (0.999, (17, 25, 31, 43, 66, 135, 688, 1379, 6905)),
+    ):
+        assert tuple(runs_needed(p, confidence) for p in probabilities) == printed
+
+
+def test_the_bound_on_the_digits_holds_as_often_as_it_says() -> None:
+    # normal runs with a relative deviation of 1e-6: three samples, the number CADNA takes
+    rng = random.Random(39)
+    trials = 4000
+    reach = NormalDist().inv_cdf(0.975)  # 95 % of all runs lie within this many deviations
+    true = -math.log10(1e-6 * reach)
+    held = guessed = 0
+    for _ in range(trials):
+        samples = [rng.gauss(1.0, 1e-6) for _ in range(3)]
+        values = _check("mca", samples=samples, required_digits=1, **NORMAL)["values"]
+        held += values["significant_digits"] <= true
+        guessed += values["estimated_digits"] <= 6.0  # -log10(sigma / |mu|) itself
+    assert held / trials > 0.95
+    assert guessed / trials < 0.45  # the estimate alone promised too much six times in ten
+
+
+def test_digits_without_a_distribution_need_enough_runs_and_a_reference() -> None:
+    # one run in twenty-five goes far astray: no normal law, and few samples do not see it
+    rng = random.Random(40)
+
+    def run() -> float:
+        return 1.0 + rng.gauss(0.0, 1e-3 if rng.random() < 0.04 else 1e-9)
+
+    stated = {**NORMAL, "distribution": "any", "reference": 1.0}
+    trials, held = 400, 0
+    ordered = sorted(abs(run() - 1.0) for _ in range(200_000))
+    true = -math.log10(ordered[int(0.95 * len(ordered))])
+    for _ in range(trials):
+        found = _check("mca", samples=[run() for _ in range(59)], required_digits=1, **stated)
+        assert found["verdict"] == "verified"
+        held += found["values"]["significant_digits"] <= true
+    assert held / trials > 0.93
+    few = _check("mca", samples=[run() for _ in range(58)], required_digits=1, **stated)
+    assert few["verdict"] == "not_verified"
+    assert few["values"]["samples_needed"] == 59
+    assert "58 samples are too few" in few["reasons"][0]
+
+
+def test_mca_digits_are_judged_by_their_bound() -> None:
+    samples = [1.0, 1.001, 0.999]
+    found = _check("mca", samples=samples, required_digits=1.9, **NORMAL)
+    assert found["verdict"] == "verified"
+    values = found["values"]
+    assert values["estimated_digits"] == pytest.approx(3.0)
+    # Table 4 of the source: 3.623 bits are lost with three samples
+    assert values["significant_digits"] == pytest.approx(3.0 - 3.623 * math.log10(2), abs=5e-4)
+    assert (values["probability"], values["confidence"]) == (0.95, 0.95)
+    assert _check("mca", samples=samples, required_digits=2, **NORMAL)["verdict"] == "not_verified"
+    any_law = {**NORMAL, "probability": 0.5, "confidence": 0.75, "distribution": "any"}
+    close = _check("mca", samples=[1.02, 0.99], required_digits=1.69, reference=1.0, **any_law)
+    assert close["verdict"] == "verified"  # 2 % off at most: 1.699 digits, and 2 runs are enough
+    assert close["values"]["significant_digits"] == pytest.approx(-math.log10(0.02))
+    far = _check("mca", samples=[1.02, 0.99], required_digits=1.7, reference=1.0, **any_law)
+    assert far["verdict"] == "not_verified"
+    # digits are relative: neither the scale nor the sign of the result changes them
+    scaled = _check("mca", samples=[-250 * s for s in samples], required_digits=1.9, **NORMAL)
+    assert scaled["values"]["significant_digits"] == pytest.approx(values["significant_digits"])
+    exact = _check("mca", samples=[-101.0, -99.0], required_digits=2, reference=-100.0, **any_law)
+    assert (exact["verdict"], exact["values"]["significant_digits"]) == ("verified", 2.0)
+
+
+@pytest.mark.parametrize(
+    ("fields", "why"),
+    [
+        ({"confidence": 0.95}, "together"),
+        ({"probability": 0.9, "confidence": 0.95}, "together"),
+        ({**NORMAL, "distribution": "uniform"}, "'normal' or 'any'"),
+        ({**NORMAL, "distribution": "any"}, "a reference goes with"),
+        ({**NORMAL, "reference": 1.0}, "a reference goes with"),
+        ({**NORMAL, "distribution": "any", "reference": 0.0}, "reference is zero"),
+        ({**NORMAL, "probability": 0.4}, "probability must lie between 0.5"),
+        ({**NORMAL, "confidence": 1.0}, "confidence must lie between 0.5"),
+        ({"required_digits": 0}, "required_digits must be positive"),
+    ],
+)
+def test_an_mca_statement_that_cannot_be_read_is_invalid(fields: dict, why: str) -> None:
+    study = {"samples": [1.0, 1.001, 0.999], "required_digits": 1, **fields}
+    found = _check("mca", **study)
+    assert found["verdict"] == "invalid"
+    assert why in found["reasons"][0]
 
 
 # --- probabilistic forecasts --------------------------------------------------------------------

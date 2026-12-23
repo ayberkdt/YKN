@@ -21,7 +21,7 @@ Bütün kaynakların yerel kopyası, özeti ve hangi bölümlerinin okunduğu [`
    | `metamorphic` | Kaynak koşudan ilişkinin öngördüğü çıktı ile izleyen koşunun çıktısı arasındaki sapma | Hiremath ve diğerleri, arXiv:2103.09782, bölüm IV |
    | `invariant` | Korunan bir niceliğin tek koşu boyunca kayması | Kaynak gerekmez; metamorfik ilişki değil, değişmez özelliktir |
    | `precision` | Birkaç duyarlıktaki sonucun yüksek duyarlıklı referansa göreli hatası; her sonuç kendi bit sayısına yuvarlanır; beyan edilen üretim duyarlığı (`production_bits`) ve en yüksek duyarlık ayrı ayrı toleransa uymalı | Kaynak gerekmez |
-   | `mca` | Monte Carlo aritmetiği örneklerinden anlamlı basamak, `s = -log10(σ/|μ|)` | Verificarlo, arXiv:1509.01347, denklem 3 |
+   | `mca` | Monte Carlo aritmetiği örneklerinden anlamlı basamak, `s = -log10(σ/|μ|)`; örneklem belirsizliği [ADR-0039](ADR-0039-stochastic-arithmetic.md) ile eklendi | Verificarlo, arXiv:1509.01347, denklem 3 |
    | `crps`, `energy_score` | Topluluk tahmininin CRPS'i (sıralı biçim) ve çok değişkenli enerji skoru | Jordan, Krüger ve Lerch, arXiv:1709.04743, denklem 2–3 ve bölüm 5 |
    | `nees` | NEES ya da NIS toplamı ve iki yanlı ki-kare aralığı | Chen ve diğerleri, arXiv:1807.08855, denklem 18–21 |
    | `sbc` | Sıra histogramının kaynaktaki binom bandına göre denetimi; ayrıca `L+1`'i bölen her ince çözünürlükte ve tam çözünürlükte Bonferroni düzeltmeli hücre denetimi ve `L+1` sıra üzerinde Monte Carlo p-değerli Pearson ki-kare testi | Talts ve diğerleri, arXiv:1804.06788, teorem 1 ve bölüm 4.1; iki ek test YKN'nin |
