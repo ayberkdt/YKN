@@ -873,6 +873,8 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Rust çekirdeğiyle karşılaştırma ve `native/tests`: 417 geçti, 1 atlandı.
 * Uncertis'in 9.248 iddiasının satırları iki politikada da önceki sürümle birebir aynıdır; o kayıtta kısmi kanıt yoktur. Yeni vakaların hepsi gsn2x ile yeniden denetlendi ve çizildi (18.496).
 * Mutasyon: `support.py`'nin değişen işlevlerindeki 64 değişikliğin 63'ü, `coverage.py`'deki 10'un 10'u, `case.py`'deki 50'nin 48'i yakalandı. Kalanlar eşit uzunluklu iki listenin `strict` seçeneği, başka bir test dosyasının sınadığı güvenilirlik düzeyi metni ve sonradan testi eklenen "ve 1 tane daha" sınırıdır.
+* Tam takım beş sürümde çıkış 0 verdi. gsn2x kuruluyken 3.13'te 3705 geçti, 29 atlandı; 3.11'de 3692 geçti, 42 atlandı. Araçsız 3.12, 3.14 ve 3.15'te 3702 geçti, 32 atlandı.
+* GitHub Actions, `9d4bb4d`, [51437877680](https://github.com/ayberkdt/YKN/actions/runs/51437877680): 16 işin 16'sı başarılı.
 
 ## Doğrulanmayanlar
 
