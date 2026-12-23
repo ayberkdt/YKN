@@ -13,8 +13,10 @@ import pytest
 
 from ykn.evidence.support import (
     MAX_DEPTH,
+    MAX_OBLIGATIONS,
     claim_status,
     leaf_kinds,
+    obligations,
     satisfied,
     validate_requirement,
 )
@@ -153,3 +155,38 @@ def test_known_kinds_and_depth_limit() -> None:
 
 def test_leaf_kinds() -> None:
     assert leaf_kinds(REQ) == ["analytic_derivation", "formal_proof", "independent_numerical_test"]
+
+
+def test_a_record_that_may_have_failed_here_is_named_once() -> None:
+    leaf = {"kind": "code_test"}
+    failed, other = _ev("code_test", "fail", "unknown"), _ev("benchmark", "fail", "unknown")
+    assert claim_status(leaf, [failed]) == ("unsupported", ["code_test: fail/unknown"])
+    assert claim_status(leaf, [failed, other]) == (
+        "unsupported",
+        ["benchmark: fail that may lie in the target", "code_test: fail/unknown"],
+    )
+
+
+def test_alternatives_that_were_cut_are_said() -> None:
+    """Each pair doubles the ways to meet the requirement: four give 16, which is the most kept."""
+    kinds = [
+        *("analytic_derivation", "benchmark", "certified_numeric_bound", "code_test"),
+        *("convergence_study", "data_license_review", "equation_to_code_review"),
+        *("experimental_validation", "formal_proof", "independent_numerical_test"),
+    ]
+    pairs = [
+        {"any_of": [{"kind": a}, {"kind": b}]} for a, b in zip(kinds[::2], kinds[1::2], strict=True)
+    ]
+    four, five = {"all_of": pairs[:4]}, {"all_of": pairs}
+    ways, cut = obligations(four, [])
+    assert (len(ways), cut) == (MAX_OBLIGATIONS, False)
+    ways, cut = obligations(five, [])
+    assert (len(ways), cut) == (MAX_OBLIGATIONS, True)
+    assert ways == sorted(ways, key=lambda s: (len(s), s))
+    last = {"kind": "source_text_review"}
+    assert obligations({"any_of": [five, last]}, [])[1] is True
+    assert obligations({"any_of": [last, five]}, [])[1] is True
+    assert obligations({"all_of": [five, last]}, [])[1] is True
+    assert obligations({"all_of": [last, five]}, [])[1] is True
+    assert obligations({"any_of": [four, last]}, [])[1] is True  # one more than are kept
+    assert obligations(five, [_ev(kinds[0], "pass")]) == (obligations({"all_of": pairs[1:]}, []))

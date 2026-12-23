@@ -35,7 +35,7 @@ Yan iddianın iki koşulu burada hesapla karşılanır. Bölünmenin eksiksizli�
 
 3. **Değişmeyenler.** Sayılmayan, bayat, geri çekilmiş ya da `release` altında tasdiksiz kayıt parça da göstermez. Hedefte kalan bir başarısızlık iddiaya karşı sayılır. Tuttuğu yer bilinmeyen kayıt parça göstermez. Tek kayıtla desteklenen bir iddianın hükmü parçalar yüzünden değişmez.
 
-4. **Rapor.** Hedefin bir kısmını tutan geçen kaydın `applicability` değeri `partial` olur. Kanıt satırındaki `supports`, desteğin o kayda dayanıp dayanmadığını söyler. İddia satırındaki `joined`, hangi parçanın hangi kayıtlara dayandığını listeler. Eksik parça `SE4003` tanısında yazılır.
+4. **Rapor.** Hedefin bir kısmını tutan geçen kaydın `applicability` değeri `partial` olur. Kanıt satırındaki `supports`, desteğin o kayda dayanıp dayanmadığını söyler. İddia satırındaki `joined`, hangi parçanın hangi kayıtlara dayandığını listeler. Eksik parça `SE4003` tanısında yazılır. Kayıtları hedefin bütününü aralarında tutan bir kanıt türü, iddia başka bir tür yüzünden desteklenmese de eksik sayılmaz: `required_evidence`, gerekçe ve plan yalnızca öteki türü ister (24 Aralık 2026'da düzeltildi).
 
 5. **Ortak olasılık.** Parçalardaki çalışmalar bir aralığın ya da sınırın güvenilirlik düzeyini beyan ediyorsa `joined.confidence`, hepsinin birden doğru olma olasılığının alt sınırını verir: bir eksi şüphelerin toplamı. Sınır kayıtların bağımsızlığını varsaymaz. Çok sayıda parçada sıfıra iner; bu bir hüküm değil, okura bilgidir.
 

@@ -864,6 +864,16 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Yeni testlerin 10'u önceki kodda kalıyor. Korumalar birer birer kaldırıldığında 22 bozuk sürümün hepsi yakalandı.
 * Kapsam dışı: `catalog.json` ve kanıt kayıtları gibi veri dosyaları U+007F–U+009F aralığını olduğu gibi taşır; bir dosyayı terminale döken okuyucu korunmaz.
 
+#### V-154 · Vakada kısmi kanıt ve gerçekten eksik olan (ADR-0030, ADR-0032) · `verified in scope`
+
+24 Aralık 2026, Linux x86-64, Python 3.13. İkisi de demo projesinin gsn2x çizimine bakılırken bulundu.
+
+* Eksik durumların listesi (`lacking`) tanımın yeniden yazılmış hâliyle karşılaştırıldı: 1.200 rastgele gereksinim ve kayıt kümesi, üç tür, altı durum. Aralıklarda kalan bölge örneklerle sınandı.
+* "Eksik" kuralı 1.500 rastgele gereksinim ve kayıt kümesinde tanımla aynı türleri ve aynı en küçük tamamlama kümelerini verdi. Destek hükmü hiçbirinde değişmedi.
+* Rust çekirdeğiyle karşılaştırma ve `native/tests`: 417 geçti, 1 atlandı.
+* Uncertis'in 9.248 iddiasının satırları iki politikada da önceki sürümle birebir aynıdır; o kayıtta kısmi kanıt yoktur. Yeni vakaların hepsi gsn2x ile yeniden denetlendi ve çizildi (18.496).
+* Mutasyon: `support.py`'nin değişen işlevlerindeki 64 değişikliğin 63'ü, `coverage.py`'deki 10'un 10'u, `case.py`'deki 50'nin 48'i yakalandı. Kalanlar eşit uzunluklu iki listenin `strict` seçeneği, başka bir test dosyasının sınadığı güvenilirlik düzeyi metni ve sonradan testi eklenen "ve 1 tane daha" sınırıdır.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

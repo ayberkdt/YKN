@@ -546,7 +546,8 @@ def test_evidence_that_was_not_asked_for_and_parts_are_said(project: Path) -> No
         "whole target: each of its 2 parts is shown by the records that hold it"
     )
     texts = _texts(case, "Goal")
-    assert f"{ORBIT} is shown by certified_numeric_bound over parts of its target" in texts
+    whole = "over its whole target, part by part"
+    assert f"{ORBIT} is shown by certified_numeric_bound {whole}" in texts
     unasked = "code_test, which its requirement does not ask for,"
     assert f"{ORBIT} is shown by {unasked} over its whole target" in texts
     assert any(
@@ -558,6 +559,102 @@ def test_evidence_that_was_not_asked_for_and_parts_are_said(project: Path) -> No
     row["evidence"].append(second)
     texts = _texts(build_case(report, [ORBIT]), "Goal")
     assert f"{ORBIT} is shown by certified_numeric_bound over its whole target" in texts
+
+
+def _shown(case: dict[str, Any], claim: str) -> dict[str, list[str] | None]:
+    """The goals under the strategy of a claim: the records under each, None for a missing one."""
+    named = {e["id"]: e for e in case["elements"]}
+    goal = next(e for e in case["elements"] if e.get("about") == claim)
+    (plan,) = goal["supported_by"]
+    out: dict[str, list[str] | None] = {}
+    for name in named[plan]["supported_by"]:
+        part = named[name]
+        assert part["text"].startswith(f"{claim} is shown by ")
+        records = sorted(named[n]["about"] for n in part["supported_by"])
+        assert bool(records) is not part.get("undeveloped", False)
+        out[part["text"].removeprefix(f"{claim} is shown by ")] = records or None
+    return out
+
+
+def test_records_of_a_part_are_shown_and_the_rest_is_named(project: Path) -> None:
+    low = _record(project, FIELD, "certified_numeric_bound", scope=_altitude(10, 50))
+    case = build_case(_report(project), [FIELD])
+    _check_gsn(to_gsn(case))
+    kind = "certified_numeric_bound"
+    parts, rest = f"{kind} over parts of its target", f"{kind} at altitude in (50, 200]"
+    assert _shown(case, FIELD) == {parts: [low], rest: None}
+    text = f"Record {low}: passing {kind} for altitude within [10, 50], self_declared"
+    assert text in _texts(case, "Solution")
+    (point,) = case["open"]
+    assert point["text"] == f"Evidence is missing: {kind}: pass/partial, at altitude in (50, 200]"
+    # two halves are the whole target
+    high = _record(project, FIELD, "certified_numeric_bound", scope=_altitude(50, 200))
+    report = _report(project)
+    assert _state(report)[FIELD] == "supported"
+    case = build_case(report, [FIELD])
+    assert _shown(case, FIELD) == {
+        f"{kind} over its whole target, part by part": sorted([low, high])
+    }
+    assert case["open"] == []
+    # with a record of the whole target its parts add nothing
+    whole = _record(project, FIELD, "certified_numeric_bound")
+    shown = _shown(build_case(_report(project), [FIELD]), FIELD)
+    assert shown == {f"{kind} over its whole target": [whole]}
+
+
+def test_each_kind_says_what_it_lacks(project: Path) -> None:
+    three = {"da": {"points": [1, 2, 3]}}
+    path = project / "claims" / "lunar.claims.json"
+    claims = json.loads(path.read_text(encoding="utf-8"))
+    claims[1]["scope"] = three
+    path.write_text(json.dumps(claims), encoding="utf-8")
+    bound = _record(project, ORBIT, "certified_numeric_bound", scope=three)
+    test = _record(project, ORBIT, "code_test")
+    bench = _record(project, ORBIT, "benchmark", scope={"da": {"points": [2]}})
+    law = _record(project, ORBIT, "independent_numerical_test", scope={"da": {"points": [2, 3]}})
+    case = build_case(_report(project), [ORBIT])
+    _check_gsn(to_gsn(case))
+    unasked = "which its requirement does not ask for"
+    assert _shown(case, ORBIT) == {
+        "benchmark over parts of its target": [bench],
+        "certified_numeric_bound over its whole target": [bound],
+        "code_test over parts of its target": [test],
+        f"independent_numerical_test, {unasked}, over parts of its target": [law],
+        "code_test at da within {3}": None,
+        "benchmark at da within {3}": None,
+    }
+    assert [p["text"] for p in case["open"]] == [
+        "Evidence is missing: code_test: pass/partial, at da within {3}",
+        "Evidence is missing: benchmark: pass/partial, at da within {3}",
+    ]
+
+
+def test_a_kind_shown_in_parts_is_not_asked_for_again(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    kind = "certified_numeric_bound"
+    halves = [
+        _record(project, ORBIT, kind, scope={"da": {"interval": span}})
+        for span in ([0, 4], [4, 10])
+    ]
+    report = _report(project)
+    row = next(c for c in report["claims"] if c["claim_id"] == ORBIT)
+    assert row["support"] == "unsupported"
+    assert row["required_evidence"] == ["code_test: missing", "benchmark: missing"]
+    assert row["reasons"] == row["required_evidence"]
+    assert row["obligations"]["alternatives"] == [["benchmark"], ["code_test"]]
+    assert _shown(build_case(report, [ORBIT]), ORBIT) == {
+        f"{kind} over its whole target, part by part": sorted(halves),
+        "code_test over its whole target": None,
+        "benchmark over its whole target": None,
+    }
+    assert main(["verification", "coverage", "--claim", ORBIT, "--json"]) == ExitCode.OK
+    (scenario,) = json.loads(capsys.readouterr().out)["claims"][0]["scenarios"]
+    assert scenario["missing"] == [["benchmark"], ["code_test"]]
+
+
+def _altitude(low: int, high: int) -> dict[str, Any]:
+    return {"altitude": {"interval": [low, high]}}
 
 
 def test_a_part_without_a_claim_is_an_undeveloped_goal(project: Path) -> None:

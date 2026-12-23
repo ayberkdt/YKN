@@ -44,6 +44,8 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "Yedinci tur
 
     Bağlar okunan kaynakların en darına uyar. Standardın birinci sürümünde bir strateji yalnızca hedefle desteklenir, kanıta bağlanan her zaman bir hedeftir (bölüm 1.2.5). gsn2x stratejiden doğrudan çözüme bağı da kabul eder. 23 Aralık 2026'ya kadar vaka bu ikinci yapıyı kullanıyordu; kanıt türü başına alt hedef o gün eklendi. Eksik kanıt da artık bir iddia cümlesiyle, geliştirilmemiş alt hedef olarak yazılır: "bu iddia hedefinin tamamında `code_test` ile gösterilmiştir". Neyin eksik olduğunu açık noktalar listesi söyler ve her açık nokta ilgili iddianın kimliğini taşır.
 
+    Hedefin yalnızca bir parçasını tutan geçen kayıtlar da vakadadır (24 Aralık 2026'da eklendi). Türlerinin alt hedefi "hedefinin bazı parçalarında gösterilmiştir" der, altındaki her çözüm tuttuğu durumu yazar. Geliştirilmemiş alt hedef bu durumda bütün hedefi değil eksik kalan durumları ya da aralıkları adlandırır; en çok üçü yazılır. Kayıtlar hedefi aralarında tamamlıyorsa cümle "bütün hedefinde, parça parça" olur.
+
 4. **Vaka görünümdür.** Yeni hüküm vermez ve kanıt eklemez. Başında açık kalan noktalar, ardından bir kişinin bilerek açık bıraktığı şüpheler ve denetimin bakmadıkları gelir. Desteklenmeyen her iddianın vakasında en az bir açık nokta bulunur. Tek bir güven puanı üretilmez.
 
 5. **Biçimler.** Bütün projenin vakası 2.000 satırı aşıyorsa ekrana basılmaz; öğe ve açık nokta sayısı ile `--about` ve `--output` seçenekleri yazılır. Çıktı biçimleri Markdown, JSON (`ykn-assurance-case/1`) ve gsn2x'in okuduğu öğe haritası (`.gsn.yaml`; içerik JSON'dur, JSON aynı zamanda YAML 1.2'dir).

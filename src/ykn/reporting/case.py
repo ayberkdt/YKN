@@ -8,7 +8,8 @@ The case is a view of the report. It adds no evidence and judges nothing again; 
 the audit found into the order in which a reader asks for it:
 
 * what is claimed, where, and for which revision;
-* which records support it, by the kind of evidence, and which required kind is missing;
+* which records support it, by the kind of evidence, which show it for a part of the target
+  only, and which required kind is missing where;
 * what it assumes: the conditions of the method, what the oracle shares with the tested code,
   that an inequality of a composition says what the claim says;
 * what nobody showed: the assurance dimensions (ADR-0021) no record covers over the target;
@@ -36,8 +37,9 @@ from typing import Any, Final
 
 from ykn._core.text import visible
 from ykn.evidence.composition import scope_text, stated_level
-from ykn.evidence.coverage import scoped_assurance
+from ykn.evidence.coverage import lacking, scoped_assurance
 from ykn.evidence.doubts import UNSETTLED
+from ykn.evidence.regions import parts, region_text
 from ykn.evidence.scope import scenario_text
 from ykn.evidence.support import PARTIAL, leaf_kinds
 from ykn.reporting.markdown import md_escape
@@ -65,6 +67,8 @@ _PREFIX: Final = {
 }
 _WRAP: Final = 44
 _TEXT: Final = 1000
+#: Most places that one text names.
+_PLACES: Final = 3
 #: What gsn2x 4.3.2 (read in its source and tried) does not draw as it is written. It takes an
 #: element text for loose Markdown and has no escape: ``*`` and ``_`` after a space or a
 #: punctuation mark open an emphasis and are dropped, ``[text](address)`` hides the address, an
@@ -154,6 +158,7 @@ class _Case:
         plan = self.add("Strategy", how)
         self.link(goal, "supported_by", plan)
         backing: dict[str, list[Mapping[str, Any]]] = {}
+        partly: dict[str, list[Mapping[str, Any]]] = {}  # passes the claim does not stand on yet
         for record in row["evidence"]:
             if not record["counted"]:
                 continue
@@ -162,16 +167,21 @@ class _Case:
                     self._failure(goal, record)
             elif record["supports"]:
                 backing.setdefault(record["kind"], []).append(record)
+            elif (record["outcome"], record["applicability"]) == ("pass", PARTIAL):
+                partly.setdefault(record["kind"], []).append(record)
         asked = leaf_kinds(row["requirement"])
-        for kind, records in sorted(backing.items()):
-            whole = any(record["applicability"] != PARTIAL for record in records)
-            shown = self.add("Goal", _kind_text(claim_id, kind, kind in asked, whole))
+        for kind, records in sorted({**partly, **backing}.items()):
+            where = _held(row["scope"], records)
+            shown = self.add("Goal", _kind_text(claim_id, kind, kind in asked, where))
             self.link(plan, "supported_by", shown)
             for record in records:
                 self._solution(shown, record)
         for line in dict.fromkeys(row["required_evidence"]):
-            claimed = _kind_text(claim_id, line.partition(":")[0], True, True)
-            self.missing(plan, goal, claimed, f"Evidence is missing: {line}")
+            kind = line.partition(":")[0]
+            where = _places(*lacking(row, kind)) if kind in partly else ""
+            claimed = _kind_text(claim_id, kind, True, f"at {where}" if where else _WHOLE)
+            found = f"Evidence is missing: {line}" + (f", at {where}" if where else "")
+            self.missing(plan, goal, claimed, found)
         for name in row["rests_on"]["unaccepted"]:
             self.against(goal, f"An error in {name} would show in no record that counts")
         for why in row["held"]:
@@ -217,10 +227,7 @@ class _Case:
         study = record["study"]
         text = f"Record {record['evidence_id']}: passing {record['kind']}"
         if record["applicability"] == PARTIAL:
-            held = ", ".join(
-                f"{name} within {scope_text(c)}" for name, c in sorted(record["scope"].items())
-            )
-            text += f" for {held}"
+            text += f" for {_scope(record['scope'])}"
         text += f", {record['effective_trust']}"
         if study is not None:
             level = stated_level(record)
@@ -235,11 +242,7 @@ class _Case:
 
     def _failure(self, goal: str, record: Mapping[str, Any]) -> None:
         places = record["failed_at"] or [record["scope"]]
-        where = " or ".join(
-            ", ".join(f"{n} within {scope_text(c)}" for n, c in sorted(p.items()))
-            or "no stated case"
-            for p in places[:3]
-        )
+        where = " or ".join(_scope(p) or "no stated case" for p in places[:_PLACES])
         maybe = "fails" if record["applicability"] == "applicable" else "may fail"
         shown = f"{record['evidence_id']}: {record['kind']} failed at {where}"
         if record["outdated"]:
@@ -304,9 +307,31 @@ class _Case:
         return goal
 
 
-def _kind_text(claim_id: str, kind: str, asked: bool, whole: bool) -> str:
+def _scope(scope: Mapping[str, Any]) -> str:
+    return ", ".join(f"{name} within {scope_text(c)}" for name, c in sorted(scope.items()))
+
+
+def _places(scopes: Sequence[Mapping[str, Any]], regions: Sequence[Mapping[str, Any]]) -> str:
+    """The cases and regions that :func:`~ykn.evidence.coverage.lacking` found, the first few."""
+    said = [*map(_scope, scopes), *map(region_text, regions)]
+    more = len(said) - _PLACES
+    return "; ".join(said[:_PLACES]) + (f"; and {more} more" if more > 0 else "")
+
+
+_WHOLE: Final = "over its whole target"
+
+
+def _held(target: Mapping[str, Any], records: Sequence[Mapping[str, Any]]) -> str:
+    """How much of the target these passing records of one kind hold."""
+    if any(record["applicability"] != PARTIAL for record in records):
+        return _WHOLE
+    cut = parts(target, [record["scope"] for record in records])["parts"]
+    between = cut and all(part["by"] for part in cut)
+    return f"{_WHOLE}, part by part" if between else "over parts of its target"
+
+
+def _kind_text(claim_id: str, kind: str, asked: bool, where: str) -> str:
     what = kind if asked else f"{kind}, which its requirement does not ask for,"
-    where = "over its whole target" if whole else "over parts of its target"
     return f"{claim_id} is shown by {what} {where}"
 
 

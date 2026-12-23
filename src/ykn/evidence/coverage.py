@@ -111,6 +111,7 @@ __all__ = [
     "explain",
     "gaps",
     "graph",
+    "lacking",
     "matrix_rows",
     "plan",
     "read_at",
@@ -804,8 +805,8 @@ def _missing(
     """The smallest sets of evidence kinds still missing *at this scenario*.
 
     A record applies to the scenario when its scope contains it, or to the part of a range
-    that it holds. ``[[]]`` when the requirement is met there; ``None`` when the claim has no
-    valid requirement.
+    that it holds; a kind whose records hold the range between them is not missing. ``[[]]``
+    when the requirement is met there; ``None`` when the claim has no valid requirement.
     """
     items = [
         {
@@ -819,10 +820,39 @@ def _missing(
     try:
         if met_over(requirement, scenario, items)[0]:
             return [[]]
-        alternatives, _ = obligations(requirement, items)
+        passing: dict[Any, list[Mapping[str, Any]]] = {}
+        for record in records:
+            if record.get("outcome") == "pass":
+                passing.setdefault(record.get("kind"), []).append(record)
+        between = {kind for kind, some in passing.items() if _together(scenario, some)[0]}
+        alternatives, _ = obligations(requirement, items, between)
     except (ValueError, TypeError, KeyError):
         return None
     return alternatives
+
+
+def lacking(
+    claim: Mapping[str, Any], kind: str
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Where in the target of an audit claim row evidence of ``kind`` is still missing.
+
+    The cases, joined into few scopes that list them, and the regions that the passing records
+    of that kind leave open of a range. Nothing for a target with too many cases to list.
+    """
+    counted = _usable(claim)
+    passing = [e for e in counted if (e.get("kind"), e.get("outcome")) == (kind, "pass")]
+    cases, regions = [], []
+    try:
+        listed = scenarios(claim.get("scope") or {})
+    except ValueError:
+        return [], []
+    for scenario in listed:
+        routes = _missing(claim.get("requirement"), counted, scenario) or []
+        if any(kind in route for route in routes):
+            left = _together(scenario, passing)[1]
+            regions += left
+            cases += [] if left else [scenario]
+    return _merge(cases), regions
 
 
 #: What makes a record count again, by the reason for which the audit leaves it out

@@ -205,6 +205,7 @@ from ykn.evidence.subject import (
 from ykn.evidence.support import (
     PARTIAL,
     claim_status,
+    held_between,
     met_in_parts,
     obligations,
     satisfied,
@@ -1571,11 +1572,13 @@ def run_audit(
                 judged.applicability = row["applicability"] = PARTIAL
                 items[index]["applicability"] = PARTIAL
         covering = [part["by"] for part in parts]
-        met, unmet = satisfied(claim.requirement, items)
+        met, _ = satisfied(claim.requirement, items)
         joined = not met and met_in_parts(claim.requirement, items, covering)
         support, reasons = claim_status(claim.requirement, items, covering)
         reasons.extend(kept)
-        routes, routes_cut = obligations(claim.requirement, items)
+        between = held_between(items, covering)
+        _, unmet = satisfied(claim.requirement, items, between)
+        routes, routes_cut = obligations(claim.requirement, items, between)
         if joined:
             unmet, routes = [], [[]]
         supports: list[Support] = []

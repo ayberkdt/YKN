@@ -16,7 +16,16 @@ from ykn.evidence.assumptions import Support, rests_on, without
 from ykn.evidence.composition import joint_confidence
 from ykn.evidence.order import check_study
 from ykn.evidence.regions import parts
-from ykn.evidence.support import PARTIAL, claim_status, met_by, met_in_parts, met_over
+from ykn.evidence.support import (
+    PARTIAL,
+    claim_status,
+    held_between,
+    met_by,
+    met_in_parts,
+    met_over,
+    obligations,
+    satisfied,
+)
 
 KINDS = ["code_test", "benchmark", "formal_proof"]
 
@@ -38,6 +47,24 @@ def _needs(requirement: dict[str, Any], kinds: set[str]) -> bool:
     if "all_of" in requirement:
         return all(_needs(r, kinds) for r in requirement["all_of"])
     return any(_needs(r, kinds) for r in requirement["any_of"])
+
+
+def _unmet(requirement: dict[str, Any], kinds: set[str]) -> set[str]:
+    """The kinds asked for in vain where only ``kinds`` are there."""
+    if _needs(requirement, kinds):
+        return set()
+    if "kind" in requirement:
+        return {requirement["kind"]}
+    ((_, parts),) = requirement.items()
+    return set().union(*(_unmet(part, kinds) for part in parts))
+
+
+def _completions(requirement: dict[str, Any], kinds: set[str]) -> list[list[str]]:
+    """The smallest sets of kinds that would meet the requirement together with ``kinds``."""
+    every = [set(c) for n in range(len(KINDS) + 1) for c in itertools.combinations(KINDS, n)]
+    enough = [s for s in every if _needs(requirement, kinds | s)]
+    smallest = [sorted(s) for s in enough if not any(o < s for o in enough)]
+    return sorted(smallest, key=lambda s: (len(s), s))
 
 
 def _pass(kind: str = "code_test", place: str = PARTIAL, **fields: Any) -> dict[str, Any]:
@@ -123,7 +150,7 @@ def test_a_requirement_is_met_when_every_case_has_what_it_asks_for() -> None:
     rng = random.Random(2)
     target = _grid(rng, full=True)
     cases = list(itertools.product(target["n"]["points"], target["b"]["set"]))
-    joined = met = 0
+    joined = met = between = 0
     for _ in range(1500):
         requirement = _formula(rng, 2)
         records = [
@@ -152,10 +179,32 @@ def test_a_requirement_is_met_when_every_case_has_what_it_asks_for() -> None:
         assert claim_status(requirement, records, cut)[0] == (
             "supported" if expected else "unsupported"
         )
+        # what is missing is what no record or set of records shows at every case
+        there = {
+            kind
+            for kind in KINDS
+            if all(
+                any(
+                    r["kind"] == kind
+                    and n in r["scope"]["n"]["points"]
+                    and b in r["scope"]["b"]["set"]
+                    for r in records
+                )
+                for n, b in cases
+            )
+        }
+        assert held_between(records, cut) == there
+        lines = satisfied(requirement, records, there)[1]
+        assert {line.partition(":")[0] for line in lines} == _unmet(requirement, there)
+        assert obligations(requirement, records, there) == (_completions(requirement, there), False)
+        assert claim_status(requirement, records, cut)[1] == ([] if expected else lines)
+        assert met_over(requirement, target, records)[1] == ([] if expected else lines)
         met += expected
         joined += expected and claim_status(requirement, records)[0] == "unsupported"
+        between += not expected and lines != satisfied(requirement, records)[1]
     assert met > 100
     assert joined > 40  # many of them stand only because parts are asked
+    assert between > 5  # and some lack less than whole records alone would say
 
 
 def test_an_empty_or_too_large_target_is_judged_by_whole_records(

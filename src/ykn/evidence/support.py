@@ -38,7 +38,8 @@ shown when the target is cut into parts and each part has everything the require
 for. A counted ``pass`` whose scope holds some parts and not the whole target is
 ``partial``; :func:`claim_status` is given the parts and the records that cover each
 (:func:`ykn.evidence.regions.parts`). Within one part nothing is joined: a record covers a
-part in every dimension or does not cover it.
+part in every dimension or does not cover it. A kind whose passes hold every part between
+them is not missing, whatever else keeps the claim from being shown (:func:`held_between`).
 
 Ported from ``prototypes/claims.py`` (ROADMAP P3.3).
 """
@@ -56,6 +57,7 @@ __all__ = [
     "PARTIAL",
     "Requirement",
     "claim_status",
+    "held_between",
     "leaf_kinds",
     "met_by",
     "met_in_parts",
@@ -130,37 +132,40 @@ def _counts(item: Mapping[str, Any]) -> bool:
 
 
 def _satisfied(
-    requirement: Requirement, evidence: Sequence[Mapping[str, Any]]
+    requirement: Requirement, evidence: Sequence[Mapping[str, Any]], held: Collection[str]
 ) -> tuple[bool, list[str]]:
     if "kind" in requirement:
         kind = requirement["kind"]
         same = [e for e in evidence if e["kind"] == kind]
-        if any(_counts(e) and e["outcome"] == "pass" for e in same):
+        if kind in held or any(_counts(e) and e["outcome"] == "pass" for e in same):
             return True, []
         if not same:
             return False, [f"{kind}: missing"]
         states = sorted({f"{e['outcome']}/{e['applicability']}" for e in same})
         return False, [f"{kind}: {', '.join(states)}"]
     if "all_of" in requirement:
-        parts = [_satisfied(r, evidence) for r in requirement["all_of"]]
+        parts = [_satisfied(r, evidence, held) for r in requirement["all_of"]]
         return all(ok for ok, _ in parts), [m for ok, miss in parts if not ok for m in miss]
-    parts = [_satisfied(r, evidence) for r in requirement["any_of"]]
+    parts = [_satisfied(r, evidence, held) for r in requirement["any_of"]]
     if any(ok for ok, _ in parts):
         return True, []
     return False, [m for _, miss in parts for m in miss]
 
 
 def satisfied(
-    requirement: Requirement, evidence: Sequence[Mapping[str, Any]]
+    requirement: Requirement,
+    evidence: Sequence[Mapping[str, Any]],
+    held: Collection[str] = (),
 ) -> tuple[bool, list[str]]:
     """Return ``(satisfied, descriptions of the unmet leaves)``.
 
-    A leaf is met by one applicable ``pass`` of its kind. An unmet leaf is
-    described as ``"<kind>: missing"`` or by the sorted ``outcome/applicability``
-    pairs of the records of that kind (``"independent_numerical_test: pass/stale"``).
+    A leaf is met by one applicable ``pass`` of its kind, or when its kind is in ``held``
+    (:func:`held_between`). An unmet leaf is described as ``"<kind>: missing"`` or by the
+    sorted ``outcome/applicability`` pairs of the records of that kind
+    (``"independent_numerical_test: pass/stale"``).
     """
     validate_requirement(requirement)
-    return _satisfied(requirement, evidence)
+    return _satisfied(requirement, evidence, held)
 
 
 def met_by(requirement: Requirement, kinds: Collection[str]) -> bool:
@@ -170,6 +175,23 @@ def met_by(requirement: Requirement, kinds: Collection[str]) -> bool:
     if "all_of" in requirement:
         return all(met_by(r, kinds) for r in requirement["all_of"])
     return any(met_by(r, kinds) for r in requirement["any_of"])
+
+
+def _kinds_by_part(
+    evidence: Sequence[Mapping[str, Any]], parts: Sequence[Collection[int]]
+) -> set[frozenset[str]]:
+    return {
+        frozenset(str(evidence[i]["kind"]) for i in part if evidence[i]["outcome"] == "pass")
+        for part in parts
+    }
+
+
+def held_between(
+    evidence: Sequence[Mapping[str, Any]], parts: Sequence[Collection[int]]
+) -> frozenset[str]:
+    """The kinds whose passes hold every one of ``parts``, as :func:`met_in_parts` takes them."""
+    kinds = _kinds_by_part(evidence, parts)
+    return frozenset.intersection(*kinds) if kinds else frozenset()
 
 
 def met_in_parts(
@@ -183,10 +205,7 @@ def met_in_parts(
     it. Only passes count. ``False`` when no parts are given: nothing was cut.
     """
     validate_requirement(requirement)
-    held = {
-        frozenset(str(evidence[i]["kind"]) for i in part if evidence[i]["outcome"] == "pass")
-        for part in parts
-    }
+    held = _kinds_by_part(evidence, parts)
     return bool(held) and all(met_by(requirement, kinds) for kinds in held)
 
 
@@ -201,7 +220,9 @@ def met_over(
     met, unmet = satisfied(requirement, records)
     if not met and target:
         cut = cut_target(target, [record.get("scope") or {} for record in records])
-        met = met_in_parts(requirement, records, [part["by"] for part in cut["parts"]])
+        parts = [part["by"] for part in cut["parts"]]
+        met = met_in_parts(requirement, records, parts)
+        unmet = satisfied(requirement, records, held_between(records, parts))[1]
     return met, [] if met else unmet
 
 
@@ -219,13 +240,13 @@ def _bounded(sets: set[frozenset[str]]) -> tuple[set[frozenset[str]], bool]:
 
 
 def _obligations(
-    requirement: Requirement, evidence: Sequence[Mapping[str, Any]]
+    requirement: Requirement, evidence: Sequence[Mapping[str, Any]], held: Collection[str]
 ) -> tuple[set[frozenset[str]], bool]:
     if "kind" in requirement:
-        kind = requirement["kind"]
-        met = any(e["kind"] == kind and _counts(e) and e["outcome"] == "pass" for e in evidence)
-        return {frozenset() if met else frozenset({kind})}, False
-    parts = [_obligations(r, evidence) for r in requirement.get("all_of") or requirement["any_of"]]
+        met, _ = _satisfied(requirement, evidence, held)
+        return {frozenset() if met else frozenset({requirement["kind"]})}, False
+    listed = requirement.get("all_of") or requirement["any_of"]
+    parts = [_obligations(r, evidence, held) for r in listed]
     cut = any(c for _, c in parts)
     if "any_of" in requirement:
         merged, more = _bounded(set().union(*(s for s, _ in parts)))
@@ -238,11 +259,14 @@ def _obligations(
 
 
 def obligations(
-    requirement: Requirement, evidence: Sequence[Mapping[str, Any]]
+    requirement: Requirement,
+    evidence: Sequence[Mapping[str, Any]],
+    held: Collection[str] = (),
 ) -> tuple[list[list[str]], bool]:
     """The smallest sets of evidence kinds whose applicable ``pass`` would meet the requirement.
 
-    Each alternative is a sorted list of kinds still missing; no alternative is
+    Each alternative is a sorted list of kinds still missing (those in ``held`` are not,
+    :func:`held_between`); no alternative is
     a superset of another, and they are ordered by size, then by name. A met
     requirement gives ``[[]]`` (one alternative, nothing missing). At most
     :data:`MAX_OBLIGATIONS` alternatives are kept; the flag says whether any
@@ -251,7 +275,7 @@ def obligations(
     ``review_required`` (:func:`claim_status`).
     """
     validate_requirement(requirement)
-    sets, cut = _obligations(requirement, evidence)
+    sets, cut = _obligations(requirement, evidence, held)
     ordered = sorted(sets, key=lambda s: (len(s), sorted(s)))
     return [sorted(s) for s in ordered], cut
 
@@ -267,9 +291,10 @@ def claim_status(
     over the whole target (:func:`met_in_parts`), so they never lower a claim that stands
     without them.
     """
-    ok, missing = satisfied(requirement, evidence)
+    ok, _ = satisfied(requirement, evidence)
     joined = not ok and met_in_parts(requirement, evidence, parts)
     ok = ok or joined
+    _, missing = satisfied(requirement, evidence, held_between(evidence, parts))
     refuted = sorted(e["kind"] for e in evidence if _counts(e) and e["outcome"] == "fail")
     possible = sorted(
         str(e["kind"])
