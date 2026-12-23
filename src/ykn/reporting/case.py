@@ -24,11 +24,13 @@ strategy of a claim and its records there is therefore one goal for each kind of
 gsn2x tool also takes a strategy that rests on solutions; this case never needs it.
 
 :func:`to_gsn` gives the element map of the gsn2x tool. It is written as JSON, which is YAML
-1.2 as well.
+1.2 as well. The tool formats what it draws, so a text that it would change is written another
+way there; :func:`gsn_remarks` says so.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
@@ -39,7 +41,14 @@ from ykn.evidence.scope import scenario_text
 from ykn.evidence.support import PARTIAL, leaf_kinds
 from ykn.reporting.markdown import md_escape
 
-__all__ = ["CASE_SCHEMA", "UnknownSubject", "build_case", "case_markdown", "to_gsn"]
+__all__ = [
+    "CASE_SCHEMA",
+    "UnknownSubject",
+    "build_case",
+    "case_markdown",
+    "gsn_remarks",
+    "to_gsn",
+]
 
 CASE_SCHEMA: Final = "ykn-assurance-case/1"
 #: Element types and the prefix of their ids (GSN).
@@ -55,6 +64,22 @@ _PREFIX: Final = {
 }
 _WRAP: Final = 44
 _TEXT: Final = 1000
+#: What gsn2x 4.3.2 (read in its source and tried) does not draw as it is written. It takes an
+#: element text for loose Markdown and has no escape: ``*`` and ``_`` after a space or a
+#: punctuation mark open an emphasis and are dropped, ``[text](address)`` hides the address, an
+#: address inside another one is drawn twice, and ``*``, ``_`` or an address right after a
+#: character outside ASCII stops the program. An address alone in parentheses is safe.
+_SCHEME: Final = r"(?:https?|file)://"
+_MARKUP: Final = re.compile(
+    rf"(?P<alone>(?<![]*_]|[^\x00-\x7f])\({_SCHEME}[^\s):]*\))"
+    rf"|(?P<address>{_SCHEME}(?:(?!{_SCHEME})\S)*)"
+    r"|(?P<marks>(?<![0-9A-Za-z*_])[*_]+)"
+)
+_LOOKALIKE: Final = str.maketrans("*_", "\N{ASTERISK OPERATOR}\N{MODIFIER LETTER LOW MACRON}")
+#: Characters that a YAML file or an SVG drawing cannot hold; their escapes stand for them.
+_UNWRITABLE: Final = re.compile("[^\t\n\r -~\x85\xa0-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+#: The most YAML nodes (mappings, lists, keys and values) that gsn2x 4.3.2 reads in one file.
+_GSN2X_NODES: Final = 250_000
 
 
 class UnknownSubject(ValueError):
@@ -336,11 +361,25 @@ def build_case(report: Mapping[str, Any], about: Sequence[str] = ()) -> dict[str
     }
 
 
+def _plain(text: str) -> str:
+    """``text`` written so that gsn2x draws what it says and formats nothing."""
+
+    def written(found: re.Match[str]) -> str:
+        if found.lastgroup == "marks":
+            return found[0].translate(_LOOKALIKE)
+        at = found.start()
+        safe = found.lastgroup == "alone" or at == 0 or text[at - 1] in " \t\n"
+        return found[0] if safe else f" {found[0]}"
+
+    text = _UNWRITABLE.sub(lambda found: ascii(found[0])[1:-1], text)
+    return _MARKUP.sub(written, text)
+
+
 def to_gsn(case: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """The case as the element map that gsn2x reads."""
+    """The case as the element map that gsn2x reads, its texts as :func:`_plain` writes them."""
     out = {}
     for element in case["elements"]:
-        node: dict[str, Any] = {"text": element["text"], "charWrap": _WRAP}
+        node: dict[str, Any] = {"text": _plain(element["text"]), "charWrap": _WRAP}
         for ours, theirs in (("supported_by", "supportedBy"), ("in_context_of", "inContextOf")):
             if element[ours]:
                 node[theirs] = list(element[ours])
@@ -348,6 +387,32 @@ def to_gsn(case: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
             if element.get(ours):
                 node[ours] = element[ours]
         out[str(element["id"])] = node
+    return out
+
+
+def _yaml_nodes(value: object) -> int:
+    if isinstance(value, Mapping):
+        return 1 + sum(1 + _yaml_nodes(item) for item in value.values())
+    if isinstance(value, list):
+        return 1 + sum(map(_yaml_nodes, value))
+    return 1
+
+
+def gsn_remarks(case: Mapping[str, Any], drawn: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    """What whoever gives ``drawn``, the :func:`to_gsn` of ``case``, to gsn2x has to know."""
+    out = []
+    changed = sum(drawn[str(e["id"])]["text"] != e["text"] for e in case["elements"])
+    if changed:
+        out.append(
+            f"{changed} element text(s) differ from the .md and .json forms, where gsn2x would "
+            "read formatting: U+2217 stands for * and U+02CD for _"
+        )
+    nodes = _yaml_nodes(drawn)
+    if nodes > _GSN2X_NODES:
+        out.append(
+            f"gsn2x 4.3.2 reads at most {_GSN2X_NODES} YAML nodes in one file and this one has "
+            f"{nodes}: name a claim or composition with --about ID"
+        )
     return out
 
 

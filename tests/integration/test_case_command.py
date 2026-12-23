@@ -1,18 +1,24 @@
 """Doubts in the audit and the assurance case made from it (ADR-0030).
 
 The case is checked against the validation rules that gsn2x documents (``doc/src/checks.md``
-and ``src/gsn/validation.rs``, commit 9effad8), written again here. The tool itself was not run.
-Where the GSN Community Standard (version 1, section 1.2.5) lists fewer links than gsn2x takes,
-the shorter list is used: a strategy rests on goals only.
+and ``src/gsn/validation.rs``, commit 9effad8), written again here. Where the GSN Community
+Standard (version 1, section 1.2.5) lists fewer links than gsn2x takes, the shorter list is
+used: a strategy rests on goals only. How gsn2x formats a text is written again here as well.
+The tests at the end run the tool itself; they are skipped where no ``gsn2x`` is installed.
 """
 
 from __future__ import annotations
 
 import json
 import random
+import re
 import shutil
+import string
+import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree
 
 import pytest
 
@@ -25,7 +31,8 @@ from ykn.evidence.records import Evidence
 from ykn.evidence.store import EvidenceLog
 from ykn.evidence.subject import subject_revision
 from ykn.evidence.worktree import WorkTreeState
-from ykn.reporting.case import UnknownSubject, build_case, case_markdown, to_gsn
+from ykn.reporting import case as case_module
+from ykn.reporting.case import UnknownSubject, build_case, case_markdown, gsn_remarks, to_gsn
 from ykn.reporting.markdown import md_escape
 
 CLEAN = WorkTreeState("clean", (), "0" * 40, None)
@@ -579,11 +586,10 @@ def test_a_settled_doubt_is_defeated_by_its_answer(project: Path) -> None:
     assert case["open"] == []
 
 
-def test_a_claim_that_is_not_supported_has_an_open_point(project: Path) -> None:
-    """Random logs: the case is well formed, and nothing the audit holds against a claim is lost."""
+def _random_reports(project: Path) -> Iterator[dict[str, Any]]:
+    """Audits of 60 random logs, some with an open doubt."""
     rng = random.Random(30)
     log = EvidenceLog(project)
-    seen: set[tuple[str, ...]] = set()
     for _ in range(60):
         shutil.rmtree(log.directory, ignore_errors=True)
         if rng.random() < 0.5:
@@ -605,7 +611,13 @@ def test_a_claim_that_is_not_supported_has_an_open_point(project: Path) -> None:
             if rng.random() < 0.15:
                 rng.choice([log.revoke, log.dispute])(name, reason="r", source="s", at=None)
         _doubt(project, *([_open(rng.choice([FIELD, ORBIT, WHOLE]))] if rng.random() < 0.3 else []))
-        report = _report(project, rng.choice(["development", "release"]))
+        yield _report(project, rng.choice(["development", "release"]))
+
+
+def test_a_claim_that_is_not_supported_has_an_open_point(project: Path) -> None:
+    """Random logs: the case is well formed, and nothing the audit holds against a claim is lost."""
+    seen: set[tuple[str, ...]] = set()
+    for report in _random_reports(project):
         _check_gsn(to_gsn(build_case(report)))
         for subject, state in _state(report).items():
             case = build_case(report, [subject])
@@ -703,3 +715,263 @@ def test_the_command_writes_three_formats(
     assert main(["verification", "case", "--about", "lunar.none#x"]) == ExitCode.USAGE_ERROR
     (project / "file").write_text("x", encoding="utf-8")
     assert main(["verification", "case", "--output", "file/case.md"]) == ExitCode.INCOMPLETE
+
+
+# --- what gsn2x makes of the texts ------------------------------------------------------------
+
+STAR, LINE = "\N{ASTERISK OPERATOR}", "\N{MODIFIER LETTER LOW MACRON}"
+
+
+def _nodes(texts: dict[str, str]) -> dict[str, dict[str, Any]]:
+    """The element map for goals with these texts."""
+    goal = {"supported_by": [], "in_context_of": [], "undeveloped": True}
+    return to_gsn({"elements": [{"id": k, "text": v, **goal} for k, v in texts.items()]})
+
+
+def _written(text: str) -> str:
+    return str(_nodes({"G1": text})["G1"]["text"])
+
+
+@pytest.mark.parametrize(
+    ("text", "written"),
+    [
+        # The cost claim of Uncertis: drawn as "4.0 q 10.0" before.
+        ("equals 4.0 * q * 10.0", f"equals 4.0 {STAR} q {STAR} 10.0"),
+        ("C h ** 2 and *whole*", f"C h {STAR}{STAR} 2 and {STAR}whole*"),
+        ("* first", f"{STAR} first"),
+        ("(_x) + tests._load_ + src/*.py", f"({LINE}x) + tests.{LINE}load_ + src/{STAR}.py"),
+        ("pkg.__init__", f"pkg.{LINE}{LINE}init__"),
+        # The program stopped at these.
+        ("\u03c3_x, s\u0131n\u0131r\u0131_x", f"\u03c3{LINE}x, s\u0131n\u0131r\u0131{LINE}x"),
+        ("\u201chttps://d.org/1\u201d", "\u201c https://d.org/1\u201d"),
+        ("\u0131(https://d.org/1)", "\u0131( https://d.org/1)"),
+        ("*(https://d.org/1)", f"{STAR}( https://d.org/1)"),
+        # An address that was hidden, and addresses that were drawn twice.
+        ("[x](https://d.org/1)", "[x]( https://d.org/1)"),
+        ("http://a.org/https://b.org/_c_", "http://a.org/ https://b.org/_c_"),
+        ("(http://a.org/https://b.org)", "( http://a.org/ https://b.org)"),
+        ("(file://a, file://b)", "( file://a, file://b)"),
+        # The line may break inside the parentheses, and the address ends there.
+        ("(https://d.org/1 or *b*)", f"( https://d.org/1 or {STAR}b*)"),
+        # No file can hold these.
+        ("a\x00b\x1b[1mc\x7f\x9b\ufffe\ud800", r"a\x00b\x1b[1mc\x7f\x9b\ufffe\ud800"),
+        # Nothing to change.
+        ("dr - 0.5*da <= 0.2, h**2, C_h, test_*, a_*_b", None),
+        ("see https://d.org/_a_*b* (https://d.org/_a_)\n\thttps://d.org/2\nfile://a", None),
+        ("one(https://d.org/1), two (http://d.org/0021-9991(90)90007-M) and file:x", None),
+        ("\u0394v \u2264 3 \u00b5m, 5 % & <b> 'x' \"y\" \\ ` # |\r\n\x85\U0001f680", None),
+    ],
+)
+def test_a_text_that_gsn2x_would_format_is_written_another_way(
+    text: str, written: str | None
+) -> None:
+    assert _written(text) == (text if written is None else written)
+
+
+class _Stops(Exception):
+    """gsn2x would end with a panic."""
+
+
+def _cut(line: bytes, start: int, end: int) -> str:
+    """A slice as Rust takes it of a string: a cut inside a character stops the program."""
+    try:
+        return line[start:end].decode()
+    except UnicodeDecodeError:
+        raise _Stops from None
+
+
+def _unmarked(line: bytes) -> str:
+    """``parse_markdown_text`` of gsn2x: the text without the marks of an emphasis."""
+
+    def parts(char: str) -> bool:
+        return char.isspace() or (char in string.punctuation and char not in "*_")
+
+    out, last = "", 0
+    opened: tuple[int, bytes] | None = None
+    for found in re.finditer(rb"[*_]", line):
+        at, mark = found.start(), found[0]
+        if opened is None:
+            first = len(line) > 1 and not parts(_cut(line, 1, 2)) if at == 0 else False
+            if first or (at > 0 and parts(_cut(line, at - 1, at))):
+                opened = (at, mark)
+        elif mark == opened[1] and (at + 1 == len(line) or parts(_cut(line, at + 1, at + 2))):
+            out += _cut(line, last, opened[0]) + _cut(line, opened[0] + 1, at)
+            last, opened = at + 1, None
+    return out + _cut(line, last, len(line))
+
+
+def _drawn(text: str, width: int = 44) -> str:
+    """The characters that gsn2x 4.3.2 draws for an element text, spaces left out.
+
+    Written from ``util/wrap_words.rs``, ``util/markdown.rs`` and ``nodes.rs`` in
+    ``src/dirgraphsvg`` (commit 9effad8); the last tests compare it with the tool.
+    """
+    lines = []
+    for paragraph in re.split(r"\r?\n", text):
+        line, indent = "", "  " if paragraph.lstrip().startswith(("*", "-")) else ""
+        for word in re.findall(r"[^ \t\r]+", paragraph):
+            if len(line) + len(word) > width:
+                lines.append(line)
+                line = indent
+            elif line:
+                line += " "
+            line += word
+        lines.append(line)
+    out = ""
+    for line in lines:
+        raw, last = (f"\u2022{line[1:]}" if line.startswith("* ") else line).encode(), 0
+        for found in re.finditer(rb"(?:https?|file)://", raw):
+            at = before = found.start()
+            end = after = at + len(re.findall(r"^\S*", raw[at:].decode())[0].encode())
+            label = b""
+            close = raw.find(b")", at)
+            if at > 0 and _cut(raw, at - 1, at) == "(" and close >= 0:
+                end = after = close
+                start = raw.rfind(b"[", 0, max(at - 2, 0))
+                if at > 1 and _cut(raw, at - 2, at - 1) == "]" and start >= 0:
+                    label, before, after = raw[start + 1 : at - 2], start, close + 1
+            if before > last:
+                out += _unmarked(raw[last:before])
+            out += _unmarked(label) if label else raw[at:end].decode()
+            last = after
+        out += _unmarked(raw[last:])
+    return "".join(out.split())
+
+
+def _plain(text: str) -> str:
+    """The characters of ``text``, spaces left out and look-alikes taken for what they stand for."""
+    return "".join(text.replace(STAR, "*").replace(LINE, "_").split())
+
+
+def _random_texts(number: int) -> list[str]:
+    parts = [*"*_*_    ab7.,-/=()[]&<\"'\\\n", "**", "* ", "- ", "](", "\u03c3", "\u0131", "\u201c"]
+    parts += [
+        "\u00a0",
+        "\u2003",
+        "&amp;",
+        "https://d.org/1",
+        "http://e/_f_",
+        "file://g",
+        "https://",
+    ]
+    parts += ["(https://d.org/2)", "(file://a/https://b)", "(https://d.org/a:b)", "file:", "http:"]
+    parts += ["eps", STAR, LINE]
+    rng = random.Random(41)
+    made = ("".join(rng.choices(parts, k=rng.randint(1, 24))) for _ in range(number))
+    return [text for text in made if text.strip()]
+
+
+def test_gsn2x_would_draw_every_text_as_it_is_written() -> None:
+    texts = _random_texts(4000)
+    as_it_is = {"stops": 0, "changed": 0, "drawn": 0}
+    for text in texts:
+        assert _plain(_drawn(_written(text))) == _plain(text), text
+        try:
+            as_it_is["drawn" if _plain(_drawn(text)) == _plain(text) else "changed"] += 1
+        except _Stops:
+            as_it_is["stops"] += 1
+    assert min(as_it_is.values()) > 500, as_it_is  # the texts are hard enough to say something
+
+
+def test_the_command_says_what_gsn2x_will_do(
+    project: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _supported(project)
+    command = ["verification", "case", "--about", WHOLE, "--output"]
+    assert main([*command, "case.gsn.yaml"]) == ExitCode.OK
+    told = capsys.readouterr().err
+    assert told.startswith("warning: 2 element text(s) differ from the .md and .json forms")
+    assert told.count("\n") == 1
+    for name in ("case.md", "case.json"):
+        assert main([*command, name]) == ExitCode.OK
+        assert capsys.readouterr().err == ""
+    case = json.loads((project / "case.json").read_text(encoding="utf-8"))
+    drawn = to_gsn(case)
+    changed = [e["text"] for e in case["elements"] if drawn[e["id"]]["text"] != e["text"]]
+    assert changed == [f"{claim} | *holds* <b> ({claim})" for claim in (FIELD, ORBIT)]
+    # {"G1": {"text": "t", "undeveloped": true, "charWrap": 44}}: two maps, a name, three pairs
+    monkeypatch.setattr(case_module, "_GSN2X_NODES", 9)
+    small = {"elements": [{"id": "G1", "text": "t"}]}
+    node: dict[str, Any] = {"text": "t", "undeveloped": True, "charWrap": 44}
+    assert gsn_remarks(small, {"G1": node}) == []
+    (told,) = gsn_remarks(small, {"G1": {**node, "supportedBy": ["G2"]}})
+    assert "at most 9 YAML nodes in one file and this one has 12: name a claim" in told
+    assert main([*command, "case.gsn.yaml", "--json"]) == ExitCode.OK
+    assert len(json.loads(capsys.readouterr().out)["warnings"]) == 2
+
+
+# --- the tool itself ----------------------------------------------------------------------------
+
+GSN2X = shutil.which("gsn2x")
+needs_gsn2x = pytest.mark.skipif(GSN2X is None, reason="gsn2x is not installed")
+
+
+def _gsn2x(at: Path, *options: str) -> tuple[int, str]:
+    assert GSN2X is not None
+    ran = subprocess.run(
+        [GSN2X, *options], cwd=at, capture_output=True, encoding="utf-8", check=False
+    )
+    return ran.returncode, ran.stdout + ran.stderr
+
+
+def _picture(at: Path, nodes: dict[str, dict[str, Any]]) -> dict[str, str] | None:
+    """What the tool draws in each element, spaces left out; None where it fails."""
+    text = json.dumps(nodes, ensure_ascii=False)
+    (at / "x.gsn.yaml").write_text(text, encoding="utf-8")
+    code, _ = _gsn2x(at, "--no-arch", "--no-evidence", "--no-full", "--no-legend", "x.gsn.yaml")
+    if code:
+        return None
+    svg = "{http://www.w3.org/2000/svg}"
+    out = {}
+    for group in ElementTree.parse(at / "x.gsn.svg").getroot().iter(f"{svg}g"):
+        if group.get("id", "").startswith("node_"):
+            name, *lines = ("".join(text.itertext()).strip() for text in group.iter(f"{svg}text"))
+            if name.startswith(("A", "J")):  # the letter beside the ellipse
+                assert lines.pop() == name[0]
+            out[name] = "".join("".join(lines).split())
+    return out
+
+
+@needs_gsn2x
+def test_gsn2x_takes_and_draws_the_cases(project: Path, tmp_path_factory: Any) -> None:
+    at = tmp_path_factory.mktemp("gsn2x")
+    for report in _random_reports(project):
+        for about in ([], *([subject] for subject in _state(report))):
+            case = build_case(report, about)
+            picture = _picture(at, to_gsn(case))
+            assert picture is not None
+            assert {n: _plain(t) for n, t in picture.items()} == {
+                e["id"]: _plain(e["text"]) for e in case["elements"]
+            }
+            assert _gsn2x(at, "--check", "--extended-check", "x.gsn.yaml") == (0, "")
+
+
+@needs_gsn2x
+def test_gsn2x_draws_what_the_rules_above_say(tmp_path: Path) -> None:
+    if _gsn2x(tmp_path, "--version")[1].split() != ["gsn2x", "4.3.2"]:
+        pytest.skip("the rules are those of gsn2x 4.3.2")
+    texts = _random_texts(4000)
+    written = _picture(tmp_path, _nodes({f"G{i}": text for i, text in enumerate(texts)}))
+    assert written is not None
+    assert [_plain(written[f"G{i}"]) for i in range(len(texts))] == [_plain(t) for t in texts]
+    raw: dict[str, dict[str, Any]] = {}
+    stops = []
+    for i, text in enumerate(texts):
+        node = {"text": text, "undeveloped": True, "charWrap": 44}
+        try:
+            _drawn(text)
+            raw[f"G{i}"] = node
+        except _Stops:
+            stops.append(node)
+    assert _picture(tmp_path, raw) == {name: _drawn(node["text"]) for name, node in raw.items()}
+    assert [_picture(tmp_path, {"G1": node}) for node in stops[:40]] == [None] * 40
+
+
+@needs_gsn2x
+def test_gsn2x_reads_as_many_nodes_as_the_remark_says(tmp_path: Path) -> None:
+    fill = case_module._GSN2X_NODES - 9  # two maps, a list and their six keys and values
+    for classes, too_many in ((["c"] * fill, False), (["c"] * (fill + 1), True)):
+        nodes = {"G1": {"text": "t", "undeveloped": True, "classes": classes}}
+        (tmp_path / "x.gsn.yaml").write_text(json.dumps(nodes), encoding="utf-8")
+        assert bool(gsn_remarks({"elements": [{"id": "G1", "text": "t"}]}, nodes)) is too_many
+        assert _gsn2x(tmp_path, "--check", "x.gsn.yaml")[0] == too_many

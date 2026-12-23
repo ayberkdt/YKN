@@ -555,6 +555,18 @@
       "sha256": "b95cbfeb05ef3cdf10041e6dc1f9df94017361989443ba73d2e7b45a6014105e"
     },
     {
+      "key": "gsn2x-markdown",
+      "file": "text/gsn2x-markdown.txt",
+      "title": "gsn2x: src/dirgraphsvg/util/markdown.rs",
+      "authors": "J. Wolf",
+      "url": "https://raw.githubusercontent.com/jonasthewolf/gsn2x/9effad837d6a11f2c9c6135f69d5b6b3164313df/src/dirgraphsvg/util/markdown.rs",
+      "id": "commit 9effad8",
+      "used_in": "ADR-0030 (çizimdeki metin)",
+      "read": "ayrıştırıcının tamamı, testlerinin başı",
+      "bytes": 17610,
+      "sha256": "f7f97ca11c483a57725f8781af89cfc3bdcd714c4e0dfbaee2cd0ac3ba3ffbc0"
+    },
+    {
       "key": "hypothesis-ghostwriter",
       "file": "text/hypothesis-ghostwriter.txt",
       "title": "Hypothesis: extra/ghostwriter.py",

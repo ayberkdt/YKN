@@ -251,7 +251,7 @@ from ykn.memory import (
     search,
 )
 from ykn.memory.search import PostingSource
-from ykn.reporting.case import UnknownSubject, build_case, case_markdown, to_gsn
+from ykn.reporting.case import UnknownSubject, build_case, case_markdown, gsn_remarks, to_gsn
 from ykn.reporting.package import FORMATS, parse_formats, write_package
 from ykn.reporting.snapshot import ExportError, build_snapshot
 from ykn.tracing.compare import compare_runs
@@ -1347,12 +1347,15 @@ def _cmd_verification_case(args: argparse.Namespace) -> _Reply:
         raise _CommandError(str(exc), kind="unknown_subject") from None
     text = case_markdown(case)
     lines = text.splitlines()
+    warnings = list(config.warnings)
     if args.output is not None:
         path = Path(args.output)
         if path.suffix == ".json":
             text = json.dumps(case, indent=2, ensure_ascii=False) + "\n"
         elif path.suffix in (".yaml", ".yml"):  # JSON is YAML 1.2, so no YAML writer is needed
-            text = json.dumps(to_gsn(case), indent=2, ensure_ascii=False) + "\n"
+            drawn = to_gsn(case)
+            warnings += gsn_remarks(case, drawn)
+            text = json.dumps(drawn, indent=2, ensure_ascii=False) + "\n"
         elif path.suffix != ".md":
             raise _CommandError("--output ends in .md, .json or .gsn.yaml", kind="bad_usage")
         try:
@@ -1373,7 +1376,7 @@ def _cmd_verification_case(args: argparse.Namespace) -> _Reply:
             "name a claim or composition with --about ID, or write the case with --output FILE",
         )
     payload = {"command": "verification case", "output": args.output, "case": case}
-    return _Reply(ExitCode.OK, payload, lines, list(config.warnings))
+    return _Reply(ExitCode.OK, payload, lines, warnings)
 
 
 def _cmd_verification_assertable(args: argparse.Namespace) -> _Reply:

@@ -615,14 +615,14 @@ notlar, ham yanıtlar, oturum kimlikleri ve yerel depolar yayımlanmadı.
 * Mutasyon: `linear.py`'nin denetim ve yanıt bölümündeki 57 değişiklikten sağ kalan 8'i eşdeğer bulundu. `composition.py`'deki 224 değişiklikten 50'si ilk koşuda sağ kaldı; hükmü, sınırı ya da yazılan metni etkileyenler için test eklendi, kalanlar boyut sınırları ve gösterim uzunluklarıdır.
 * Tam takım çıkış 0 verdi: 3.13'te 3000 geçti, 22 atlandı; 3.11'de 2987 geçti, 35 atlandı.
 
-#### V-126 · Kayıtlı şüpheler ve güvence vakası (ADR-0030) · `verified in scope`; gsn2x ile çalıştırma `not validated`
+#### V-126 · Kayıtlı şüpheler ve güvence vakası (ADR-0030) · `verified in scope`
 
 22 Aralık 2026, Linux x86-64, Python 3.13.
 
 * Açık şüphe iddiayı iki politikada da `review_required` yaptı ve sınanmış noktada `verification assertable` 1 ile çıktı. Yanıtlayan kayıt geri çekilince şüphe yeniden açıldı.
 * 60 rastgele günlükte üretilen bütün vakalar gsn2x'in belgelenmiş kurallarına uydu (testte yeniden yazılan denetleyici). Desteklenmeyen her iddianın vakasında en az bir açık nokta vardı; sayılan her kayıt vakada bir kez yer aldı.
 * Mutasyon: `case.py`'deki 77 değişiklikten 9'u, `doubts.py`'deki 31 değişiklikten 2'si ilk koşularda sağ kaldı; metin ve yerleşim için eklenen testlerden sonra kalanlar uzunluk sınırlarıdır.
-* gsn2x aracı çalıştırılmadı.
+* gsn2x aracı o gün çalıştırılmadı; araçla deneme V-152'dedir.
 * Tam takım çıkış 0 verdi: 3.13'te 3037 geçti, 22 atlandı; 3.11'de 3024 geçti, 35 atlandı.
 
 #### V-127 · Kanıt boşluğundan test iskeleti (ADR-0031) · `verified in scope`
@@ -791,7 +791,7 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Kayıtsız kopyada `verification coverage` 55.509, `matrix` 9.252, `case` 101.643 ve `compile` 275.374 satırlık metin üretiyordu. Dördü de artık iki satır yazıyor; `gaps`, `plan`, `assumptions` ve `evidence audit` 12–168 satırdaydı ve değişmedi.
 * Sınırın iki yanı, `--claim`, `--about`, `--output` ve `--json` ile verilen tam çıktı testte: `test_text_about_a_whole_project_stays_readable`, `test_a_case_too_long_to_read_is_not_printed`, `test_a_module_too_long_to_read_is_not_printed`.
 
-#### V-147 · Güvence vakasının GSN bağları (ADR-0030) · `verified in scope`; gsn2x ile çalıştırma `not validated`
+#### V-147 · Güvence vakasının GSN bağları (ADR-0030) · `verified in scope`
 
 23 Aralık 2026, Python 3.13.
 
@@ -842,11 +842,23 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Uncertis'in 9.248 iddialık tam kaydı son kodla yeniden denetlendi: hiçbir iddianın desteği değişmedi. `development` politikası 36 saniyede çıkış 0, `release` 38 saniyede çıkış 1 verdi; desteksiz iddia sayısı 71 ve 4.379'dur. Uncertis kaynağını isteyen 5 izleme testi bu kopyayla geçti.
 * GitHub Actions, `75b462b`, [51234752937](https://github.com/ayberkdt/YKN/actions/runs/51234752937): 16 işin 16'sı başarılı. numpy, SciPy ve en eski pytest ile çalışan işte 3673 test geçti, 8'i atlandı.
 
+#### V-152 · Güvence vakasının gsn2x ile çizilmesi (ADR-0030) · `verified in scope`
+
+23 Aralık 2026, Linux x86-64, Python 3.13. gsn2x 4.3.2, `9effad8` işlemesinden Rust 1.97.0 ve `cargo install --locked` ile derlendi.
+
+* Testlerin ürettiği 249 vaka `gsn2x --check --extended-check` ile uyarısız, çıkış 0 verdi ve çizildi. SVG'lerdeki 4.182 öğenin metni dosyadakiyle aynıdır.
+* Uncertis'in tam kaydındaki 9.248 iddianın her biri için iki politikada birer vaka üretildi. 18.496 vakanın hepsi aynı denetimden geçti ve çizildi; 198.734 öğenin metni, benzer karakterler asıllarının yerine sayıldığında, iddianın metnidir.
+* Olumsuz denetim: bilerek bozulan 10 vakanın altısında araç çıkış 1, ikisinde uyarı verdi. Boş metni ve stratejiden çözüme bağı kabul etti; testteki denetleyici ikisini de reddediyor.
+* Bulgu, metin: düzeltmeden önce Uncertis'teki 39 iddianın `4.0 * q * 10.0 * 2.0e6` formülü çizimde `4.0 q 10.0 * 2.0e6` oluyordu. `σ_x` ya da Türkçe tırnaktan sonra gelen bir adres aracı çökertiyordu (çıkış 101); `--check` bunu göstermiyor. Düzeltmeden sonra 100.000 rastgele metnin hepsi gerçek araçla yazıldığı gibi çizildi.
+* Bulgu, boyut: araç 250.000 YAML düğümü taşıyan dosyayı okudu, 250.001 düğümlüyü reddetti. Uncertis'in bütün proje vakası bu sınırı aşıyor (`development`: 57.759 öğe, 522.067 düğüm); komut artık bunu yazıyor.
+* Metin kurallarının testteki modeli araçsız koşar; 4.000 rastgele metinde araçla aynı çizimi, çökme beklediği ilk 40 metnin hepsinde de çökmeyi verdi.
+* Mutasyon: yeni kodda 24 değişikliğin hepsi ve düzenli ifadelerdeki 43 bozuk sürümün 42'si araçsız testlerle yakalandı. Kalan biri aracın düğüm sınırıdır; onu aracı çalıştıran test yakalar.
+* Gözle incelenen beş çizimde kutular ve metinler okunuyor. Paylaşılan bağlamlara giden çizgiler başka kutuların üstünden geçebiliyor; yerleşim aracındır.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
 |---|---|
-| Güvence vakasının gsn2x ile çizilmesi (ADR-0030) | Çalıştırılmadı; yalnızca belgelenmiş kuralları testte yeniden yazıldı |
 | ADR-0022–ADR-0040'ın gerçek bir projede kullanımı | Denetim, plan ve kayıt Uncertis'in tam kaydında (V-135), `cover`, `falsify`, iskelet ve bileşim üç fonksiyonunda denendi (V-143). Sertifikalar, izleme, `goal`, `diversity`, `mca`, `gauss_richardson` ve güvenilirlik düzeyi gerçek bir projede kullanılmadı; bir projenin sahibi hiçbirini henüz kullanmadı |
 | Kozmos, RPL ve Toporlogy'nin güncel durumu, Uncertis'in pilot dışı kapsamı | Uncertis için V-111 ve V-135 kapsamı incelendi |
 | İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |
