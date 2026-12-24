@@ -271,6 +271,7 @@ The design documents are currently written in Turkish. Identifiers, field names,
 | [decisions/ADR-0015-verification-coverage.md](decisions/ADR-0015-verification-coverage.md) | Scientific verification coverage: scenarios of a claim's target scope by evidence form, `ykn verification` (accepted) |
 | [decisions/ADR-0016-mutation-adequacy.md](decisions/ADR-0016-mutation-adequacy.md) | Test adequacy by mutating a method in a copy of the project, `ykn verification adequacy` (accepted) |
 | [decisions/ADR-0017-trace-package-versions.md](decisions/ADR-0017-trace-package-versions.md) | Versions of imported distributions in run traces, compared by `trace diff` (proposed, not implemented: needs the owner's call on the tracing layer's `importlib` ban) |
+| [decisions/ADR-0044-dependence-graph.md](decisions/ADR-0044-dependence-graph.md) | The graph of a project: what rests on what, and what is shown of it (proposed and implemented) |
 | [decisions/ADR-0042-decimals-in-scopes.md](decisions/ADR-0042-decimals-in-scopes.md) | Decimals in scopes: written as `0.1`, kept as `"0.1"`, compared exactly (proposed and implemented) |
 | [decisions/ADR-0041-claims-name-their-cases.md](decisions/ADR-0041-claims-name-their-cases.md) | A claim says for which cases it holds, or no test shows it (proposed and implemented) |
 | [decisions/ADR-0040-extrapolated-limit.md](decisions/ADR-0040-extrapolated-limit.md) | The limit of a convergence study and how sure it is (proposed and implemented) |

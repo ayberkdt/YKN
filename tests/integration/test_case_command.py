@@ -44,6 +44,7 @@ from ykn.reporting.case import (
 )
 from ykn.reporting.markdown import md_escape
 from ykn.reporting.page import case_page
+from ykn.reporting.wording import stands
 
 CLEAN = WorkTreeState("clean", (), "0" * 40, None)
 FIELD, ORBIT, WHOLE = "lunar.field#accuracy", "lunar.orbit#growth", "lunar.position"
@@ -1447,14 +1448,14 @@ def test_the_state_of_a_claim_in_a_sentence() -> None:
     def said(support: str, met: int, of: int) -> str:
         row = {"scope": {"n": {"set": [*range(of)]}}, "support": support}
         cases = [{"requirement_met": n < met} for n in range(of)]
-        return page_module._state(row, cases)[0]
+        return stands(row, cases)[0]
 
     assert said("supported", 1, 1) == "Shown for n = 0."
     assert said("supported", 2, 2) == "Shown in both cases, n = 0 or 1."
     assert said("supported", 3, 3) == "Shown in all 3 cases, n = 0, 1 or 2."
-    assert said("unsupported", 1, 2) == "Not shown yet: 1 of 2 cases are."
+    assert said("unsupported", 1, 2) == "Not shown yet: only 1 of 2 cases."
     assert said("unsupported", 0, 2) == "Not shown yet."
-    assert page_module._state({"scope": {}, "support": "supported"}, []) == (
+    assert stands({"scope": {}, "support": "supported"}, []) == (
         "Shown. It does not say for which cases.",
         "shown",
     )

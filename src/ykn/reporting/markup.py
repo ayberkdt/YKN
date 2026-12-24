@@ -11,7 +11,7 @@ from html import escape
 
 from ykn._core.text import visible
 
-__all__ = ["Html", "code", "join", "raw", "tag"]
+__all__ = ["Html", "code", "join", "page", "raw", "tag"]
 
 
 class Html(str):
@@ -38,3 +38,16 @@ def tag(name: str, *children: str | None, **attributes: str | None) -> Html:
 
 def code(text: str) -> Html:
     return tag("code", text)
+
+
+def page(title: str, style: str, main: Html) -> str:
+    """One HTML file that runs no script and loads nothing, and that forbids the browser both."""
+    policy = "default-src 'none'; style-src 'unsafe-inline'"
+    head = [
+        Html('<meta charset="utf-8"/>'),
+        Html('<meta name="viewport" content="width=device-width, initial-scale=1"/>'),
+        Html(f'<meta http-equiv="Content-Security-Policy" content="{policy}"/>'),
+        tag("title", title),
+        Html(f"<style>{style}</style>"),
+    ]
+    return f"<!DOCTYPE html>\n{tag('html', tag('head', *head), tag('body', main), lang='en')}\n"

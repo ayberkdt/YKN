@@ -192,6 +192,14 @@ Depo sahibinin sorusu üzerine: gsn2x çizimi bir insana ne kadar şey söylüyo
 - **Friendly Argument Notation.** Holloway, NASA-TM-2020-5002931 **[yalnızca özet]**. Karşı gerekçeye yer veren, bilgisayar bilimi bilgisi istemeyen bir metin yazımıdır. Tam metin 24 Aralık'ta açılamadı; sayfanın bağlaçları buradan alınmadı.
 - **Okunabilirlik eşiği.** W3C'nin WCAG 2.2 bağıl parlaklık tanımı ve G18 tekniği **[arama özeti]**. Yazı ile zemini arasında en az 4,5:1 karşıtlık istenir. `tests/unit/test_wording.py` sayfanın renklerini bu formülle sınar.
 
+### On birinci tur: neyin neye dayandığını çizmek (24 Aralık)
+
+`ykn graph` için ([ADR-0044](../decisions/ADR-0044-dependence-graph.md)). **[aktarım]** etiketi yedinci turdaki anlamdadır; sayfa numaralarını da aracın aktarımı verdi.
+
+- **Yönlü çizge çizmek.** Gansner, Koutsofios, North ve Vo, "A Technique for Drawing Directed Graphs", IEEE TSE 19(3), 1993 **[aktarım, s. 2, 4, 7–8 ve 15–19]**. Graphviz'in `dot` programının yöntemidir ve dört geçişten oluşur: sütun, sütun içindeki sıra, yer ve eğri (s. 4). Döngüler, geri dönen kenarlar yerleşim için ters çevrilerek açılır (s. 7–8). Sıra, komşuların ağırlıklı ortancasıyla ve bitişik düğümlerin değiş tokuşuyla 24 yinelemede bulunur (s. 15–17). Uzun kenarların düz kalması için ara düğümler arasındaki kenar 8, ara düğümle gerçek düğüm arasındaki 2, iki gerçek düğüm arasındaki 1 ağırlığını alır (s. 18–19). `ykn.reporting.layout` aynı geçişleri ve ağırlıkları kullanır; yükseklikleri makaledeki gibi tamsayılı bir eniyilemeyle değil en küçük karelerle bulur ve eğrileri yönlendirmez.
+- **Okuyan için önemli olan.** Purchase, "Which Aesthetic Has the Greatest Effect on Human Understanding?", GD'97, LNCS 1353 **[aktarım, deney ve sonuç bölümleri]**. 55 öğrenci, 16 düğümlü ve 28 kenarlı tek bir çizgenin on çizimi üzerinde soruları yanıtlamış. Hatayı ve süreyi en çok kenarların kesişmesi artırmış; büküm sayısı ve simetri daha az etkili, açı ve dik çizgiler etkisiz bulunmuş. Yazar sonucun bu çizge ve bu sorular için geçerli olduğunu söyler (s. 260).
+- **Döngüyü açmak.** Eades ve Lin, Australasian Journal of Combinatorics 12, 1995 **[aktarım, sezgiselin yeniden anlatıldığı bölüm]**. Eades, Lin ve Smyth'in (1993) açgözlü sırasını anlatır: önce kenarı çıkmayanlar sona, kenarı girmeyenler başa konur; sonra çıkan kenarı girenden en fazla olan düğüm seçilir. Geriye dönen kenar en çok `m/2 − n/6` tanedir. 1993 makalesinin kendisi okunmadı.
+
 ## Kullanıcının istediği altı geliştirme
 
 | Geliştirme | Durum | Nerede |

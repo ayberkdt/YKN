@@ -1,4 +1,4 @@
-"""How :mod:`ykn.reporting.page` looks: the marks and the style sheet.
+"""How the pages look, :mod:`ykn.reporting.page` and :mod:`ykn.reporting.graph_page`.
 
 Claims are set in an old-style serif, since they are the sentences of the project; what YKN says
 about them is set in a plain face. A state is never told by its colour alone: green and red of
@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from typing import Final
 
-__all__ = ["MARKS", "STYLE"]
+__all__ = ["BASE", "MARKS", "STYLE"]
 
-#: The mark of a clause by its state, drawn in a square of 20: a full circle, a broken one, a
-#: square, a triangle, a diamond and a dot.
+#: The mark of a state, drawn in a square of 20: a full circle, a broken one, a square, a
+#: triangle, a diamond, a dot, a ring and a circle that is half full.
 MARKS: Final = {
     "shown": '<circle class="body" cx="10" cy="10" r="9"/><path d="M5.6 10.4l3 3 5.8-6.6"/>',
     "hole": '<circle cx="10" cy="10" r="8"/>',
@@ -24,6 +24,8 @@ MARKS: Final = {
     "asks": '<path class="body" d="M10 1.4l9.2 16.4H.8z"/><path d="M10 7v5.2M10 15v.3"/>',
     "given": '<path d="M10 2l8 8-8 8-8-8z"/>',
     "quiet": '<circle class="body" cx="10" cy="10" r="3.2"/>',
+    "bare": '<circle cx="10" cy="10" r="3.4"/>',
+    "part": '<path class="body" d="M10 2a8 8 0 0 0 0 16z"/><circle cx="10" cy="10" r="8"/>',
 }
 
 
@@ -63,9 +65,11 @@ _WIDE: Final = f"""
 }}
 """
 
-_SHEET: Final = """
+#: The faces, the colours and what every page starts from.
+BASE: Final = """
 :root {
   --paper: #fff; --ink: #17263c; --soft: #55647a; --rule: #9fadbc; --wash: #e4f1e9;
+  --line: #7b8b9e;
   --shown: #0b7643; --hole: #9a5505; --fails: #ad0f42; --given: #3c5a99;
   --words: Seravek, "Gill Sans Nova", Ubuntu, Calibri, Carlito, "DejaVu Sans", sans-serif;
   --claims: "Iowan Old Style", "Palatino Linotype", "TeX Gyre Pagella", P052, Palatino, serif;
@@ -75,6 +79,7 @@ _SHEET: Final = """
 @media (prefers-color-scheme: dark) {
   :root {
     --paper: #131b26; --ink: #e8edf3; --soft: #a3b0c0; --rule: #56677b; --wash: #1c3a2b;
+    --line: #64778d;
     --shown: #4fc98a; --hole: #e8b23a; --fails: #ff7d95; --given: #93aee6;
   }
 }
@@ -90,7 +95,9 @@ sup { line-height: 0; font-size: .7em }
 q { quotes: "\\201c" "\\201d"; font-family: var(--claims) }
 code { font: .88em var(--code) }
 a { color: inherit }
+"""
 
+_SHEET: Final = """
 li { position: relative }
 .what { padding-left: 2rem; max-width: 46rem; display: flow-root }
 .mark {
@@ -193,4 +200,4 @@ _NARROW: Final = """
 @media print { body { padding: 0 } .what { break-inside: avoid } }
 """
 
-STYLE: Final = _SHEET + _WIDE + _NARROW
+STYLE: Final = BASE + _SHEET + _WIDE + _NARROW

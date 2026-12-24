@@ -422,7 +422,8 @@ class Project:
     tested_in: tuple[str, ...]  # the directories of tests at the top
     files: tuple[Path, ...]  # every file, Python or not
     modules: int
-    functions: tuple[SurveyedFunction, ...]
+    functions: tuple[SurveyedFunction, ...]  # the public ones, of modules that are public
+    inner: tuple[SurveyedFunction, ...]  # those of modules whose name begins with _
     tests: tuple[str, ...]  # the import names of the test functions
     unparsed: tuple[str, ...]
     index: CallIndex
@@ -450,6 +451,7 @@ def read_project(
     say(f"parsing {sum(1 for f in files if f.suffix == '.py')} Python files")
     sources: list[SourceFile] = []
     functions: list[SurveyedFunction] = []
+    inner: list[SurveyedFunction] = []
     tests: list[str] = []
     unparsed: list[str] = []
     modules = 0
@@ -458,8 +460,8 @@ def read_project(
         if path.suffix != ".py":
             continue
         rel = path.relative_to(base).as_posix()
-        top, *inner = PurePosixPath(rel).parts
-        in_tests = top in test_roots or is_test_file(rel) or bool({"tests", "test"} & {*inner[:-1]})
+        top, *below = PurePosixPath(rel).parts
+        in_tests = top in test_roots or is_test_file(rel) or bool({"tests", "test"} & {*below[:-1]})
         root_of = next(
             (r for r in source_roots if r == "." or rel == r or rel.startswith(r + "/")), None
         )
@@ -469,8 +471,8 @@ def read_project(
         if data is None:
             unparsed.append(rel)
             continue
-        below = "." if in_tests or root_of is None else imported[root_of]
-        source = SourceFile(rel, below, data, len(data))
+        start = "." if in_tests or root_of is None else imported[root_of]
+        source = SourceFile(rel, start, data, len(data))
         module, _package = module_of(source)
         if module is None:
             continue
@@ -484,13 +486,12 @@ def read_project(
             tests.extend(_test_functions(module, tree))
             continue
         modules += 1
-        if _public_module(module):
-            functions.extend(_functions(module, rel, tree))
+        (functions if _public_module(module) else inner).extend(_functions(module, rel, tree))
 
     say(f"following calls of {len(functions)} public functions and {len(tests)} tests")
     index = CallIndex(sources)
     reached = _reach(index, tests)
-    for fn in functions:
+    for fn in (*functions, *inner):
         fn.tested = fn.symbol in reached
     dependents = _dependents(index, functions, say)
     for fn in functions:
@@ -502,6 +503,7 @@ def read_project(
         files=tuple(files),
         modules=modules,
         functions=tuple(functions),
+        inner=tuple(inner),
         tests=tuple(tests),
         unparsed=tuple(sorted(unparsed)),
         index=index,

@@ -28,6 +28,7 @@ __all__ = [
     "region",
     "shows",
     "some",
+    "stands",
     "typeset",
     "value",
     "where",
@@ -267,3 +268,27 @@ def asked(requirement: Mapping[str, Any], inside: bool = False) -> str:
     ((how, listed),) = requirement.items()
     text = either([asked(part, True) for part in listed], "and" if how == "all_of" else "or")
     return f"({text})" if inside and len(listed) > 1 else text
+
+
+# --- states -------------------------------------------------------------------------------------
+
+
+def stands(row: Mapping[str, Any], cases: Sequence[Mapping[str, Any]]) -> tuple[str, str]:
+    """The state of a claim in a sentence, and its mark."""
+    scope, support = row["scope"], row["support"]
+    if support == "supported":
+        if not scope:
+            return "Shown. It does not say for which cases.", "shown"
+        many = "both" if len(cases) == 2 else f"all {len(cases)}"
+        at = f"in {many} cases, " if len(cases) > 1 else "for "
+        return f"Shown {at}{where(scope)}.", "shown"
+    if support == "contradicted":
+        return "Contradicted: it fails in a case it speaks of.", "fails"
+    if support == "review_required":
+        return "Someone has to decide: something speaks against it.", "asks"
+    if not scope:
+        return "Not shown yet. It does not say for which cases.", "hole"
+    met = sum(bool(case["requirement_met"]) for case in cases)
+    if met:
+        return f"Not shown yet: only {met} of {len(cases)} cases.", "hole"
+    return "Not shown yet.", "hole"

@@ -673,6 +673,42 @@
       "read": "bölüm 3.1–3.2, 4.1, 4.3, 5.1 ve Tablo 3–4 (s. 11–16, 23–26, 43–44), sayfadan",
       "bytes": null,
       "sha256": null
+    },
+    {
+      "key": "gansner-1993-directed-graphs",
+      "file": "pdf/gansner-1993-directed-graphs.pdf",
+      "title": "A Technique for Drawing Directed Graphs",
+      "authors": "E. R. Gansner, E. Koutsofios, S. C. North, K.-P. Vo",
+      "url": "https://graphviz.org/documentation/TSE93.pdf",
+      "id": "10.1109/32.221135",
+      "used_in": "ADR-0044 (ykn graph)",
+      "read": "s. 2, 4, 7–8 ve 15–19, metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "key": "purchase-1997-aesthetics",
+      "file": "pdf/purchase-1997-aesthetics.pdf",
+      "title": "Which Aesthetic Has the Greatest Effect on Human Understanding?",
+      "authors": "H. C. Purchase",
+      "url": "https://doi.org/10.1007/3-540-63938-1_67",
+      "id": "10.1007/3-540-63938-1_67",
+      "used_in": "ADR-0044 (ykn graph)",
+      "read": "deney ve sonuç bölümleri, metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "key": "eades-lin-1995-feedback-arcs",
+      "file": "pdf/eades-lin-1995-feedback-arcs.pdf",
+      "title": "A Heuristic for the Feedback Arc Set Problem",
+      "authors": "P. Eades, X. Lin",
+      "url": "https://ajc.maths.uq.edu.au/pdf/12/ocr-ajc-v12-p15.pdf",
+      "id": "Australasian Journal of Combinatorics 12 (1995) 15",
+      "used_in": "ADR-0044 (ykn graph)",
+      "read": "Eades, Lin ve Smyth (1993) sezgiselini anlatan bölüm, metin çıkarma aracının aktarımından",
+      "bytes": null,
+      "sha256": null
     }
   ]
 }

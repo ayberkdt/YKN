@@ -40,6 +40,7 @@ from ykn.evidence.coverage import (
 from ykn.evidence.doubts import UNSETTLED
 from ykn.evidence.regions import parts
 from ykn.evidence.support import PARTIAL
+from ykn.reporting import markup
 from ykn.reporting.case import UnknownSubject, unknown_name
 from ykn.reporting.markup import Html, code, join, tag
 from ykn.reporting.page_style import MARKS, STYLE
@@ -57,6 +58,7 @@ from ykn.reporting.wording import (
     region,
     shows,
     some,
+    stands,
     typeset,
     value,
     where,
@@ -229,7 +231,7 @@ class _Page:
             ("Code version", code(str(row["subject_revision"] or "unknown"))),
         ]
         about = _fold(code(str(row["method_id"])), [r for r in rows if r[1]], "about")
-        state, mark = _state(row, cases)
+        state, mark = stands(row, cases)
         rest = (_table(row, cases), about)
         return _Tree(mark, typeset(row["proposition"]), state, rest, clauses, _lacks(row))
 
@@ -280,7 +282,7 @@ class _Page:
     def again(self, name: str, why: str, fits: _Clauses) -> Html:
         """A part that is drawn already."""
         row = self.claims[name]
-        state, mark = _state(row, _cases(row))
+        state, mark = stands(row, _cases(row))
         link = tag("a", "Its branch is drawn above.", href=f"#{self.anchors[name]}")
         said = _p("state", typeset(state), " ", link)
         return tag(
@@ -316,7 +318,7 @@ class _Page:
     def state(self, subject: str) -> tuple[str, str]:
         if subject in self.compositions:
             return _verdict(self.compositions[subject])
-        return _state(self.claims[subject], _cases(self.claims[subject]))
+        return stands(self.claims[subject], _cases(self.claims[subject]))
 
     def line(self, subject: str, state: str, mark: str) -> Html:
         """A subject whose tree is not drawn, with the id to ask for it."""
@@ -338,27 +340,6 @@ def _cases(row: _Row) -> list[_Row]:
         return list(claim_coverage(row)["scenarios"])
     except ValueError:  # too many to go through
         return []
-
-
-def _state(row: _Row, cases: Sequence[_Row]) -> tuple[str, str]:
-    """The state of a claim in a sentence, and its mark."""
-    scope, support = row["scope"], row["support"]
-    if support == "supported":
-        if not scope:
-            return "Shown. It does not say for which cases.", "shown"
-        many = "both" if len(cases) == 2 else f"all {len(cases)}"
-        at = f"in {many} cases, " if len(cases) > 1 else "for "
-        return f"Shown {at}{where(scope)}.", "shown"
-    if support == "contradicted":
-        return "Contradicted: it fails in a case it speaks of.", "fails"
-    if support == "review_required":
-        return "Someone has to decide: something speaks against it.", "asks"
-    if not scope:
-        return "Not shown yet. It does not say for which cases.", "hole"
-    met = sum(bool(case["requirement_met"]) for case in cases)
-    if met:
-        return f"Not shown yet: {met} of {len(cases)} cases are.", "hole"
-    return "Not shown yet.", "hole"
 
 
 def _verdict(row: _Row) -> tuple[str, str]:
@@ -759,16 +740,7 @@ def case_page(report: _Row, about: Sequence[str] = (), entries: _Row | None = No
             how = code("ykn verification case --about ID --output FILE.html")
             body.append(_p("note", said, "For another: ", how))
         body += page.listed(subjects)
-    policy = "default-src 'none'; style-src 'unsafe-inline'"
-    head = [
-        Html('<meta charset="utf-8"/>'),
-        Html('<meta name="viewport" content="width=device-width, initial-scale=1"/>'),
-        Html(f'<meta http-equiv="Content-Security-Policy" content="{policy}"/>'),
-        tag("title", title),
-        Html(f"<style>{STYLE}</style>"),
-    ]
-    main = tag("main", *body, _footer(report), class_=shape)
-    return f"<!DOCTYPE html>\n{tag('html', tag('head', *head), tag('body', main), lang='en')}\n"
+    return markup.page(title, STYLE, tag("main", *body, _footer(report), class_=shape))
 
 
 def _footer(report: _Row) -> Html:

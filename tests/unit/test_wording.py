@@ -310,6 +310,7 @@ def test_the_words_of_every_state_can_be_read_in_light_and_dark() -> None:
         for name in ("ink", "soft", "shown", "hole", "fails", "given"):
             assert _contrast(colours[name], colours["paper"]) >= 4.5, name
         assert _contrast(colours["shown"], colours["wash"]) >= 4.5
+        assert _contrast(colours["line"], colours["paper"]) >= 3  # a line that has to be followed
     # and no state is told by its colour alone
     outlines = {drawn.partition("/>")[0] for drawn in page_style.MARKS.values()}
     assert len(outlines) == len(page_style.MARKS)
