@@ -35,44 +35,27 @@ import hashlib
 import os
 import re
 from collections import defaultdict, deque
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Final
 
-from ykn.catalog.build import SourceFile, module_name
+from ykn.catalog.build import (
+    SKIP_DIRS,
+    TEST_DIRS,
+    SourceFile,
+    guess_roots,
+    import_root,
+    is_test_file,
+    module_of,
+)
 from ykn.catalog.calls import CallIndex
 
-__all__ = ["SCHEMA", "render_text", "survey"]
+__all__ = ["SCHEMA", "Project", "SurveyedFunction", "read_project", "render_text", "survey"]
 
 SCHEMA: Final = "ykn.scan/1"
 #: Files larger than this are counted but not parsed.
 MAX_FILE_BYTES: Final = 2 * 1024 * 1024
-#: Directories never entered.
-SKIP_DIRS: Final = frozenset(
-    {
-        ".git",
-        ".hg",
-        ".svn",
-        ".venv",
-        "venv",
-        "env",
-        ".tox",
-        ".nox",
-        ".mypy_cache",
-        ".ruff_cache",
-        ".pytest_cache",
-        "__pycache__",
-        "build",
-        "dist",
-        "node_modules",
-        "site-packages",
-        ".eggs",
-        ".science",
-        ".ykn",
-    }
-)
-TEST_DIRS: Final = ("tests", "test", "testing")
 #: Bodies smaller than this many AST nodes are not compared for duplication.
 MIN_DUPLICATE_NODES: Final = 40
 #: Arithmetic operations or math-library calls that make a function ``numeric``.
@@ -117,7 +100,9 @@ _CFF_DOI: Final = re.compile(r"^\s*doi:\s*['\"]?([^'\"\s]+)", re.MULTILINE)
 
 
 @dataclass
-class _Function:
+class SurveyedFunction:
+    """A public function or method, and what its source text shows of it."""
+
     symbol: str
     path: str
     line: int
@@ -166,26 +151,6 @@ def _walk(base: Path, directory: Path) -> Iterator[Path]:
             yield from _walk(base, Path(entry.path))
         elif entry.is_file(follow_symlinks=False):
             yield Path(entry.path)
-
-
-def _roots(base: Path) -> tuple[list[str], list[str]]:
-    """Source roots and test roots, guessed from the layout (``src/`` first)."""
-    tests = [d for d in TEST_DIRS if (base / d).is_dir()]
-    if (base / "src").is_dir():
-        return ["src"], tests
-    packages = [
-        entry.name
-        for entry in sorted(base.iterdir(), key=lambda e: e.name)
-        if entry.is_dir()
-        and not entry.is_symlink()
-        and entry.name not in SKIP_DIRS
-        and entry.name not in TEST_DIRS
-        and not entry.name.startswith(".")
-        and (entry / "__init__.py").is_file()
-    ]
-    if packages:
-        return packages, tests
-    return ["."], tests
 
 
 def _read(path: Path) -> bytes | None:
@@ -319,11 +284,13 @@ def _public_module(module: str) -> bool:
     return not any(part.startswith("_") for part in module.split("."))
 
 
-def _functions(module: str, rel: str, tree: ast.Module) -> Iterator[_Function]:
-    def make(node: ast.FunctionDef | ast.AsyncFunctionDef, qualname: str, kind: str) -> _Function:
+def _functions(module: str, rel: str, tree: ast.Module) -> Iterator[SurveyedFunction]:
+    def make(
+        node: ast.FunctionDef | ast.AsyncFunctionDef, qualname: str, kind: str
+    ) -> SurveyedFunction:
         doc = ast.get_docstring(node) or ""
         decorated, keys = _decorators(node)
-        return _Function(
+        return SurveyedFunction(
             symbol=f"{module}.{qualname}",
             path=rel,
             line=node.lineno,
@@ -359,11 +326,6 @@ def _test_functions(module: str, tree: ast.Module) -> Iterator[str]:
                     item.name.startswith("test")
                 ):
                     yield f"{module}.{node.name}.{item.name}"
-
-
-def _is_test_file(rel: str) -> bool:
-    name = PurePosixPath(rel).name
-    return name.startswith("test_") or name.endswith("_test.py") or name == "conftest.py"
 
 
 # --- bibliography -------------------------------------------------------------------------
@@ -418,7 +380,7 @@ def _reach(index: CallIndex, starts: Iterable[str]) -> set[str]:
 
 
 def _dependents(
-    index: CallIndex, functions: list[_Function], say: Callable[[str], None]
+    index: CallIndex, functions: Sequence[SurveyedFunction], say: Callable[[str], None]
 ) -> dict[str, int]:
     """For each function: how many public functions reach it (certain calls only)."""
     reverse: dict[str, set[str]] = defaultdict(set)
@@ -451,30 +413,53 @@ def _configured(base: Path) -> bool:
     return data is not None and re.search(rb"^\[tool\.ykn\]", data, re.MULTILINE) is not None
 
 
-def survey(root: str | Path, *, progress: Callable[[str], None] | None = None) -> dict[str, Any]:
-    """Survey the repository at ``root``; reads files only (see the module documentation).
+@dataclass(frozen=True)
+class Project:
+    """The source of a repository as :func:`read_project` finds it."""
 
-    ``progress`` receives one line at the start of each phase (for long runs).
+    base: Path
+    roots: tuple[str, ...]  # the source roots
+    tested_in: tuple[str, ...]  # the directories of tests at the top
+    files: tuple[Path, ...]  # every file, Python or not
+    modules: int
+    functions: tuple[SurveyedFunction, ...]
+    tests: tuple[str, ...]  # the import names of the test functions
+    unparsed: tuple[str, ...]
+    index: CallIndex
+
+
+def read_project(
+    root: str | Path,
+    *,
+    roots: Sequence[str] = (),
+    progress: Callable[[str], None] | None = None,
+) -> Project:
+    """Read the repository at ``root`` and follow its calls; no project code is run.
+
+    ``roots`` are its source roots, guessed from the layout when none are given. ``progress``
+    receives one line at the start of each phase (for long runs).
     """
     say = progress or (lambda _line: None)
     base = Path(root).resolve()
     if not base.is_dir():
         raise NotADirectoryError(str(root))
-    source_roots, test_roots = _roots(base)
+    source_roots = [*roots] or guess_roots(base)
+    test_roots = [d for d in TEST_DIRS if (base / d).is_dir()]
     say(f"reading {base.as_posix()}")
     files = list(_walk(base, base))
     say(f"parsing {sum(1 for f in files if f.suffix == '.py')} Python files")
     sources: list[SourceFile] = []
-    functions: list[_Function] = []
+    functions: list[SurveyedFunction] = []
     tests: list[str] = []
     unparsed: list[str] = []
     modules = 0
+    imported = {source_root: import_root(base, source_root) for source_root in source_roots}
     for path in files:
         if path.suffix != ".py":
             continue
         rel = path.relative_to(base).as_posix()
-        top = PurePosixPath(rel).parts[0]
-        in_tests = top in test_roots or _is_test_file(rel)
+        top, *inner = PurePosixPath(rel).parts
+        in_tests = top in test_roots or is_test_file(rel) or bool({"tests", "test"} & {*inner[:-1]})
         root_of = next(
             (r for r in source_roots if r == "." or rel == r or rel.startswith(r + "/")), None
         )
@@ -484,12 +469,9 @@ def survey(root: str | Path, *, progress: Callable[[str], None] | None = None) -
         if data is None:
             unparsed.append(rel)
             continue
-        # Module names start below ``src/``; a flat package keeps its own name.
-        source_root = "src" if root_of == "src" and not in_tests else "."
-        inner = (
-            rel if source_root == "." else PurePosixPath(rel).relative_to(source_root).as_posix()
-        )
-        module, _package = module_name(inner)
+        below = "." if in_tests or root_of is None else imported[root_of]
+        source = SourceFile(rel, below, data, len(data))
+        module, _package = module_of(source)
         if module is None:
             continue
         try:
@@ -497,7 +479,7 @@ def survey(root: str | Path, *, progress: Callable[[str], None] | None = None) -
         except (SyntaxError, ValueError, RecursionError):
             unparsed.append(rel)
             continue
-        sources.append(SourceFile(rel, source_root, data, len(data)))
+        sources.append(source)
         if in_tests:
             tests.extend(_test_functions(module, tree))
             continue
@@ -513,8 +495,24 @@ def survey(root: str | Path, *, progress: Callable[[str], None] | None = None) -
     dependents = _dependents(index, functions, say)
     for fn in functions:
         fn.dependents = dependents.get(fn.symbol, 0)
+    return Project(
+        base=base,
+        roots=tuple(source_roots),
+        tested_in=tuple(test_roots),
+        files=tuple(files),
+        modules=modules,
+        functions=tuple(functions),
+        tests=tuple(tests),
+        unparsed=tuple(sorted(unparsed)),
+        index=index,
+    )
 
-    shapes: dict[str, list[_Function]] = defaultdict(list)
+
+def survey(root: str | Path, *, progress: Callable[[str], None] | None = None) -> dict[str, Any]:
+    """Survey the repository at ``root``; reads files only (see the module documentation)."""
+    project = read_project(root, progress=progress)
+    base, functions, tests = project.base, project.functions, project.tests
+    shapes: dict[str, list[SurveyedFunction]] = defaultdict(list)
     for fn in functions:
         if fn.shape is not None:
             shapes[fn.shape].append(fn)
@@ -552,7 +550,7 @@ def survey(root: str | Path, *, progress: Callable[[str], None] | None = None) -
         )
     cited = {r for f in functions for r in f.references if r.startswith("doi:")}
     cited_keys = {r[4:] for f in functions for r in f.references if r.startswith("key:")}
-    bibliography = _bibliography(base, files)
+    bibliography = _bibliography(base, project.files)
     unknown_keys = sorted(cited_keys - set(bibliography["keys"]))
     if bibliography["files"]:
         for key in unknown_keys:
@@ -576,7 +574,7 @@ def survey(root: str | Path, *, progress: Callable[[str], None] | None = None) -
     for item in findings:
         item["gap"] = _GAP[item["kind"]]
     summary = {
-        "modules": modules,
+        "modules": project.modules,
         "public_functions": len(functions),
         "numeric_candidates": len(numeric),
         "with_reference": sum(1 for f in functions if f.references),
@@ -593,13 +591,13 @@ def survey(root: str | Path, *, progress: Callable[[str], None] | None = None) -
         "cited_keys": len(cited_keys),
         "cited_keys_not_in_bibliography": len(unknown_keys) if bibliography["files"] else None,
         "bibliography_entries": bibliography["entries"],
-        "unparsed_files": len(unparsed),
+        "unparsed_files": len(project.unparsed),
     }
     return {
         "schema": SCHEMA,
         "review": "unreviewed",
         "basis": "static heuristics over source text; no project code was imported or run",
-        "roots": {"source": source_roots, "tests": test_roots},
+        "roots": {"source": list(project.roots), "tests": list(project.tested_in)},
         "ykn_configured": _configured(base),
         "summary": summary,
         "gaps": {
@@ -615,7 +613,7 @@ def survey(root: str | Path, *, progress: Callable[[str], None] | None = None) -
         "findings": findings,
         "bibliography": bibliography,
         "functions": [f.to_dict() for f in sorted(functions, key=lambda f: f.symbol)],
-        "unparsed": sorted(unparsed),
+        "unparsed": list(project.unparsed),
         "unknown_keys": unknown_keys if bibliography["files"] else [],
         "limitations": [
             "a reference found in a docstring is not a checked citation",
@@ -629,7 +627,7 @@ def survey(root: str | Path, *, progress: Callable[[str], None] | None = None) -
     }
 
 
-def _finding(kind: str, fn: _Function, detail: str) -> dict[str, Any]:
+def _finding(kind: str, fn: SurveyedFunction, detail: str) -> dict[str, Any]:
     return {"kind": kind, "symbol": fn.symbol, "path": fn.path, "line": fn.line, "detail": detail}
 
 

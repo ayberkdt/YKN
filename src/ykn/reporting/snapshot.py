@@ -28,7 +28,7 @@ from ykn._core.canonical import normalize
 from ykn._core.config import ConfigError, ProjectConfig, project_path
 from ykn._core.enums import PrivacyProfile
 from ykn._core.errors import SchemaError
-from ykn.catalog.build import build_catalog, collect_inputs
+from ykn.catalog.build import collect_inputs
 from ykn.citations.store import load_references
 from ykn.evidence.audit import run_audit
 from ykn.evidence.store import DEFAULT_EVIDENCE_DIR, EvidenceLog
@@ -173,14 +173,7 @@ def build_snapshot(
     report = audit.to_dict()
 
     inputs = collect_inputs(config)
-    built = build_catalog(
-        inputs.sources,
-        settings=inputs.settings,
-        sidecars=inputs.sidecars,
-        references=inputs.references,
-        reference_digests=inputs.reference_digests,
-        diagnostics=inputs.diagnostics,
-    )
+    built = inputs.build()
     methods: list[dict[str, Any]] = []
     citations: list[dict[str, Any]] = []
     if built.catalog is None:

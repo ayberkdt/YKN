@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from ykn.catalog.survey import SKIP_DIRS
+from ykn.catalog.build import SKIP_DIRS
 
 __all__ = ["MARKER", "WrittenTest", "test_files", "written_tests"]
 

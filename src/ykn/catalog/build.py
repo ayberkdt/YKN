@@ -86,8 +86,12 @@ __all__ = [
     "catalog_bytes",
     "collect_inputs",
     "freshness",
+    "guess_roots",
+    "import_root",
+    "is_test_file",
     "load_catalog",
     "module_name",
+    "module_of",
     "posix_path",
     "write_catalog",
 ]
@@ -102,6 +106,32 @@ DEFAULT_CATALOG: Final = ".science/catalog.json"
 MAX_SOURCE_FILES: Final = 100_000
 #: Largest catalog file read.
 MAX_CATALOG_BYTES: Final = 1024 * 1024 * 1024
+
+#: Directories that hold no source of a project, whatever is in them.
+SKIP_DIRS: Final = frozenset(
+    {
+        ".git",
+        ".hg",
+        ".svn",
+        ".venv",
+        "venv",
+        "env",
+        ".tox",
+        ".nox",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".pytest_cache",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "site-packages",
+        ".eggs",
+        ".science",
+        ".ykn",
+    }
+)
+TEST_DIRS: Final = ("tests", "test", "testing")
 
 #: Fields a ``@scientific_method`` call may set besides the id and the operation.
 _DECORATOR_FIELDS: Final = frozenset(
@@ -141,6 +171,72 @@ def module_name(rel: str) -> tuple[str | None, bool]:
     return ".".join(parts), package
 
 
+def module_of(source: SourceFile) -> tuple[str | None, bool]:
+    """:func:`module_name` of a source file, below the directory it is imported from."""
+    rel, root = posix_path(source.path), posix_path(source.root)
+    return module_name(PurePosixPath(rel).relative_to(root).as_posix() if root != "." else rel)
+
+
+def import_root(base: Path, root: str) -> str:
+    """The directory that a source root is imported from (provenance/03_registry.md).
+
+    That is the root itself, or the one above it when the root is a package: the modules of
+    ``mylib/`` with an ``__init__.py`` are ``mylib.orbit``, not ``orbit``.
+    """
+    rel = PurePosixPath(posix_path(root))
+    while rel.parts and (project_path(base, rel.as_posix()) / "__init__.py").is_file():
+        rel = rel.parent
+    return rel.as_posix()
+
+
+def is_test_file(rel: str) -> bool:
+    """Whether a file holds tests, or what they share, by its name."""
+    name = PurePosixPath(rel).name
+    return (
+        name.startswith("test_")
+        or name.endswith("_test.py")
+        or name in ("conftest.py", "tests.py", "test.py")
+    )
+
+
+def _holds_tests(directory: Path) -> bool:
+    """Whether ``directory`` is the ``tests`` of a package: it is so called and has a test."""
+    if directory.name not in ("tests", "test"):
+        return False
+    try:
+        with os.scandir(directory) as entries:
+            return any(is_test_file(entry.name) for entry in entries)
+    except OSError:
+        return False
+
+
+def guess_roots(base: Path) -> list[str]:
+    """The source roots of a project that names none, from its layout.
+
+    ``src/`` when it holds Python, else the packages at the top, else the whole project; a
+    project that has a ``src/`` and no code yet will have it there.
+    """
+
+    def holds(directory: Path) -> bool:
+        return any(name.endswith(".py") for _, _, names in os.walk(directory) for name in names)
+
+    if holds(base / "src"):
+        return ["src"]
+    packages = [
+        entry.name
+        for entry in sorted(base.iterdir(), key=lambda e: e.name)
+        if entry.is_dir()
+        and not entry.is_symlink()
+        and entry.name.isidentifier()
+        and entry.name not in SKIP_DIRS
+        and entry.name not in TEST_DIRS
+        and (entry / "__init__.py").is_file()
+    ]
+    if packages:
+        return packages
+    return ["src"] if (base / "src").is_dir() and not any(base.glob("*.py")) else ["."]
+
+
 @dataclass(frozen=True)
 class SourceFile:
     """One Python file: its project-relative path, its source root and its bytes.
@@ -166,6 +262,18 @@ class Inputs:
     settings: Mapping[str, Any]
     diagnostics: tuple[Diagnostic, ...]
     io_failed: bool
+
+    def build(self, *, cache: ScanCache | None = None) -> BuildResult:
+        """The catalog of all of it (:func:`build_catalog`)."""
+        return build_catalog(
+            self.sources,
+            settings=self.settings,
+            sidecars=self.sidecars,
+            references=self.references,
+            reference_digests=self.reference_digests,
+            diagnostics=self.diagnostics,
+            cache=cache,
+        )
 
 
 @dataclass(frozen=True)
@@ -207,11 +315,13 @@ def _walk_root(base: Path, root: str, found: list[Diagnostic]) -> tuple[list[Sou
     files: list[SourceFile] = []
     io_failed = False
     top = project_path(base, root)
+    whole = root == "."  # the project itself is the root: not all that lies in it is source
     if is_link(top):
         found.append(Diagnostic("SE1003", "error", root, None, "symbolic link is not followed"))
         return files, False
     if not top.is_dir():
         raise ConfigError(f"source root is not a directory: {root!r}")
+    imported = import_root(base, root)
     try:
         resolved: Path | None = base.resolve()
     except (OSError, RuntimeError):
@@ -225,7 +335,11 @@ def _walk_root(base: Path, root: str, found: list[Diagnostic]) -> tuple[list[Sou
         keep = []
         for name in sorted(dirs):
             child = here / name
-            if name.startswith(".") or name == "__pycache__":
+            if name.startswith(".") or name == "__pycache__" or (child / "pyvenv.cfg").is_file():
+                continue
+            if whole and (name in SKIP_DIRS or name in TEST_DIRS or name.endswith(".egg-info")):
+                continue
+            if _holds_tests(child):
                 continue
             if is_link(child) or outside(child):
                 rel = posix_path(child.relative_to(base))
@@ -236,7 +350,7 @@ def _walk_root(base: Path, root: str, found: list[Diagnostic]) -> tuple[list[Sou
             keep.append(name)
         dirs[:] = keep
         for name in sorted(names):
-            if not name.endswith(".py"):
+            if not name.endswith(".py") or (whole and is_test_file(name)):
                 continue
             path = here / name
             rel = posix_path(path.relative_to(base))
@@ -257,7 +371,7 @@ def _walk_root(base: Path, root: str, found: list[Diagnostic]) -> tuple[list[Sou
                 )
                 io_failed = True
                 continue
-            files.append(SourceFile(rel, root, data, size))
+            files.append(SourceFile(rel, imported, data, size))
     return files, io_failed
 
 
@@ -358,11 +472,9 @@ def _scan_sources(
     scanner = scanner_digest() if cache is not None else ""
     for source in sources:
         rel = posix_path(source.path)
-        root = posix_path(source.root)
         if rel in scans:
             continue
-        inner = PurePosixPath(rel).relative_to(root).as_posix() if root != "." else rel
-        module, package = module_name(inner)
+        module, package = module_of(source)
         if source.data is None:
             scan = ModuleScan(
                 rel,

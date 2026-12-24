@@ -63,10 +63,9 @@ import re
 from collections import deque
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from pathlib import PurePosixPath
 from typing import Any, Final
 
-from ykn.catalog.build import SourceFile, module_name, posix_path
+from ykn.catalog.build import SourceFile, module_of, posix_path
 from ykn.catalog.scan import ScanSettings, ast_digest
 
 __all__ = [
@@ -505,9 +504,8 @@ class CallIndex:
         self._files: dict[str, tuple[str, bool, bytes | None]] = {}
         self._duplicates: set[str] = set()
         for source in sorted(sources, key=lambda s: posix_path(s.path)):
-            rel, root = posix_path(source.path), posix_path(source.root)
-            inner = PurePosixPath(rel).relative_to(root).as_posix() if root != "." else rel
-            name, package = module_name(inner)
+            rel = posix_path(source.path)
+            name, package = module_of(source)
             if name is None:
                 continue
             if name in self._files:

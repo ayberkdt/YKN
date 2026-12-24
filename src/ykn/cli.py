@@ -164,10 +164,13 @@ from ykn.adapters.solver import z3_solver
 from ykn.catalog.build import (
     DEFAULT_CATALOG,
     Catalog,
-    build_catalog,
     collect_inputs,
     freshness,
+    guess_roots,
+    import_root,
     load_catalog,
+    module_of,
+    posix_path,
     write_catalog,
 )
 from ykn.catalog.cache import FileScanCache
@@ -971,15 +974,7 @@ def _scan_cache() -> FileScanCache | None:
 
 
 def _build(config: ProjectConfig, inputs: Any, cache: FileScanCache | None = None) -> Any:
-    result = build_catalog(
-        inputs.sources,
-        settings=inputs.settings,
-        sidecars=inputs.sidecars,
-        references=inputs.references,
-        reference_digests=inputs.reference_digests,
-        diagnostics=inputs.diagnostics,
-        cache=cache,
-    )
+    result = inputs.build(cache=cache)
     if result.conflicts:
         raise _CommandError(
             f"{len(result.conflicts)} conflicting declaration(s); nothing was written",
@@ -1568,7 +1563,7 @@ def _method_source(config: ProjectConfig, method_id: str) -> tuple[str, str]:
         inputs = collect_inputs(config)
     except ConfigError as exc:
         raise _CommandError(str(exc), kind="bad_config", warnings=config.warnings) from None
-    built = build_catalog(inputs.sources, settings=inputs.settings)
+    built = inputs.build()
     if built.catalog is None:
         raise _CommandError("the catalog cannot be built (ykn catalog build)", kind="bad_catalog")
     entry = next((m for m in built.catalog["methods"] if m["method_id"] == method_id), None)
@@ -1577,19 +1572,14 @@ def _method_source(config: ProjectConfig, method_id: str) -> tuple[str, str]:
     location = str(entry.get("location") or "")
     path = location.rsplit(":", 1)[0]
     symbol = str(entry.get("symbol") or "")
-    module = PurePosixPath(path).with_suffix("").parts
-    for root in config.roots:
-        prefix = PurePosixPath(root).parts
-        if module[: len(prefix)] == prefix:
-            module = module[len(prefix) :]
-            break
-    dotted = ".".join(p for p in module if p != "__init__")
-    if not path.endswith(".py") or not symbol.startswith(dotted + "."):
+    source = next((s for s in inputs.sources if posix_path(s.path) == path), None)
+    module = None if source is None else module_of(source)[0]
+    if module is None or not symbol.startswith(module + "."):
         raise _CommandError(
             f"method {method_id!r} is not a function in a Python file ({location})",
             kind="not_a_function",
         )
-    return path, symbol[len(dotted) + 1 :]
+    return path, symbol[len(module) + 1 :]
 
 
 def _cmd_verification_adequacy(args: argparse.Namespace) -> _Reply:
@@ -1613,7 +1603,7 @@ def _cmd_verification_adequacy(args: argparse.Namespace) -> _Reply:
             command,
             canary,
             found_mutants,
-            roots=list(config.roots),
+            roots=[import_root(config.root, root) for root in config.roots],
             operators=operators,
             max_mutants=args.max_mutants,
             timeout=args.timeout,
@@ -2031,15 +2021,7 @@ def _open_catalog_and_inputs(args: argparse.Namespace) -> tuple[Catalog, list[st
 
 def _rebuild_warnings(catalog: Catalog, inputs: Any) -> list[str]:
     """``catalog_stale`` when a rebuild from the sources does not give the catalog's digest."""
-    result = build_catalog(
-        inputs.sources,
-        settings=inputs.settings,
-        sidecars=inputs.sidecars,
-        references=inputs.references,
-        reference_digests=inputs.reference_digests,
-        diagnostics=inputs.diagnostics,
-        cache=_scan_cache(),
-    )
+    result = inputs.build(cache=_scan_cache())
     if result.catalog is None:
         return [
             "catalog_stale: the sources no longer build (conflicting declarations); "
@@ -2852,7 +2834,7 @@ def _cmd_init(args: argparse.Namespace) -> _Reply:
             f"{pyproject.as_posix()} already has [tool.ykn]; run 'ykn doctor'",
             kind="already_configured",
         )
-    roots = ["src"] if (root / "src").is_dir() else ["."]
+    roots = guess_roots(root)
     table = [
         "",
         "[tool.ykn]",

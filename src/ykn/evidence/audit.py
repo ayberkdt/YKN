@@ -167,7 +167,7 @@ from ykn._core.config import (
 )
 from ykn._core.diagnostics import Diagnostic, sort_diagnostics
 from ykn._core.errors import EvidenceMismatch, SchemaError
-from ykn.catalog.build import build_catalog, collect_inputs
+from ykn.catalog.build import collect_inputs
 from ykn.catalog.reasoning import declared_conditions
 from ykn.citations.check import MAX_SIDECAR_BYTES, expand_sidecars
 from ykn.citations.store import load_references, read_json_file
@@ -1149,14 +1149,7 @@ def run_audit(
     inputs = collect_inputs(config)
     if inputs.io_failed:
         raise AuditIncomplete("some source inputs could not be read", inputs.diagnostics)
-    built = build_catalog(
-        inputs.sources,
-        settings=inputs.settings,
-        sidecars=inputs.sidecars,
-        references=inputs.references,
-        reference_digests=inputs.reference_digests,
-        diagnostics=inputs.diagnostics,
-    )
+    built = inputs.build()
     methods: dict[str, Mapping[str, Any]] = {}
     catalog_digest = None
     for diagnostic in [*built.diagnostics, *built.conflicts]:

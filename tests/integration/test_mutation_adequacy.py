@@ -152,6 +152,32 @@ def test_a_strong_test_kills_every_mutant(
     assert (root / "src/pkg/arith.py").read_text(encoding="utf-8") == before  # never written
 
 
+def test_a_method_declared_beside_a_flat_package_is_found(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """No decorator in the code, and a root that is the package itself."""
+    side = {
+        "schema_version": "1.0",
+        "method_id": "pkg.arith.scale",
+        "implementations": [{"symbol": "pkg.arith.scale"}],
+        "citations": [],
+    }
+    files = {
+        "pyproject.toml": '[tool.ykn]\nroots = ["pkg"]\nsidecars = ["claims/*.json"]\n',
+        "claims/scale.json": json.dumps(side),
+        "pkg/__init__.py": "",
+        "pkg/arith.py": "def scale(x):\n    return 2.5 * x + 1\n",
+        "tests/test_arith.py": STRONG.replace("def test_scale():", "if True:"),
+    }
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    code, found = adequacy(capsys)
+    assert (code, found["status"]) == (ExitCode.OK, "complete")
+    assert found["counts"] == {"killed": 4, "survived": 0, "timeout": 0}
+
+
 def test_a_weak_test_lets_mutants_survive(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

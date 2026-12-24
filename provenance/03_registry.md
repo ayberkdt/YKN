@@ -12,6 +12,15 @@ Katalog, bir deponun bütün yöntem sözleşmelerinin, atıf bağlantılarını
 
 Çalışma zamanı taraması yalnızca güvenilen ortamda isteğe bağlı bir çapraz denetimdir. Tarayıcı P2'den beri `src/ykn/catalog/scan.py` dosyasındadır (fizibilite taslağı `prototypes/scan.py` testleriyle birlikte taşınıp silindi); ilk satırında `raise RuntimeError` bulunan modülün çalıştırılmadan dizinlendiği `tests/unit/test_catalog_scan.py` ve `tests/integration/test_catalog_cli.py` içinde sınanır. Katman testi `contracts` ve `catalog` paketlerinin `importlib`, `subprocess`, ağ modülleri ve `eval`/`exec`/`compile`/`__import__` çağrısı içermediğini denetler.
 
+## Kaynak kökleri ve modül adları
+
+`[tool.ykn] roots` taranacak dizinleri verir. Bir işlevin katalogdaki adı, projenin onu içe aktardığı addır.
+
+- MUST: `__init__.py` taşıyan bir kök adını korur: `roots = ["mylib"]` ile `mylib/orbit.py` dosyası `mylib.orbit` olur. `orbit` olsaydı projenin kendi içe aktarmaları katalogdaki adlarla eşleşmez, çağrılar izlenemezdi.
+- MUST: Kök projenin kendisiyse (`roots = ["."]`) testler, `conftest.py`, derleme çıktıları ve sanal ortamlar taranmaz. Sanal ortam adından değil, taşıdığı `pyvenv.cfg` dosyasından tanınır.
+- MUST: Paketin içindeki `tests/` ya da `test/` dizini, içinde test dosyası varsa hiçbir kökte taranmaz.
+- `ykn init` ve `ykn scan` kökü yerleşimden tahmin eder: içinde Python dosyası varsa `src/`, yoksa en üstteki paketler, onlar da yoksa projenin kendisi.
+
 ## Tarayıcının gördükleri
 
 | Durum | Sonuç |
