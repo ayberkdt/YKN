@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.3",
+  "method_id": "ykn.evidence.expanded.coverage_factor",
+  "summary": "``k`` such that at most ``beyond`` of the combined errors lie outside ``+/- k u``.",
+  "implementations": [{"symbol": "ykn.evidence.expanded.coverage_factor"}],
+  "citations": [],
+  "required_claims": [
+    {
+      "claim_id": "ykn.evidence.expanded.coverage_factor#main",
+      "proposition": "no more than beyond of the errors lie outside k standard uncertainties, within 1e-6 (relative)",
+      "scope": {
+        "beyond": {"points": [0.05]},
+        "distribution": {"set": ["normal", "unimodal", "any"]}
+      },
+      "requirement": {"kind": "code_test"}
+    }
+  ]
+}

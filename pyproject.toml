@@ -74,6 +74,8 @@ markers = [
     "formal: proof checks",
     "validation: physical validation against locked data",
     "benchmark: performance measurements",
+    # the pytest plugin adds this one too; named here, the tests run without an installed YKN
+    "ykn_claim: shows a claim of claims/",
 ]
 
 [tool.ruff]
@@ -92,3 +94,9 @@ select = ["E", "F", "I", "UP", "B", "SIM", "PT", "RUF"]
 python_version = "3.11"
 strict = true
 files = ["src"]
+
+# What is claimed about the functions that judge the studies of others: `ykn test` shows it.
+[tool.ykn]
+roots = ["src"]
+static-dependencies = true
+sidecars = ["claims/*.method.json"]

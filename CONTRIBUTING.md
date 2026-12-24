@@ -7,7 +7,7 @@ Katkılar issue ve pull request ile alınır. Küçük düzeltmeler (yazım, kı
 Python 3.11 ya da üstü gerekir.
 
 ```powershell
-python -m pip install -r requirements-dev.txt
+python -m pip install -e . -r requirements-dev.txt
 ```
 
 ## PR öncesi denetim
@@ -20,7 +20,11 @@ python -m pytest -q
 python tools/check_blueprint.py
 ```
 
-İkisi de çıkış kodu 0 vermelidir. CI aynı iki komutu koşar.
+```powershell
+python -m ykn test --strict
+```
+
+Üçü de çıkış kodu 0 vermelidir. CI aynı komutları koşar. Sonuncusu YKN'nin kendi iddialarını sınar ([`claims/`](claims)): bir işlevin formülü değiştiyse iddiası yeniden gösterilir. Biri karşı çıkıyorsa tolerans büyütülmez; kodun, beklenen değerin ya da iddianın hangisinin yanlış olduğu bulunur.
 
 ## Kurallar
 

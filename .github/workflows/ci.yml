@@ -48,6 +48,9 @@ jobs:
       # editable install above.
       - run: python -m mypy --strict native/python/ykn_workspace
       - run: python -m pytest -q
+      # What YKN claims about the functions that judge the studies of others: each has to be
+      # shown, on every system and version.
+      - run: python -m ykn test --strict
       - run: python tools/check_blueprint.py
 
   solver:

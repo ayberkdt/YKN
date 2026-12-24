@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.3",
+  "method_id": "ykn.evidence.order.clopper_pearson",
+  "summary": "The exact two-sided ``confidence`` interval of a binomial rate.",
+  "implementations": [{"symbol": "ykn.evidence.order.clopper_pearson"}],
+  "citations": [],
+  "required_claims": [
+    {
+      "claim_id": "ykn.evidence.order.clopper_pearson#main",
+      "proposition": "the two-sided interval of Clopper and Pearson for a rate, within 1e-6 (relative)",
+      "scope": {
+        "successes": {"points": [0, 10]},
+        "trials": {"points": [10]},
+        "confidence": {"points": [0.95, 0.99]}
+      },
+      "requirement": {"kind": "code_test"}
+    }
+  ]
+}

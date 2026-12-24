@@ -954,6 +954,15 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Mutasyon: `graph.py` 138 değişikliğin 137'si, `graph_page.py` 145'in 134'ü, `layout.py` 280'in 230'u yakalandı (23'ü süre aşımıyla). Kalanlar ölçü sabitleri, `dataclass` seçenekleri ve kesişme aramasının aynı nitelikte başka sonuç veren adımlarıdır.
 * Denenmedi: Firefox ve Safari; ekran okuyucu; sayfayı okuyan bir insan. "Bir test ona ulaşıyor" durağan bir çağrı yoludur.
 
+#### V-162 · YKN'nin kendi iddiaları · `verified in scope`
+
+24 Aralık 2026, Linux x86-64, Python 3.13.
+
+* Çalışmaları yargılayan on bir işlevin iddiası `ykn start` ile kuruldu (`claims/`, `tests/claims/`): 32 durum, hepsi gösterildi. `ykn test --strict` 9 saniye sürüyor; CI onu öbür testlerle aynı sistemlerde ve Python sürümlerinde koşuyor.
+* Beklenen değerlerin kaynağı testin içinde yazar: JCGM 100:2008 Tablo G.1 ve G.2, NASA NPARC'ın ağ yakınsaması örneği, kapalı biçimden elle hesap ve SciPy 1.18.1. Hiçbiri YKN'nin çıktısından alınmadı.
+* Bu denemenin bulduğu kusur V-159'dur.
+* Denenmedi: bağımsız inceleme. Durumları ve kaynakları kodu yazan ajan seçti; iddialar on bir işlevin adlandırılan durumlarını kapsar, YKN'nin bütün yargılarını değil.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.3",
+  "method_id": "ykn.evidence.reliability.chi_square_quantile",
+  "summary": "The ``probability`` quantile of a chi-square distribution (bisection).",
+  "implementations": [{"symbol": "ykn.evidence.reliability.chi_square_quantile"}],
+  "citations": [],
+  "required_claims": [
+    {
+      "claim_id": "ykn.evidence.reliability.chi_square_quantile#main",
+      "proposition": "P(X <= x) = probability for the chi-square distribution, within 1e-6 (relative)",
+      "scope": {
+        "probability": {"points": [0.5, 0.95]},
+        "freedom": {"points": [2, 10]}
+      },
+      "requirement": {"kind": "code_test"}
+    }
+  ]
+}

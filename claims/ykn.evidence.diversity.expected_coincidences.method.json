@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.3",
+  "method_id": "ykn.evidence.diversity.expected_coincidences",
+  "summary": "``(mean, standard deviation)`` of the inputs two or more would fail on, if independent.",
+  "implementations": [{"symbol": "ykn.evidence.diversity.expected_coincidences"}],
+  "citations": [],
+  "required_claims": [
+    {
+      "claim_id": "ykn.evidence.diversity.expected_coincidences#main",
+      "proposition": "mean and deviation of the inputs on which two or more programs fail by chance, within 1e-6 (relative)",
+      "scope": {
+        "failures": {"set": ["two", "three"]},
+        "trials": {"points": [100]}
+      },
+      "requirement": {"kind": "code_test"}
+    }
+  ]
+}

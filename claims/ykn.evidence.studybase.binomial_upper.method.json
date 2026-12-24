@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.3",
+  "method_id": "ykn.evidence.studybase.binomial_upper",
+  "summary": "The exact one-sided upper bound of a binomial rate (Clopper and Pearson).",
+  "implementations": [{"symbol": "ykn.evidence.studybase.binomial_upper"}],
+  "citations": [],
+  "required_claims": [
+    {
+      "claim_id": "ykn.evidence.studybase.binomial_upper#main",
+      "proposition": "n runs without a failure leave a rate p with (1 - p)^n = 1 - confidence, within 1e-6 (relative)",
+      "scope": {
+        "successes": {"points": [0]},
+        "trials": {"points": [59, 300]},
+        "confidence": {"points": [0.95]}
+      },
+      "requirement": {"kind": "code_test"}
+    }
+  ]
+}

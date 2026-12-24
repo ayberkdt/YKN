@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.3",
+  "method_id": "ykn.evidence.reliability.runs_needed",
+  "summary": "How many runs have to agree to show it for ``probability`` of all, whatever their law.",
+  "implementations": [{"symbol": "ykn.evidence.reliability.runs_needed"}],
+  "citations": [],
+  "required_claims": [
+    {
+      "claim_id": "ykn.evidence.reliability.runs_needed#main",
+      "proposition": "the fewest runs n with probability^n <= 1 - confidence, within 1e-6 (relative)",
+      "scope": {
+        "probability": {"points": [0.9, 0.95, 0.99]},
+        "confidence": {"points": [0.95]}
+      },
+      "requirement": {"kind": "code_test"}
+    }
+  ]
+}

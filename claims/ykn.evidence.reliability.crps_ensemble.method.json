@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.3",
+  "method_id": "ykn.evidence.reliability.crps_ensemble",
+  "summary": "The CRPS of an ensemble's empirical distribution (Jordan et al., eq. 3).",
+  "implementations": [{"symbol": "ykn.evidence.reliability.crps_ensemble"}],
+  "citations": [],
+  "required_claims": [
+    {
+      "claim_id": "ykn.evidence.reliability.crps_ensemble#main",
+      "proposition": "E|X - y| - E|X - X'| / 2 for X and X' drawn from the members, within 1e-6 (relative)",
+      "scope": {
+        "members": {"set": ["pair"]},
+        "observed": {"points": [0, 1, 3]}
+      },
+      "requirement": {"kind": "code_test"}
+    }
+  ]
+}

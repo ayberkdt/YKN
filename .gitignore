@@ -29,12 +29,8 @@ Thumbs.db
 # Yerel veriler. Yalnızca not dizini türevdir. Rust çalışma alanını yedekle.
 .ykn/
 
-# Kod kataloğu (türev; `ykn catalog build` yeniden kurar, ADR-0003)
-.science/catalog.json
-
-# Önbellek ve kaydedilmiş koşular (türev; architecture/01_repository.md)
-.science/cache/
-.science/runs/
+# Katalog, kanıt kayıtları ve koşular (`ykn test` yeniden oluşturur; ADR-0003)
+.science/
 
 # Yerel ajan ayarları
 .claude/
