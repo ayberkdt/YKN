@@ -913,6 +913,16 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Depo biçimi: SQLite 3.50.2 ile yazılan depo 3.54.1 ile, 3.54.1 ile yazılan depo 3.50.2 ile okundu ve yazıldı. Bütünlük denetimi temizdi, arama iki derlemede aynı yanıtı verdi (yedi notluk örnek).
 * Denenmedi: Windows ve macOS (CI koşar); büyük bir depo.
 
+#### V-158 · Kaydın adlandırdığı kod ve test (SSS-PRV-006, ADR-0028) · `verified in scope`
+
+24 Aralık 2026, Linux x86-64, Python 3.13.
+
+* Kusur: kaynakta `a³` yerine `a³·⁵` yazan bir formül, `PYTHONPATH` üzerinde projenin eski bir kopyası varken testlerinden geçti ve denetim iddiayı `supported` saydı. Test kopyayı koşmuş, kayıt kaynağın sürümünü yazmıştı. Aynı proje artık kayıt yazmıyor ve iki dosyayı adlandırıyor (`tests/integration/test_what_a_test_ran.py`, ayrı süreçteki pytest koşularıyla).
+* Aynı kodun yorumu ve satır sonları değişmiş kopyası kaydedilmeyi sürdürüyor. `static-dependencies` açıkken çağrılan modülün kopyası da karşılaştırılıyor.
+* Kusur: `parametrize` listesinde 42164 için yanlış yazılan beklenen değer düzeltilip test geçti, iddia `review_required` kaldı. Artık `supported` oluyor; hatalı durum listeden silinip yerine başka bir şey konmazsa ya da kalan koşuda zaten bulunan bir durum geçerse başarısızlık açık kalıyor.
+* Mutasyon: `ykn.evidence.loaded` içinde 31 değişikliğin 31'i, denetimin değişen bölümünde 30 değişikliğin 29'u yakalandı; kalan biri için test eklendi.
+* Denenmedi: kodu başka bir süreçte koşan test; kurulu paketin yalnızca `.pyc` taşıdığı durum.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

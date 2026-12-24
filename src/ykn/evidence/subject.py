@@ -52,7 +52,14 @@ from ykn._core.config import ConfigError, ProjectConfig, project_path
 from ykn.catalog.build import Inputs
 from ykn.catalog.calls import CallIndex
 
-__all__ = ["Digests", "closure_notes", "file_digests", "static_index", "subject_revision"]
+__all__ = [
+    "Digests",
+    "closure_notes",
+    "code_of",
+    "file_digests",
+    "static_index",
+    "subject_revision",
+]
 
 #: Unresolved reasons listed per method by :func:`closure_notes`; the rest are counted.
 MAX_NOTED_REASONS = 5
@@ -125,6 +132,13 @@ def _symbols(entry: Mapping[str, Any]) -> list[str]:
         return []
     found = {i.get("symbol") for i in items if isinstance(i, Mapping)}
     return sorted(s for s in found if isinstance(s, str))
+
+
+def code_of(entry: Mapping[str, Any], calls: CallIndex | None = None) -> tuple[str, ...]:
+    """The import names of the code that the revision of a method covers."""
+    symbols = _symbols(entry)
+    reached = [m.symbol for s in symbols for m in calls.closure(s).members] if calls else []
+    return tuple(dict.fromkeys([*symbols, *reached]))
 
 
 def closure_notes(entry: Mapping[str, Any], calls: CallIndex) -> list[str]:

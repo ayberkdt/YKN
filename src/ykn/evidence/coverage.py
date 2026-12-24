@@ -991,12 +991,15 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
         else:
             status = "uncovered"
         missing = _missing(requirement, counted, scenario)
-        # stale records that would apply here: re-running them is cheaper than new evidence
+        skipped = _skipped(claim, scenario)
+        # stale records that would apply here: re-running them is cheaper than new evidence. An
+        # old skip has shown nothing, and does not hide that the test is skipped now as well
         stale = [
             e
             for e in claim.get("evidence", ())
             if e.get("applicability") == "stale"
             and (e.get("kind") not in FORM_OF_KIND or _contained(e, scenario) == "true")
+            and not (skipped and e.get("outcome") == "not_run")
         ]
         rows.append(
             {
@@ -1020,7 +1023,7 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
                 # passing records that would apply here and do not count, and tests that were
                 # skipped: mending or running those comes before new evidence (ADR-0036)
                 "uncounted": _uncounted(claim, scenario),
-                "skipped": _skipped(claim, scenario),
+                "skipped": skipped,
                 # whether the records in "by" cover it only between them, and what is left of a
                 # range that they cover in part (ADR-0032)
                 "joined": joined,

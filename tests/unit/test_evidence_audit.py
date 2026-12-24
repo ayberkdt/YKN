@@ -1683,6 +1683,17 @@ def test_what_does_not_close_a_failure(tmp_path: Path, fields: dict[str, Any]) -
     assert _support(_audit(root, "release")) == "review_required"
 
 
+def test_a_failure_that_no_test_names_is_closed_by_none(tmp_path: Path) -> None:
+    """Its artifact is no run of a test, so no later run is known to be the same one."""
+    root = _project(tmp_path, toml='claims = ["claims/*.json"]\n')
+    scope = {"n": {"points": [1, 2]}}
+    _about(root, scope)
+    _record(root, outcome="fail", trust="self_declared", tag="by-hand", scope=scope)
+    _record(root, tag="good", scope=scope)
+    _record(root, trust="self_declared", tag="also-by-hand", scope=scope)
+    assert _support(_audit(root, "development")) == "review_required"
+
+
 def test_a_failure_outside_the_target_needs_no_second_run(tmp_path: Path) -> None:
     root = _project(tmp_path, toml='claims = ["claims/*.json"]\n')
     _about(root, {"n": {"points": [1]}})

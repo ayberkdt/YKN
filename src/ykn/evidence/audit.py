@@ -151,7 +151,7 @@ from __future__ import annotations
 import os
 import re
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -705,6 +705,7 @@ class _Judged:
     formal_review: bool = False
     outdated: str | None = None  # why a record of the current subject is stale all the same
     test: str | None = None  # the pytest id of the test that made it
+    file: tuple[str, str] | None = None  # the path and the digest of the file that held the test
     skip_reason: str | None = None  # what the test said when it was skipped
     study: dict[str, Any] | None = None  # the recomputed verdict of its verification study
     found: tuple[str, ...] = ()  # dependencies the audit found shared, beside the stated ones
@@ -832,30 +833,49 @@ def _study_check(
 
 
 def _passed_again(
-    failed: _Judged, others: Iterable[_Judged], current: str | None, policy: str
+    failed: _Judged, others: Collection[_Judged], current: str | None, policy: str
 ) -> bool:
     """Has the test of ``failed`` passed since, on the current code and file and those cases?"""
-    return failed.test is not None and any(
-        other.test == failed.test
-        and other.evidence.outcome == "pass"
+    return any(
+        other.evidence.outcome == "pass"
         and other.excluded is None
         and other.outdated is None
         and _trust_counts(other.evidence.kind, other.trust, policy)
         and other.evidence.subject_revision == current
         and contains(other.evidence.scope, failed.evidence.scope) == "true"
+        and _same_test(other, failed, others)
         for other in others
     )
 
 
-def _ran_since(failed: _Judged, others: Iterable[_Judged], current: str | None) -> bool:
+def _same_test(later: _Judged, failed: _Judged, others: Collection[_Judged]) -> bool:
+    """Is the test of ``later`` the one that ``failed``, perhaps with another expected value?
+
+    The id of a parametrised case holds its values, so correcting the expected one gives the case
+    another id. A case that the file with the failure had as well is another test.
+    """
+    if failed.test is None or later.test is None:
+        return False
+    if later.test == failed.test:
+        return True
+    name, case, _ = failed.test.partition("[")
+    return (
+        failed.outdated is not None
+        and case != ""
+        and later.test.startswith(f"{name}[")
+        and not any(other.test == later.test and other.file == failed.file for other in others)
+    )
+
+
+def _ran_since(failed: _Judged, others: Collection[_Judged], current: str | None) -> bool:
     """Has the test of ``failed`` given a verdict on the current code (or is it not known)?"""
     return (
         failed.test is None
         or current is None
         or any(
-            other.test == failed.test
-            and other.evidence.outcome in ("pass", "fail")
+            other.evidence.outcome in ("pass", "fail")
             and other.evidence.subject_revision == current
+            and _same_test(other, failed, others)
             for other in others
         )
     )
@@ -1287,7 +1307,7 @@ def run_audit(
                 ran = run_test_file(data) if problem is None else None
                 if ran is not None:
                     judged.outdated = _test_change(config.root, *ran, read)
-                    judged.test = run_test_id(data)
+                    judged.test, judged.file = run_test_id(data), ran
                     judged.skip_reason = run_skip_reason(data)
                     sessions[run_session(data)] += 1
             if problem is not None:

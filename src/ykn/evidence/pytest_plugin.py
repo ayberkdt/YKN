@@ -152,6 +152,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path, PurePosixPath
 from typing import Any, Final
 
@@ -159,10 +160,11 @@ from ykn._core.canonical import canonical_bytes
 from ykn._core.config import ConfigError, ProjectConfig, load_config
 from ykn._core.enums import EvidenceKind
 from ykn._core.errors import EvidenceMismatch, SchemaError
-from ykn.catalog.build import build_catalog, collect_inputs
+from ykn.catalog.build import collect_inputs
 from ykn.evidence.attestation import key_from_environ, sign
 from ykn.evidence.cover import MAX_POINTS, refinement
 from ykn.evidence.falsification import candidates, read_search
+from ykn.evidence.loaded import Loaded
 from ykn.evidence.manifests import NO_SELECTION, write_run
 from ykn.evidence.marks import MARKER
 from ykn.evidence.order import check_study, encode, fits, scope_misfit
@@ -176,7 +178,13 @@ from ykn.evidence.records import (
 from ykn.evidence.runs import ARTIFACT_SCHEMA, map_outcome
 from ykn.evidence.scope import number, plain, validate_scope, written
 from ykn.evidence.store import DEFAULT_EVIDENCE_DIR, EvidenceLog
-from ykn.evidence.subject import Digests, file_digests, static_index, subject_revision
+from ykn.evidence.subject import (
+    Digests,
+    code_of,
+    file_digests,
+    static_index,
+    subject_revision,
+)
 from ykn.evidence.worktree import work_tree_state
 
 __all__ = [
@@ -857,18 +865,16 @@ class Recorder:
         self.revisions: dict[str, str | None] = {}
         self.catalog_problem: str | None = None
         inputs = collect_inputs(project)
-        built = build_catalog(
-            inputs.sources,
-            settings=inputs.settings,
-            sidecars=inputs.sidecars,
-            references=inputs.references,
-            reference_digests=inputs.reference_digests,
-            diagnostics=inputs.diagnostics,
-        )
+        self.loaded = Loaded(project.root, inputs.sources)
+        built = inputs.build()
         if built.catalog is None:
             self.catalog_problem = "the catalog has conflicting declarations; nothing is recorded"
         else:
             calls = static_index(project, inputs)
+            methods = {entry["method_id"]: entry for entry in built.catalog["methods"]}
+            self.code_of: Callable[[str], tuple[str, ...]] = cache(
+                lambda method_id: code_of(methods[method_id], calls)
+            )
             read: Digests = {}
             for entry in built.catalog["methods"]:
                 self.revisions[entry["method_id"]] = subject_revision(
@@ -1046,6 +1052,12 @@ class Recorder:
                     else "no subject revision"
                 )
                 self.skipped.append(f"{nodeid} -> {mark.claim_id}: method {why}")
+                continue
+            if (copy := self.loaded.other_copy(self.code_of(method_id))) is not None:
+                self.skipped.append(
+                    f"{nodeid} -> {mark.claim_id}: the test ran an installed copy, {copy}; run "
+                    "'ykn test', or install the project with 'pip install -e .'"
+                )
                 continue
             scopes = [dict(mark.scope)]
             check: dict[str, Any] | None = None

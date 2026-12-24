@@ -32,7 +32,7 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "Yedinci tur
 
 2. **Ham dosyası kaybolan başarısızlık sayılır.** `SE4001` yine bildirilir, ama kalan kayıt dışarıda bırakılmaz.
 
-3. **Testi düzenlemek başarısızlığı kapatmaz.** Yöntemin kodu aynıyken kalan bir kayıt, aynı test bugünkü dosyasından geçene kadar geçerlidir. Geçen koşunun kaydı kalan durumları kapsamalı ve seçilen politikada sayılmalıdır: atlanan, yarım kalan, daha az durumu kapsayan ya da `release` altında tasdiksiz bir koşu başarısızlığı kapatmaz. Kod değiştiğinde kayıt eskisi gibi `stale` olur; `release` notları, önceki kodda kalmış ve bugünkü kodda hüküm vermemiş testleri adlandırır.
+3. **Testi düzenlemek başarısızlığı kapatmaz.** Yöntemin kodu aynıyken kalan bir kayıt, aynı test bugünkü dosyasından geçene kadar geçerlidir. Geçen koşunun kaydı kalan durumları kapsamalı ve seçilen politikada sayılmalıdır: atlanan, yarım kalan, daha az durumu kapsayan ya da `release` altında tasdiksiz bir koşu başarısızlığı kapatmaz. Parametrik testte beklenen değer durumun pytest adına girer; değer düzeltilince ad değişir. Bu yüzden aynı işlevin yeni bir durumu da aynı test sayılır, ama kalan koşunun dosyasında da bulunan bir durum sayılmaz (24 Aralık 2026'da eklendi). Kod değiştiğinde kayıt eskisi gibi `stale` olur; `release` notları, önceki kodda kalmış ve bugünkü kodda hüküm vermemiş testleri adlandırır.
 
 4. **Gerekçeli geri çekme.** `ykn evidence revoke EV-ID --reason METİN` yanlış yazılmış ya da artık bulunmayan bir testin kaydını geri çeker. Kayıt, ham dosyası ve gerekçe günlükte kalır; denetim, geri çekilmiş ve bugün geçerli olacak başarısızlıkları gerekçeleriyle notlarda listeler.
 

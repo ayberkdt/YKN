@@ -190,6 +190,17 @@ def test_who_recorded_a_skip_does_not_matter_but_a_withdrawal_does() -> None:
     assert step["action"] == "refresh_stale"
 
 
+def test_an_old_skip_does_not_hide_that_the_test_is_skipped_now() -> None:
+    """Found with a first claim whose expected values were written one after the other."""
+    old = _record("EV-1", outcome="not_run", applicability="stale", skip_reason="not filled in")
+    now = _record("EV-2", outcome="not_run", skip_reason="not filled in")
+    (step,) = _steps(old, now)
+    assert (step["action"], step["evidence"]) == ("run_skipped", ["EV-2"])
+    # an older pass is worth more than a skip: the same test with nothing in its way
+    (step,) = _steps({**old, "outcome": "pass"}, now)
+    assert (step["action"], step["evidence"]) == ("refresh_stale", ["EV-1"])
+
+
 def test_the_cheapest_way_comes_first() -> None:
     stale = _record("EV-1", applicability="stale")
     broken = _record("EV-2", excluded_by="independence")
