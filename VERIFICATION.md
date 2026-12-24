@@ -903,6 +903,16 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Tam takım: 3.13'te 4045 test geçti, 34 atlandı; 3.11'de 4032 geçti, 47 atlandı. Rust: 23 birim ve 2 eşleşme testi geçti, `clippy` uyarı vermedi. Bu makinede rustc 1.91.1 indirilemediği için 1.97.0 kullanıldı; 1.91.1 ile CI koşar.
 * Denenmedi: gerçek bir kullanıcının ilk projesi.
 
+#### V-157 · Rust çekirdeğinin bağımlılıkları (SSS-SEC-006) · `verified in scope`
+
+24 Aralık 2026, Linux x86-64, rustc 1.97.0, cargo-audit 0.23.0, RustSec veritabanı (1.691 bildiri).
+
+* Eski kilit dosyasında (70 paket) üç bildiri vardı: `libsqlite3-sys` 0.35.0 için RUSTSEC-2026-0459, `pyo3` 0.27.2 için RUSTSEC-2026-0176 ve RUSTSEC-2026-0177. `cargo audit` çıkışı 1.
+* Yükseltilen kilit dosyasında (66 paket) bildiri yok; çıkış 0. Bütün paketlerin istediği en düşük Rust sürümü 1.91 ya da daha eskidir.
+* Rust: bütün çalışma alanının testleri ve `clippy --all-targets -D warnings` geçti. Tekerlek derlendi, temiz bir ortama kuruldu; Python tarafında 77 test geçti, 1 atlandı.
+* Depo biçimi: SQLite 3.50.2 ile yazılan depo 3.54.1 ile, 3.54.1 ile yazılan depo 3.50.2 ile okundu ve yazıldı. Bütünlük denetimi temizdi, arama iki derlemede aynı yanıtı verdi (yedi notluk örnek).
+* Denenmedi: Windows ve macOS (CI koşar); büyük bir depo.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

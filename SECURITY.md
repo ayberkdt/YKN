@@ -15,3 +15,5 @@ Bildirimde etkilenen dosyayı, yeniden üretme adımlarını ve beklenen etkiyi 
 | `src/`, `native/` ve `tools/` kodu | Bu standardı uygulayan başka depolar |
 | Şemaların kabul ettiği tehlikeli girdi | SDK'nın henüz yazılmamış bölümleri |
 | Tehdit modelindeki eksik ya da yanlış önlem | Üçüncü taraf bağımlılıkların kendi açıkları |
+
+Python paketinin zorunlu bağımlılığı yoktur. Rust çekirdeğinin kilitlediği sürümler, kilit dosyası değiştiğinde ve haftada bir [RustSec](https://rustsec.org/) veritabanıyla karşılaştırılır ([iş akışı](.github/workflows/advisories.yml)). Bilinen açığın bulunmaması çekirdeğin güvenli olduğunu göstermez.
