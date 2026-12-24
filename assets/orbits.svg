@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-14 -14 834.1 176" width="834.1" height="176" font-size="14" role="img"><style>
+:root {
+  --paper: #fff; --ink: #17263c; --soft: #55647a; --rule: #9fadbc; --wash: #e4f1e9;
+  --line: #7b8b9e;
+  --shown: #0b7643; --hole: #9a5505; --fails: #ad0f42; --given: #3c5a99;
+  --words: Seravek, "Gill Sans Nova", Ubuntu, Calibri, Carlito, "DejaVu Sans", sans-serif;
+  --claims: "Iowan Old Style", "Palatino Linotype", "TeX Gyre Pagella", P052, Palatino, serif;
+  --code: ui-monospace, "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --arm: 7.4rem; --gap: 1.35rem; --level: .8rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #131b26; --ink: #e8edf3; --soft: #a3b0c0; --rule: #56677b; --wash: #1c3a2b;
+    --line: #64778d;
+    --shown: #4fc98a; --hole: #e8b23a; --fails: #ff7d95; --given: #93aee6;
+  }
+}
+
+
+.name { font: 14px var(--code); fill: var(--ink) }
+.place { font: 12px var(--words); fill: var(--soft) }
+.line { fill: none; stroke: var(--line); stroke-width: 1.5 }
+.maybe { stroke-dasharray: .1 5; stroke-linecap: round; stroke-width: 2 }
+.arrow { fill: var(--line) }
+.mark { overflow: visible; fill: none; stroke: var(--paper); stroke-width: 2.2;
+  stroke-linecap: round; stroke-linejoin: round }
+.mark .body { stroke: none }
+.shown .mark .body { fill: var(--shown) }
+.fails .mark .body { fill: var(--fails) }
+.asks .mark .body { fill: var(--hole) }
+.quiet .mark .body { fill: var(--soft) }
+.bare .mark circle { stroke: var(--soft); stroke-width: 1.8 }
+.hole .mark circle { stroke: var(--hole); stroke-width: 2.2; stroke-dasharray: 3.3 2.95 }
+.part .mark circle { stroke: var(--shown); stroke-width: 2 }
+.part .mark .body { fill: var(--shown) }
+</style><rect x="-14" y="-14" width="100%" height="100%" fill="var(--paper)"></rect><defs><marker id="back" viewBox="0 0 8 8" refX="1" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0 0.6L7.4 4L0 7.4z"/></marker></defs><path class="line" d="M264.5 22H264.5C292.5 22 292.5 74 320.5 74"></path><path class="line" d="M100.8 48H100.8C128.8 48 128.8 22 156.8 22"></path><path class="line" d="M100.8 48H100.8C128.8 48 128.8 74 156.8 74"></path><path class="line" d="M239.1 126H264.5C292.5 126 292.5 74 320.5 74"></path><path class="line" d="M617.4 100H668.3C696.3 100 696.3 100 724.3 100"></path><path class="line" d="M428.3 74H428.3C456.3 74 456.3 48 484.3 48"></path><path class="line" d="M428.3 74H428.3C456.3 74 456.3 100 484.3 100"></path><g class="node bare"><title>orbits.ground.altitude: no claim, and no test reaches it</title><rect x="160.8" y="-0" width="97.8" height="44" fill="transparent"></rect><svg class="mark" viewBox="0 0 20 20" aria-hidden="true" x="163.8" y="13.5" width="17" height="17"><circle cx="10" cy="10" r="3.4"/></svg><text class="name" x="187.8" y="26.7">altitude</text><text class="place" x="187.8" y="41.5">ground</text></g><g class="node bare"><title>orbits.ground.coverage: no claim, and no test reaches it</title><rect x="-3" y="26" width="97.8" height="44" fill="transparent"></rect><svg class="mark" viewBox="0 0 20 20" aria-hidden="true" x="0" y="39.5" width="17" height="17"><circle cx="10" cy="10" r="3.4"/></svg><text class="name" x="24" y="52.7">coverage</text><text class="place" x="24" y="67.5">ground</text></g><g class="node bare"><title>orbits.ground.horizon: no claim, and no test reaches it</title><rect x="160.8" y="52" width="89.3" height="44" fill="transparent"></rect><svg class="mark" viewBox="0 0 20 20" aria-hidden="true" x="163.8" y="65.5" width="17" height="17"><circle cx="10" cy="10" r="3.4"/></svg><text class="name" x="187.8" y="78.7">horizon</text><text class="place" x="187.8" y="93.5">ground</text></g><g class="node bare"><title>orbits.ground.speed: no claim, and no test reaches it</title><rect x="160.8" y="104" width="72.3" height="44" fill="transparent"></rect><svg class="mark" viewBox="0 0 20 20" aria-hidden="true" x="163.8" y="117.5" width="17" height="17"><circle cx="10" cy="10" r="3.4"/></svg><text class="name" x="187.8" y="130.7">speed</text><text class="place" x="187.8" y="145.5">ground</text></g><g class="node shown"><title>orbits.kepler.eccentric_anomaly: what is claimed about it is shown</title><rect x="488.3" y="26" width="174" height="44" fill="transparent"></rect><svg class="mark" viewBox="0 0 20 20" aria-hidden="true" x="491.3" y="39.5" width="17" height="17"><circle class="body" cx="10" cy="10" r="9"/><path d="M5.6 10.4l3 3 5.8-6.6"/></svg><text class="name" x="515.3" y="52.7">eccentric_anomaly</text><text class="place" x="515.3" y="67.5">kepler</text></g><g class="node quiet"><title>orbits.kepler.mean_motion: no claim; a test reaches it</title><rect x="488.3" y="78" width="123.2" height="44" fill="transparent"></rect><svg class="mark" viewBox="0 0 20 20" aria-hidden="true" x="491.3" y="91.5" width="17" height="17"><circle class="body" cx="10" cy="10" r="3.2"/></svg><text class="name" x="515.3" y="104.7">mean_motion</text><text class="place" x="515.3" y="119.5">kepler</text></g><g class="node shown"><title>orbits.kepler.period: what is claimed about it is shown</title><rect x="728.3" y="78" width="80.8" height="44" fill="transparent"></rect><svg class="mark" viewBox="0 0 20 20" aria-hidden="true" x="731.3" y="91.5" width="17" height="17"><circle class="body" cx="10" cy="10" r="9"/><path d="M5.6 10.4l3 3 5.8-6.6"/></svg><text class="name" x="755.3" y="104.7">period</text><text class="place" x="755.3" y="119.5">kepler</text></g><g class="node hole"><title>orbits.kepler.position: a claim about it is not shown yet</title><rect x="324.5" y="52" width="97.8" height="44" fill="transparent"></rect><svg class="mark" viewBox="0 0 20 20" aria-hidden="true" x="327.5" y="65.5" width="17" height="17"><circle cx="10" cy="10" r="8"/></svg><text class="name" x="351.5" y="78.7">position</text><text class="place" x="351.5" y="93.5">kepler</text></g></svg>

@@ -36,6 +36,37 @@ Tanı kodları veri modelindeki kayıt ailesinden gelir ([03_data_model.md](../a
 
 `check` kusur yoksa `0`, kusur varsa `2` (biçim, şema ve notlar arası kurallar şema hatası sayılır), bir dosya okunamadıysa `3` döner. M1'de politika katmanı olmadığından `check` `1` döndürmez; bayat not kusur değildir, sorgu sonucudur. Kusurlu bir depoda `show`, `why` ve `impact` yanıt vermez ve `2` döner. [ADR-0008](../decisions/ADR-0008-notes-as-files.md) içindeki, işlenmiş bir sürüm dosyasının Git farkında değiştiğini bulan denetim M1'de yazılmamıştır.
 
+### Python'dan
+
+Aynı sorgular sözlüklerle de çalışır; dosya gerekmez. Örneği bir test koşturur.
+
+```python
+>>> from ykn.memory import dependents, footprint, standing
+>>> store = [
+...     {"id": "example.stats.iid_sample", "kind": "axiom", "rev": 1, "basis": "assumption",
+...      "statement": "X_i are i.i.d. with mean mu and finite variance."},
+...     {"id": "example.stats.sample_mean", "kind": "definition", "rev": 1,
+...      "statement": "m = (X_1 + ... + X_n) / n."},
+...     {"id": "example.stats.mean_unbiased", "kind": "result", "rev": 1,
+...      "statement": "E[m] = mu.",
+...      "uses": ["example.stats.iid_sample@1", "example.stats.sample_mean@1"]},
+... ]
+>>> standing(store, "example.stats.mean_unbiased")
+('grounded', [])
+>>> footprint(store, "example.stats.mean_unbiased")["axioms"]
+['example.stats.iid_sample@1']
+>>> dependents(store, "example.stats.iid_sample")
+['example.stats.mean_unbiased']
+```
+
+Varsayım değişince eski sürüm yerinde kalır, yenisi eklenir; ona dayanan not bayatlar:
+
+```python
+>>> store.append({**store[0], "rev": 2, "statement": "X_i are exchangeable."})
+>>> standing(store, "example.stats.mean_unbiased")
+('stale', ['example.stats.mean_unbiased@1 pins example.stats.iid_sample@1; current is @2'])
+```
+
 ## Dizin ve arama (M2)
 
 M2'de belgelerin açık bıraktığı noktalar en basit seçenekle kapatılmıştır. Kod `src/ykn/memory/search.py` (sözcükleme, eşleşme, puan, sıra, sayfa) ve `src/ykn/memory/index.py` (kurma, tazelik) dosyalarındadır.
