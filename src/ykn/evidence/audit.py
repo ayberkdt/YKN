@@ -44,6 +44,8 @@ an open doubt about a claim or a composition       warning      error; not suppo
 a supported claim with a marked test that has no   warning      error
 verdict on the current code, or a test file that
 the run could not collect (``SE4024``)
+a claim that does not say for which cases it       warning      error; not supported by
+holds (``SE4025``)                                              a test under either
 =================================================  ===========  ======================
 
 Verification studies (ADR-0018): a ``convergence_study`` record, or one whose oracle is
@@ -62,6 +64,11 @@ one, and its ``pass`` is ``SE4023`` and not counted, because which values it ran
 (ADR-0033). A failing one still counts: the failure lies somewhere in the range. A range in a
 passing ``convergence_study`` or ``experimental_validation`` record is taken, and listed in
 the notes: between the cases it ran it rests on the judgment of its author.
+
+A claim says for which cases it holds: its target scope, in the claim file or in the contract
+(ADR-0041). Without one a failure anywhere counts against it, and a test does not show it,
+whatever cases the test names (``SE4025``). Only what is about the statement itself, a proof, a
+derivation or a review, supports a claim without a scope.
 
 A ``fail`` is judged by where it lies, not by what it covers (ADR-0022,
 :func:`ykn.evidence.regions.refutes`): a claim is about every case of its target, so a
@@ -145,7 +152,7 @@ import os
 import re
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Final
@@ -172,7 +179,14 @@ from ykn.evidence.doubts import UNSETTLED, judge, read_doubts
 from ykn.evidence.manifests import TestFiles, left_out, run_notes
 from ykn.evidence.monitoring import expires
 from ykn.evidence.order import check_study, encode, fits, scope_misfit
-from ykn.evidence.records import TESTED_KINDS, Claim, Evidence, ranged_dimensions
+from ykn.evidence.records import (
+    CASE_KINDS,
+    TESTED_KINDS,
+    Claim,
+    Evidence,
+    names_no_case,
+    ranged_dimensions,
+)
 from ykn.evidence.regions import MAX_REGIONS, refutes, region_text
 from ykn.evidence.regions import parts as cut_target
 from ykn.evidence.runs import (
@@ -279,6 +293,7 @@ _SEVERITY: Final[Mapping[str, tuple[str | None, str | None]]] = {
     "SE4022": ("warning", "error"),
     "SE4023": ("warning", "error"),
     "SE4024": ("warning", "error"),
+    "SE4025": ("warning", "error"),
 }
 
 #: The policy table of architecture/02_sdk_design.md as data: row, codes, development, release.
@@ -318,6 +333,7 @@ POLICY_TABLE: Final = (
     ("composition that does not hold", ("SE4021",), "warning", "error"),
     ("open doubt about a claim or a composition", ("SE4022",), "warning", "error"),
     ("marked test without a verdict on the current code", ("SE4024",), "warning", "error"),
+    ("claim that does not say for which cases it holds", ("SE4025",), "warning", "error"),
 )
 
 #: Codes that explain why one leaf of a requirement is unmet, most specific first.
@@ -588,6 +604,15 @@ def _hold(
     return held
 
 
+def _contradicts(contract: Claim, file: Claim) -> str | None:
+    """What a claim file states otherwise than the contract of the method, or ``None``."""
+    stated, given = contract.to_dict(), file.to_dict()
+    if stated["requirement"] != given["requirement"]:
+        return "requirement"
+    both = stated["scope"] and given["scope"]
+    return "scope" if both and stated["scope"] != given["scope"] else None
+
+
 def _gather_claims(
     methods: Mapping[str, Mapping[str, Any]],
     files: list[tuple[str, dict[str, Any]]],
@@ -605,7 +630,7 @@ def _gather_claims(
                 "claim_id": claim_id,
                 "subject": {"kind": "method", "id": method_id},
                 "proposition": item.get("proposition"),
-                "scope": {},
+                "scope": item.get("scope", {}),
                 "requirement": item.get("requirement"),
             }
             try:
@@ -641,20 +666,12 @@ def _gather_claims(
             continue
         seen_files.add(claim.claim_id)
         known = claims.get(claim.claim_id)
-        if (
-            known is not None
-            and dict(known.claim.to_dict()["requirement"]) != claim.to_dict()["requirement"]
-        ):
-            found.append(
-                Diagnostic(
-                    "SE1001",
-                    "error",
-                    rel,
-                    claim.claim_id,
-                    "the claim file states another requirement than the method contract",
-                )
-            )
+        if known is not None and (other := _contradicts(known.claim, claim)) is not None:
+            why = f"the claim file states another {other} than the method contract"
+            found.append(Diagnostic("SE1001", "error", rel, claim.claim_id, why))
             continue
+        if known is not None and known.claim.scope and not claim.scope:
+            claim = replace(claim, scope=known.claim.scope)
         if claim.method_id not in methods:
             found.append(
                 Diagnostic(
@@ -733,6 +750,14 @@ def _unstated(
         found.add(basis)
     stated = {assumption_key(name) for name in _stated(evidence)}
     return tuple(sorted(name for name in found if assumption_key(name) not in stated))
+
+
+def _how_to_say_where(entry: Mapping[str, Any] | None) -> str:
+    """How the claim of a method says where it holds, with an input of its own as the example."""
+    ports = entry["spec"].get("inputs") if entry is not None else None
+    names = [p.get("name") for p in ports if isinstance(p, dict)] if isinstance(ports, list) else []
+    name = next((n for n in names if isinstance(n, str)), "n")
+    return f'state its scope, such as {{"{name}": {{"points": [1, 2]}}}}'
 
 
 def _condition_ids(entry: Mapping[str, Any] | None) -> list[str] | None:
@@ -1439,6 +1464,12 @@ def run_audit(
             lies: str | None = None
             if (
                 evidence.outcome != "fail"
+                and judged.applicability == "applicable"
+                and names_no_case(evidence.kind, evidence.scope, claim.scope)
+            ):
+                judged.applicability = "unknown"  # nobody said for which cases (ADR-0041)
+            if (
+                evidence.outcome != "fail"
                 and judged.applicability == "unknown"
                 and searched & set(claim.scope)
             ):
@@ -1615,6 +1646,10 @@ def run_audit(
                 f"show an error in it ({', '.join(sorted(backed_by[name]))}); add a record whose "
                 "oracle does not use it, or accept it in [tool.ykn] accepted-common-causes",
             )
+        if not claim.scope and support == "unsupported" and CASE_KINDS & set(unmet_kinds):
+            why = "the claim does not say for which cases it holds, so no test can show it: "
+            how = _how_to_say_where(methods.get(claim.method_id))
+            _report(found, chosen, "SE4025", where, claim_id, why + how)
         if support in ("unsupported", "contradicted"):
             for kind in unmet_kinds:
                 same = [j for j in by_claim.get(claim_id, []) if j.evidence.kind == kind]
@@ -1627,6 +1662,8 @@ def run_audit(
                             judged.evidence.evidence_id
                             + (f" ({judged.outdated})" if judged.outdated else "")
                         )
+                    elif not claim.scope and kind in CASE_KINDS and judged.excluded is None:
+                        codes.setdefault("SE4025", [])  # said above, for the claim
                     elif judged.excluded is None and judged.applicability in (
                         "out_of_scope",
                         "unknown",

@@ -51,6 +51,7 @@ from ykn._core.diagnostics import Diagnostic, sort_diagnostics
 from ykn._core.errors import SchemaError, StaleCatalog
 from ykn._core.identifiers import IdKind, is_valid
 from ykn._core.links import escapes, is_link
+from ykn._core.scope import plain
 from ykn._core.text import visible
 from ykn.catalog.cache import ScanCache, scan_key, scanner_digest
 from ykn.catalog.scan import (
@@ -66,6 +67,7 @@ from ykn.contracts.spec import (
     METHOD_FIELDS,
     REQUIRED_FIELDS,
     SCHEMA_VERSION,
+    SCHEMA_VERSIONS,
     schema_version_for,
     validate_method,
 )
@@ -637,6 +639,7 @@ def build_catalog(
         inputs.append({"kind": "reference", "path": posix_path(ref_path), "digest": text_digest})
     exports, unresolved = _exports(scans)
     located = {s["symbol"]: s for s in symbols if s["symbol"]}
+    _declared_beside(methods.values(), located)
     entries = [_finish(m, located, exports, references, found) for _, m in sorted(methods.items())]
     found = sort_diagnostics(found)
     conflicts = sort_diagnostics(conflicts)
@@ -741,6 +744,18 @@ def _method_from_record(
             _add_citation(method, link, where, conflicts)
 
 
+def _exact_scopes(claims: Any) -> Any:
+    """The claims of a sidecar with the floats of their scopes as decimal strings (ADR-0042)."""
+    if not isinstance(claims, list):
+        return claims
+    return [
+        {**claim, "scope": plain(claim["scope"])}
+        if isinstance(claim, dict) and isinstance(claim.get("scope"), dict)
+        else claim
+        for claim in claims
+    ]
+
+
 def _method_from_sidecar(
     rel: str,
     document: object,
@@ -771,15 +786,18 @@ def _method_from_sidecar(
         return
     method.sources.append("sidecar")
     for name in sorted(document, key=str):
-        value = document[name]
+        value: Any = document[name]
+        if name == "required_claims":
+            value = _exact_scopes(value)
         try:
             normalize(value)
         except (TypeError, ValueError) as exc:
             method.problems.append(f"{rel}: {name}: {exc} (SE-CJ1)")
             continue
         if name in {"method_id", "schema_version"}:
-            if name == "schema_version" and value != SCHEMA_VERSION:
-                method.problems.append(f"{rel}: schema_version {value!r} is not {SCHEMA_VERSION!r}")
+            if name == "schema_version" and value not in SCHEMA_VERSIONS:
+                listed = ", ".join(SCHEMA_VERSIONS)
+                method.problems.append(f"{rel}: schema_version {value!r} is not one of {listed}")
             continue
         if name == "citations":
             if not isinstance(value, list):
@@ -799,7 +817,7 @@ def _method_from_sidecar(
                 symbol = item.get("symbol") if isinstance(item, dict) else None
                 if symbol in known:
                     other = known[symbol]
-                    same_backend = item.get("backend") == other.get("backend")
+                    same_backend = item.get("backend") in (None, other.get("backend"))
                     digest_ok = item.get("source_digest") in (None, other.get("source_digest"))
                     if not (same_backend and digest_ok):
                         conflicts.append(
@@ -822,6 +840,28 @@ def _method_from_sidecar(
         method.location = f"{rel}:1"
 
 
+def _declared_beside(methods: Iterable[_Method], located: Mapping[str, dict[str, Any]]) -> None:
+    """Join the implementations that a sidecar names to the code they name (ADR-0041).
+
+    A sidecar is written once and the code goes on changing, so it may leave out the backend
+    and the digest of an implementation: they are those of the scanned function. A function that
+    a sidecar declares is classified, without a decorator in the code.
+    """
+    for method in methods:
+        listed = method.fields.get("implementations")
+        if "sidecar" not in method.sources or not isinstance(listed, list):
+            continue
+        for item in listed:
+            code = located.get(str(item.get("symbol"))) if isinstance(item, dict) else None
+            if code is None:
+                continue
+            digests = code["digest"] if isinstance(code["digest"], dict) else {}
+            item.setdefault("backend", "python")
+            item.setdefault("source_digest", digests.get("ast"))
+            if code["status"] == "unclassified":
+                code.update(status="extracted", code=None, message=None)
+
+
 def _finish(
     method: _Method,
     located: Mapping[str, dict[str, Any]],
@@ -831,7 +871,7 @@ def _finish(
 ) -> dict[str, Any]:
     spec: dict[str, Any] = {"schema_version": SCHEMA_VERSION, "method_id": method.method_id}
     spec.update(method.fields)
-    spec["schema_version"] = schema_version_for(spec.get("conditions"))
+    spec["schema_version"] = schema_version_for(spec.get("conditions"), spec.get("required_claims"))
     spec["citations"] = sorted(
         (link for link, _ in method.citations),
         key=lambda c: (

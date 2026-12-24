@@ -1,11 +1,12 @@
-//! Conservative scope containment, ported from `src/ykn/evidence/scope.py`.
+//! Conservative scope containment, ported from `src/ykn/_core/scope.py`.
 //!
 //! The Python module is the reference (ADR-0009); `native/tests/parity`
 //! holds the cases both implementations are tested against. A scope maps a
 //! dimension name to one constraint: `any`, `set`, `interval`, `points`,
 //! `version_range` or `quantity` (provenance/04_evidence.md, "Kapsam cebiri").
 //! The answer is three-valued and malformed input is an error, never a wider
-//! answer.
+//! answer. A decimal string such as `"0.1"` is a number in `points` and at the
+//! end of a range, and text in a `set` (ADR-0042).
 use serde_json::{json, Map, Value};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -83,56 +84,122 @@ const KINDS: [(&str, Kind); 6] = [
 ];
 const MAX_UNIT: usize = 40;
 
-/// A finite JSON number compared by value, as Python compares `int` and
-/// `float`: exactly, without rounding an integer to a float. JSON booleans are
-/// not numbers here (Python's `True == 1` is excluded by the reference).
-#[derive(Clone, Copy, Debug)]
+/// A finite number, compared exactly. A float is the number it is written as,
+/// by the shortest digits that give it back (`0.1` is one tenth), as in the
+/// reference. JSON booleans are not numbers here (Python's `True == 1` is
+/// excluded by the reference).
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Num {
     Int(i128),
-    Float(f64),
+    /// `0.d1d2… × 10^power`, the digits without a zero at either end. Every
+    /// number that is no integer of at most 38 digits, and only those.
+    Decimal {
+        negative: bool,
+        power: i32,
+        digits: Vec<u8>,
+    },
 }
 
+/// The number that a JSON number or a decimal string (`DECIMAL_PATTERN` of the
+/// reference: a point or an exponent, no sign but a minus) writes.
 fn num(v: &Value) -> Option<Num> {
-    let Value::Number(n) = v else { return None };
-    if let Some(i) = n.as_i64() {
-        Some(Num::Int(i.into()))
-    } else if let Some(u) = n.as_u64() {
-        Some(Num::Int(u.into()))
-    } else {
-        n.as_f64().filter(|f| f.is_finite()).map(Num::Float)
+    match v {
+        Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Some(Num::Int(i.into()))
+            } else if let Some(u) = n.as_u64() {
+                Some(Num::Int(u.into()))
+            } else {
+                n.as_f64()
+                    .filter(|f| f.is_finite())
+                    .and_then(|f| decimal(&format!("{f:e}")))
+            }
+        }
+        Value::String(text) => decimal(text),
+        _ => None,
     }
 }
 
-// An integer from JSON has |i| < 2^64, and a finite float in that range has
-// an exact integral floor, so the comparison below never rounds.
-fn int_float(i: i128, f: f64) -> Ordering {
-    const LIMIT: f64 = 18_446_744_073_709_551_616.0; // 2^64
-    if f >= LIMIT {
-        return Ordering::Less;
+fn decimal(text: &str) -> Option<Num> {
+    let (negative, body) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    let (mantissa, exponent) = match body.split_once('e') {
+        Some((mantissa, exponent)) => (mantissa, Some(exponent)),
+        None => (body, None),
+    };
+    let (whole, fraction) = match mantissa.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (mantissa, None),
+    };
+    let digits = |part: &str, most: usize| {
+        (1..=most).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit())
+    };
+    let power = match exponent {
+        None if fraction.is_none() => return None, // digits alone are text
+        None => 0,
+        Some(e) if digits(e.strip_prefix('-').unwrap_or(e), 3) => e.parse::<i32>().ok()?,
+        Some(_) => return None,
+    };
+    let leading_zero = whole.len() > 1 && whole.starts_with('0');
+    if !digits(whole, 20) || leading_zero || fraction.is_some_and(|f| !digits(f, 40)) {
+        return None;
     }
-    if f <= -LIMIT {
-        return Ordering::Greater;
+    let written = whole.to_owned() + fraction.unwrap_or_default();
+    let kept = written.trim_start_matches('0');
+    let shift = i32::try_from(written.len() - kept.len()).ok()?;
+    let power = i32::try_from(whole.len()).ok()? - shift + power;
+    let kept = kept.trim_end_matches('0');
+    if kept.is_empty() {
+        return Some(Num::Int(0));
     }
-    let floor = f.floor();
-    // Exact: |floor| <= 2^64 and floor is integral.
-    let fl = floor as i128;
-    match i.cmp(&fl) {
-        Ordering::Equal if f > floor => Ordering::Less,
-        other => other,
+    let zeros = usize::try_from(power)
+        .ok()
+        .and_then(|p| p.checked_sub(kept.len()));
+    if let Some(zeros) = zeros.filter(|_| power <= 38) {
+        let found: i128 = (kept.to_owned() + &"0".repeat(zeros)).parse().ok()?;
+        return Some(Num::Int(if negative { -found } else { found }));
+    }
+    Some(Num::Decimal {
+        negative,
+        power,
+        digits: kept.bytes().collect(),
+    })
+}
+
+impl Num {
+    /// The sign, the power of ten and the digits, as [`Num::Decimal`] has them.
+    fn parts(&self) -> (i8, i32, Vec<u8>) {
+        match self {
+            Num::Int(0) => (0, 0, Vec::new()),
+            Num::Int(i) => {
+                let text = i.unsigned_abs().to_string();
+                // an i128 has at most 39 digits
+                let power = i32::try_from(text.len()).unwrap_or(i32::MAX);
+                let digits = text.trim_end_matches('0').bytes().collect();
+                (if *i < 0 { -1 } else { 1 }, power, digits)
+            }
+            Num::Decimal {
+                negative,
+                power,
+                digits,
+            } => (if *negative { -1 } else { 1 }, *power, digits.clone()),
+        }
     }
 }
 
-fn cmp(a: Num, b: Num) -> Ordering {
-    match (a, b) {
-        (Num::Int(x), Num::Int(y)) => x.cmp(&y),
-        (Num::Int(x), Num::Float(y)) => int_float(x, y),
-        (Num::Float(x), Num::Int(y)) => int_float(y, x).reverse(),
-        // Both finite, so the order is total.
-        (Num::Float(x), Num::Float(y)) => x.partial_cmp(&y).unwrap_or(Ordering::Equal),
+fn cmp(a: &Num, b: &Num) -> Ordering {
+    if let (Num::Int(x), Num::Int(y)) = (a, b) {
+        return x.cmp(y);
     }
+    let ((sign, power, digits), (other_sign, other_power, others)) = (a.parts(), b.parts());
+    let size = power.cmp(&other_power).then_with(|| digits.cmp(&others));
+    sign.cmp(&other_sign)
+        .then(if sign < 0 { size.reverse() } else { size })
 }
 
-fn le(a: Num, b: Num) -> bool {
+fn le(a: &Num, b: &Num) -> bool {
     cmp(a, b) != Ordering::Greater
 }
 
@@ -144,7 +211,7 @@ fn interval(v: &Value, what: &str) -> Answer<(Num, Num)> {
     let Some((lo, hi)) = pair else {
         return bad(&format!("{what} is a pair of finite numbers"));
     };
-    if !le(lo, hi) {
+    if !le(&lo, &hi) {
         return bad(&format!("{what} bounds are ordered"));
     }
     Ok((lo, hi))
@@ -301,15 +368,40 @@ pub fn validate_scope(scope: &Value) -> Result<(), ScopeError> {
     validate(scope).map(|_| ())
 }
 
-// Numbers compare by value (1 == 1.0); a string never equals a number.
-fn member(value: &Value, values: &[Value]) -> bool {
-    match (value.as_str(), num(value)) {
-        (Some(s), _) => values.iter().any(|v| v.as_str() == Some(s)),
-        (None, Some(x)) => values
-            .iter()
-            .any(|v| num(v).is_some_and(|y| cmp(x, y) == Ordering::Equal)),
-        (None, None) => false,
+/// What a value of a `set` or of `points` is compared by (`value_key` of the
+/// reference). Numbers compare by value (1 == 1.0), and text never equals a
+/// number: `"1"` is not 1. A string of a `set` is text whatever it reads like.
+#[derive(Debug, PartialEq, Eq)]
+enum Key {
+    Number(Num),
+    Text(String),
+}
+
+fn key(v: &Value, kind: Kind) -> Option<Key> {
+    match v.as_str() {
+        Some(text) if kind == Kind::Set => Some(Key::Text(text.to_owned())),
+        text => num(v)
+            .map(Key::Number)
+            .or_else(|| text.map(|t| Key::Text(t.to_owned()))),
     }
+}
+
+fn keys(c: &Value, kind: Kind) -> Vec<Key> {
+    listed(c, kind)
+        .iter()
+        .filter_map(|v| key(v, kind))
+        .collect()
+}
+
+/// The numbers that the texts among `keys` write. A set holds them as text, so
+/// they show no case; a failure must not be missed for that.
+fn read(keys: &[Key]) -> Vec<Key> {
+    keys.iter()
+        .filter_map(|k| match k {
+            Key::Text(text) => decimal(text).map(Key::Number),
+            Key::Number(_) => None,
+        })
+        .collect()
 }
 
 fn in_versions(value: &Value, low: &Value, high: &Value) -> Option<bool> {
@@ -340,8 +432,8 @@ fn pair(c: &Value) -> (Num, Num) {
     }
 }
 
-fn within(outer: (Num, Num), inner: (Num, Num)) -> Coverage {
-    if le(outer.0, inner.0) && le(inner.1, outer.1) {
+fn within(outer: &(Num, Num), inner: &(Num, Num)) -> Coverage {
+    if le(&outer.0, &inner.0) && le(&inner.1, &outer.1) {
         Coverage::True
     } else {
         Coverage::False
@@ -369,8 +461,8 @@ fn dimension(ev: Option<&Value>, req: Option<&Value>) -> Answer<Coverage> {
             return Ok(Unknown); // different domains; no unit conversion is attempted
         }
         return Ok(within(
-            pair(&ev["quantity"]["interval"]),
-            pair(&req["quantity"]["interval"]),
+            &pair(&ev["quantity"]["interval"]),
+            &pair(&req["quantity"]["interval"]),
         ));
     }
     if req_kind == Kind::VersionRange {
@@ -394,45 +486,24 @@ fn dimension(ev: Option<&Value>, req: Option<&Value>) -> Answer<Coverage> {
     if req_kind == Kind::Interval {
         let (lo, hi) = pair(&req["interval"]);
         return Ok(match ev_kind {
-            Kind::Interval => within(pair(&ev["interval"]), (lo, hi)),
+            Kind::Interval => within(&pair(&ev["interval"]), &(lo, hi)),
             Kind::VersionRange => Unknown,
-            _ if cmp(lo, hi) == Ordering::Equal => {
-                let key = if ev_kind == Kind::Set {
-                    "set"
-                } else {
-                    "points"
-                };
-                if member(&req["interval"][0], &array(ev, key)) {
-                    True
-                } else {
-                    False
-                }
-            }
+            _ if lo == hi => hit(keys(ev, ev_kind).contains(&Key::Number(lo))),
             _ => False, // discrete evidence never covers a continuous interval
         });
     }
-    let wanted = array(
-        req,
-        if req_kind == Kind::Set {
-            "set"
-        } else {
-            "points"
-        },
-    );
+    let wanted = listed(req, req_kind);
     Ok(match ev_kind {
         Kind::Interval => {
-            let nums: Option<Vec<Num>> = wanted.iter().map(num).collect();
-            match nums {
-                None => Unknown,
-                Some(nums) => {
-                    let (a, b) = pair(&ev["interval"]);
-                    if nums.iter().all(|&v| le(a, v) && le(v, b)) {
-                        True
-                    } else {
-                        False
-                    }
-                }
+            let (a, b) = pair(&ev["interval"]);
+            let mut inside = true;
+            for k in keys(req, req_kind) {
+                let Key::Number(v) = k else {
+                    return Ok(Unknown); // text against numbers
+                };
+                inside &= le(&a, &v) && le(&v, &b);
             }
+            hit(inside)
         }
         Kind::VersionRange => {
             let (low, high) = (&ev["version_range"][0], &ev["version_range"][1]);
@@ -447,19 +518,8 @@ fn dimension(ev: Option<&Value>, req: Option<&Value>) -> Answer<Coverage> {
             }
         }
         _ => {
-            let given = array(
-                ev,
-                if ev_kind == Kind::Set {
-                    "set"
-                } else {
-                    "points"
-                },
-            );
-            if wanted.iter().all(|v| member(v, &given)) {
-                True
-            } else {
-                False
-            }
+            let given = keys(ev, ev_kind);
+            hit(keys(req, req_kind).iter().all(|k| given.contains(k)))
         }
     })
 }
@@ -508,13 +568,17 @@ fn pieces(target: &Value, records: &[Option<&Value>]) -> Answer<Vec<Value>> {
     let ends = match kind {
         Kind::Any => return Ok(vec![target.clone()]),
         Kind::Set | Kind::Points => {
-            let mut out: Vec<Value> = Vec::new();
+            let name = if kind == Kind::Set { "set" } else { "points" };
+            let mut seen: Vec<Option<Key>> = Vec::new();
+            let mut out = Vec::new();
             for v in listed(target, kind) {
-                if !member(&v, &out) {
-                    out.push(v);
+                let own = key(&v, kind);
+                if !seen.contains(&own) {
+                    seen.push(own);
+                    out.push(json!({ name: [v] }));
                 }
             }
-            return Ok(out.into_iter().map(|v| json!({"points":[v]})).collect());
+            return Ok(out);
         }
         Kind::VersionRange => {
             let (low, high) = (&target["version_range"][0], &target["version_range"][1]);
@@ -554,17 +618,23 @@ fn pieces(target: &Value, records: &[Option<&Value>]) -> Answer<Vec<Value>> {
                 array(&record["quantity"], "interval")
             }
             (Kind::Interval, Kind::Interval) => array(record, "interval"),
-            (Kind::Interval, Kind::Set | Kind::Points) => listed(record, found),
+            (Kind::Interval, Kind::Points) => listed(record, found),
+            // a decimal string of a set is text
+            (Kind::Interval, Kind::Set) => {
+                let mut out = listed(record, found);
+                out.retain(Value::is_number);
+                out
+            }
             _ => Vec::new(),
         });
     }
     let mut points: Vec<(Num, Value)> = cuts
         .into_iter()
         .filter_map(|v| num(&v).map(|n| (n, v)))
-        .filter(|(n, _)| le(lo, *n) && le(*n, hi))
+        .filter(|(n, _)| le(&lo, n) && le(n, &hi))
         .collect();
-    points.sort_by(|a, b| cmp(a.0, b.0));
-    points.dedup_by(|a, b| cmp(a.0, b.0) == Ordering::Equal);
+    points.sort_by(|a, b| cmp(&a.0, &b.0));
+    points.dedup_by(|a, b| a.0 == b.0);
     let mut out = Vec::new();
     for (i, (_, p)) in points.iter().enumerate() {
         out.push(wrap(p, p));
@@ -637,6 +707,25 @@ pub fn parts(
     Ok(Some(out))
 }
 
+/// Kinds of evidence whose record is about the cases it names; the others are
+/// about the statement itself (`ykn.evidence.records.CASE_KINDS`).
+const CASE_KINDS: [&str; 6] = [
+    "benchmark",
+    "certified_numeric_bound",
+    "code_test",
+    "convergence_study",
+    "experimental_validation",
+    "independent_numerical_test",
+];
+
+/// Whether neither a record of cases nor the claim it is for says which cases
+/// are meant (ADR-0041): two empty scopes contradict each other nowhere, and that
+/// is no coverage.
+pub fn names_no_case(kind: &Value, record: &Value, target: &Value) -> bool {
+    let empty = |scope: &Value| scope.as_object().is_some_and(Map::is_empty);
+    kind.as_str().is_some_and(|k| CASE_KINDS.contains(&k)) && empty(record) && empty(target)
+}
+
 /// Whether a scope states a range of numbers: `interval` or `quantity`.
 pub fn ranged(scope: &Value) -> bool {
     scope.as_object().is_some_and(|dimensions| {
@@ -650,12 +739,8 @@ fn listed(c: &Value, kind: Kind) -> Vec<Value> {
     array(c, if kind == Kind::Set { "set" } else { "points" })
 }
 
-fn overlap(x: (Num, Num), y: (Num, Num)) -> Coverage {
-    if le(x.0, y.1) && le(y.0, x.1) {
-        Coverage::True
-    } else {
-        Coverage::False
-    }
+fn overlap(x: &(Num, Num), y: &(Num, Num)) -> Coverage {
+    hit(le(&x.0, &y.1) && le(&y.0, &x.1))
 }
 
 fn hit(found: bool) -> Coverage {
@@ -684,8 +769,8 @@ fn meets_dimension(target: Option<&Value>, record: Option<&Value>) -> Answer<Cov
             return Ok(Unknown);
         }
         return Ok(overlap(
-            pair(&target["quantity"]["interval"]),
-            pair(&record["quantity"]["interval"]),
+            &pair(&target["quantity"]["interval"]),
+            &pair(&record["quantity"]["interval"]),
         ));
     }
     if tk == Kind::VersionRange && rk == Kind::VersionRange {
@@ -714,8 +799,8 @@ fn meets_dimension(target: Option<&Value>, record: Option<&Value>) -> Answer<Cov
     }
     if tk == Kind::Interval && rk == Kind::Interval {
         return Ok(overlap(
-            pair(&target["interval"]),
-            pair(&record["interval"]),
+            &pair(&target["interval"]),
+            &pair(&record["interval"]),
         ));
     }
     if tk == Kind::Interval || rk == Kind::Interval {
@@ -724,13 +809,24 @@ fn meets_dimension(target: Option<&Value>, record: Option<&Value>) -> Answer<Cov
         } else {
             (pair(&record["interval"]), target, tk)
         };
-        return Ok(hit(listed(other, kind)
-            .iter()
-            .filter_map(num)
-            .any(|v| le(range.0, v) && le(v, range.1))));
+        let inside = |k: &Key| matches!(k, Key::Number(v) if le(&range.0, v) && le(v, &range.1));
+        let found = keys(other, kind);
+        if found.iter().any(inside) {
+            return Ok(True);
+        }
+        return Ok(if read(&found).iter().any(inside) {
+            Unknown
+        } else {
+            Coverage::False
+        });
     }
-    let given = listed(record, rk);
-    Ok(hit(listed(target, tk).iter().any(|v| member(v, &given))))
+    let (here, there) = (keys(target, tk), keys(record, rk));
+    if here.iter().any(|k| there.contains(k)) {
+        return Ok(True);
+    }
+    let maybe = read(&here).iter().any(|k| there.contains(k))
+        || read(&there).iter().any(|k| here.contains(k));
+    Ok(if maybe { Unknown } else { Coverage::False })
 }
 
 /// `True` if the two scopes share a case, `False` if they cannot, `Unknown`

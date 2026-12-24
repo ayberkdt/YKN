@@ -45,12 +45,14 @@ from ykn import scientific_method
     limitations=[],
     required_claims=[
         {"claim_id": "pkg.arith.double#exact", "proposition": "doubles exactly",
-         "requirement": {"kind": "code_test"}},
+         "requirement": {"kind": "code_test"}, "scope": {"x": {"points": [1]}}},
     ],
 )
 def double(x):
     return 2 * x
 """
+#: The marker of a test at the one case that the claim is about.
+MARK = "@pytest.mark.ykn_claim('pkg.arith.double#exact', scope={'x': {'points': [1]}})\n"
 
 TESTS = """
 import pytest
@@ -225,7 +227,7 @@ def test_editing_the_test_makes_its_evidence_stale(
     """The run artifact pins the test module; a changed test body is not the test that ran."""
     monkeypatch.setenv("CI", "true")
     monkeypatch.setenv(ENV_KEY, KEY)
-    body = "import pytest\n\n@pytest.mark.ykn_claim('pkg.arith.double#exact')\ndef test_pass():\n"
+    body = f"import pytest\n\n{MARK}def test_pass():\n"
     test = project / "test_claims.py"
     test.write_text(body + "    assert 2 * 2 == 4\n", encoding="utf-8")
     pytester.runpytest(*PLUGIN, "--ykn-evidence")
@@ -250,7 +252,7 @@ def test_a_failing_test_cannot_be_deleted_away(project: Path, pytester: pytest.P
         report = run_audit(load_config(cwd=project), policy="development")
         return str(report.claims[0]["support"])
 
-    head = "import pytest\n\n@pytest.mark.ykn_claim('pkg.arith.double#exact')\n"
+    head = f"import pytest\n\n{MARK}"
     (project / "test_claims.py").write_text(head + "def test_a():\n    pass\n", encoding="utf-8")
     bad = project / "test_bad.py"
     bad.write_text(head + "def test_b():\n    assert 1 == 2\n", encoding="utf-8")
@@ -442,8 +444,10 @@ def test_observe_outside_a_recording_does_nothing_and_checks_its_input() -> None
     from ykn.evidence.pytest_plugin import observe
 
     observe("x", 1)  # no recorder: a no-op
-    with pytest.raises(ValueError, match="JSON scalar"):
+    with pytest.raises(ValueError, match="x is a text or a finite number, not list; give an array"):
         observe("x", [1, 2])
+    with pytest.raises(ValueError, match="not nan"):
+        observe("x", float("nan"))
     with pytest.raises(ValueError, match="nonempty"):
         observe("", 1)
 

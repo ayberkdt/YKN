@@ -41,6 +41,14 @@ def test_a_covered_case_may_be_stated_only_as_a_restricted_statement() -> None:
     assert "not established for its whole target" in answer["say"]
 
 
+@pytest.mark.parametrize("at", [{"n": "many"}, {"n": None}, {"a": "wide"}, {"a": [0]}])
+def test_a_value_of_another_kind_is_nowhere_in_the_target(at: dict[str, Any]) -> None:
+    answer = assertion(ROW, at)
+    ((name, value),) = at.items()
+    assert answer["verdict"] == "not_established"
+    assert f"{name}={value!r} cannot be placed in the target's {name}" in answer["reasons"]
+
+
 def test_an_uncovered_case_and_the_whole_target_may_not_be_stated() -> None:
     here = assertion(ROW, {"integrand": "exp", "n": 64})
     assert here["verdict"] == "not_established"

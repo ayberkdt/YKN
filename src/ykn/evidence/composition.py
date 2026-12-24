@@ -52,7 +52,8 @@ from typing import Any, Final
 from ykn.catalog.constraints import check_conditions
 from ykn.contracts.spec import Condition
 from ykn.evidence.linear import Conflict, Derived, Row, eliminate, follows, largest, point, row
-from ykn.evidence.scope import contains, validate_scope
+from ykn.evidence.scope import contains, plain, validate_scope
+from ykn.evidence.scope import number as _numeric
 from ykn.evidence.studybase import Invalid
 
 __all__ = [
@@ -329,10 +330,15 @@ def _ends(constraint: Mapping[str, Any]) -> tuple[Fraction, Fraction] | None:
         value = value["interval"]
     elif kind not in ("interval", "points", "set"):
         return None
-    if not value or not all(isinstance(v, int | float) and not isinstance(v, bool) for v in value):
+    if not value or any(_text(v, kind) for v in value):
         return None
     read = [_rational(v, kind) for v in value]
     return min(read), max(read)
+
+
+def _text(value: Any, kind: str) -> bool:
+    """Whether a listed value is no number; in a ``set`` a decimal string is text."""
+    return _numeric(value) is None or (kind == "set" and isinstance(value, str))
 
 
 def _inside(
@@ -374,6 +380,7 @@ def _whole(document: Mapping[str, Any]) -> _Argument:
         validate_scope(scope)
     except ValueError as exc:
         raise Invalid(f"scope: {exc}") from None
+    scope = plain(scope)
     units = _names(document.get("units", {}), "units")
     rows: list[Row] = []
     for name, constraint in scope.items():
@@ -472,7 +479,7 @@ def evaluate(
             if not scope:
                 argument.open.append(
                     f"{owner} states no target scope, so it is not known where its guarantee was "
-                    "shown (a claim file states one)"
+                    "shown (its contract or a claim file states one)"
                 )
             for name in sorted(component.rename.keys() - scope.keys()):
                 argument.not_shown.append(f"rename names {name}, no dimension of {owner}")
@@ -518,7 +525,7 @@ def evaluate(
         "proposition": proposition,
         "verdict": verdict,
         "reasons": [reason for v in VERDICTS for reason in reasons.get(v, ())],
-        "scope": dict(document["scope"]),
+        "scope": dict(argument.scope),
         "assume": [s.text for s in _stated(document.get("assume", []), "assume", "assumed")],
         "components": rows,
         "guarantee": shown or [{"constraint": s.text, "shown": False, "bounds": []} for s in goals],

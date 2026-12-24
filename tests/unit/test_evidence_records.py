@@ -156,6 +156,19 @@ EVIDENCE_MUTATIONS: list[tuple[str, Mutation]] = [
     ("two kinds", _set("scope.backend", {"set": ["a"], "points": [1]})),
     ("any false", _set("scope.backend", {"any": False})),
     ("float interval", _set("scope.dimension", {"interval": [0.5, 2]})),
+    ("float point", _set("scope.dimension", {"points": [0.5]})),
+    ("decimal interval", _set("scope.dimension", {"interval": ["0.5", 2]})),
+    ("decimal with an exponent", _set("scope.dimension", {"interval": ["-1.5e-7", "2e30"]})),
+    ("digits only in an interval", _set("scope.dimension", {"interval": ["1", 2]})),
+    ("a plus sign", _set("scope.dimension", {"interval": [0, "+0.5"]})),
+    ("no digit before the point", _set("scope.dimension", {"interval": [0, ".5"]})),
+    ("no digit after the point", _set("scope.dimension", {"interval": [0, "1."]})),
+    ("a capital exponent", _set("scope.dimension", {"interval": [0, "1E5"]})),
+    ("a leading zero", _set("scope.dimension", {"interval": [0, "01.5"]})),
+    ("not a number", _set("scope.dimension", {"interval": [0, "nan"]})),
+    ("decimal point", _set("scope.dimension", {"points": ["0.5", 3]})),
+    ("decimal quantity", _set("scope.g", {"quantity": {"interval": ["9.8", 10], "unit": "m"}})),
+    ("float quantity", _set("scope.g", {"quantity": {"interval": [9.8, 10], "unit": "m"}})),
     ("interval of three", _set("scope.dimension", {"interval": [1, 2, 3]})),
     ("bad version", _set("scope.numpy", {"version_range": ["1.2rc1", None]})),
     ("version range of one", _set("scope.numpy", {"version_range": ["1.2"]})),
@@ -219,6 +232,25 @@ CLAIM_MUTATIONS: list[tuple[str, Mutation]] = [
     ("null oracle", _set("oracle", None)),
     ("oracle missing revision", _set("oracle", {"kind": "hand_derivation"})),
     ("bad scope", _set("scope.backend", {"set": "numpy"})),
+    ("float interval", _set("scope.x", {"interval": [0.5, 2]})),
+    ("decimal interval", _set("scope.x", {"interval": ["0.5", 2]})),
+    ("both spellings", _set("scope.x", {"interval": [0.5, "1.5"]})),
+    ("interval of text", _set("scope.x", {"interval": ["low", 2]})),
+    ("interval of truth", _set("scope.x", {"interval": [False, True]})),
+    ("float points", _set("scope.x", {"points": [0.5, 1.0, 3]})),
+    ("float set", _set("scope.x", {"set": [0.5, "a"]})),
+    ("null point", _set("scope.x", {"points": [None]})),
+    ("float quantity", _set("scope.x", {"quantity": {"interval": [0.5, 2], "unit": "m"}})),
+    ("quantity with more", _set("scope.x", {"quantity": {"interval": [0, 2], "u": "m"}})),
+    ("two kinds", _set("scope.x", {"set": ["a"], "points": [1]})),
+    ("no kind", _set("scope.x", {})),
+    ("unknown kind", _set("scope.x", {"range": [0, 1]})),
+    ("any false", _set("scope.x", {"any": False})),
+    ("any", _set("scope.x", {"any": True})),
+    ("versions", _set("scope.x", {"version_range": ["2.0", None]})),
+    ("bad versions", _set("scope.x", {"version_range": ["2.0rc1", None]})),
+    ("257 in a set", _set("scope.x", {"set": list(range(257))})),
+    ("33 dimensions", _set("scope", {f"d{i}": {"any": True} for i in range(33)})),
     ("no intended use", _drop("intended_use")),
 ]
 
@@ -318,6 +350,31 @@ def test_ordered_bounds_and_nonempty_version_ranges() -> None:
     paths = [p.path for p in validate_evidence(body)]
     assert any(p.startswith("$.scope.dimension") for p in paths)
     assert any(p.startswith("$.scope.numpy") for p in paths)
+
+
+@pytest.mark.parametrize(
+    ("constraint", "problem"),
+    [
+        ({"interval": [1, 1]}, None),  # one value is a range as well
+        ({"interval": ["0.5", "5e-1"]}, None),
+        ({"interval": ["0.51", "0.5"]}, "not ordered"),
+        ({"quantity": {"interval": ["9.8", 10], "unit": "m"}}, None),
+        ({"quantity": {"interval": [10, "9.8"], "unit": "m"}}, "not ordered"),
+        ({"version_range": ["2.0", "2.1"]}, None),
+        ({"version_range": ["2.0", "2"]}, "empty"),
+    ],
+)
+def test_the_order_of_the_ends(constraint: dict[str, Any], problem: str | None) -> None:
+    body = copy.deepcopy(_load("evidence.pass.example.json"))
+    body["scope"] = {"x": constraint, "y": {"points": [2, 1]}}
+    body["evidence_id"] = content_id("EV-", body, "evidence_id")
+    found = [p.message for p in validate_evidence(body)]
+    assert found == [] if problem is None else problem in " ".join(found)
+    claim = _load("claim.example.json")
+    claim["scope"] = body["scope"]
+    assert ([] if problem is None else [True]) == [
+        problem in m.message for m in validate_claim(claim)
+    ]
 
 
 @pytest.mark.parametrize("kind", ["code_test", "benchmark"])

@@ -39,7 +39,7 @@ from collections.abc import Collection, Mapping
 from typing import Any, Final
 
 from ykn.evidence.regions import meets
-from ykn.evidence.scope import scenario_text, validate_scope
+from ykn.evidence.scope import plain, scenario_text, validate_scope
 from ykn.evidence.studybase import Invalid
 
 __all__ = ["DOUBTS_SCHEMA", "UNSETTLED", "judge", "read_doubts"]
@@ -93,7 +93,10 @@ def read_doubts(document: object) -> list[dict[str, Any]]:
             or not all(isinstance(e, str) and _EVIDENCE.fullmatch(e) for e in named)
         ):
             raise Invalid(f"{at}.evidence must list the evidence ids that answer it")
-    return list(document["doubts"])
+    return [
+        {**item, "scope": plain(item["scope"])} if "scope" in item else item
+        for item in document["doubts"]
+    ]
 
 
 def judge(

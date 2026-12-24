@@ -35,7 +35,8 @@ from ykn import scientific_method
     limitations=[],
     required_claims=[
         {"claim_id": "pkg.aero.lift#valid", "proposition": "agrees with the tunnel",
-         "requirement": {"kind": "experimental_validation"}},
+         "requirement": {"kind": "experimental_validation"},
+         "scope": {"tunnel": {"set": ["low speed"]}}},
     ],
 )
 def lift(a):
@@ -48,6 +49,7 @@ from pkg.aero import lift
 from ykn.evidence.pytest_plugin import observe_study
 
 @pytest.mark.ykn_claim("pkg.aero.lift#valid", kind="experimental_validation",
+                       scope={{"tunnel": {{"set": ["low speed"]}}}},
                        oracle={{"kind": "experimental", "revision": "tunnel log"}})
 def test_monitor():
     start = datetime.date(2026, 9, 1)

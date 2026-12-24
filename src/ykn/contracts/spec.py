@@ -47,6 +47,8 @@ from typing import Any, Final
 from ykn._core.enums import ConditionKind, EvidenceKind, Lifecycle, Relation, Review
 from ykn._core.enums import ReviewerIndependence as Independence
 from ykn._core.errors import SchemaError
+from ykn._core.identifiers import misfit
+from ykn._core.scope import plain, too_large, validate_scope
 
 __all__ = [
     "MAX_REQUIREMENT_DEPTH",
@@ -77,8 +79,22 @@ CONSTRAINT_SCHEMA_VERSION: Final = "1.1"
 #: The ``schema_version`` a contract needs once a condition declares the
 #: ``variables`` of its constraints as named quantities (ADR-0014).
 VARIABLE_SCHEMA_VERSION: Final = "1.2"
+#: The ``schema_version`` a contract needs once a claim states where it holds (ADR-0041); an
+#: older reader refuses it instead of taking the claim for one without a scope.
+SCOPE_SCHEMA_VERSION: Final = "1.3"
 #: Every accepted ``schema_version`` of ``schemas/method.schema.json``.
-SCHEMA_VERSIONS: Final = (SCHEMA_VERSION, CONSTRAINT_SCHEMA_VERSION, VARIABLE_SCHEMA_VERSION)
+SCHEMA_VERSIONS: Final = (
+    SCHEMA_VERSION,
+    CONSTRAINT_SCHEMA_VERSION,
+    VARIABLE_SCHEMA_VERSION,
+    SCOPE_SCHEMA_VERSION,
+)
+#: What a contract holds that needs each later version, and the decision that added it.
+_SINCE: Final = {
+    CONSTRAINT_SCHEMA_VERSION: "conditions with constraints need '1.1' (ADR-0013)",
+    VARIABLE_SCHEMA_VERSION: "conditions with declared variables need '1.2' (ADR-0014)",
+    SCOPE_SCHEMA_VERSION: "claims that state a scope need '1.3' (ADR-0041)",
+}
 #: The domains a declared variable may range over (ADR-0014).
 VARIABLE_DOMAINS: Final = ("real", "integer")
 #: Most constraints one condition declares, and most variables in one constraint.
@@ -184,7 +200,7 @@ def _string(
     if max_len is not None and len(value) > max_len:
         out.append(Problem(path, f"longer than {max_len} characters"))
     if pattern is not None and pattern.fullmatch(value) is None:
-        out.append(Problem(path, f"does not match {pattern.pattern}"))
+        out.append(Problem(path, misfit(value, pattern.pattern)))
 
 
 def _enum(out: list[Problem], path: str, value: object, allowed: frozenset[str]) -> None:
@@ -354,15 +370,19 @@ def _variables(out: list[Problem], path: str, item: object, used: set[str]) -> N
             _enum(out, f"{where}.domain", obj["domain"], frozenset(VARIABLE_DOMAINS))
 
 
-def schema_version_for(conditions: object) -> str:
-    """The ``schema_version`` a contract with these ``conditions`` needs."""
-    if not isinstance(conditions, list):
-        return SCHEMA_VERSION
-    if any(isinstance(c, dict) and "variables" in c for c in conditions):
+def schema_version_for(conditions: object, claims: object = None) -> str:
+    """The ``schema_version`` a contract with these ``conditions`` and ``claims`` needs."""
+
+    def some(items: object, field_name: str) -> bool:
+        return isinstance(items, list) and any(
+            isinstance(item, dict) and field_name in item for item in items
+        )
+
+    if some(claims, "scope"):
+        return SCOPE_SCHEMA_VERSION
+    if some(conditions, "variables"):
         return VARIABLE_SCHEMA_VERSION
-    if any(isinstance(c, dict) and "constraints" in c for c in conditions):
-        return CONSTRAINT_SCHEMA_VERSION
-    return SCHEMA_VERSION
+    return CONSTRAINT_SCHEMA_VERSION if some(conditions, "constraints") else SCHEMA_VERSION
 
 
 def _condition(out: list[Problem], path: str, item: object) -> None:
@@ -430,11 +450,11 @@ def _requirement(out: list[Problem], path: str, item: object, depth: int) -> Non
         _requirement(out, f"{path}.{key}[{i}]", sub, depth + 1)
 
 
-_CLAIM_FIELDS: Final = ("claim_id", "proposition", "requirement")
+_CLAIM_FIELDS: Final = ("claim_id", "proposition", "requirement", "scope")
 
 
 def _claim(out: list[Problem], path: str, item: object) -> None:
-    obj = _object(out, path, item, _CLAIM_FIELDS, _CLAIM_FIELDS)
+    obj = _object(out, path, item, _CLAIM_FIELDS[:3], _CLAIM_FIELDS)
     if obj is None:
         return
     if "claim_id" in obj:
@@ -443,6 +463,15 @@ def _claim(out: list[Problem], path: str, item: object) -> None:
         _string(out, f"{path}.proposition", obj["proposition"], min_len=1, max_len=1000)
     if "requirement" in obj:
         _requirement(out, f"{path}.requirement", obj["requirement"], 1)
+    if "scope" in obj:
+        scope = plain(obj["scope"]) if isinstance(obj["scope"], dict) else obj["scope"]
+        try:
+            validate_scope(scope)
+        except ValueError as exc:
+            out.append(Problem(f"{path}.scope", str(exc)))
+        else:
+            if (why := too_large(scope)) is not None:
+                out.append(Problem(f"{path}.scope", why))
 
 
 def schema_problems(document: object) -> list[Problem]:
@@ -467,16 +496,9 @@ def schema_problems(document: object) -> list[Problem]:
             )
         )
     elif "schema_version" in doc:
-        needed = schema_version_for(doc.get("conditions"))
+        needed = schema_version_for(doc.get("conditions"), doc.get("required_claims"))
         if SCHEMA_VERSIONS.index(doc["schema_version"]) < SCHEMA_VERSIONS.index(needed):
-            what, adr = (
-                ("constraints", "ADR-0013")
-                if needed == CONSTRAINT_SCHEMA_VERSION
-                else ("declared variables", "ADR-0014")
-            )
-            out.append(
-                Problem("$.schema_version", f"conditions with {what} need {needed!r} ({adr})")
-            )
+            out.append(Problem("$.schema_version", _SINCE[needed]))
     for key in ("method_id", "operation"):
         if key in doc:
             _string(out, f"$.{key}", doc[key], max_len=160, pattern=_DOTTED)
@@ -789,18 +811,25 @@ class Requirement:
 
 @dataclass(frozen=True, slots=True)
 class Claim:
-    """A required claim: id, proposition and evidence requirement."""
+    """A required claim: id, proposition, evidence requirement and where it is to hold.
+
+    ``scope`` is ``None`` when the contract does not say it; a claim file can (ADR-0041).
+    """
 
     claim_id: str
     proposition: str
     requirement: Requirement
+    scope: Mapping[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "claim_id": self.claim_id,
             "proposition": self.proposition,
             "requirement": self.requirement.to_dict(),
         }
+        if self.scope is not None:
+            out["scope"] = _thaw(self.scope)
+        return out
 
 
 def _freeze(value: Any) -> Any:
@@ -909,7 +938,12 @@ class MethodSpec:
                 for c in doc["conditions"]
             ),
             required_claims=tuple(
-                Claim(c["claim_id"], c["proposition"], Requirement.from_dict(c["requirement"]))
+                Claim(
+                    c["claim_id"],
+                    c["proposition"],
+                    Requirement.from_dict(c["requirement"]),
+                    _freeze(plain(c["scope"])) if "scope" in c else None,
+                )
                 for c in doc["required_claims"]
             ),
             lifecycle=Lifecycle(doc["lifecycle"]),

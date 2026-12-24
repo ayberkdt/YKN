@@ -134,13 +134,14 @@ def test_a_counterexample_outside_the_target_does_not_touch_the_claim(make: Any)
     assert claim["support"] == "unsupported"
 
 
-def test_a_search_without_a_failure_supports_an_open_claim_and_covers_no_range(
+def test_a_search_without_a_failure_covers_no_range(
     make: Any, pytester: pytest.Pytester, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # another budget than below: two runs of one test file within a second are one record, and
     # two records otherwise
     claim = make([0.0, 0.5], target=None, passes=True, directed=30)
-    assert claim["support"] == "supported"  # the contract's claim states no range
+    assert claim["support"] == "unsupported"  # the contract does not say for which x (ADR-0041)
+    assert claim["evidence"][0]["applicability"] == "unknown"
     assert claim["evidence"][0]["study"]["verdict"] == "verified"
 
     claim = make([0.0, 0.5], target={"x": {"interval": [0, 1]}}, passes=True)

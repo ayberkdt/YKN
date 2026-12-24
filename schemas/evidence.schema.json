@@ -79,6 +79,10 @@
     "oracle_kind": {
       "enum": ["hand_derivation", "symbolic_or_high_precision", "independent_implementation", "certified_bound", "experimental", "formal_proof", "human_review", "exact_solution", "manufactured_solution", "manufactured_universe", "none"]
     },
+    "number": {
+      "$comment": "A record holds no binary floating point number (ADR-0004): what is no integer is a decimal string, such as \"0.5\" or \"1.5e-7\" (ADR-0042). In points such a string is a number, in a set it is text.",
+      "type": ["integer", "string"], "pattern": "^-?(0|[1-9][0-9]{0,19})(\\.[0-9]{1,40}(e-?[0-9]{1,3})?|e-?[0-9]{1,3})$"
+    },
     "scope": {
       "type": "object", "maxProperties": 32,
       "propertyNames": {"minLength": 1, "maxLength": 80},
@@ -89,7 +93,7 @@
       "properties": {
         "any": {"const": true},
         "set": {"type": "array", "minItems": 1, "maxItems": 256, "items": {"type": ["string", "integer"]}},
-        "interval": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer"}},
+        "interval": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"$ref": "#/$defs/number"}},
         "points": {"type": "array", "minItems": 1, "maxItems": 4096, "items": {"type": ["string", "integer"]}},
         "version_range": {
           "type": "array", "minItems": 2, "maxItems": 2,
@@ -101,7 +105,7 @@
         "quantity": {
           "type": "object", "additionalProperties": false, "required": ["interval", "unit"],
           "properties": {
-            "interval": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer"}},
+            "interval": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"$ref": "#/$defs/number"}},
             "unit": {"type": "string", "maxLength": 40, "pattern": "^(1|[A-Za-z]{1,12}(\\^?-?[0-9]{1,2})?([./*][A-Za-z]{1,12}(\\^?-?[0-9]{1,2})?){0,7})$"}
           }
         }

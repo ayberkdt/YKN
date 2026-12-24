@@ -89,7 +89,7 @@ from typing import Any, Final
 from ykn.evidence import reliability
 from ykn.evidence.expanded import expand
 from ykn.evidence.records import ranged_dimensions
-from ykn.evidence.scope import contains
+from ykn.evidence.scope import contains, written
 from ykn.evidence.studybase import ASSUMPTIONS as _ASSUMPTIONS
 from ykn.evidence.studybase import BISECTIONS as _BISECTIONS
 from ykn.evidence.studybase import MAX_TRIALS as _MAX_TRIALS
@@ -596,7 +596,7 @@ def fits(study_kind: object, evidence_kind: object, oracle: object) -> str | Non
 
 def _inside(constraint: Mapping[str, Any], side: Sequence[Any]) -> bool:
     """Whether what a record states of one dimension stays in that side of the box."""
-    whole: dict[str, Any] = {"interval": [_number(end, "box") for end in side]}
+    whole: dict[str, Any] = {"interval": [written(_number(end, "box")) for end in side]}
     if "quantity" in constraint:  # the box is in the unit the record states
         whole = {"quantity": {**whole, "unit": constraint["quantity"]["unit"]}}
     return contains({"side": whole}, {"side": constraint}) == "true"

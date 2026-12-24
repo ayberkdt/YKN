@@ -223,7 +223,7 @@ from ykn.evidence.mutation import OPERATORS as MUTATION_OPERATORS
 from ykn.evidence.mutation import mutants as make_mutants
 from ykn.evidence.regions import region_text
 from ykn.evidence.runs import unrecorded_failures
-from ykn.evidence.scope import scenario_text
+from ykn.evidence.scope import scenario_text, value_key
 from ykn.evidence.skeletons import compile_tests
 from ykn.evidence.store import (
     DEFAULT_EVIDENCE_DIR,
@@ -1164,21 +1164,12 @@ def _matches(scenario: Mapping[str, Any], at: Mapping[str, Any]) -> bool:
         constraint = scenario.get(name)
         if not isinstance(constraint, Mapping) or not constraint:
             return False
-        listed = next(iter(constraint.values()))
-        if not isinstance(listed, list) or len(listed) != 1 or not _same(value, listed[0]):
+        ((kind, listed),) = constraint.items()
+        if kind not in ("set", "points") or len(listed) != 1:
+            return False
+        if value_key(value, kind) != value_key(listed[0], kind):
             return False
     return True
-
-
-def _same(value: Any, listed: Any) -> bool:
-    """``8.0`` is the scenario ``8``; ``1`` is neither ``true`` nor the text ``"1"``."""
-    if isinstance(value, bool) or isinstance(listed, bool):
-        return isinstance(value, bool) and isinstance(listed, bool) and value is listed
-    return bool(type(value) is type(listed) or _numbers(value, listed)) and value == listed
-
-
-def _numbers(*values: Any) -> bool:
-    return all(isinstance(v, int | float) and not isinstance(v, bool) for v in values)
 
 
 def _at_pairs(args: argparse.Namespace) -> dict[str, str]:
@@ -1469,6 +1460,12 @@ def _cmd_verification_plan(args: argparse.Namespace) -> _Reply:
                 said = f" ({'; '.join(step['why'][:3])})" if step["why"] else ""
                 lines.append(f"     no verdict yet{said}: run it with --ykn-evidence, where")
                 lines.append("     what it needs is installed")
+        elif step["action"] == "state_target":
+            lines.append("     say for which cases it holds: the scope of the claim")
+            ran = [scenario_text(scope) for scope in step["ran"]]
+            if ran:
+                rest = f"; and {len(ran) - 3} more" if len(ran) > 3 else ""
+                lines.append(f"     the tests so far ran at {'; '.join(ran[:3])}{rest}")
         elif step["action"] == "new_evidence":
             lines.append(f"     {' + '.join(step['kinds'])} ({step['scenarios']} scenario(s))")
             lines.append(f"     over {scenario_text(step['scope'])}")
@@ -1756,7 +1753,7 @@ def _cmd_verification_coverage(args: argparse.Namespace) -> _Reply:
             if decision["status"] not in ("full", "open"):
                 lines.append(f"    {decision['status']}: {name} ({decision['rule']})")
         if not claim["target_declared"]:
-            lines.append("  no target scope declared: every record covers it trivially")
+            lines.append("  the claim does not say for which cases it holds (no target scope)")
         shown = sorted(
             (
                 r

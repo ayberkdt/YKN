@@ -37,10 +37,19 @@ Pure and standard-library only.
 from __future__ import annotations
 
 import itertools
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Final
 
-from ykn.evidence.scope import Scope, constraint_kind, contains, parse_version, validate_scope
+from ykn.evidence.scope import (
+    Scope,
+    constraint_kind,
+    contains,
+    ends,
+    number,
+    parse_version,
+    validate_scope,
+    value_key,
+)
 
 __all__ = [
     "MAX_CELLS",
@@ -71,8 +80,13 @@ _TRUE, _UNKNOWN, _FALSE = 2, 1, 0
 Piece = tuple[Any, ...]
 
 
-def _numbers_in(constraint: Mapping[str, Any] | None) -> list[float]:
-    """Bounds and listed numbers a record states on a numeric dimension."""
+def _numbers_of(constraint: Mapping[str, Any], kind: str) -> list[Any]:
+    """The listed values of a constraint that are numbers, as they are written."""
+    return [v for v in constraint[kind] if not isinstance(value_key(v, kind), str)]
+
+
+def _numbers_in(constraint: Mapping[str, Any] | None) -> list[Any]:
+    """Bounds and listed numbers a record states on a numeric dimension, as they are written."""
     if constraint is None:
         return []
     kind = constraint_kind(constraint)
@@ -80,15 +94,17 @@ def _numbers_in(constraint: Mapping[str, Any] | None) -> list[float]:
         return [constraint["interval"][0], constraint["interval"][1]]
     if kind == "quantity":
         return [constraint["quantity"]["interval"][0], constraint["quantity"]["interval"][1]]
-    if kind in ("points", "set"):
-        return [
-            v for v in constraint[kind] if isinstance(v, int | float) and not isinstance(v, bool)
-        ]
-    return []
+    return _numbers_of(constraint, kind) if kind in ("points", "set") else []
 
 
-def _numeric_pieces(lo: float, hi: float, cuts: list[float]) -> list[Piece]:
-    points = sorted({lo, hi, *(c for c in cuts if lo < c < hi)})
+def _numeric_pieces(bounds: Sequence[Any], cuts: Sequence[Any]) -> list[Piece]:
+    lo, hi = ends(bounds)
+    at: dict[Any, Any] = {lo: bounds[0]}  # each number once, as the first that states it does
+    at.setdefault(hi, bounds[1])
+    for cut in cuts:
+        if lo < (value := number(cut)) < hi:
+            at.setdefault(value, cut)
+    points = [at[value] for value in sorted(at)]
     pieces: list[Piece] = []
     for index, point in enumerate(points):
         pieces.append(("point", point))
@@ -119,14 +135,10 @@ def _pieces(target: Mapping[str, Any], records: Sequence[Mapping[str, Any] | Non
     if kind == "any":
         return [("any",)]
     if kind in ("set", "points"):
-        out: list[Piece] = []
+        once: dict[Any, Any] = {}
         for value in target[kind]:
-            # numbers compare by value (1 == 1.0); a string never equals a number
-            if not any(
-                isinstance(p[1], str) == isinstance(value, str) and p[1] == value for p in out
-            ):
-                out.append(("value", value))
-        return out
+            once.setdefault(value_key(value, kind), value)
+        return [("value", value) for value in once.values()]
     if kind == "version_range":
         low, high = target["version_range"]
         cuts = [
@@ -138,7 +150,6 @@ def _pieces(target: Mapping[str, Any], records: Sequence[Mapping[str, Any] | Non
         ]
         return _version_pieces(low, high, cuts)
     if kind == "quantity":
-        lo, hi = target["quantity"]["interval"]
         unit = target["quantity"]["unit"]
         cuts = [
             n
@@ -148,34 +159,24 @@ def _pieces(target: Mapping[str, Any], records: Sequence[Mapping[str, Any] | Non
             and record["quantity"]["unit"] == unit
             for n in _numbers_in(record)
         ]
-        return _numeric_pieces(lo, hi, cuts)
-    lo, hi = target["interval"]
+        return _numeric_pieces(target["quantity"]["interval"], cuts)
     cuts = [
         n
         for record in records
         if record is not None and constraint_kind(record) in ("interval", "points", "set")
         for n in _numbers_in(record)
     ]
-    return _numeric_pieces(lo, hi, cuts)
-
-
-def _in_range(value: Any, low: Any, high: Any) -> bool:
-    return bool(low <= value and (high is None or value <= high))
+    return _numeric_pieces(target["interval"], cuts)
 
 
 def _numeric_cover(piece: Piece, record: Mapping[str, Any], kind: str) -> int:
     if kind in ("interval", "quantity"):
-        a, b = record["interval"] if kind == "interval" else record["quantity"]["interval"]
-        if piece[0] == "point":
-            return _TRUE if a <= piece[1] <= b else _FALSE
-        return _TRUE if a <= piece[1] and piece[2] <= b else _FALSE
+        a, b = ends(record["interval"] if kind == "interval" else record["quantity"]["interval"])
+        low, high = ends(piece[1:] if piece[0] == "open" else (piece[1], piece[1]))
+        return _TRUE if a <= low and high <= b else _FALSE
     if piece[0] == "open":
         return _FALSE  # tested points never cover an interval
-    values = record[kind]
-    hit = any(
-        isinstance(v, int | float) and not isinstance(v, bool) and v == piece[1] for v in values
-    )
-    return _TRUE if hit else _FALSE
+    return _TRUE if number(piece[1]) in {value_key(v, kind) for v in record[kind]} else _FALSE
 
 
 def _covers(
@@ -454,7 +455,7 @@ def _meets_dimension(target: Mapping[str, Any] | None, record: Mapping[str, Any]
     if tk == "quantity" or rk == "quantity":
         if tk != rk or target["quantity"]["unit"] != record["quantity"]["unit"]:
             return "unknown"
-        (a, b), (c, d) = target["quantity"]["interval"], record["quantity"]["interval"]
+        (a, b), (c, d) = ends(target["quantity"]["interval"]), ends(record["quantity"]["interval"])
         return "true" if a <= d and c <= b else "false"
     if tk == "version_range" or rk == "version_range":
         if tk == rk:
@@ -477,24 +478,30 @@ def _meets_dimension(target: Mapping[str, Any] | None, record: Mapping[str, Any]
         return "true" if hit else "false"
     if tk in numeric and rk in numeric:
         if tk == "interval" and rk == "interval":
-            (a, b), (c, d) = target["interval"], record["interval"]
+            (a, b), (c, d) = ends(target["interval"]), ends(record["interval"])
             return "true" if a <= d and c <= b else "false"
         if tk == "interval" or rk == "interval":
             ranged = target if tk == "interval" else record
             listed = record if tk == "interval" else target
-            lo, hi = ranged["interval"]
-            values = listed[constraint_kind(listed)]
-            hit = any(
-                isinstance(v, int | float) and not isinstance(v, bool) and _in_range(v, lo, hi)
-                for v in values
-            )
-            return "true" if hit else "false"
-        wanted = target[tk]
-        verdicts = {contains({"d": record}, {"d": {tk: [v]}}) for v in wanted}
-        if "true" in verdicts:
+            lo, hi = ends(ranged["interval"])
+            kind = constraint_kind(listed)
+            keys = [value_key(v, kind) for v in listed[kind]]
+            if any(lo <= key <= hi for key in keys if not isinstance(key, str)):
+                return "true"
+            return "unknown" if any(lo <= n <= hi for n in _read(keys)) else "false"
+        here, there = ({value_key(v, k) for v in c[k]} for c, k in ((target, tk), (record, rk)))
+        if here & there:
             return "true"
-        return "unknown" if "unknown" in verdicts else "false"
+        return "unknown" if _read(here) & there or here & _read(there) else "false"
     return "unknown"
+
+
+def _read(keys: Iterable[Any]) -> set[Any]:
+    """The numbers that the texts among ``keys`` write.
+
+    A set holds them as text, so they show no case. A failure must not be missed for that.
+    """
+    return {number(key) for key in keys if isinstance(key, str)} - {None}
 
 
 def meets(target: Scope, scope: Scope) -> str:

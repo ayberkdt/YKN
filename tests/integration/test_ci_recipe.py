@@ -37,7 +37,7 @@ from ykn import scientific_method
     limitations=[],
     required_claims=[
         {"claim_id": "pkg.arith.double#exact", "proposition": "doubles exactly",
-         "requirement": {"kind": "code_test"}},
+         "requirement": {"kind": "code_test"}, "scope": {"x": {"points": [1]}}},
     ],
 )
 def double(x):
@@ -45,7 +45,7 @@ def double(x):
 """
 TEST = """import pytest
 
-@pytest.mark.ykn_claim("pkg.arith.double#exact")
+@pytest.mark.ykn_claim("pkg.arith.double#exact", scope={{"x": {{"points": [1]}}}})
 def test_{name}():
     assert {what}
 """

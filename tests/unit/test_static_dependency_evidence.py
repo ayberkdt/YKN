@@ -39,7 +39,7 @@ from ._helpers import scale
     limitations=[],
     required_claims=[
         {"claim_id": "pkg.arith.double#exact", "proposition": "doubles exactly",
-         "requirement": {"kind": "code_test"}},
+         "requirement": {"kind": "code_test"}, "scope": {"x": {"points": [1]}}},
     ],
 )
 def double(x):
@@ -57,7 +57,7 @@ def double(x):
     limitations=[],
     required_claims=[
         {"claim_id": "pkg.arith.apply#identity", "proposition": "applies f",
-         "requirement": {"kind": "code_test"}},
+         "requirement": {"kind": "code_test"}, "scope": {"x": {"points": [1]}}},
     ],
 )
 def apply(f, x):
@@ -72,12 +72,12 @@ import pytest
 from pkg.arith import apply, double
 
 
-@pytest.mark.ykn_claim("pkg.arith.double#exact")
+@pytest.mark.ykn_claim("pkg.arith.double#exact", scope={"x": {"points": [1]}})
 def test_double():
     assert double(3) == 6
 
 
-@pytest.mark.ykn_claim("pkg.arith.apply#identity")
+@pytest.mark.ykn_claim("pkg.arith.apply#identity", scope={"x": {"points": [1]}})
 def test_apply():
     assert apply(abs, -2) == 2
 """

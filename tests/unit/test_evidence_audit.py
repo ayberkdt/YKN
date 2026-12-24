@@ -30,8 +30,8 @@ from ykn.evidence.attestation import ENV_KEY, ENV_KEY_ID, AttestationKey
 from ykn.evidence.attestation import sign as attest
 from ykn.evidence.audit import POLICY_TABLE, REVIEW_SCHEMA, AuditReport, run_audit, severity
 from ykn.evidence.checkpoints import add_checkpoint
-from ykn.evidence.coverage import claim_coverage, coverage, plan
-from ykn.evidence.records import Evidence, content_id
+from ykn.evidence.coverage import FORM_OF_KIND, claim_coverage, coverage, plan
+from ykn.evidence.records import CASE_KINDS, Evidence, content_id
 from ykn.evidence.runs import ARTIFACT_SCHEMA
 from ykn.evidence.store import EvidenceLog
 from ykn.evidence.subject import subject_revision
@@ -41,6 +41,9 @@ CLEAN = WorkTreeState("clean", (), "0" * 40, None)
 DIRTY = WorkTreeState("dirty", ("untracked: scratch.txt",), "0" * 40, None)
 METHOD = "pkg.arith.double"
 CLAIM = f"{METHOD}#exact"
+#: The one case that the claim of the contract is about, and that a record names by default.
+AT: dict[str, Any] = {"x": {"points": [1]}}
+WHERE = f', "scope": {json.dumps(AT)}'
 
 REFERENCE = {
     "schema_version": "1.0",
@@ -79,7 +82,8 @@ def _module(
     limitations=[],
     revision={revision},
     required_claims=[
-        {{"claim_id": "{CLAIM}", "proposition": "doubles exactly", "requirement": {requirement}}},
+        {{"claim_id": "{CLAIM}", "proposition": "doubles exactly",
+         "requirement": {requirement}{WHERE}}},
     ],
 )
 {citations}
@@ -89,7 +93,11 @@ def double(x):
 
 
 def _project(root: Path, module: str | None = None, *, toml: str = "") -> Path:
+    """A project with one method; one that has claim files says in them where the claim holds."""
     root.mkdir(parents=True, exist_ok=True)
+    source = module or _module()
+    if "claims" in toml:
+        source = source.replace(WHERE, "")
     (root / "pyproject.toml").write_text(
         '[tool.ykn]\nroots = ["src"]\nreferences = ["refs.json"]\n' + toml, encoding="utf-8"
     )
@@ -97,7 +105,7 @@ def _project(root: Path, module: str | None = None, *, toml: str = "") -> Path:
     package = root / "src" / "pkg"
     package.mkdir(parents=True, exist_ok=True)
     (package / "__init__.py").write_text("", encoding="utf-8")
-    (package / "arith.py").write_text(module or _module(), encoding="utf-8")
+    (package / "arith.py").write_text(source, encoding="utf-8")
     return root
 
 
@@ -186,7 +194,7 @@ def _record(
         "kind": "code_test",
         "outcome": "pass",
         "subject_revision": revision if revision is not None else _revision(root),
-        "scope": {},
+        "scope": AT,
         "oracle": {"kind": "none", "revision": None},
         "trust": "ci_attested",
         "producer": "ci",
@@ -248,7 +256,7 @@ def test_a_ci_pass_supports_the_claim_under_both_policies(tmp_path: Path) -> Non
         ]
         body = report.to_dict()
         assert body["summary"]["support"] == {"supported": 1}
-        assert len(body["policy_table"]) == len(POLICY_TABLE) == 20  # SE4024 (ADR-0037)
+        assert len(body["policy_table"]) == len(POLICY_TABLE) == 21  # SE4025 (ADR-0041)
 
 
 @pytest.mark.parametrize("origin", ["contract", "claim_file"])
@@ -260,7 +268,7 @@ def test_a_claim_with_a_compound_requirement_is_audited(tmp_path: Path, origin: 
             {"any_of": [{"kind": "benchmark"}, {"kind": "convergence_study"}]},
         ]
     }
-    toml = 'claims = ["claims/*.json"]\n'
+    toml = 'claims = ["claims/*.json"]\n' if origin == "claim_file" else ""
     root = _project(tmp_path, _module(requirement=json.dumps(requirement)), toml=toml)
     if origin == "claim_file":
         claim = {
@@ -268,7 +276,7 @@ def test_a_claim_with_a_compound_requirement_is_audited(tmp_path: Path, origin: 
             "claim_id": CLAIM,
             "subject": {"kind": "method", "id": METHOD},
             "proposition": "doubles exactly",
-            "scope": {},
+            "scope": AT,
             "requirement": requirement,
         }
         (root / "claims").mkdir()
@@ -361,14 +369,9 @@ def test_row_review_pending_is_accepted_in_development_and_fails_release(tmp_pat
 
 
 def test_review_pending_outside_the_claim_set_is_accepted(tmp_path: Path) -> None:
-    claim_line = (
-        f'        {{"claim_id": "{CLAIM}", "proposition": "doubles exactly", '
-        '"requirement": {"kind": "code_test"}},\n'
-    )
     module = _module(citations='@source("REF-A", where="eq. 1")')
-    assert claim_line in module
-    module = module.replace(claim_line, "")
-    root = _project(tmp_path, module)
+    start, end = module.index("required_claims=["), module.index("    ],\n)\n")
+    root = _project(tmp_path, module[:start] + "required_claims=[\n" + module[end:])
     assert _codes(_audit(root, "release")) == {}
 
 
@@ -435,7 +438,7 @@ def test_row_self_declared_counts_in_development_but_not_release(tmp_path: Path)
         "kind": "code_test",
         "outcome": "pass",
         "subject_revision": _revision(root),
-        "scope": {},
+        "scope": AT,
         "oracle": {"kind": "none", "revision": None},
         "artifact_uri": uri,
         "artifact_digest": digest,
@@ -546,7 +549,7 @@ def test_a_run_artifact_must_name_its_test_file(tmp_path: Path) -> None:
         "kind": "code_test",
         "outcome": "pass",
         "subject_revision": _revision(root),
-        "scope": {},
+        "scope": AT,
         "oracle": {"kind": "none", "revision": None},
         "executed_at": "2026-12-11T10:00:00Z",
     }
@@ -816,7 +819,7 @@ def test_state_oracle_revision_mismatch(tmp_path: Path) -> None:
         "claim_id": CLAIM,
         "subject": {"kind": "method", "id": METHOD},
         "proposition": "agrees with the derivation in notes v2",
-        "scope": {},
+        "scope": AT,
         "requirement": {"kind": "code_test"},
         "oracle": {"kind": "hand_derivation", "revision": "notes-v2"},
     }
@@ -944,7 +947,8 @@ def test_a_claim_file_cannot_change_the_contract_requirement(tmp_path: Path) -> 
     (root / "claims.json").write_text(json.dumps(claim), encoding="utf-8")
     _record(root)
     report = _audit(root, "development")
-    assert _codes(report) == {"SE1001": "error"}
+    # the refused file does not say where the claim holds either (ADR-0041)
+    assert _codes(report) == {"SE1001": "error", "SE4025": "warning"}
     assert report.claims[0]["requirement"] == {"kind": "code_test"}
 
 
@@ -1008,7 +1012,7 @@ def test_formal_mapping_pins_proposition_and_proof(tmp_path: Path) -> None:
         claim_id=CLAIM,
         subject=dict(kind="method", id=METHOD),
         proposition="doubles exactly",
-        scope={},
+        scope=AT,
         requirement={"kind": "formal_proof"},
     )
     review = dict(
@@ -1109,13 +1113,95 @@ def test_a_failure_in_the_target_is_never_hidden_by_a_covering_pass(
 
 
 def test_a_located_failure_refutes_a_contract_claim_that_states_no_scope(tmp_path: Path) -> None:
-    # required_claims carry no scope: the claim is made everywhere, so n = 5 is in it
-    root = _project(tmp_path)
+    # nothing says where the claim is not meant to hold, so n = 5 is in it
+    root = _project(tmp_path, _silent(_module()))
     _record(root)
     _record(root, outcome="fail", scope={"n": {"points": [5]}}, tag="bad")
     report = _audit(root, "release")
-    assert _support(report) == "review_required"
-    assert _codes(report)["SE4010"] == "error"
+    assert _support(report) == "contradicted"
+    assert _codes(report) == {"SE4004": "error"}
+
+
+# --- a claim that does not say where it holds (ADR-0041) ---------------------------------------
+
+
+def _silent(module: str) -> str:
+    """The module with the contract that does not say for which cases its claim holds."""
+    assert WHERE in module
+    return module.replace(WHERE, "")
+
+
+@pytest.mark.parametrize("scope", [{}, AT], ids=["the test is silent too", "the test names a case"])
+@pytest.mark.parametrize(("policy", "level"), [("development", "warning"), ("release", "error")])
+def test_no_test_shows_a_claim_that_does_not_say_where_it_holds(
+    tmp_path: Path, scope: dict[str, Any], policy: str, level: str
+) -> None:
+    """The one that said least was believed most: silent test, silent claim, ``supported``."""
+    root = _project(tmp_path, _silent(_module()))
+    _record(root, scope=scope)
+    report = _audit(root, policy)
+    assert _support(report) == "unsupported"
+    assert _codes(report) == {"SE4025": level}
+    (said,) = [d.message for d in report.diagnostics]
+    assert said == (
+        "the claim does not say for which cases it holds, so no test can show it: "
+        'state its scope, such as {"x": {"points": [1, 2]}}'
+    )
+    assert report.claims[0]["evidence"][0]["applicability"] == "unknown"
+    # the same record, once the claim says it
+    _project(root)
+    _record(root)
+    assert _support(_audit(root, policy)) == "supported"
+
+
+@pytest.mark.parametrize("kind", sorted(CASE_KINDS))
+def test_every_kind_that_is_about_cases_needs_them(tmp_path: Path, kind: str) -> None:
+    root = _project(tmp_path, _silent(_module(requirement=json.dumps({"kind": kind}))))
+    oracle = {"kind": "exact_solution", "revision": "1", "shared_dependencies": []}
+    _record(root, kind=kind, scope={}, oracle=oracle)
+    report = _audit(root, "development")
+    assert (_support(report), _codes(report)["SE4025"]) == ("unsupported", "warning")
+
+
+def test_a_review_and_a_proof_are_about_the_statement(tmp_path: Path) -> None:
+    """Every kind is one or the other: about the cases it names, or about the claim as such."""
+    assert {k for k, form in FORM_OF_KIND.items() if form != "proof"} == CASE_KINDS
+    requirement = '{"any_of": [{"kind": "code_test"}, {"kind": "source_text_review"}]}'
+    root = _project(tmp_path, _silent(_module(requirement=requirement)))
+    _record(root, kind="code_test", scope={})
+    assert _codes(_audit(root, "development")) == {"SE4005": "warning", "SE4025": "warning"}
+    _record(root, kind="source_text_review", scope={}, trust="self_declared", producer="me")
+    report = _audit(root, "development")
+    assert (_support(report), report.diagnostics) == ("supported", [])
+
+
+def test_a_claim_without_a_record_says_both(tmp_path: Path) -> None:
+    root = _project(tmp_path, _silent(_module()))
+    assert _codes(_audit(root, "development")) == {"SE4005": "warning", "SE4025": "warning"}
+
+
+def test_the_claim_file_and_the_contract_agree_on_where(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    (root / "pyproject.toml").write_text(
+        '[tool.ykn]\nroots = ["src"]\nreferences = ["refs.json"]\nclaims = ["claims/*.json"]\n',
+        encoding="utf-8",
+    )
+    _record(root)
+    for scope, codes in (({}, {}), (AT, {}), ({"x": {"points": [1, 2]}}, {"SE1001": "error"})):
+        (root / "claims").mkdir(exist_ok=True)
+        claim = {
+            "schema_version": "1.0",
+            "claim_id": CLAIM,
+            "subject": {"kind": "method", "id": METHOD},
+            "proposition": "doubles exactly",
+            "scope": scope,
+            "requirement": {"kind": "code_test"},
+        }
+        (root / "claims" / "c.json").write_text(json.dumps(claim), encoding="utf-8")
+        report = _audit(root, "development")
+        assert (_codes(report), _support(report)) == (codes, "supported"), scope
+        assert report.claims[0]["scope"] == AT
+    assert "states another scope than the method contract" in report.diagnostics[0].message
 
 
 def test_a_failure_of_older_code_still_does_not_count(tmp_path: Path) -> None:
@@ -1184,7 +1270,7 @@ def test_what_release_supports_development_supports(tmp_path: Path) -> None:
                 kind=rng.choice(["code_test", "code_test", "convergence_study", "benchmark"]),
                 outcome=rng.choice(["pass", "pass", "pass", "fail", "inconclusive"]),
                 trust=rng.choice(["ci_attested", "ci_attested", "self_declared"]),
-                scope=rng.choice([{}, {"n": {"points": [3]}}]),
+                scope=rng.choice([AT, AT, {}, {"x": {"points": [3]}}]),
                 tag=str(number),
             )
         development, release = (_support(_audit(root, p)) for p in ("development", "release"))

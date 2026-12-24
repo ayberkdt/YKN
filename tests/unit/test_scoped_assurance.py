@@ -195,7 +195,7 @@ def test_order_and_repetition_do_not_change_the_profile_or_its_digest() -> None:
     for shuffled in itertools.permutations(records):
         assert scoped_assurance(_claim(*shuffled)) == first
     assert scoped_assurance(_claim(*records, *records))["digest"] == first["digest"]
-    assert first["policy"] == "scoped-assurance/2"
+    assert first["policy"] == "scoped-assurance/3"
 
 
 def test_every_decision_uses_a_registered_rule_and_status() -> None:

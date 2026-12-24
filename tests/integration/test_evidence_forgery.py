@@ -63,7 +63,7 @@ MODULE = """from ykn import scientific_method, source
     revision=1,
     required_claims=[
         {"claim_id": "pkg.arith.double#exact", "proposition": "doubles exactly",
-         "requirement": {"kind": "KIND"}},
+         "requirement": {"kind": "KIND"}, "scope": {"x": {"points": [1]}}},
     ],
 )
 @source("REF-A", where="eq. 1", review="equation_read")
@@ -137,7 +137,7 @@ def _fields(revision: str, **changes: Any) -> dict[str, Any]:
         "kind": "code_test",
         "outcome": "pass",
         "subject_revision": revision,
-        "scope": {},
+        "scope": {"x": {"points": [1]}},
         "oracle": {"kind": "none", "revision": None},
         "trust": "ci_attested",
         "producer": "ci",

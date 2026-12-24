@@ -222,6 +222,13 @@ impl<'a> Graph<'a> {
                     // Nothing says what its oracle shares with the tested code, so
                     // the record does not show its independence (ADR-0023).
                     "undeclared_dependencies"
+                } else if scope::names_no_case(
+                    &ev.meta["kind"],
+                    &ev.meta["scope"],
+                    &row.meta["scope"],
+                ) {
+                    // Nobody said for which cases, neither claim nor record (ADR-0041).
+                    "scope_unknown"
                 } else {
                     // The reference applicability. A missing claim revision was
                     // already `stale` above (stricter than Python's `unknown`).
@@ -261,7 +268,7 @@ impl<'a> Graph<'a> {
             details["policy"] = json!(policy);
             details["policy_digest"] = json!(digest(
                 format!(
-                    "ykn-local/4:{policy}:{}",
+                    "ykn-local/5:{policy}:{}",
                     include_str!("recurrence.json").replace("\r\n", "\n")
                 )
                 .as_bytes()
@@ -790,6 +797,74 @@ mod tests {
         let g = Graph::new(&rows, &current, &corrupt);
         let r = g.explain("c", "release", &trusted)?;
         assert_eq!(status(&r, "p@1"), "applicable");
+        Ok(())
+    }
+
+    // ADR-0041: a claim that does not say for which cases it holds is not shown by a
+    // test that does not say it either. A review is about the statement itself.
+    #[test]
+    fn a_test_does_not_show_a_claim_that_names_no_case() -> Result<()> {
+        let (mut rows, current) = trust_graph();
+        rows.remove("q@1");
+        let one = json!({"n":{"points":[2]}});
+        let corrupt = Pins::new();
+        for (kind, target, ran, state, support) in [
+            (
+                "code_test",
+                json!({}),
+                json!({}),
+                "scope_unknown",
+                "unsupported",
+            ),
+            (
+                "benchmark",
+                json!({}),
+                json!({}),
+                "scope_unknown",
+                "unsupported",
+            ),
+            (
+                "code_test",
+                json!({}),
+                one.clone(),
+                "scope_unknown",
+                "unsupported",
+            ),
+            (
+                "code_test",
+                one.clone(),
+                json!({}),
+                "scope_unknown",
+                "unsupported",
+            ),
+            ("code_test", one.clone(), one, "applicable", "supported"),
+            (
+                "source_text_review",
+                json!({}),
+                json!({}),
+                "applicable",
+                "supported",
+            ),
+        ] {
+            let c = rows.get_mut("c@1").expect("c");
+            c.meta["scope"] = target;
+            c.meta["requirement"] = json!({"kind":kind});
+            let p = rows.get_mut("p@1").expect("p");
+            p.meta["scope"] = ran;
+            p.meta["kind"] = json!(kind);
+            let g = Graph::new(&rows, &current, &corrupt);
+            let r = g.explain("c", "development", &Pins::new())?;
+            assert_eq!(status(&r, "p@1"), state, "{kind}");
+            assert_eq!(r["decision"]["status"], support, "{kind}");
+        }
+        // a failure refutes a claim that sets itself no limit, wherever it lies
+        rows.get_mut("c@1").expect("c").meta["requirement"] = json!({"kind":"code_test"});
+        let p = rows.get_mut("p@1").expect("p");
+        p.meta["kind"] = json!("code_test");
+        p.meta["outcome"] = json!("fail");
+        let g = Graph::new(&rows, &current, &corrupt);
+        let r = g.explain("c", "development", &Pins::new())?;
+        assert_eq!(r["decision"]["status"], "contradicted");
         Ok(())
     }
 

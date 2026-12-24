@@ -89,9 +89,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Final
 
 from ykn.evidence.composition import all_hold, stated_level
-from ykn.evidence.records import TESTED_KINDS
+from ykn.evidence.records import CASE_KINDS, TESTED_KINDS, names_no_case
 from ykn.evidence.regions import meets, parts, refutes, union_coverage
-from ykn.evidence.scope import contains, range_of
+from ykn.evidence.scope import contains, number, range_of, written
 from ykn.evidence.support import met_over, obligations
 
 __all__ = [
@@ -172,6 +172,8 @@ def _box(record: Mapping[str, Any]) -> Mapping[str, Any]:
 
 
 def _contained(record: Mapping[str, Any], scenario: Mapping[str, Any]) -> str:
+    if names_no_case(record.get("kind"), record.get("scope"), scenario):
+        return "unknown"  # nobody said for which cases (ADR-0041)
     try:
         verdict = contains(record.get("scope") or {}, scenario)
     except ValueError:
@@ -482,7 +484,7 @@ def assurance_profile(claim: Mapping[str, Any]) -> dict[str, str]:
 
 
 #: Revision of the scoped decision rules (ADR-0021); part of every scoped profile and digest.
-SCOPED_POLICY: Final = "scoped-assurance/2"
+SCOPED_POLICY: Final = "scoped-assurance/3"
 #: Statuses of a scoped decision, from the most to the least severe.
 SCOPED_STATUSES: Final = ("failing", "disputed", "unknown", "partial", "open", "full")
 #: The local registry of scoped decision rules (``SA0xx`` decide, ``SA1xx`` annotate).
@@ -668,14 +670,13 @@ def _scoped_dimension(
             union = {"decision": "unknown", "covered": 0, "unknown": 1, "limit": str(exc)}
         if union.get("limit"):
             notes.append({"rule": "SA104", "evidence": _ids(basis), "detail": union["limit"]})
-    instance_only = dimension == "formal_assurance" and not target and rigor == "checked"
-    if instance_only and all(_rechecked(e) for e in basis):
+    if basis and not target and all(e.get("kind") in CASE_KINDS for e in basis):
         union = {"decision": "unknown", "covered": 1, "unknown": 0}
         notes.append(
             {
                 "rule": "SA106",
                 "evidence": _ids(basis),
-                "detail": "certificates of single instances; the claim states no target scope",
+                "detail": "records of single cases; the claim does not say for which it holds",
             }
         )
     if relevant:
@@ -713,7 +714,7 @@ def _scoped_dimension(
     elif status == "unknown":
         step = "state every dimension of the target, in its unit, in the records' scopes"
     elif status == "partial" and not (uncovered or unknown):  # SA106
-        step = "state the claim's target scope: certificates can then cover its cases"
+        step = "state the claim's target scope: records can then cover its cases"
     elif status == "partial":
         step = "new evidence over the uncovered region(s): " + "; ".join(
             _region_text(r) for r in (uncovered or unknown)[:3]
@@ -944,6 +945,16 @@ def _skipped(claim: Mapping[str, Any], scenario: Mapping[str, Any]) -> list[dict
     ]
 
 
+def _cases_run(records: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The scopes that passing records name, each once and joined where one can hold them."""
+    out: list[dict[str, Any]] = []
+    for record in records:
+        scope = dict(record.get("scope") or {})
+        if record.get("outcome") == "pass" and scope and scope not in out:
+            out.append(scope)
+    return _merge(out)
+
+
 def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
     """The coverage of one audit claim row (``evidence audit``'s ``claims`` entry)."""
     target = claim.get("scope") or {}
@@ -1035,6 +1046,9 @@ def claim_coverage(claim: Mapping[str, Any]) -> dict[str, Any]:
         "joined": claim.get("joined"),
         "region_free": region_free,
         "considered": len(regional),
+        # the cases that the passing records name, each once: what a claim that does not say
+        # where it holds could say
+        "ran": _cases_run(regional),
         # with what probability the records that rest on statistics hold (ADR-0038)
         "levels": {
             str(e.get("evidence_id")): level
@@ -1084,6 +1098,20 @@ _GAP_OF_STATUS: Final = {
 }
 
 
+def _silent(claim: Mapping[str, Any]) -> bool:
+    """Whether a coverage row is open because its claim does not say for which cases it holds.
+
+    A proof, a derivation or a review supports such a claim, and then nothing is missing
+    (ADR-0041).
+    """
+    return not claim["target_declared"] and any(
+        kind in CASE_KINDS
+        for row in claim["scenarios"]
+        for kinds in row["missing"]
+        for kind in kinds
+    )
+
+
 def gaps(report: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The evidence gaps of a :func:`coverage` report, one row per scenario or claim.
 
@@ -1098,12 +1126,12 @@ def gaps(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         if "error" in claim:
             out.append({"claim_id": cid, "gap": "target_too_large", "detail": claim["error"]})
             continue
-        if not claim["target_declared"]:
+        if silent := _silent(claim):
             out.append(
                 {
                     "claim_id": cid,
                     "gap": "no_target_scope",
-                    "detail": "the claim declares no scope; every record covers it trivially",
+                    "detail": "the claim does not say for which cases it holds; no test shows it",
                 }
             )
         if not claim["considered"]:
@@ -1116,7 +1144,7 @@ def gaps(report: Mapping[str, Any]) -> list[dict[str, Any]]:
             )
         for row in claim["scenarios"]:
             kind = _GAP_OF_STATUS.get(row["status"])
-            if kind is None:
+            if kind is None or (silent and row["status"] != "failed"):
                 continue
             out.append(
                 {
@@ -1242,6 +1270,7 @@ def _merge_along(name: str, scopes: list[dict[str, Any]]) -> list[dict[str, Any]
 #: Plan steps in the order they are listed: cheap and decisive first.
 PLAN_ACTIONS: Final = (
     "investigate_failure",
+    "state_target",
     "refresh_stale",
     "mend_record",
     "run_skipped",
@@ -1258,6 +1287,9 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
 
     ``investigate_failure``
         a counted record failed at these scenarios: look at it before anything else.
+    ``state_target``
+        the claim does not say for which cases it holds, so no test can show it (ADR-0041): say
+        it first. ``ran`` lists the cases of the records that passed so far.
     ``refresh_stale``
         a record of a missing kind exists and would apply here, but was made
         against another revision of the code or its test changed: re-run it
@@ -1309,7 +1341,9 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
                 }
             )
         unknown = [r for r in rows if r["status"] == "unknown"]
-        if unknown:
+        if silent := _silent(claim):
+            steps.append({"claim_id": cid, "action": "state_target", "ran": claim["ran"]})
+        elif unknown:
             steps.append(
                 {
                     "claim_id": cid,
@@ -1324,10 +1358,14 @@ def plan(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         mend: dict[tuple[str, ...], dict[str, list[dict[str, Any]]]] = {}
         idle_tests: dict[tuple[str, ...], list[dict[str, Any]]] = {}
         for r in rows:
-            if r["status"] in ("failed", "unknown") or not r["missing"]:
+            if r["status"] == "failed" or not r["missing"]:
+                continue
+            if r["status"] == "unknown" and not silent:
                 continue
             first = []
             for kind in r["missing"][0]:
+                if silent and kind in CASE_KINDS:
+                    continue  # which cases to run is not known before the claim says it
                 stale = [i.partition(":")[2] for i in r["stale"] if i.startswith(f"{kind}:")]
                 broken = [e for e in r["uncounted"] if e["kind"] == kind]
                 idle = [e for e in r["skipped"] if e["kind"] == kind]
@@ -1497,7 +1535,8 @@ def read_at(target: Mapping[str, Any], raw: Mapping[str, str]) -> dict[str, Any]
     A value is read as JSON (``8`` is a number) unless the target's dimension is a set of
     strings, where it is text: ``1`` must match a set ``["1"]``. There a JSON string is read
     too, so ``numpy`` and ``"numpy"`` name the same value (``verification explain`` and
-    ``assertable`` read ``--at`` alike through this function).
+    ``assertable`` read ``--at`` alike through this function). ``0.1`` is read as records write
+    it, ``"0.1"`` (ADR-0042).
     """
     typed: dict[str, Any] = {}
     for name, text in raw.items():
@@ -1508,7 +1547,10 @@ def read_at(target: Mapping[str, Any], raw: Mapping[str, str]) -> dict[str, Any]
             value = json.loads(text)
         except ValueError:
             value = text
-        typed[name] = value if not texts or isinstance(value, str) else text
+        if texts:
+            typed[name] = value if isinstance(value, str) else text
+        else:  # in a set a decimal string is text
+            typed[name] = written(value) if isinstance(value, float) or values is None else value
     return typed
 
 
@@ -1518,11 +1560,7 @@ def _point(target: Mapping[str, Any], name: str, value: Any) -> dict[str, Any] |
     kind = next(iter(constraint)) if isinstance(constraint, Mapping) and constraint else None
     if kind == "set":
         return {"set": [value]}
-    if (
-        kind in ("points", "interval")
-        and isinstance(value, int | float)
-        and not isinstance(value, bool)
-    ):
+    if kind in ("points", "interval") and number(value) is not None:
         return {"points": [value]}
     return None  # any, version_range, quantity or a value of the wrong type: not decided here
 
@@ -1602,7 +1640,8 @@ def assertion(
     - ``outside_target``: ``at`` lies outside the claim's target scope, which says nothing
       there (an extrapolation, not a gap);
     - ``not_established``: anything else (uncovered, unknown, stale, a requirement not met,
-      a dimension the target does not mention).
+      a dimension the target does not mention, a claim that does not say for which cases it
+      holds and that no proof or review supports, ADR-0041).
 
     ``require`` names assurance dimensions (:data:`ASSURANCE_DIMENSIONS`) whose scoped
     decision (:func:`scoped_assurance`) must be ``full`` and current at ``at``; any other
@@ -1631,6 +1670,7 @@ def assertion(
         else:
             request[name] = wanted
     where = ", ".join(f"{n}={at[n]}" for n in sorted(at)) or "its whole target"
+    there = f" at {where}" if at or target else ""
     inside: list[Mapping[str, Any]] = []
     maybe = bool(reasons)
     for item in row.get("scenarios", []):
@@ -1678,7 +1718,9 @@ def assertion(
     ):
         verdict = "not_established"
         open_ = [s for s in inside if s["status"] != "covered" or not s.get("requirement_met")]
-        if open_:
+        if not target:
+            reasons.insert(0, "the claim does not say for which cases it holds")
+        elif open_:
             counts = {k: sum(1 for s in open_ if s["status"] == k) for k in STATUSES}
             reasons.append(
                 "not covered: "
@@ -1721,13 +1763,13 @@ def assertion(
     may_assert = verdict in ("established", "established_here")
     level = statistical_level(row, inside) if may_assert else None
     say = {
-        "established": f"{claim_id} is supported at {where} ({', '.join(forms)}).",
+        "established": f"{claim_id} is supported{there or ' as stated'} ({', '.join(forms)}).",
         "established_here": (
             f"{claim_id} holds at {where} by {', '.join(forms)}; "
             f"it is not established for its whole target ({support})."
         ),
-        "not_established": f"{claim_id} is not established at {where} ({'; '.join(reasons)}).",
-        "contradicted": f"Contradicted: {claim_id} has failing evidence at {where}.",
+        "not_established": f"{claim_id} is not established{there} ({'; '.join(reasons)}).",
+        "contradicted": f"Contradicted: {claim_id} has failing evidence{there}.",
         "outside_target": (
             f"{claim_id} says nothing about {where}: it lies outside the claim's target scope."
         ),

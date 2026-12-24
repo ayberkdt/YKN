@@ -27,6 +27,7 @@ from ykn.contracts import (
     schema_problems,
     validate_method,
 )
+from ykn.contracts.spec import schema_version_for
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = loads_strict((ROOT / "schemas/examples/method.example.json").read_text(encoding="utf-8"))
@@ -88,6 +89,17 @@ def _nested(depth: int) -> dict[str, Any]:
     for _ in range(depth):
         node = {"all_of": [node]}
     return node
+
+
+def _scoped(scope: object, version: str = "1.3") -> Mutation:
+    """A contract whose first claim says for which cases it holds (ADR-0041)."""
+
+    def apply(doc: dict[str, Any]) -> object:
+        doc["schema_version"] = version
+        doc["required_claims"][0]["scope"] = scope
+        return doc
+
+    return apply
 
 
 # (name, mutation); each example is judged by both validators.
@@ -188,6 +200,33 @@ CASES: list[tuple[str, Mutation]] = [
         _set("required_claims.0.requirement", {"any_of": [{"kind": "formal_proof"}] * 17}),
     ),
     ("requirement nested 32", _set("required_claims.0.requirement", _nested(31))),
+    ("claim with a scope", _scoped({"x": {"points": [1, 2]}})),
+    ("claim with a scope in 1.2", _scoped({"x": {"points": [1, 2]}}, "1.2")),
+    ("claim with a scope in 1.0", _scoped({"x": {"points": [1, 2]}}, "1.0")),
+    ("claim with an empty scope", _scoped({})),
+    ("claim with a decimal", _scoped({"x": {"points": ["0.5", 0.25]}})),
+    ("claim with a decimal range", _scoped({"x": {"interval": ["0.5", 1.5]}})),
+    ("claim with a unit", _scoped({"x": {"quantity": {"interval": [0.5, 2], "unit": "m"}}})),
+    ("claim with a bad unit", _scoped({"x": {"quantity": {"interval": [0, 2], "unit": "m s"}}})),
+    ("claim with a range of text", _scoped({"x": {"interval": ["low", "high"]}})),
+    ("claim with a scope in a list", _scoped([{"x": {"points": [1]}}])),
+    ("claim with two kinds", _scoped({"x": {"points": [1], "set": [1]}})),
+    ("claim with no kind", _scoped({"x": {}})),
+    ("claim with an unknown kind", _scoped({"x": {"values": [1]}})),
+    ("claim with nothing listed", _scoped({"x": {"points": []}})),
+    ("claim with a truth value", _scoped({"x": {"points": [True]}})),
+    ("claim with versions", _scoped({"x": {"version_range": ["1.2", None]}})),
+    ("claim with bad versions", _scoped({"x": {"version_range": ["1.2rc1", None]}})),
+    ("claim with any", _scoped({"x": {"any": True}})),
+    ("claim with a name of 80", _scoped({"x" * 80: {"any": True}})),
+    ("claim with a name of 81", _scoped({"x" * 81: {"any": True}})),
+    ("claim with no name", _scoped({"": {"any": True}})),
+    ("claim with 32 dimensions", _scoped({f"d{i}": {"any": True} for i in range(32)})),
+    ("claim with 33 dimensions", _scoped({f"d{i}": {"any": True} for i in range(33)})),
+    ("claim with a set of 256", _scoped({"x": {"set": list(range(256))}})),
+    ("claim with a set of 257", _scoped({"x": {"set": list(range(257))}})),
+    ("claim with 4096 points", _scoped({"x": {"points": list(range(4096))}})),
+    ("claim with 4097 points", _scoped({"x": {"points": list(range(4097))}})),
     ("lifecycle stable", _set("lifecycle", "stable")),
     ("lifecycle bad", _set("lifecycle", "retired")),
 ]
@@ -302,6 +341,25 @@ def test_round_trip_and_accessors() -> None:
     assert spec.condition("C.missing") is None
     assert [c.executable for c in spec.conditions] == [True, True, False]
     assert set(EXAMPLE) <= set(METHOD_FIELDS)
+
+
+def test_a_contract_keeps_where_its_claims_hold() -> None:
+    """Numbers come back the way a record writes them, and the version says that they are there."""
+    document = _scoped({"e": {"points": [0.5, 1.0, "0.250"]}, "n": {"set": [1, 0.1]}})(
+        copy.deepcopy(EXAMPLE)
+    )
+    first, second = MethodSpec.from_dict(document).required_claims[:2]
+    assert first.to_dict()["scope"] == {
+        "e": {"points": ["0.5", 1, "0.25"]},
+        "n": {"points": [1, "0.1"]},
+    }
+    assert (second.scope, "scope" in second.to_dict()) == (None, False)
+    again = MethodSpec.from_dict(document).to_dict()
+    assert MethodSpec.from_dict(again).to_dict() == again
+    assert schema_version_for([], document["required_claims"]) == "1.3"
+    old = {**document, "schema_version": "1.2"}
+    (problem,) = schema_problems(old)
+    assert str(problem) == "$.schema_version: claims that state a scope need '1.3' (ADR-0041)"
 
 
 def test_extensions_are_kept_but_frozen() -> None:

@@ -14,8 +14,10 @@ Atıf, bir işlevin hangi kaynağa dayandığını söyler; ne hesapladığını
 | `conditions` | Koşul kimliği, türü, açıklaması, denetleyicisi |
 | `capabilities` | Belirlenimci, toplu, türevlenebilir, kesinlik derecesi gibi bildirilen özellikler |
 | `limitations` | Desteklenmeyen dağılımlar, tanım kümeleri, tekillikler |
-| `required_claims` | İddia, önermesi ve kanıt gereksinimi |
+| `required_claims` | İddia, önermesi, hangi durumlar için kurulduğu (`scope`) ve kanıt gereksinimi |
 | `lifecycle` | `experimental`, `stable`, `deprecated` |
+
+`scope` şemada isteğe bağlıdır, ama yazılmadığında hiçbir test iddiayı destekleyemez ([ADR-0041](../decisions/ADR-0041-claims-name-their-cases.md)). Sözleşme dekoratörle ya da kodun yanındaki bir `*.method.json` dosyasıyla yazılır. Yan dosyada `implementations` girdisinin arka ucu ve kaynak özeti yazılmayabilir; ikisi taranan koddan alınır.
 
 Biçim: [method.schema.json](../schemas/method.schema.json); doğrulanmış örnek: [method.example.json](../schemas/examples/method.example.json). Kuramsal karmaşıklık `capabilities` içinde adlandırılmış girdi boyutlarıyla yazılır; ölçülmüş başarım ayrı bir `benchmark` kanıtıdır.
 

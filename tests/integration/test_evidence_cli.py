@@ -33,7 +33,7 @@ MODULE = """from ykn import scientific_method
     limitations=[],
     required_claims=[
         {"claim_id": "pkg.arith.double#exact", "proposition": "doubles exactly",
-         "requirement": {"kind": "code_test"}},
+         "requirement": {"kind": "code_test"}, "scope": {"x": {"points": [1]}}},
     ],
 )
 def double(x):
@@ -64,7 +64,7 @@ def _record(root: Path, outcome: str = "pass") -> Evidence:
         kind="code_test",
         outcome=outcome,
         subject_revision=subject_revision(built.catalog["methods"][0]),
-        scope={},
+        scope={"x": {"points": [1]}},
         oracle={"kind": "none", "revision": None},
         artifact_uri=uri,
         artifact_digest=digest,
@@ -246,7 +246,7 @@ def test_a_failing_run_without_a_record_can_be_recorded_and_withdrawn(
         "nodeid": "tests/test_a.py::test_double",
         "claim_id": good.claim_id,
         "kind": "code_test",
-        "scope": {},
+        "scope": {"x": {"points": [1]}},
         "oracle": {"kind": "none", "revision": None},
         "phases": {"setup": {"outcome": "passed"}, "call": {"outcome": "failed"}},
         "outcome": "fail",

@@ -40,7 +40,7 @@ from ykn import scientific_method
     limitations=[],
     required_claims=[
         {"claim_id": "pkg.quad.midpoint#order", "proposition": "second order",
-         "requirement": {"kind": "code_test"}},
+         "requirement": {"kind": "code_test"}, "scope": {"integrand": {"set": ["exp"]}}},
     ],
 )
 def midpoint(f, a, b, n):
@@ -63,6 +63,7 @@ from ykn.evidence.pytest_plugin import (
 )
 
 CLAIM = "pkg.quad.midpoint#order"
+AT = {"integrand": {"set": ["exp"]}}
 EXACT = {"kind": "exact_solution", "revision": "integral of exp on [0, 1] is e - 1"}
 MEASURED = {"kind": "experimental", "revision": "bench run 2026-12-18"}
 
@@ -73,34 +74,34 @@ def error(n):
 
 TESTS = {
     "point": """
-@pytest.mark.ykn_claim(CLAIM, oracle=EXACT)
+@pytest.mark.ykn_claim(CLAIM, scope=AT, oracle=EXACT)
 def test_point():
     assert error(64) < 1e-4
 """,
     "order": """
-@pytest.mark.ykn_claim(CLAIM, kind="convergence_study", oracle=EXACT)
+@pytest.mark.ykn_claim(CLAIM, scope=AT, kind="convergence_study", oracle=EXACT)
 def test_order():
     observe_order([(1 / n, error(n)) for n in (8, 16, 32, 64)], formal_order=2, tolerance=0.1)
 """,
     "wrong_order": """
-@pytest.mark.ykn_claim(CLAIM, kind="convergence_study", oracle=EXACT)
+@pytest.mark.ykn_claim(CLAIM, scope=AT, kind="convergence_study", oracle=EXACT)
 def test_wrong_order():
     # claims fourth order; the midpoint rule is second order, and the test asserts nothing
     observe_order([(1 / n, error(n)) for n in (8, 16, 32, 64)], formal_order=4, tolerance=0.1)
 """,
     "bare": """
-@pytest.mark.ykn_claim(CLAIM, kind="convergence_study", oracle=EXACT)
+@pytest.mark.ykn_claim(CLAIM, scope=AT, kind="convergence_study", oracle=EXACT)
 def test_bare():
     assert error(64) < error(32)
 """,
     "grids": """
-@pytest.mark.ykn_claim(CLAIM, kind="convergence_study")
+@pytest.mark.ykn_claim(CLAIM, scope=AT, kind="convergence_study")
 def test_grids():
     values = [(1 / n, midpoint(math.exp, 0.0, 1.0, n)) for n in (16, 32, 64)]
     observe_grids(values, formal_order=2, tolerance=0.1, error_bound=1e-4)
 """,
     "numpy_order": """
-@pytest.mark.ykn_claim(CLAIM, kind="convergence_study", oracle=EXACT)
+@pytest.mark.ykn_claim(CLAIM, scope=AT, kind="convergence_study", oracle=EXACT)
 def test_numpy_order():
     np = pytest.importorskip("numpy")
     levels = [(np.float64(1 / n), np.float64(error(n))) for n in (8, 16, 32, 64)]
@@ -108,14 +109,14 @@ def test_numpy_order():
 """,
     "fake_validation": """
 @pytest.mark.ykn_claim(
-    CLAIM, kind="experimental_validation",
+    CLAIM, scope=AT, kind="experimental_validation",
     oracle={"kind": "manufactured_universe", "revision": "synthetic"},
 )
 def test_fake_validation():
     assert True
 """,
     "goal": """
-@pytest.mark.ykn_claim(CLAIM, kind="convergence_study")
+@pytest.mark.ykn_claim(CLAIM, scope=AT, kind="convergence_study")
 def test_goal():
     # the midpoint rule misses h^2/24 (f'(1) - f'(0)) + O(h^4): an estimate without the answer
     levels = [{"h": 1 / n, "value": midpoint(math.exp, 0.0, 1.0, n),
@@ -123,7 +124,7 @@ def test_goal():
     observe_study("goal", levels=levels, tolerance=0.05, order_tolerance=0.05, error_bound=1e-4)
 """,
     "taylor": """
-@pytest.mark.ykn_claim(CLAIM)
+@pytest.mark.ykn_claim(CLAIM, scope=AT)
 def test_taylor():
     # d/db of the integral of e^x over [0, b] is e^b; here at b = 1
     values = [{"epsilon": e, "value": midpoint(math.exp, 0.0, 1.0 + e, 4096)}
@@ -133,7 +134,7 @@ def test_taylor():
 """,
     "certificate": """
 @pytest.mark.ykn_claim(
-    CLAIM, kind="certified_numeric_bound", scope={"n": {"points": [2]}},
+    CLAIM, kind="certified_numeric_bound", scope={**AT, "n": {"points": [2]}},
     oracle={"kind": "certified_bound", "revision": "exact recheck by the audit"},
 )
 def test_certificate():
@@ -143,13 +144,13 @@ def test_certificate():
                   error_bound=1e-15)
 """,
     "lsq_grids": """
-@pytest.mark.ykn_claim(CLAIM, kind="convergence_study")
+@pytest.mark.ykn_claim(CLAIM, scope=AT, kind="convergence_study")
 def test_lsq_grids():
     levels = [(1 / n, midpoint(math.exp, 0.0, 1.0, n)) for n in (8, 16, 32, 64)]
     observe_lsq_grids(levels, formal_order=2, error_bound=1e-4)
 """,
     "validation": """
-@pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
+@pytest.mark.ykn_claim(CLAIM, scope=AT, kind="experimental_validation", oracle=MEASURED)
 def test_validation():
     # the "measurement" is the exact value with a stated uncertainty
     observe_validation(simulation=midpoint(math.exp, 0.0, 1.0, 64), measured=math.e - 1.0,
@@ -157,7 +158,7 @@ def test_validation():
                        independence="declared", confidence=0.95, error_distribution="normal")
 """,
     "undeclared_validation": """
-@pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
+@pytest.mark.ykn_claim(CLAIM, scope=AT, kind="experimental_validation", oracle=MEASURED)
 def test_undeclared_validation():
     # the same comparison, silent on whether its errors are independent (ADR-0021)
     observe_validation(simulation=midpoint(math.exp, 0.0, 1.0, 64), measured=math.e - 1.0,
@@ -165,7 +166,7 @@ def test_undeclared_validation():
                        confidence=0.95, error_distribution="normal")
 """,
     "unqualified_validation": """
-@pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
+@pytest.mark.ykn_claim(CLAIM, scope=AT, kind="experimental_validation", oracle=MEASURED)
 def test_unqualified_validation():
     # the same comparison, silent on how often the model error may lie beyond u_val (ADR-0038)
     observe_validation(simulation=midpoint(math.exp, 0.0, 1.0, 64), measured=math.e - 1.0,
@@ -173,7 +174,7 @@ def test_unqualified_validation():
                        independence="declared")
 """,
     "repeated_validation": """
-@pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
+@pytest.mark.ykn_claim(CLAIM, scope=AT, kind="experimental_validation", oracle=MEASURED)
 def test_repeated_validation():
     # the uncertainty of the measurement comes from three repetitions
     observe_validation(simulation=midpoint(math.exp, 0.0, 1.0, 64), measured=math.e - 1.0,
@@ -182,13 +183,13 @@ def test_repeated_validation():
                        degrees_of_freedom={"u_measured": 2})
 """,
     "area": """
-@pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
+@pytest.mark.ykn_claim(CLAIM, scope=AT, kind="experimental_validation", oracle=MEASURED)
 def test_area():
     model = [midpoint(math.exp, 0.0, 1.0, n) for n in (32, 64, 128)]
     observe_area(model, [math.e - 1.0 - 1e-5, math.e - 1.0 + 1e-5], max_area=1e-3)
 """,
     "metamorphic": """
-@pytest.mark.ykn_claim(CLAIM)
+@pytest.mark.ykn_claim(CLAIM, scope=AT)
 def test_metamorphic():
     # the integral over [0, 1] of exp(x + c) is e^c times that of exp(x)
     cases = [{"expected": math.exp(c) * midpoint(math.exp, 0.0, 1.0, 64),
@@ -197,20 +198,20 @@ def test_metamorphic():
                   tolerance=1e-12)
 """,
     "crps": """
-@pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
+@pytest.mark.ykn_claim(CLAIM, scope=AT, kind="experimental_validation", oracle=MEASURED)
 def test_crps():
     members = [midpoint(math.exp, 0.0, 1.0, n) for n in (16, 32, 64, 128)]
     observe_study("crps", cases=[{"members": members, "observed": math.e - 1.0}],
                   max_score=1e-3)
 """,
     "broken_relation": """
-@pytest.mark.ykn_claim(CLAIM)
+@pytest.mark.ykn_claim(CLAIM, scope=AT)
 def test_broken_relation():
     observe_study("metamorphic", relation="wrong", tolerance=1e-12,
                   cases=[{"expected": 1.0, "observed": 2.0}])
 """,
     "enclosure": """
-@pytest.mark.ykn_claim(CLAIM, kind="certified_numeric_bound",
+@pytest.mark.ykn_claim(CLAIM, scope=AT, kind="certified_numeric_bound",
                        oracle={"kind": "certified_bound", "revision": "CAPD 6.0"})
 def test_enclosure():
     import hashlib, pathlib
@@ -220,13 +221,13 @@ def test_enclosure():
                   intervals=[{"lower": 1.71, "upper": 1.72, "value": math.e - 1.0}])
 """,
     "bare_validation": """
-@pytest.mark.ykn_claim(CLAIM, kind="experimental_validation", oracle=MEASURED)
+@pytest.mark.ykn_claim(CLAIM, scope=AT, kind="experimental_validation", oracle=MEASURED)
 def test_bare_validation():
     assert True
 """,
     "universe": """
 @pytest.mark.ykn_claim(
-    CLAIM, kind="independent_numerical_test",
+    CLAIM, scope=AT, kind="independent_numerical_test",
     oracle={"kind": "manufactured_universe", "revision": "normal noise, sigma 1",
             "shared_dependencies": []},
 )
@@ -549,7 +550,8 @@ def test_a_certificate_is_rechecked_by_the_audit(make: Any) -> None:
     assert "nonsingular and the solution is within 0 of the exact one" in study["values"]["shows"]
     (row,) = coverage([claim])["claims"]
     formal = row["assurance_scoped"]["dimensions"]["formal_assurance"]
-    assert (formal["rigor"], formal["status"]) == ("checked", "partial")
+    # exact for the two-point rule; the claim does not speak of n
+    assert (formal["rigor"], formal["status"]) == ("checked", "unknown")
 
 
 def test_a_certificate_cannot_be_recorded_over_a_range(

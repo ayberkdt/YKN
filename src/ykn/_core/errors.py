@@ -86,6 +86,7 @@ DIAGNOSTIC_CODES: Final = MappingProxyType(
         "SE4024": "a supported claim with a test that is marked for it and has no verdict on the "
         "current code (it was skipped, left out or never recorded), or a test file that no "
         "recorded run has collected whole as it is now",
+        "SE4025": "a claim that does not say for which cases it holds, so no test can show it",
         "SE5001": "trace incomplete; lineage set reported as an upper bound, not a lower bound",
         "SE5002": "value handle belongs to another session",
         "SE6001": "certificate arithmetic or structure is invalid",

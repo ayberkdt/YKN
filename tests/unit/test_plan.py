@@ -279,3 +279,60 @@ def test_of_many_claims_those_without_support_are_listed() -> None:
     assert len(lines) == 101
     assert lines[-1] == "  ... 35 more claim(s), 30 not supported (--json lists all)"
     assert cli._claim_lines([]) == []
+
+
+# --- a claim that does not say for which cases it holds (ADR-0041) ------------------------------
+
+
+def _said(text: str, *records: Mapping[str, Any], **fields: Any) -> list[dict[str, Any]]:
+    """The gaps of a claim without a scope, or its plan."""
+    report = coverage([_claim(*records, **{"scope": {}, **fields})])
+    return gaps(report) if text == "gaps" else plan(report)
+
+
+def _ran_at(number: int, **scope: Any) -> dict[str, Any]:
+    return _record(f"EV-{number}", scope=scope, applicability="unknown")
+
+
+def test_the_scope_comes_before_any_new_test() -> None:
+    assert _said("plan") == [{"claim_id": CLAIM, "action": "state_target", "ran": []}]
+    records = [
+        _ran_at(1, n={"points": [1]}, solver={"set": ["lu"]}),
+        _ran_at(2, n={"points": [2]}, solver={"set": ["lu"]}),
+        _ran_at(3, n={"points": [2]}, solver={"set": ["lu"]}),  # said once
+        _record("EV-4", outcome="fail", scope={"m": {"points": [9]}}, counted=False),
+        _record("EV-5", scope={}, applicability="unknown"),
+    ]
+    (step,) = _said("plan", *records)
+    # the cases of the records that passed, joined: what the claim could say
+    assert step["ran"] == [{"n": {"points": [1, 2]}, "solver": {"set": ["lu"]}}]
+    (gap,) = [g for g in _said("gaps", *records) if g["gap"] != "no_evidence"]
+    assert gap == {
+        "claim_id": CLAIM,
+        "gap": "no_target_scope",
+        "detail": "the claim does not say for which cases it holds; no test shows it",
+    }
+
+
+def test_ranges_and_other_dimensions_are_listed_as_they_are() -> None:
+    ranged = [_ran_at(1, e={"interval": [0, 1]}), _ran_at(2, e={"interval": [1, 2]})]
+    assert _said("plan", *ranged)[0]["ran"] == [r["scope"] for r in ranged]
+    different = [_ran_at(1, e={"points": [0]}), _ran_at(2, n={"points": [1]})]
+    assert _said("plan", *different)[0]["ran"] == [r["scope"] for r in different]
+
+
+@pytest.mark.parametrize("form", ["all_of", "any_of"])
+def test_what_is_about_the_statement_is_asked_for_beside_the_scope(form: str) -> None:
+    both = {form: [{"kind": "code_test"}, {"kind": "source_text_review"}]}
+    steps = _said("plan", _ran_at(1, n={"points": [1]}), requirement=both)
+    assert steps[0]["action"] == "state_target"
+    if form == "all_of":  # the review is needed as well
+        assert [s["action"] for s in steps[1:]] == ["review"]
+        assert steps[1]["kinds"] == ["source_text_review"]
+
+
+def test_a_claim_without_a_scope_that_a_review_supports_is_missing_nothing() -> None:
+    review = _record("EV-1", kind="source_text_review", scope={})
+    claim = {"requirement": {"kind": "source_text_review"}, "support": "supported"}
+    assert "no_target_scope" not in {g["gap"] for g in _said("gaps", review, **claim)}
+    assert "state_target" not in {s["action"] for s in _said("plan", review, **claim)}

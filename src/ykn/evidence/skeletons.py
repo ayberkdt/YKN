@@ -23,13 +23,14 @@ import keyword
 import re
 import shlex
 from collections.abc import Iterable, Mapping, Sequence
+from fractions import Fraction
 from typing import Any, Final
 
 from ykn.evidence.coverage import plan
 from ykn.evidence.order import SOLUTION_ORACLES
 from ykn.evidence.records import ORACLE_KINDS
 from ykn.evidence.regions import region_text
-from ykn.evidence.scope import range_of
+from ykn.evidence.scope import ends, number, range_of, scenario_text, written
 
 __all__ = ["compile_tests"]
 
@@ -224,11 +225,31 @@ class _Module:
         return "\n\n\n".join("\n".join(block) for block in blocks) + "\n" if blocks else ""
 
 
+def _own(value: Any) -> Any:
+    """A decimal string as the float a test works with, when that float is written like it."""
+    if isinstance(number(value), Fraction):
+        near = float(value)
+        return near if written(near) == written(value) else value
+    return value
+
+
+def _spelled(constraint: Mapping[str, Any]) -> dict[str, Any]:
+    """A constraint as a person writes it in a marker: ``0.1`` and not ``"0.1"`` (ADR-0042)."""
+    ((kind, value),) = constraint.items()
+    if kind == "quantity":
+        return {kind: {**value, "interval": [_own(v) for v in value["interval"]]}}
+    if kind in ("points", "interval"):
+        return {kind: [_own(v) for v in value]}
+    return dict(constraint)
+
+
 def _listed(constraint: Mapping[str, Any]) -> list[Any] | None:
     """The single values of a constraint, or ``None`` when it is a range or a rule."""
     if "interval" in constraint and range_of(constraint) is None:
-        return [constraint["interval"][0]]
-    values = constraint.get("points", constraint.get("set"))
+        return [_own(constraint["interval"][0])]
+    if "points" in constraint:
+        return [_own(v) for v in constraint["points"]]
+    values = constraint.get("set")  # its decimal strings are text
     return None if values is None else list(values)
 
 
@@ -236,7 +257,7 @@ def _marker(claim_id: str, kind: str, scope: Mapping[str, Any]) -> list[str]:
     lines = ["@pytest.mark.ykn_claim(", f"    {_literal(claim_id)},", f"    kind={_literal(kind)},"]
     if scope:
         lines.append("    scope={")
-        lines += [f"        {_literal(n)}: {_literal(c)}," for n, c in scope.items()]
+        lines += [f"        {_literal(n)}: {_literal(_spelled(c))}," for n, c in scope.items()]
         lines.append("    },")
     oracles = _ORACLES.get(kind)
     if oracles is not None:
@@ -387,12 +408,13 @@ def _compare(
 
 def _ranges(scope: Mapping[str, Any]) -> dict[str, list[Any]]:
     """The ends of the dimensions of a scope that no tested value covers."""
-    return {name: ends for name, c in scope.items() if (ends := range_of(c)) is not None}
+    found = {name: pair for name, c in scope.items() if (pair := range_of(c)) is not None}
+    return {name: [_own(end) for end in pair] for name, pair in found.items()}
 
 
 def _box(ranges: Mapping[str, Sequence[Any]]) -> dict[str, Sequence[Any]]:
     """The ranges that hold more than one value."""
-    return {name: ends for name, ends in ranges.items() if ends[0] < ends[1]}
+    return {n: pair for n, pair in ranges.items() if len(set(ends(pair))) > 1}
 
 
 def _margin(module: _Module, entry: Any, names: Mapping[str, str], box: Iterable[str]) -> list[str]:
@@ -535,6 +557,14 @@ def _blocks(
 ) -> list[list[str]]:
     """What one step of the plan becomes: a comment, a skeleton or several."""
     action = step["action"]
+    if action == "state_target":
+        why = (
+            "The claim does not say for which cases it holds. Give it a scope, then compile again."
+        )
+        inputs = "; ".join(about for _, about in _ports(entry, "inputs"))
+        why += f" Its inputs: {inputs}." if inputs else ""
+        ran = "; ".join(scenario_text(scope) for scope in step["ran"])
+        return [_comment(why + (f" The tests so far ran at {ran}." if ran else ""))]
     if action == "new_evidence":
         left = "; ".join(region_text(region) for region in step["open_regions"])
         note = _comment(f"The records so far leave this open: {left}.") if left else []

@@ -10,7 +10,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
-from ykn.evidence.scope import range_of
+from ykn.evidence.scope import ends, number, range_of
 from ykn.reporting.markup import Html, join, raw, tag
 
 __all__ = [
@@ -157,7 +157,7 @@ def grouped(text: str) -> str:
 
 def value(found: Any) -> str:
     if isinstance(found, bool) or not isinstance(found, int | float):
-        return str(found)
+        return grouped(found) if isinstance(found, str) and number(found) else str(found)
     if isinstance(found, float) and found.is_integer() and abs(found) < 1e15:
         found = int(found)
     return grouped(str(found))
@@ -200,7 +200,8 @@ def _one(name: str, constraint: Mapping[str, Any]) -> str:
     if form == "version_range":
         low, high = found
         return f"{name} from version {low}" + ("" if high is None else f" to below {high}")
-    shown = [value(v) for v in found]
+    # a decimal string in a set is text, as versions are
+    shown = [v if form == "set" and isinstance(v, str) else value(v) for v in found]
     if len(shown) > 6:
         shown = [*shown[:5], f"{len(shown) - 5} more"]
     return f"{name} = {either(shown)}"
@@ -238,7 +239,7 @@ def places(scopes: Sequence[Mapping[str, Any]]) -> str:
     (name,) = names
     if not all(scope and range_of(scope[name]) for scope in scopes):
         return some(said)
-    ordered = sorted(scopes, key=lambda scope: range_of(scope[name]) or [])
+    ordered = sorted(scopes, key=lambda scope: ends(range_of(scope[name]) or [0, 0]))
     first, *rest = dict.fromkeys(map(where, ordered))
     said = [first, *(other.removeprefix(f"{name} ") for other in rest)]
     return either(said, "and") if len(said) <= LISTED else some(said)

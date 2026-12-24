@@ -2,6 +2,12 @@
 
 ## Yayımlanmamış
 
+### İlk kez kuran biri için (24 Aralık 2026)
+
+- **Davranış değişikliği: iddia hangi durumlar için kurulduğunu söyler** ([ADR-0041](decisions/ADR-0041-claims-name-their-cases.md), önerildi, V-156). İddia da test de hangi durumdan söz ettiğini yazmadığında yanlış bir formül `supported` oluyor ve `ykn verification assertable` onu bütün hedefinde kurulmuş sayıyordu. Böyle bir iddiayı artık yalnızca ispat, türetim ya da inceleme destekler; test için `SE4025` bulgusu kapsamın nasıl yazılacağını gösterir. Sözleşmedeki iddia `scope` yazabiliyor (şema 1.3). Kapsam yazmayan işaret testin `observe` ile bildirdiğini kullanıyor. `*.method.json` dosyasında arka uç ve kaynak özeti yazılmayabiliyor, bildirdiği fonksiyon da sınıflandırılmış sayılıyor; kaynak koda dokunmadan iddia yazılabiliyor.
+- **Kapsamda ondalık sayı** ([ADR-0042](decisions/ADR-0042-decimals-in-scopes.md), önerildi, V-156). `{"e": {"points": [0.5]}}` reddediliyor, `observe("a", 7000.0)` bütün pytest koşusunu iç hatayla düşürüyordu. Yazar artık `0.1` yazıyor; kayıt `"0.1"` tutuyor ve onda bir olarak karşılaştırıyor. Aralık uçları da ondalık olabiliyor. Rust çekirdeği aynı kuralı uyguluyor.
+- **Hata iletileri kalıbı değil isteneni söylüyor.** Uymayan bir ad için düzenli ifade yazılıyordu; artık `'period' is not two to six lower-case words … joined by dots, such as orbit.period` yazıyor.
+
 ### Gerçek projede deneme ve açık kalan noktalar (22 Aralık 2026, gece)
 
 - **Güvence vakasının insan için sayfası** ([ADR-0030](decisions/ADR-0030-assurance-case.md), V-155). GSN çizimi bir araca hitap ediyor. `ykn verification case --output DOSYA.html` aynı gerekçeyi dallanan bir cümle olarak yazıyor: iddia projenin kendi sözleriyle en başta duruyor, dayandıkları *because*, *but*, *as long as* gibi bağlaçlarla altına asılıyor, eksik kanıt kesikli bir boşluk olarak görünüyor. Kimlikler ve özetler cümlenin arkasında açılıyor. Birden çok iddia, ilgi bekleyenler önde olmak üzere listeleniyor. Sayfa betik çalıştırmıyor ve dışarıdan bir şey yüklemiyor. İddia yerine yöntemin adı yazılırsa `--about` ve `--claim` artık o yöntemin iddialarını öneriyor.

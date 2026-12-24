@@ -27,7 +27,8 @@ METHOD = """
     limitations=[],
     required_claims=[
         {{"claim_id": "pkg.la.{name}#accurate", "proposition": "accurate",
-         "requirement": {{"kind": "independent_numerical_test"}}}},
+         "requirement": {{"kind": "independent_numerical_test"}},
+         "scope": {{"x": {{"points": [1]}}}}}},
     ],
 )
 def {name}(x):
@@ -63,7 +64,7 @@ def _record(root: Path, name: str, shared: list[str], tag: str = "") -> str:
         kind="independent_numerical_test",
         outcome="pass",
         subject_revision=subject_revision(entry),
-        scope={},
+        scope={"x": {"points": [1]}},
         oracle={
             "kind": "independent_implementation",
             "revision": tag or "scipy 1.17",

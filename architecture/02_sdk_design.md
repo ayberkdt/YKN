@@ -105,6 +105,7 @@ Ajan bütünleştirmesi bu CLI ile başlar. MCP sunucusu, CLI kararlı olduktan 
 | Tutmayan bileşim (`SE4021`, [ADR-0029](../decisions/ADR-0029-composition.md)) | Uyarı | Hata |
 | Açık şüphe (`SE4022`, [ADR-0030](../decisions/ADR-0030-assurance-case.md)) | Uyarı; iddia `supported` olmaz | Hata; iddia `supported` olmaz |
 | Desteklenen iddianın bugünkü kodda hüküm vermemiş işaretli testi ya da bugünkü içeriğiyle hiç toplanmamış test dosyası (`SE4024`, [ADR-0037](../decisions/ADR-0037-run-manifest.md)) | Uyarı | Hata |
+| Hangi durumlar için kurulduğunu söylemeyen iddia (`SE4025`, [ADR-0041](../decisions/ADR-0041-claims-name-their-cases.md)) | Uyarı; testle `supported` olmaz | Hata; testle `supported` olmaz |
 | Koşulu `unknown` yöntem | Kabul | Kabul; `supported` sayılmaz |
 | Kirli çalışma ağacı | Kabul | Hata |
 

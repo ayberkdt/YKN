@@ -38,13 +38,16 @@ from ykn import scientific_method
     limitations=[],
     required_claims=[
         {"claim_id": "pkg.arith.double#exact", "proposition": "doubles exactly",
-         "requirement": {"kind": "code_test"}},
+         "requirement": {"kind": "code_test"}, "scope": {"x": {"points": [1]}}},
     ],
 )
 def double(x):
     return 2 * x
 """
-HEAD = "import pytest\n\n@pytest.mark.ykn_claim('pkg.arith.double#exact')\n"
+HEAD = (
+    "import pytest\n\n@pytest.mark.ykn_claim('pkg.arith.double#exact', "
+    "scope={'x': {'points': [1]}})\n"
+)
 GOOD = HEAD + "def test_good():\n    pass\n"
 BAD = HEAD + "def test_bad():\n    assert 1 == 2\n"
 SKIPPED = HEAD + "def test_tool():\n    pytest.skip('no tool')\n"

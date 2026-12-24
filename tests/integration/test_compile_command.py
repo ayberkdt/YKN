@@ -323,7 +323,8 @@ def test_a_search_finds_where_the_claim_fails(
         ({"os": {"version_range": ["3.11", "3.14"]}}, "The record claims the whole range of os."),
         ({"os": {"set": ["linux"]}}, "not used by this call yet: os"),
         ({"x": {"quantity": {"interval": [5, 5], "unit": "m"}}}, "never cover the range of x"),
-        ({}, "x (number), unit m"),
+        ({"x": {"points": [0.5, "1.5e-7"]}}, "for x in [0.5, 1.5e-07]:"),  # decimals (ADR-0042)
+        ({"x": {"set": ["0.5"]}}, 'for x in ["0.5"]:'),  # in a set it is text
     ],
 )
 def test_every_form_of_scope_gives_a_module_that_runs(
@@ -338,6 +339,49 @@ def test_every_form_of_scope_gives_a_module_that_runs(
     assert said in source
     assert "falsify" not in source  # one value is no range to search
     pytester.runpytest(*PLUGIN, OUT, "--ykn-evidence").assert_outcomes(skipped=1)
+
+
+def test_a_claim_without_a_scope_gets_the_names_to_write_one(
+    make: Make, pytester: pytest.Pytester, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = make({"kind": "code_test"}, {})
+    answer = _compiled(capsys)
+    assert answer["skeletons"] == 0
+    said = _flat(answer["source"])
+    assert "does not say for which cases it holds. Give it a scope, then compile again" in said
+    assert "Its inputs: x (number), unit m; times (factor), unit not stated." in said
+    assert "ran at" not in said
+    marker = f'@pytest.mark.ykn_claim("{CLAIM}", scope={{"x": {{"points": [0.5, 3]}}}})'
+    test = f"import pytest\n\n{marker}\ndef test_double():\n    assert 2 * 3 == 6\n"
+    (root / "test_double.py").write_text(test, encoding="utf-8")
+    pytester.runpytest(*PLUGIN, "--ykn-evidence").assert_outcomes(passed=1)
+    said = _flat(_compiled(capsys)["source"])
+    assert 'The tests so far ran at x points ["0.5", 3].' in said
+
+
+def test_a_range_with_decimal_ends_is_searched_as_numbers(
+    make: Make, pytester: pytest.Pytester, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = make({"kind": "code_test"}, {"x": {"interval": [0.1, 0.25]}})
+    source = _compiled(capsys, "--output", OUT)["source"]
+    assert 'box={"x": [0.1, 0.25]},' in source
+    _fill(root, expected="x + x", tolerance="1e-9", times="2")
+    pytester.runpytest(*PLUGIN, OUT, "--ykn-evidence").assert_outcomes(passed=1)
+    assert _claim(root)["support"] == "unsupported"  # a search covers no range
+
+
+def test_a_bound_over_a_decimal_range_is_a_bound_there(
+    make: Make, pytester: pytest.Pytester, capsys: pytest.CaptureFixture[str]
+) -> None:
+    where = {"x": {"interval": [0.1, 0.25]}, "times": {"points": [2]}}
+    root = make({"kind": "certified_numeric_bound"}, where)
+    source = _compiled(capsys, "--output", OUT)["source"]
+    assert '"x": {"interval": [0.1, 0.25]},' in source
+    answers = {"revision": '"x + x"', "expected": "sum([x] * times)", "tolerance": "1e-9"}
+    answers |= {"x": "1e-12", "slope_basis": '"rounding only"', "evaluation_error": "1e-14"}
+    _fill(root, **answers)
+    pytester.runpytest(*PLUGIN, OUT, "--ykn-evidence").assert_outcomes(passed=1)
+    assert _claim(root)["support"] == "supported"
 
 
 def test_a_bound_over_a_range_is_shown_from_points_and_slopes(
@@ -682,7 +726,7 @@ def test_only_what_can_be_imported_and_named_is_written() -> None:
         "a.one": _entry("solver.run", "solver.py:3", "x", "not a name"),
         "b.one": _entry("my-pkg.core.run", "src/my-pkg/core.py:3", "x"),
     }
-    rows = [_row(m, {}, "code_test") for m in methods]
+    rows = [_row(m, {"n": {"points": [1]}}, "code_test") for m in methods]
     source, _ = compile_tests(coverage(rows), rows, methods)
     _checked(source)
     assert "from solver import run" in source

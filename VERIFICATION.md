@@ -891,6 +891,18 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Denenmedi: Firefox, Safari, ekran okuyucu ve gerçek okurlar.
 * GitHub Actions, `c86ce85`, [51462000450](https://github.com/ayberkdt/YKN/actions/runs/51462000450): 16 işin 16'sı başarılı.
 
+#### V-156 · Durumlarını adlandırmayan iddia ve kapsamda ondalık sayı (ADR-0041, ADR-0042) · `verified in scope`
+
+24 Aralık 2026, Linux x86-64, Python 3.13 ve 3.11, rustc 1.97.0.
+
+* Kusur: yeni bir projede `a³` yerine `a²` yazan bir periyot formülü, yalnızca `a = 1`'de koşan bir testle `supported` oluyor ve `ykn verification assertable` `established` yazıyordu. Aynı proje artık `unsupported` ve `SE4025` veriyor; kapsam yazılınca yanlış formül `contradicted` oluyor (`tests/integration/test_claims_name_their_cases.py`, gerçek pytest koşularıyla).
+* Uncertis'in tam kaydı (9.248 iddia, 9.248 kayıt) iki politikada önceki sürümle karşılaştırıldı: destek durumu ve kayıt uygulanabilirliği değişmedi; kapsamı olmayan tek iddia yeni tanıyı aldı.
+* Ondalık sayı: rastgele 4.000 sayı yazılıp aynen geri okundu; 3.000 aralık çifti, testte ayrıca yazılmış kesir aritmetiğiyle aynı sonucu verdi.
+* Rust ile Python: ilk 120.000 rastgele sorunun 33'ünde yanıtlar ayrıldı. Nedenler Python'da iki işlevin `set` içindeki ondalık metni farklı değerlendirmesi ve Rust'ta 0,1'den küçük sayıların yanlış yazılmasıydı. Düzeltmeden sonra 200.000 soruda fark kalmadı. Karşılaştırma depoda değildir; 103 soruluk seçmesi `native/tests/parity/scope_cases.json` içindedir.
+* Mutasyon: değişen kodda 501 değişikliğin 487'si yakalandı. Kalanların ikisi bozuk bir sözleşmenin okunmasıyla ilgilidir, 12'si geçerli girdide davranışı değiştirmez.
+* Tam takım: 3.13'te 4045 test geçti, 34 atlandı; 3.11'de 4032 geçti, 47 atlandı. Rust: 23 birim ve 2 eşleşme testi geçti, `clippy` uyarı vermedi. Bu makinede rustc 1.91.1 indirilemediği için 1.97.0 kullanıldı; 1.91.1 ile CI koşar.
+* Denenmedi: gerçek bir kullanıcının ilk projesi.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

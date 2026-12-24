@@ -9,8 +9,8 @@ Enable it with ``-p ykn.evidence.pytest_plugin`` (no installation needed when
       @pytest.mark.ykn_claim(
           "pkg.mod.method#claim",
           kind="code_test",                      # an evidence kind (default)
-          scope={"n": {"points": [1, 10, 100]}},  # the values the test ran (default {});
-                                                 # a code_test or benchmark never states a range
+          scope={"n": {"points": [1, 10, 100]}},  # the values the test ran (default: those it
+                                                 # observes, see below); never a range
           oracle={"kind": "hand_derivation", "revision": "notes-v2"},  # default kind none
       )
 
@@ -71,6 +71,10 @@ in the record to the declared values it observed; one with none observed is
 dropped, so the record says nothing (``unknown``) about it. A scope is never
 widened: an observed value that was not declared is only reported. The
 artifact keeps ``declared_scope``, ``observed`` and the differences.
+
+A marker without a ``scope`` leaves it to the test: the record holds the values that the test
+observed (ADR-0041). A float is written as a decimal string, ``0.1`` as ``"0.1"``, in a marker
+and when it is observed (ADR-0042).
 
 ``observe`` reports one dimension at a time, so it cannot say which values ran
 together. When two observed dimensions each took several values, the record
@@ -140,6 +144,7 @@ The plugin does not import pytest: it only defines hook functions, so the
 from __future__ import annotations
 
 import math
+import numbers
 import os
 import platform
 import secrets
@@ -169,7 +174,7 @@ from ykn.evidence.records import (
     validate_evidence,
 )
 from ykn.evidence.runs import ARTIFACT_SCHEMA, map_outcome
-from ykn.evidence.scope import validate_scope
+from ykn.evidence.scope import number, plain, validate_scope, written
 from ykn.evidence.store import DEFAULT_EVIDENCE_DIR, EvidenceLog
 from ykn.evidence.subject import Digests, file_digests, static_index, subject_revision
 from ykn.evidence.worktree import work_tree_state
@@ -248,6 +253,7 @@ def parse_marker(args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> ClaimMark:
     oracle = kwargs.get("oracle") or {"kind": "none", "revision": None}
     if not isinstance(scope, Mapping):
         raise MarkerError(f"{MARKER}: scope must be a mapping")
+    scope = plain(scope)
     try:
         validate_scope(scope)
     except ValueError as exc:
@@ -319,18 +325,35 @@ class _Test:
 
 #: The test being recorded, while its phases run (``observe`` writes to it).
 _RUNNING: list[_Test] = []
-_SCALARS: Final = (str, int, float, bool)
+
+
+def _seen(who: str, name: str, value: Any) -> str | int:
+    """An observed value as a record writes it; a number of another library is a number too."""
+    if isinstance(value, bool):
+        return "true" if value else "false"  # a scope holds text and numbers
+    if isinstance(value, str):
+        return str(value)
+    if isinstance(value, numbers.Integral):
+        return int(value)
+    if isinstance(value, numbers.Real) and math.isfinite(value):
+        kept: str | int = written(float(value))
+        return kept
+    kind = f"{value!r}" if isinstance(value, numbers.Real) else type(value).__name__
+    raise ValueError(
+        f"{who}: {name} is a text or a finite number, not {kind}; give an array or an object "
+        "a name, and observe that"
+    )
 
 
 def observe(name: str, value: Any) -> None:
     """Report that the running test ran ``name`` at ``value`` (see the module docstring).
 
-    Values are JSON scalars. Does nothing when no evidence record is being made.
+    A value is a text, a finite number or a boolean. Does nothing when no evidence record is
+    being made.
     """
     if not isinstance(name, str) or not name:
         raise ValueError("observe: name must be a nonempty string")
-    if not isinstance(value, _SCALARS):
-        raise ValueError(f"observe: {name} must be a JSON scalar, not {type(value).__name__}")
+    value = _seen("observe", name, value)
     if not _RUNNING:
         return
     seen = _RUNNING[-1].observed.setdefault(name, [])
@@ -341,20 +364,17 @@ def observe(name: str, value: Any) -> None:
 def observe_scenario(**values: Any) -> None:
     """Report that the running test ran these values together (one scenario).
 
-    Values are JSON scalars. Does nothing when no evidence record is being made.
+    A value is a text, a finite number or a boolean. Does nothing when no evidence record is
+    being made.
     """
     if not values:
         raise ValueError("observe_scenario: give at least one name=value")
-    for name, value in values.items():
-        if not isinstance(value, _SCALARS):
-            raise ValueError(
-                f"observe_scenario: {name} must be a JSON scalar, not {type(value).__name__}"
-            )
+    values = {name: _seen("observe_scenario", name, value) for name, value in values.items()}
     if not _RUNNING:
         return
     seen = _RUNNING[-1].scenarios
     if values not in seen:
-        seen.append(dict(values))
+        seen.append(values)
 
 
 def _study(study: dict[str, Any]) -> None:
@@ -625,6 +645,24 @@ def cover(
     if values["counterexamples"]:
         raise AssertionError(judged["reasons"][0])
     return values
+
+
+def _ran(
+    observed: Mapping[str, list[Any]], scenarios: Sequence[Mapping[str, Any]]
+) -> dict[str, Any]:
+    """The scope that lists every observed value: what a marker without one leaves to the test."""
+    values: dict[str, list[Any]] = {name: list(seen) for name, seen in observed.items()}
+    for scenario in scenarios:
+        for name, value in scenario.items():
+            values.setdefault(name, []).append(value)
+    return {
+        name: {
+            "points" if all(number(v) is not None for v in seen) else "set": list(
+                dict.fromkeys(seen)
+            )
+        }
+        for name, seen in values.items()
+    }
 
 
 def _listed(constraint: Any) -> str | None:
@@ -1012,8 +1050,9 @@ class Recorder:
             scopes = [dict(mark.scope)]
             check: dict[str, Any] | None = None
             if test.observed or test.scenarios:
-                scopes, check = narrow_scopes(mark.scope, test.observed, test.scenarios)
-                if scopes != [dict(mark.scope)]:
+                declared = mark.scope or _ran(test.observed, test.scenarios)
+                scopes, check = narrow_scopes(declared, test.observed, test.scenarios)
+                if mark.scope and scopes != [dict(mark.scope)]:
                     many = f" ({len(scopes)} records, one per scenario)" if len(scopes) > 1 else ""
                     self.narrowed.append(f"{nodeid} -> {mark.claim_id}{many}")
             for scope in scopes:

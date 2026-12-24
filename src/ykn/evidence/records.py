@@ -58,12 +58,24 @@ from typing import Any, Final
 from ykn._core.canonical import canonical_bytes, evidence_id
 from ykn._core.enums import EvidenceKind, Outcome, Trust
 from ykn._core.errors import EvidenceMismatch, SchemaError
-from ykn.evidence.scope import UNIT_PATTERN, VERSION_PATTERN, parse_version
+from ykn._core.identifiers import misfit
+from ykn.evidence.scope import (
+    DECIMAL_PATTERN,
+    MAX_DIMENSIONS,
+    MAX_LISTED,
+    MAX_NAME,
+    UNIT_PATTERN,
+    VERSION_PATTERN,
+    number,
+    parse_version,
+    plain,
+)
 from ykn.evidence.support import MAX_DEPTH
 
 __all__ = [
     "ATTESTATION_FIELDS",
     "ATTESTATION_SCHEME",
+    "CASE_KINDS",
     "CLAIM_FIELDS",
     "CLAIM_REQUIRED",
     "EVENT_ACTIONS",
@@ -88,6 +100,7 @@ __all__ = [
     "event_schema_problems",
     "evidence_cross_problems",
     "evidence_schema_problems",
+    "names_no_case",
     "ranged_dimensions",
     "untested_ranges",
     "validate_claim",
@@ -127,6 +140,13 @@ POINT_KINDS: Final = frozenset({"code_test", "benchmark"})
 #: states a range is still read, because logs hold such records, but no new one is made and
 #: a passing one is not counted (``SE4023``, ADR-0033).
 TESTED_KINDS: Final = POINT_KINDS | {"independent_numerical_test"}
+#: Kinds whose record is about the cases it names. The others are about the statement itself:
+#: a proof, a derivation, a review.
+CASE_KINDS: Final = TESTED_KINDS | {
+    "convergence_study",
+    "experimental_validation",
+    "certified_numeric_bound",
+}
 _RANGES: Final = frozenset({"interval", "quantity"})
 
 EVIDENCE_REQUIRED: Final = (
@@ -188,6 +208,7 @@ _DIGEST: Final = re.compile(r"^sha256:[0-9a-f]{64}$")
 _CONDITION: Final = re.compile(r"^[AC]\.[a-z][a-z0-9_]*$")
 _VERSION: Final = re.compile(VERSION_PATTERN)
 _UNIT: Final = re.compile(UNIT_PATTERN)
+_DECIMAL: Final = re.compile(DECIMAL_PATTERN)
 _DATE_TIME: Final = re.compile(
     r"^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$"
 )
@@ -237,7 +258,7 @@ def _string(
     if max_len is not None and len(value) > max_len:
         out.append(RecordProblem(path, f"longer than {max_len} characters", code))
     if pattern is not None and pattern.fullmatch(value) is None:
-        out.append(RecordProblem(path, f"does not match {pattern.pattern}", code))
+        out.append(RecordProblem(path, misfit(value, pattern.pattern), code))
 
 
 def _date_time(out: list[RecordProblem], path: str, value: object) -> None:
@@ -295,18 +316,22 @@ def _array(
 # --- shared parts ---------------------------------------------------------------------
 
 
-def _int_pair(out: list[RecordProblem], path: str, value: object) -> None:
+def _ends(out: list[RecordProblem], path: str, value: object) -> None:
+    """The two ends of a range: JSON integers or decimal strings, because a record holds no
+    float (ADR-0004, ADR-0042)."""
     items = _array(out, path, value, min_items=2, max_items=2)
     for i, item in enumerate(items or ()):
-        if not _is_int(item):
-            out.append(RecordProblem(f"{path}[{i}]", "expected a JSON integer (SE-CJ1)"))
+        if not (_is_int(item) or (isinstance(item, str) and _DECIMAL.fullmatch(item))):
+            why = "expected an integer or a decimal string such as '0.5' (SE-CJ1)"
+            out.append(RecordProblem(f"{path}[{i}]", why))
 
 
 def _scalars(out: list[RecordProblem], path: str, value: object, max_items: int) -> None:
     items = _array(out, path, value, min_items=1, max_items=max_items)
     for i, item in enumerate(items or ()):
         if not (isinstance(item, str) or _is_int(item)):
-            out.append(RecordProblem(f"{path}[{i}]", "expected a string or JSON integer"))
+            why = "expected text, an integer or a decimal string such as '0.5'"
+            out.append(RecordProblem(f"{path}[{i}]", why))
 
 
 def _constraint(out: list[RecordProblem], path: str, value: object) -> None:
@@ -321,12 +346,10 @@ def _constraint(out: list[RecordProblem], path: str, value: object) -> None:
         if key == "any":
             if item is not True:
                 out.append(RecordProblem(where, "expected true"))
-        elif key == "set":
-            _scalars(out, where, item, 256)
-        elif key == "points":
-            _scalars(out, where, item, 4096)
+        elif key in MAX_LISTED:
+            _scalars(out, where, item, MAX_LISTED[key])
         elif key == "interval":
-            _int_pair(out, where, item)
+            _ends(out, where, item)
         elif key == "version_range":
             items = _array(out, where, item, min_items=2, max_items=2)
             if items is not None and len(items) >= 1:
@@ -337,7 +360,7 @@ def _constraint(out: list[RecordProblem], path: str, value: object) -> None:
             quantity = _object(out, where, item, ("interval", "unit"), ("interval", "unit"))
             if quantity is not None:
                 if "interval" in quantity:
-                    _int_pair(out, f"{where}.interval", quantity["interval"])
+                    _ends(out, f"{where}.interval", quantity["interval"])
                 if "unit" in quantity:
                     _string(
                         out,
@@ -353,13 +376,19 @@ def _scope(out: list[RecordProblem], path: str, value: object) -> None:
     if not isinstance(value, dict):
         out.append(RecordProblem(path, "expected an object"))
         return
-    if len(value) > 32:
-        out.append(RecordProblem(path, "more than 32 dimensions"))
+    if len(value) > MAX_DIMENSIONS:
+        out.append(RecordProblem(path, f"more than {MAX_DIMENSIONS} dimensions"))
     for name in sorted(value, key=str):
-        if not isinstance(name, str) or not 1 <= len(name) <= 80:
-            out.append(RecordProblem(path, f"dimension name {name!r} is not 1 to 80 characters"))
+        if not isinstance(name, str) or not 1 <= len(name) <= MAX_NAME:
+            why = f"dimension name {name!r} is not 1 to {MAX_NAME} characters"
+            out.append(RecordProblem(path, why))
             continue
         _constraint(out, f"{path}.{name}", value[name])
+
+
+def _exact(scope: object) -> object:
+    """A scope with its floats written as decimal strings; anything else as it is."""
+    return plain(scope) if isinstance(scope, dict) else scope
 
 
 def _scope_order(out: list[RecordProblem], path: str, scope: object) -> None:
@@ -372,17 +401,13 @@ def _scope_order(out: list[RecordProblem], path: str, scope: object) -> None:
         ((kind, value),) = constraint.items()
         where = f"{path}.{name}.{kind}"
         pair = value.get("interval") if kind == "quantity" and isinstance(value, dict) else value
-        if (
-            kind in ("interval", "quantity")
-            and isinstance(pair, list)
-            and len(pair) == 2
-            and all(_is_int(v) for v in pair)
-            and pair[0] > pair[1]
-        ):
-            out.append(RecordProblem(where, "interval bounds are not ordered"))
+        if kind in ("interval", "quantity") and isinstance(pair, list) and len(pair) == 2:
+            low, high = number(pair[0]), number(pair[1])
+            if low is not None and high is not None and low > high:
+                out.append(RecordProblem(where, "interval bounds are not ordered"))
         if kind == "version_range" and isinstance(value, list) and len(value) == 2:
-            low, high = parse_version(value[0]), parse_version(value[1])
-            if low is not None and high is not None and not low < high:
+            first, last = parse_version(value[0]), parse_version(value[1])
+            if first is not None and last is not None and not first < last:
                 out.append(RecordProblem(where, "the version range is empty"))
 
 
@@ -395,6 +420,16 @@ def ranged_dimensions(scope: object) -> list[str]:
         for name, constraint in scope.items()
         if isinstance(constraint, Mapping) and _RANGES & set(constraint)
     )
+
+
+def names_no_case(kind: object, scope: object, target: object) -> bool:
+    """Whether neither a record of cases nor the claim it is for says which cases are meant.
+
+    Two empty scopes contradict each other nowhere, so
+    :func:`ykn.evidence.scope.contains` answers ``"true"`` for them. That is no coverage: where
+    the test ran and where the claim is meant to hold are both unknown (ADR-0041).
+    """
+    return kind in CASE_KINDS and not scope and not target
 
 
 def untested_ranges(kind: object, scope: object, path: str = "$.scope") -> list[RecordProblem]:
@@ -632,7 +667,8 @@ def claim_schema_problems(document: object, path: str = "$") -> list[RecordProbl
         for i, item in enumerate(items or ()):
             _string(out, f"{path}.conditions[{i}]", item, max_len=80, pattern=_CONDITION)
     if "scope" in doc:
-        _scope(out, f"{path}.scope", doc["scope"])
+        # the author of a claim writes 0.5; what is kept is "0.5" (ADR-0042)
+        _scope(out, f"{path}.scope", _exact(doc["scope"]))
     for key, limit in (("intended_use", 500), ("criterion", 500), ("tolerance", 100)):
         if key in doc:
             _string(out, f"{path}.{key}", doc[key], max_len=limit, nullable=True)
@@ -685,7 +721,7 @@ def claim_cross_problems(document: object, path: str = "$") -> list[RecordProble
                 out.append(RecordProblem(f"{path}.conditions[{i}]", f"duplicate {item!r}"))
             if isinstance(item, str):
                 seen.add(item)
-    _scope_order(out, f"{path}.scope", document.get("scope"))
+    _scope_order(out, f"{path}.scope", _exact(document.get("scope")))
     return out
 
 
@@ -937,7 +973,7 @@ class Claim:
             subject_kind=document["subject"]["kind"],
             subject_id=document["subject"]["id"],
             proposition=document["proposition"],
-            scope=_freeze(document["scope"]),
+            scope=_freeze(plain(document["scope"])),
             requirement=_freeze(document["requirement"]),
             conditions=tuple(document.get("conditions", ())),
             intended_use=document.get("intended_use"),
