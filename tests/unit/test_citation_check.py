@@ -68,7 +68,9 @@ def test_an_undefined_key_is_se2001(project: Path) -> None:
 def test_an_alias_is_not_a_reference_id(project: Path) -> None:
     sidecar(project, "b", "example.uq.other", [link("smith2016software")])
     report = check_citations(load_config(cwd=project))
-    assert any(d.code == "SE1001" for d in report.diagnostics)  # aliases fail the id pattern
+    (said,) = [d.message for d in report.diagnostics if d.code == "SE1001"]
+    # what an id looks like, and no pattern that a reader has to decode
+    assert "'smith2016software' is not 'REF-' and capital letters or digits, such as" in said
 
 
 def test_conflicting_links_are_se2002_and_identical_ones_idempotent(project: Path) -> None:

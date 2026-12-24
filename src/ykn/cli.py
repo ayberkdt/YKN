@@ -129,15 +129,18 @@ catalog when one is found (``code_link``); without a catalog the link stays
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import os
 import re
 import sys
 import time
+import tomllib
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from enum import IntEnum
 from pathlib import Path, PurePath, PurePosixPath
@@ -146,21 +149,24 @@ from typing import Any, Final, TextIO
 from ykn import __version__
 from ykn._core.canonical import loads_strict
 from ykn._core.config import (
+    CONFIG_FILE,
     POLICIES,
     ConfigError,
     ProjectConfig,
     assumption_key,
     load_config,
     project_path,
+    with_settings,
 )
 from ykn._core.diagnostics import Diagnostic
 from ykn._core.enums import Check
 from ykn._core.errors import SchemaError, StaleCatalog
 from ykn._core.files import write_whole
 from ykn._core.identifiers import IdKind, is_valid
-from ykn._core.text import visible, visible_json
+from ykn._core.text import alike, visible, visible_json
 from ykn.adapters.http import UrllibTransport
 from ykn.adapters.mutation import analyse as analyse_mutants
+from ykn.adapters.pytest_run import FAILED, NONE_FOUND, PASSED, has_pytest, run_marked
 from ykn.adapters.solver import z3_solver
 from ykn.catalog.build import (
     DEFAULT_CATALOG,
@@ -176,6 +182,7 @@ from ykn.catalog.build import (
 )
 from ykn.catalog.cache import FileScanCache
 from ykn.catalog.cache import default_directory as default_scan_cache
+from ykn.catalog.dependence import dependence
 from ykn.catalog.query import (
     DEFAULT_LIMIT as FIND_DEFAULT_LIMIT,
 )
@@ -194,7 +201,8 @@ from ykn.catalog.reasoning import Rules, alternatives, assumptions, compose, par
 from ykn.catalog.search import DEFAULT_RESULTS as SEARCH_DEFAULT_RESULTS
 from ykn.catalog.search import MAX_RESULTS as SEARCH_MAX_RESULTS
 from ykn.catalog.search import search as search_code_and_catalog
-from ykn.catalog.survey import render_text, survey
+from ykn.catalog.signatures import Function
+from ykn.catalog.survey import read_project, render_text, survey
 from ykn.catalog.workflows import (
     DEFAULT_CANDIDATES_PER_STEP,
     WorkflowTemplate,
@@ -222,6 +230,17 @@ from ykn.evidence.coverage import (
     read_at,
     statistical_level,
 )
+from ykn.evidence.first_claim import (
+    WITHIN,
+    Opening,
+    Value,
+    answered,
+    converse,
+    draft,
+    read_values,
+    split_input,
+)
+from ykn.evidence.marks import MARKER
 from ykn.evidence.monitoring import read_time
 from ykn.evidence.mutation import OPERATORS as MUTATION_OPERATORS
 from ykn.evidence.mutation import mutants as make_mutants
@@ -263,8 +282,20 @@ from ykn.reporting.case import (
     to_gsn,
     unknown_name,
 )
+from ykn.reporting.graph import (
+    Graph,
+    claims_by_function,
+    drawn,
+    module_of_function,
+    outline,
+    rows,
+    summary,
+    why_start,
+)
+from ykn.reporting.graph_page import graph_page, graph_svg
 from ykn.reporting.package import FORMATS, parse_formats, write_package
 from ykn.reporting.page import case_page
+from ykn.reporting.progress import progress
 from ykn.reporting.snapshot import ExportError, build_snapshot
 from ykn.tracing.compare import compare_runs
 from ykn.tracing.lineage import LINEAGE_SCOPES, LineageError, lineage_report
@@ -1821,17 +1852,37 @@ def _cmd_verification_matrix(args: argparse.Namespace) -> _Reply:
     return _Reply(ExitCode.OK, payload, lines, warnings)
 
 
+_FEW: Final = 5
+
+
+def _unsaid(found: Diagnostic) -> bool:
+    """Whether this is a public function that nothing is declared of, where that is allowed."""
+    return (found.code, found.severity) == ("SE3003", "warning")
+
+
 def _some_of_each(diagnostics: Sequence[Diagnostic]) -> list[str]:
-    """Diagnostics as lines, the first few of every code: one code must not hide the others."""
-    total = Counter(d.code for d in diagnostics)
+    """Diagnostics as lines, the first few of every code: one code must not hide the others.
+
+    The functions that nothing is said of yet are one line: a new project has mostly these.
+    """
+    bare = [str(d.subject) for d in diagnostics if _unsaid(d)]
+    shown = [d for d in diagnostics if not _unsaid(d)] if len(bare) > 1 else diagnostics
+    total = Counter(d.code for d in shown)
     seen: Counter[str] = Counter()
     lines = []
-    for d in diagnostics:
+    for d in shown:
         seen[d.code] += 1
         if seen[d.code] <= _DIFF_LINES:
             lines.append(str(d))
         elif seen[d.code] == total[d.code]:
             lines.append(f"  ... {total[d.code] - _DIFF_LINES} more {d.code} (--json lists all)")
+    if len(bare) > 1:
+        names = ", ".join(bare[:_FEW])
+        more = f" and {len(bare) - _FEW} more (--json lists all)" if len(bare) > _FEW else ""
+        lines.append(
+            f"warning SE3003: {len(bare)} public functions have neither a declaration nor a "
+            f"decorator: {names}{more}"
+        )
     return lines
 
 
@@ -2785,12 +2836,16 @@ _LARGE_TREE: Final = 200
 _SLOW_SECONDS: Final = 0.4
 
 
-def _elapsed_printer() -> Callable[[str], None]:
-    """A progress line on standard error, prefixed with the seconds since it was made."""
+def _elapsed_printer(after: float = 0.0) -> Callable[[str], None]:
+    """A progress line on standard error, prefixed with the seconds since it was made.
+
+    What comes in the first ``after`` seconds is not worth a line.
+    """
     start = time.monotonic()
 
     def progress(line: str) -> None:
-        print(f"[{time.monotonic() - start:5.1f}s] {line}", file=sys.stderr, flush=True)
+        if (elapsed := time.monotonic() - start) >= after:
+            print(f"[{elapsed:5.1f}s] {line}", file=sys.stderr, flush=True)
 
     return progress
 
@@ -2828,24 +2883,25 @@ def _cmd_init(args: argparse.Namespace) -> _Reply:
             f"no pyproject.toml in {root.as_posix()}; ykn reads its settings from there",
             kind="no_pyproject",
         )
-    text = pyproject.read_text(encoding="utf-8")
-    if re.search(r"^\[tool\.ykn\]", text, re.M):
+    try:
+        declared = load_config(pyproject).declared
+    except ConfigError as exc:
+        raise _CommandError(str(exc), kind="bad_config") from None
+    if declared:
         raise _CommandError(
             f"{pyproject.as_posix()} already has [tool.ykn]; run 'ykn doctor'",
             kind="already_configured",
         )
     roots = guess_roots(root)
-    table = [
-        "",
-        "[tool.ykn]",
-        f"roots = {json.dumps(roots)}",
-        'notes = "notes"',
-        'policy = "development"',
-        "",
-    ]
+    settings = {
+        "roots": roots,
+        "notes": "notes",
+        "policy": "development",
+        "static-dependencies": True,  # a new project has no evidence that this makes stale
+    }
+    text, _ = with_settings(pyproject.read_bytes().decode("utf-8"), settings)
     gitignore = root / ".gitignore"
-    present = gitignore.read_text(encoding="utf-8").splitlines() if gitignore.is_file() else []
-    missing = [line for line in _IGNORED if line not in present]
+    missing = _not_ignored(root)
     steps = [
         f"append [tool.ykn] (roots {roots}, notes 'notes') to {pyproject.as_posix()}",
         f"create {(root / 'notes').as_posix()}/",
@@ -2853,23 +2909,347 @@ def _cmd_init(args: argparse.Namespace) -> _Reply:
     if missing:
         steps.append(f"add {', '.join(missing)} to {gitignore.as_posix()} (ADR-0003)")
     if not args.dry_run:
-        with pyproject.open("a", encoding="utf-8", newline="\n") as handle:
-            handle.write(("" if text.endswith("\n") else "\n") + "\n".join(table))
+        write_whole(pyproject.resolve(), text.encode("utf-8"))
         (root / "notes").mkdir(exist_ok=True)
-        if missing:
-            old = gitignore.read_text(encoding="utf-8") if gitignore.is_file() else ""
-            sep = "" if not old or old.endswith("\n") else "\n"
-            with gitignore.open("a", encoding="utf-8", newline="\n") as handle:
-                handle.write(sep + "\n".join(missing) + "\n")
+        _ignore(root, missing)
     after = [
-        "decorate methods with ykn.source / ykn.scientific_method (or copy the shim, ADR-0002)",
-        "ykn catalog build",
-        "ykn doctor",
+        "ykn start              a first claim about one function, and its test",
+        "ykn test               run it and say what is shown",
+        "ykn doctor             check the settings",
     ]
     lines = [("would " if args.dry_run else "") + s for s in steps]
     lines += ["next:"] + [f"  {s}" for s in after]
     payload = {"command": "init", "dry_run": args.dry_run, "changes": steps, "next": after}
     return _Reply(ExitCode.OK, payload, lines)
+
+
+def _not_ignored(root: Path) -> list[str]:
+    """The directories that ykn writes and that ``.gitignore`` does not name yet (ADR-0003)."""
+    gitignore = root / ".gitignore"
+    present = gitignore.read_text(encoding="utf-8").splitlines() if gitignore.is_file() else []
+    return [line for line in _IGNORED if line not in present]
+
+
+def _ignore(root: Path, missing: Sequence[str]) -> None:
+    gitignore = root / ".gitignore"
+    if missing:
+        old = gitignore.read_text(encoding="utf-8") if gitignore.is_file() else ""
+        sep = "" if not old or old.endswith("\n") else "\n"
+        with gitignore.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(sep + "\n".join(missing) + "\n")
+
+
+# --- the first claim (ADR-0043) ------------------------------------------------------
+
+
+def _here(args: argparse.Namespace) -> ProjectConfig:
+    """The configuration of the project; refused inside one, where a second would be made."""
+    config = _config(args)
+    here = config.root.resolve()
+    if config.source is None and not (here / ".git").exists():
+        for above in here.parents:
+            if (above / CONFIG_FILE).is_file() or (above / ".git").exists():
+                raise _CommandError(
+                    f"the project starts in {above.as_posix()}: run this there",
+                    kind="not_the_project",
+                )
+    return config
+
+
+def _values_given(function: Function, given: Sequence[str]) -> dict[str, list[Value]]:
+    values = {}
+    for text in given:
+        name, listed = split_input(function, text)
+        values[name] = read_values(listed)
+    return values
+
+
+def _suggestions(opening: Opening) -> tuple[list[Function], list[str]]:
+    found = opening.suggested()
+    if not found:
+        where = ", ".join(opening.config.roots)
+        return [], [
+            f"No function in {where} was seen to compute something from a few inputs.",
+            "Name one: ykn start FUNCTION",
+        ]
+    lines = ["These functions compute something and take few inputs. Each is a good first claim:"]
+    for number, (function, seen) in enumerate(found, start=1):
+        others = seen.dependents
+        rests = f", {others} other{'s rest' if others > 1 else ' rests'} on it" if others else ""
+        lines.append(f"  {number}. {function.module}.{function.signature}")
+        lines.append(f"     {function.path}:{function.line}{rests}")
+        if function.summary:
+            lines.append(f"     {_clip(function.summary)}")
+    return [function for function, _ in found], lines
+
+
+def _chosen(opening: Opening, names: Sequence[str]) -> Function:
+    """Ask for one of the listed functions, by its number, or for any other by its name."""
+    numbered = {str(number): name for number, name in enumerate(names, start=1)}
+    while True:
+        asked = input("\nWhich one? A number or a name> ").strip()
+        try:
+            return opening.find(numbered.get(asked, asked))
+        except ValueError as exc:
+            _say(f"  {exc}")
+
+
+def _free_claim(opening: Opening, function: Function, name: str | None) -> str:
+    """The id of the new claim; asks for a name when the first one is taken."""
+    while True:
+        try:
+            return opening.claim_id(function, name or "main")
+        except ValueError as exc:
+            _say(f"\n{exc}")
+            name = input("Its name, such as limit or large_a> ").strip()
+
+
+def _cmd_start(args: argparse.Namespace) -> _Reply:
+    """Write a first claim about one function, and the test that shows it."""
+    config = _here(args)
+    talk = not args.json and sys.stdin.isatty() and sys.stdout.isatty()
+    try:
+        opening = Opening.of(config)
+        if args.function is None:
+            listed, lines = _suggestions(opening)
+            names = [function.symbol for function in listed]
+            if not talk:
+                lines += ["", f"next: ykn start {names[0]}"] if names else []
+                return _Reply(ExitCode.OK, {"command": "start", "functions": names}, lines)
+            _say("\n".join(lines))
+            function = _chosen(opening, names)
+        else:
+            function = opening.find(args.function)
+        values = _values_given(function, args.values or ())
+        if talk:
+            _say(f"\n{function.module}.{function.signature}   {function.path}:{function.line}")
+            if function.summary:
+                _say(f"  {_clip(function.summary)}")
+            claim_id = _free_claim(opening, function, args.name_)
+            answers = converse(
+                function, input, _say, says=args.says, values=values, within=args.within
+            )
+            _say("")
+        elif args.says is None:
+            needed = "".join(
+                f" --for {p.name}=..." for p in function.parameters if p.default is None
+            )
+            raise ValueError(
+                "nobody is there to answer questions; give the answers as options: "
+                f'ykn start {function.symbol} --says "..."{needed}'
+            )
+        else:
+            claim_id = opening.claim_id(function, args.name_ or "main")
+            answers = answered(function, args.says, values, args.within or WITHIN)
+        made = draft(opening, function, answers, claim_id)
+    except EOFError:
+        raise _CommandError("stopped; nothing was written", kind="stopped") from None
+    except ValueError as exc:
+        raise _CommandError(str(exc), kind="cannot_start") from None
+    ignored = _not_ignored(config.root)
+    if not args.dry_run:
+        try:
+            for path, body in (
+                (made.claim_path, made.claim_text),
+                (made.test_path, made.test_text),
+            ):
+                target = config.root / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with target.open("x", encoding="utf-8", newline="\n") as handle:
+                    handle.write(body)
+            if made.settings is not None:
+                settings = config.source or config.root / CONFIG_FILE
+                write_whole(settings.resolve(), made.settings.encode("utf-8"))
+            _ignore(config.root, ignored)
+        except OSError as exc:
+            raise _CommandError(
+                f"not everything could be written: {exc}",
+                kind="unwritable",
+                code=ExitCode.INCOMPLETE,
+            ) from None
+    after = [
+        f"write the expected values in {made.test_path}, where it says ...",
+        "ykn test",
+    ]
+    would = "would write" if args.dry_run else "wrote"
+    lines = [
+        f"{would} {made.claim_path}   the claim",
+        f"{would} {made.test_path}   its test, {made.cases} case{'s'[: made.cases != 1]}",
+    ]
+    if made.added:
+        lines.append(f"{would} {', '.join(made.added)} in [tool.ykn] of {CONFIG_FILE}")
+    if ignored:
+        lines.append(f"{would} {', '.join(ignored)} in .gitignore")
+    if args.dry_run:
+        for path, body in ((made.claim_path, made.claim_text), (made.test_path, made.test_text)):
+            lines += ["", f"--- {path}", *body.rstrip("\n").split("\n")]
+    lines += ["", "next:", *(f"  {n}. {step}" for n, step in enumerate(after, start=1))]
+    payload = {
+        "command": "start",
+        "dry_run": args.dry_run,
+        "function": function.symbol,
+        "claim_id": made.claim_id,
+        "cases": made.cases,
+        "files": {"claim": made.claim_path, "test": made.test_path},
+        "settings": list(made.added),
+        "ignored": ignored,
+        "next": after,
+    }
+    return _Reply(ExitCode.OK, payload, lines, list(config.warnings))
+
+
+def _cmd_test(args: argparse.Namespace) -> _Reply:
+    """Run the marked tests of the project, record them and say what is shown."""
+    config = _here(args)
+    if config.source is None or not config.declared:
+        raise _CommandError(
+            f"{CONFIG_FILE} has no [tool.ykn]; 'ykn start' writes a first claim and its test",
+            kind="not_configured",
+        )
+    if not has_pytest():
+        raise _CommandError(
+            "pytest runs the tests and is not installed here: python -m pip install pytest",
+            kind="no_pytest",
+            code=ExitCode.INCOMPLETE,
+        )
+    sys.stdout.flush()
+    ran = run_marked(
+        config.root,
+        config.source,
+        [import_root(config.root, root) for root in config.roots],
+        MARKER,
+        args.pytest,
+        stdout=sys.stderr if args.json else None,
+    )
+    if ran == NONE_FOUND:
+        raise _CommandError(
+            "no test is marked with a claim; 'ykn start' writes a first claim and its test",
+            kind="no_marked_test",
+        )
+    if ran not in (PASSED, FAILED):
+        raise _CommandError(
+            f"pytest did not finish (exit code {ran}): mend what it reports above",
+            kind="pytest_failed",
+            code=ExitCode.INCOMPLETE,
+        )
+    built = argparse.Namespace(config=args.config, root=None, output=None)
+    if config.roots:
+        _cmd_catalog_build(built)
+    report, _ = _audit(argparse.Namespace(config=args.config, policy=None))
+    against = [c for c in report.claims if c["support"] in ("contradicted", "review_required")]
+    errors = [d for d in report.diagnostics if d.severity == "error" and d.code != "SE4004"]
+    lines = ["", *progress(report.claims)]
+    if errors:
+        lines += ["", "Mistakes in the files:", *_some_of_each(errors)]
+    lines += ["", "ykn graph    draws what rests on what"]
+    support = Counter(claim["support"] for claim in report.claims)
+    waiting = args.strict and support["unsupported"] > 0
+    failed = ran == FAILED or bool(against) or bool(errors) or waiting
+    payload = {
+        "command": "test",
+        "tests_failed": ran == FAILED,
+        "support": dict(sorted(support.items())),
+        "claims": [
+            {k: c[k] for k in ("claim_id", "proposition", "support")} for c in report.claims
+        ],
+        "errors": [str(d) for d in errors],
+    }
+    code = ExitCode.POLICY_VIOLATION if failed else ExitCode.OK
+    return _Reply(code, payload, lines, list(config.warnings))
+
+
+#: Functions that a graph offers for a next claim.
+_MOST_STARTS: Final = 5
+
+
+def _project_name(config: ProjectConfig) -> str:
+    try:
+        text = (config.root / CONFIG_FILE).read_bytes().decode("utf-8")
+        name = tomllib.loads(text).get("project", {}).get("name")
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, AttributeError):
+        name = None
+    return name if isinstance(name, str) and name else config.root.resolve().name
+
+
+def _about(graph: Graph, asked: str) -> list[str]:
+    """The functions that a name means: one, or those of a class, a module or a package."""
+    functions = graph.of.functions
+    dotted = asked.removesuffix(".py").replace("/", ".")
+    found = [n for n, f in functions.items() if asked == f.path or f"{n}.".startswith(f"{dotted}.")]
+    if not found:  # the end of a name is enough: period, orbit.period, orbit
+        found = [
+            name
+            for name, function in functions.items()
+            if any(f".{end}".endswith(f".{dotted}") for end in (name, module_of_function(function)))
+        ]
+    if not found:
+        modules = dict.fromkeys(map(module_of_function, functions.values()))
+        near = alike(dotted, [*functions, *modules])
+        hint = f"; did you mean {' or '.join(near)}?" if near else ""
+        raise _CommandError(
+            f"no computing function or module {asked!r} in the project{hint}", kind="unknown_name"
+        )
+    return found
+
+
+def _cmd_graph(args: argparse.Namespace) -> _Reply:
+    """What rests on what in a project, with what is shown of it (ADR-0044)."""
+    root = Path(args.path)
+    if not root.is_dir():
+        raise _CommandError(f"not a directory: {root.as_posix()}", kind="bad_usage")
+    target = None if args.output is None else Path(args.output)
+    if target is not None and target.suffix not in (".html", ".svg"):
+        raise _CommandError("--output ends in .html or .svg", kind="bad_usage")
+    try:
+        config = load_config(cwd=root)
+        opening = Opening.of(config)
+        claims = claims_by_function(run_audit(config)) if opening.claims else {}
+    except (ConfigError, ValueError) as exc:
+        raise _CommandError(str(exc), kind="bad_config") from None
+    except (AuditIncomplete, OSError) as exc:
+        raise _CommandError(str(exc), kind="inputs_unreadable", code=ExitCode.INCOMPLETE) from None
+    progress = None if args.quiet or args.json else _elapsed_printer(_SLOW_SECONDS)
+    project = read_project(root, roots=opening.config.roots, progress=progress)
+    every = [function.symbol for function, _ in opening.suggested(project, most=None)]
+    graph = Graph(_project_name(config), dependence(project, claims), claims, every)
+    focus = [] if args.about is None else _about(graph, args.about)
+    graph = graph.around(focus) if focus else graph
+    graph = replace(graph, starts=graph.starts[:_MOST_STARTS])
+    picture = drawn(graph, focus)
+    lines = [f"{graph.title}: {summary(graph)}"]
+    if target is not None:
+        body = graph_page(graph, focus) if target.suffix == ".html" else graph_svg(graph, focus)
+        try:
+            write_whole(target, body.encode("utf-8"))
+        except OSError as exc:
+            raise _CommandError(
+                f"the graph could not be written: {exc}",
+                kind="report_unwritable",
+                code=ExitCode.INCOMPLETE,
+            ) from None
+        lines.append(f"wrote {target.as_posix()}")
+    elif picture.nodes:
+        what = "modules" if picture.grouped else "functions"
+        lines += ["", f"What rests on what (below each of the {what}, what it rests on):"]
+        lines += outline(picture)
+    if target is None:
+        if graph.starts:
+            lines += ["", "Where to start: no claim yet, and the most rests on the first"]
+            lines += [f"  {name}: {why_start(graph.of.functions[name])}" for name in graph.starts]
+        lines.append("")
+        if graph.starts:
+            lines.append(f"next: ykn start {graph.starts[0]}")
+        about = f" --about {args.about}" if args.about else ""
+        lines.append(f"draw it: ykn graph{about} --output graph.html")
+    payload = {
+        "command": "graph",
+        "title": graph.title,
+        "output": args.output,
+        "functions": rows(graph),
+        "left_out": graph.of.left_out,
+        "start": list(graph.starts),
+    }
+    return _Reply(ExitCode.OK, payload, lines, list(config.warnings))
 
 
 def _doctor_step(
@@ -2931,17 +3311,14 @@ def _cmd_doctor(args: argparse.Namespace) -> _Reply:
     config = _config(args)
     rows: list[dict[str, Any]] = []
     warnings = list(config.warnings)
-    configured = config.source is not None and re.search(
-        r"^\[tool\.ykn\]", config.source.read_text(encoding="utf-8"), re.M
-    )
-    if not configured:
+    if not config.declared:
         rows.append(
             {
                 "check": "configuration",
                 "status": "fail",
                 "exit_code": int(ExitCode.USAGE_ERROR),
                 "summary": "no [tool.ykn] table in pyproject.toml",
-                "next": "ykn init",
+                "next": "ykn start (a first claim and the settings; ykn init: the settings)",
             }
         )
     else:
@@ -2992,9 +3369,10 @@ def _cmd_doctor(args: argparse.Namespace) -> _Reply:
             d.get("code") for d in body.get("diagnostics", []) if d.get("severity") == "error"
         )
         top = ", ".join(f"{c} x{n}" for c, n in codes.most_common(3))
+        shown = (counts.get("support") or {}).get("supported", 0)
         summary = body.get("message") or (
-            f"{counts.get('claims', 0)} claim(s), {counts.get('errors', 0)} error(s) under "
-            f"{body.get('policy')}" + (f" ({top})" if top else "")
+            f"{counts.get('claims', 0)} claim(s), {shown} shown, {counts.get('errors', 0)} "
+            f"error(s) under {body.get('policy')}" + (f" ({top})" if top else "")
         )
         fix = "ykn evidence audit"
         if codes and codes.most_common(1)[0][0] == "SE3003":
@@ -3003,6 +3381,8 @@ def _cmd_doctor(args: argparse.Namespace) -> _Reply:
                 "[tool.ykn] roots to the packages already classified (adoption/01_migration.md)"
             )
         rows.append(_doctor_row("evidence", code, summary, fix))
+        if code is ExitCode.OK and counts.get("claims") == 0:  # nothing was looked at
+            rows[-1].update(status="warn", summary="no claim yet", next="ykn start")
     worst = max(rows, key=lambda r: _DOCTOR_RANK[r["status"]])
     code = _worst(ExitCode(r["exit_code"]) for r in rows if r["status"] == "fail")
     lines = [
@@ -3024,39 +3404,62 @@ def _say(text: object, stream: TextIO | None = None) -> None:
     print(visible(str(text)), file=stream)
 
 
+@contextmanager
+def _while_read() -> Iterator[None]:
+    """Write to standard output for as long as somebody reads it.
+
+    ``ykn ... | head`` closes the pipe before all is written. What was asked for is done by then:
+    that is no error of the command, and its exit code stays.
+    """
+    try:
+        yield
+        sys.stdout.flush()
+    except OSError as exc:
+        if exc.errno not in (errno.EPIPE, errno.EINVAL):  # the second one is said on Windows
+            raise
+        with suppress(OSError, ValueError):  # Python writes what is left when it ends
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+
+
 def _run(args: argparse.Namespace) -> int:
-    """Run a note command, print human or JSON output and return the exit code."""
+    """Run a command, print human or JSON output and return the exit code."""
     try:
         reply: _Reply = args.handler(args)
     except _CommandError as exc:
-        if args.json:
-            error = {"kind": exc.kind, "message": exc.message}
-            body = {"command": args.name, "error": error}
-            if exc.defects:
-                body["defects"] = [d.as_dict() for d in exc.defects]
-            if exc.diagnostics:
-                body["diagnostics"] = [d.as_dict() for d in exc.diagnostics]
-            emit_json(body, warnings=exc.warnings)
-        else:
-            for defect in exc.defects:
-                _say(defect, sys.stderr)
-            for diagnostic in exc.diagnostics:
-                _say(diagnostic, sys.stderr)
-            _say(f"ykn {args.name}: error: {exc.message}", sys.stderr)
+        with _while_read():
+            _say_error(args, exc)
         return int(exc.code)
-    if args.json:
-        emit_json(
-            reply.payload,
-            warnings=reply.warnings,
-            truncated=reply.next_cursor is not None,
-            next_cursor=reply.next_cursor,
-            catalog_digest=reply.catalog_digest,
-        )
-    else:
-        for warning in reply.warnings:
-            _say(f"warning: {warning}", sys.stderr)
-        _say("\n".join(reply.lines))
+    with _while_read():
+        if args.json:
+            emit_json(
+                reply.payload,
+                warnings=reply.warnings,
+                truncated=reply.next_cursor is not None,
+                next_cursor=reply.next_cursor,
+                catalog_digest=reply.catalog_digest,
+            )
+        else:
+            for warning in reply.warnings:
+                _say(f"warning: {warning}", sys.stderr)
+            _say("\n".join(reply.lines))
     return int(reply.code)
+
+
+def _say_error(args: argparse.Namespace, exc: _CommandError) -> None:
+    if args.json:
+        error = {"kind": exc.kind, "message": exc.message}
+        body = {"command": args.name, "error": error}
+        if exc.defects:
+            body["defects"] = [d.as_dict() for d in exc.defects]
+        if exc.diagnostics:
+            body["diagnostics"] = [d.as_dict() for d in exc.diagnostics]
+        emit_json(body, warnings=exc.warnings)
+    else:
+        for defect in exc.defects:
+            _say(defect, sys.stderr)
+        for diagnostic in exc.diagnostics:
+            _say(diagnostic, sys.stderr)
+        _say(f"ykn {args.name}: error: {exc.message}", sys.stderr)
 
 
 def _limit(text: str) -> int:
@@ -3105,12 +3508,23 @@ def _method_id(text: str) -> str:
     return text
 
 
+_FIRST_STEPS: Final = """\
+first steps:
+  ykn start    write a first claim about one function, and the test that shows it
+  ykn test     run the tests of the claims and say what is shown
+  ykn graph    draw what rests on what
+  ykn scan     look over a repository; needs no settings"""
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Return the argument parser with every subcommand registered."""
     parser = argparse.ArgumentParser(
         prog="ykn",
-        description="YKN: axiomatic research memory and evidence provenance.",
+        description="YKN keeps what has been shown about the results of your code: each claim, "
+        "the cases it\nholds for, and the tests, sources and notes that it rests on.\n\n"
+        + _FIRST_STEPS,
         epilog="For the optional Rust workspace run 'ykn memory --help' (ykn-workspace wheel).",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--version", action="version", version=f"ykn {__version__}")
     commands = parser.add_subparsers(dest="command", metavar="<command>")
@@ -3833,6 +4247,60 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--dry-run", action="store_true", help="say what would change; write nothing")
     plain(sub, "init", _cmd_init)
 
+    text = "write a first claim about one function and the test that shows it; asks what it needs"
+    sub = commands.add_parser("start", help=text, description=text)
+    sub.add_argument(
+        "function",
+        nargs="?",
+        default=None,
+        metavar="FUNCTION",
+        help="its name: period, orbit.period or src/mylib/orbit.py:period (without it: ideas)",
+    )
+    sub.add_argument("--says", default=None, metavar="TEXT", help="what is true of its result")
+    sub.add_argument(
+        "--for",
+        action="append",
+        dest="values",
+        metavar="INPUT=VALUES",
+        help="the values to show it for, such as a=7000,42164 (once for each input)",
+    )
+    sub.add_argument(
+        "--within", default=None, metavar="TOLERANCE", help=f"relative (default: {WITHIN})"
+    )
+    sub.add_argument(
+        "--name", default=None, dest="name_", metavar="NAME", help="of the claim (default: main)"
+    )
+    sub.add_argument("--dry-run", action="store_true", help="show the files; write nothing")
+    config_option(sub)
+    plain(sub, "start", _cmd_start)
+
+    text = "run the tests that are marked with a claim, record them and say what is shown"
+    sub = commands.add_parser("test", help=text, description=text)
+    sub.add_argument("pytest", nargs="*", metavar="PYTEST_ARG", help="for pytest, after --")
+    sub.add_argument(
+        "--strict", action="store_true", help="exit with 1 also when a claim is not shown yet"
+    )
+    config_option(sub)
+    plain(sub, "test", _cmd_test)
+
+    text = "draw what rests on what in a project, and what is shown of it; needs no settings"
+    sub = commands.add_parser("graph", help=text, description=text)
+    sub.add_argument("path", nargs="?", default=".", metavar="DIR", help="project directory")
+    sub.add_argument(
+        "--about",
+        default=None,
+        metavar="NAME",
+        help="only what this function or module rests on, and what rests on it",
+    )
+    sub.add_argument(
+        "--output",
+        default=None,
+        metavar="FILE",
+        help="write a page (.html) or the picture alone (.svg); without it: text",
+    )
+    sub.add_argument("--quiet", action="store_true", help="no progress lines on stderr")
+    plain(sub, "graph", _cmd_graph)
+
     text = "run every configured offline check once and say what to do next"
     sub = commands.add_parser("doctor", help=text, description=text)
     config_option(sub)
@@ -3883,11 +4351,15 @@ def main(
     try:
         args = parser.parse_args(None if argv is None else list(argv))
     except SystemExit as exc:
+        with _while_read():
+            pass  # what it has printed is written here, not when Python ends
         # argparse exits 0 after --help/--version and 2 on a usage error.
         return int(ExitCode.OK if exc.code in (0, None) else ExitCode.USAGE_ERROR)
     if args.command is None:
-        parser.print_usage(sys.stderr)
-        print("ykn: error: no command given", file=sys.stderr)
+        print(
+            f"ykn: error: no command given\n\n{_FIRST_STEPS}\n\nykn --help lists every command",
+            file=sys.stderr,
+        )
         return int(ExitCode.USAGE_ERROR)
     if not hasattr(args, "handler"):
         print(f"ykn {args.command}: error: no action given", file=sys.stderr)

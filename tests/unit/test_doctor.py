@@ -116,10 +116,76 @@ def test_doctor_reports_each_check_and_the_next_step(
     assert "SE3003" not in rows["evidence"]["summary"]
 
 
-def test_doctor_without_configuration_points_to_init(
+def test_doctor_without_configuration_points_to_the_first_step(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _project(tmp_path)
     monkeypatch.chdir(root)
     assert main(["doctor"]) == 2
-    assert "next: ykn init" in capsys.readouterr().out
+    assert "next: ykn start" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "tool.ykn.policy = 'release'\n",
+        "[tool]\nykn = {policy = 'release'}\n",
+        "[ tool . ykn ]  # ours\npolicy = 'release'\n",
+    ],
+)
+def test_init_knows_the_table_in_every_spelling(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], text: str
+) -> None:
+    """A second ``[tool.ykn]`` would make the file one that no tool can read."""
+    pyproject = _project(tmp_path) / "pyproject.toml"
+    pyproject.write_text(text, encoding="utf-8")
+    assert main(["init", str(tmp_path), "--json"]) == 2
+    assert json.loads(capsys.readouterr().out)["error"]["kind"] == "already_configured"
+    assert pyproject.read_text(encoding="utf-8") == text
+
+
+def test_init_adds_to_the_file_as_it_is(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    pyproject = _project(tmp_path) / "pyproject.toml"
+    pyproject.write_bytes(b'[project]\r\nname = "demo"\r\n')
+    assert main(["init", str(tmp_path)]) == 0
+    text = pyproject.read_bytes()
+    assert text.startswith(b'[project]\r\nname = "demo"\r\n\r\n[tool.ykn]\r\nroots = ["src"]\r\n')
+    assert text.count(b"\n") == text.count(b"\r\n")
+    said = capsys.readouterr().out
+    assert "ykn start " in said
+    pyproject.write_text("[project\n", encoding="utf-8")
+    assert main(["init", str(tmp_path)]) == 2
+    assert "not valid TOML" in capsys.readouterr().err
+    assert pyproject.read_text(encoding="utf-8") == "[project\n"
+
+
+def test_a_project_without_a_claim_is_not_all_well(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every check passes when there is nothing to look at, and a reader has to be told so."""
+    root = _project(tmp_path)
+    (root / "src" / "demo" / "orbit.py").write_text("def twice(a):\n    return 2 * a\n", "utf-8")
+    monkeypatch.chdir(root)
+    assert main(["init", "."]) == 0
+    assert main(["catalog", "build"]) == 0
+    capsys.readouterr()
+    assert main(["doctor", "--json"]) == 0
+    rows = {row["check"]: row for row in json.loads(capsys.readouterr().out)["checks"]}
+    assert (rows["evidence"]["status"], rows["evidence"]["summary"]) == ("warn", "no claim yet")
+    assert rows["evidence"]["next"] == "ykn start"
+    assert main(["start", "twice", "--says", "2 a", "--for", "a=1"]) == 0
+    assert main(["catalog", "build"]) == 0
+    capsys.readouterr()
+    main(["doctor", "--json"])
+    rows = {row["check"]: row for row in json.loads(capsys.readouterr().out)["checks"]}
+    assert "1 claim(s), 0 shown" in rows["evidence"]["summary"]
+
+
+def test_who_types_ykn_alone_learns_where_to_begin(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main([]) == 2
+    said = capsys.readouterr().err
+    assert main(["--help"]) == 0
+    help_text = capsys.readouterr().out
+    for command in ("start", "test", "graph", "scan"):
+        assert f"\n  ykn {command} " in said
+        assert f"\n  ykn {command} " in help_text

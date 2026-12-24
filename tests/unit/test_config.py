@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 import pytest
 
-from ykn._core.config import ConfigError, ProjectConfig, load_config, project_path
+from ykn._core.config import (
+    ConfigError,
+    ProjectConfig,
+    load_config,
+    project_path,
+    with_settings,
+)
 
 
 def write(tmp_path: Path, body: str) -> Path:
@@ -34,6 +41,7 @@ catalog = ".science/catalog.json"
     assert config == ProjectConfig(
         root=tmp_path,
         source=path,
+        declared=True,
         roots=("src/pkg",),
         decorator_modules=("_scimeta",),
         sidecars=("science/*.method.json",),
@@ -118,3 +126,75 @@ def test_runs_key_is_a_relative_path(tmp_path: Path) -> None:
         load_config(write(tmp_path, '[tool.ykn]\nruns = "/abs/runs"\n'))
     with pytest.raises(ConfigError):
         load_config(write(tmp_path, "[tool.ykn]\nruns = 3\n"))
+
+
+@pytest.mark.parametrize(
+    ("text", "declared"),
+    [
+        ("[tool.ykn]\n", True),
+        ("[tool]\nykn = {}\n", True),
+        ("tool.ykn.policy = 'release'\n", True),
+        ("  [ tool . ykn ]\n", True),
+        ("[tool.other]\ntext = '''\n[tool.ykn]\n'''\n", False),
+        ("", False),
+    ],
+)
+def test_whether_the_file_has_the_table(tmp_path: Path, text: str, declared: bool) -> None:
+    assert not load_config(cwd=tmp_path).declared
+    (tmp_path / "pyproject.toml").write_text(text, encoding="utf-8")
+    assert load_config(cwd=tmp_path).declared is declared
+
+
+# --- writing the settings ----------------------------------------------------------------------
+
+WANTED = {"roots": ["src"], "claims": ["claims/*.claim.json"]}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "[project]\nname = 'x'",
+        "[project]\nname = 'x'\n",
+        "[project]\r\nname = 'x'\r\n",
+        "[tool.ykn]\n",
+        "[tool.ykn]",
+        "  [ tool . ykn ]  # ours\npolicy = 'development'\n\n[tool.black]\nline-length = 9\n",
+        "[tool.ykn]\r\nroots = ['lib']\r\n[tool.other]\r\nx = 1\r\n",
+        "[tool.ruff]\nx = 1\n# [tool.ykn]\n",
+        "[tool.other]\ntext = '''\n[tool.yknx]\n'''\n",
+    ],
+)
+def test_settings_are_added_and_nothing_else_changes(text: str) -> None:
+    after, added = with_settings(text, WANTED)
+    before, now = tomllib.loads(text), tomllib.loads(after)
+    table = now["tool"].pop("ykn")
+    assert table == {**WANTED, **before.get("tool", {}).pop("ykn", {})}
+    assert (now["tool"] or None) == (before.pop("tool", None) or None)
+    del now["tool"]
+    assert now == before
+    # the lines that were there are there, in their order and with their ends
+    lines = iter(after.splitlines(keepends=True))
+    assert all(any(kept.startswith(line) for kept in lines) for line in text.splitlines(True))
+    if "\r\n" in text:
+        assert after.count("\n") == after.count("\r\n")
+    assert with_settings(after, WANTED) == (after, [])
+    assert set(added) <= set(WANTED)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "tool.ykn.policy = 'development'\n",
+        "[tool]\nykn = { policy = 'development' }\n",
+        "[tool.other]\ntext = '''\n[tool.ykn]\n'''\n[tool]\nykn.policy = 'development'\n",
+    ],
+)
+def test_settings_that_cannot_be_added_are_told(text: str) -> None:
+    with pytest.raises(ValueError, match=r"add this to \[tool.ykn\] of pyproject.toml.*roots = "):
+        with_settings(text, WANTED)
+
+
+def test_a_file_that_is_no_toml_is_not_touched() -> None:
+    with pytest.raises(ValueError, match=r"pyproject\.toml cannot be read"):
+        with_settings("[tool.ykn\n", WANTED)

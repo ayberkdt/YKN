@@ -272,6 +272,26 @@ def test_one_code_does_not_hide_the_others() -> None:
     assert cli._some_of_each([]) == []
 
 
+def test_functions_that_nothing_is_said_of_are_one_line() -> None:
+    def unsaid(count: int, severity: str = "warning") -> list[Diagnostic]:
+        return [
+            Diagnostic("SE3003", severity, "a.py", f"lib.f{i}", "no decorator")
+            for i in range(count)
+        ]
+
+    other = Diagnostic("SE4005", "warning", "b.json", "lib.g#main", "no record")
+    said = "warning SE3003: {} public functions have neither a declaration nor a decorator: "
+    first = "lib.f0, lib.f1, lib.f2, lib.f3, lib.f4"
+    assert cli._some_of_each([*unsaid(7), other]) == [
+        str(other),
+        f"{said.format(7)}{first} and 2 more (--json lists all)",
+    ]
+    assert cli._some_of_each(unsaid(5)) == [f"{said.format(5)}{first}"]
+    assert cli._some_of_each(unsaid(1)) == [str(unsaid(1)[0])]
+    # where each of them is a mistake, each is told with its place
+    assert cli._some_of_each(unsaid(3, "error")) == [str(d) for d in unsaid(3, "error")]
+
+
 def test_of_many_claims_those_without_support_are_listed() -> None:
     def rows(supported: int, unsupported: int) -> list[dict[str, Any]]:
         supports = ["supported"] * supported + ["unsupported"] * unsupported

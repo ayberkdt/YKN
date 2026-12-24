@@ -606,6 +606,10 @@ def test_a_large_project_lists_what_asks_for_something(monkeypatch: pytest.Monke
         assert all((e.get("href") or "#")[1:] in ids for e in page.iter() if e.get("href"))
         items = [_said(p).split()[0] for p in page.iter("p") if p.get("class") == "title"]
         only = [_said(p) for p in page.iter("p") if _said(p).startswith("Only")]
+        assert all(len(ul) for ul in page.iter("ul"))
+        # the modules without a function in the list stand close together
+        brief = {_said(head)[0] for head in page.iter("h2") if head.get("class") == "brief"}
+        assert brief == ({"o"} if only else set())
         return items, [_said(head) for head in page.iter("h2")], only
 
     everything = [name.rpartition(".")[2] for name in names]

@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.3",
+  "method_id": "orbits.kepler.period",
+  "summary": "Orbital period of an ellipse with semi-major axis a.",
+  "implementations": [{"symbol": "orbits.kepler.period"}],
+  "citations": [],
+  "required_claims": [
+    {
+      "claim_id": "orbits.kepler.period#main",
+      "proposition": "T = 2 pi sqrt(a^3 / mu), within 1e-6 (relative)",
+      "scope": {
+        "a": {"points": [1, 4]},
+        "mu": {"points": [1]}
+      },
+      "requirement": {"kind": "code_test"}
+    }
+  ]
+}

@@ -236,6 +236,7 @@ __all__ = [
     "REVIEW_SCHEMA",
     "AuditIncomplete",
     "AuditReport",
+    "known_claims",
     "run_audit",
     "severity",
 ]
@@ -493,6 +494,13 @@ class _ClaimSource:
 def _contract_claims(entry: Mapping[str, Any]) -> list[dict[str, Any]]:
     claims = entry["spec"].get("required_claims")
     return [c for c in claims if isinstance(c, dict)] if isinstance(claims, list) else []
+
+
+def known_claims(config: ProjectConfig, catalog: Mapping[str, Any]) -> frozenset[str]:
+    """The ids of the claims of a project, from its contracts and its claim files."""
+    ignored: list[Diagnostic] = []
+    methods = {str(entry["method_id"]): entry for entry in catalog["methods"]}
+    return frozenset(_gather_claims(methods, _claim_files(config, ignored)[0], ignored))
 
 
 def _claim_files(

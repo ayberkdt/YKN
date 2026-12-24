@@ -42,8 +42,11 @@ checked again by :func:`project_path`.
 
 from __future__ import annotations
 
+import json
+import re
 import tomllib
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Final
 
@@ -57,6 +60,7 @@ __all__ = [
     "check_relative",
     "load_config",
     "project_path",
+    "with_settings",
 ]
 
 #: The configuration file looked up in the working directory.
@@ -106,11 +110,13 @@ class ProjectConfig:
     """The validated ``[tool.ykn]`` table.
 
     ``root`` is the directory every path is relative to; ``source`` is the
-    file read, or ``None`` when no configuration file exists.
+    file read, or ``None`` when no configuration file exists; ``declared``
+    says whether that file has the table.
     """
 
     root: Path
     source: Path | None = None
+    declared: bool = False
     roots: tuple[str, ...] = ()
     decorator_modules: tuple[str, ...] = ("_scimeta",)
     sidecars: tuple[str, ...] = ()
@@ -244,4 +250,45 @@ def load_config(path: Path | None = None, *, cwd: Path | None = None) -> Project
     table = tool.get("ykn", {})
     if not isinstance(table, dict):
         raise ConfigError(f"{path}: [tool.ykn] is not a table")
-    return _validate(table, path.parent, path, warns)
+    return replace(_validate(table, path.parent, path, warns), declared="ykn" in tool)
+
+
+_TABLE: Final = re.compile(r"^[ \t]*\[[ \t]*tool[ \t]*\.[ \t]*ykn[ \t]*\][ \t]*(#.*)?\r?$", re.M)
+
+
+def with_settings(text: str, wanted: Mapping[str, Any]) -> tuple[str, list[str]]:
+    """``pyproject.toml`` with the keys of ``wanted`` that ``[tool.ykn]`` lacks, and those keys.
+
+    Everything else stays as it is, to the byte. :class:`ValueError` when the file is no TOML or
+    writes the table in a form that a line cannot be added to.
+    """
+    try:
+        before = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise ValueError(f"{CONFIG_FILE} cannot be read: {exc}") from None
+    tool = before.get("tool", {})
+    table = tool.get("ykn") if isinstance(tool, dict) else None
+    missing = {key: value for key, value in wanted.items() if key not in (table or {})}
+    if not missing:
+        return text, []
+    end = "\r\n" if "\r\n" in text else "\n"
+    lines = [f"{key} = {json.dumps(value)}" for key, value in missing.items()]
+    if table is None:
+        gap = "" if not text else end if text.endswith("\n") else end * 2
+        after = text + gap + end.join(["[tool.ykn]", *lines, ""])
+    elif header := _TABLE.search(text):
+        at = header.end() - text[: header.end()].endswith("\r")
+        after = text[:at] + "".join(end + line for line in lines) + text[at:]
+    else:
+        after = text
+    try:
+        done = tomllib.loads(after) == {
+            **before,
+            "tool": {**tool, "ykn": {**(table or {}), **missing}},
+        }
+    except tomllib.TOMLDecodeError:
+        done = False
+    if not done:
+        said = "; ".join(lines)
+        raise ValueError(f"add this to [tool.ykn] of {CONFIG_FILE}, then run this again: {said}")
+    return after, list(missing)

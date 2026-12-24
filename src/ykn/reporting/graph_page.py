@@ -66,13 +66,15 @@ _PICTURE: Final = """
 .part .mark .body { fill: var(--shown) }
 """
 _PAGE: Final = """
-main { max-width: 74rem }
+main { max-width: none; display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 74rem) minmax(0, 1fr) }
+main > * { grid-column: 2 }
 h1 { font: 1.9rem/1.25 var(--claims); margin-bottom: .5rem }
 h2 { font: 600 1.05rem/1.4 var(--words); margin: 2.6rem 0 .7rem }
 h2.brief { font-weight: 400 } h2.brief + h2.brief { margin-top: -.4rem }
 .lead { max-width: 46rem }
-.map { overflow-x: auto; margin: 1.8rem calc(-1 * clamp(0rem, 4vw, 2rem)) 0;
-  padding: 0 clamp(0rem, 4vw, 2rem) .6rem }
+main > .map { grid-column: 2 / -1; overflow-x: auto; padding: 0 clamp(0rem, 4vw, 2rem) .6rem;
+  margin: 1.8rem calc(-1 * clamp(1.4rem, 4vw, 3.4rem)) 0 calc(-1 * clamp(0rem, 4vw, 2rem)) }
 .map svg { display: block }
 .map a { cursor: pointer; text-decoration: none }
 .map a:focus-visible { outline: 2px solid var(--given); outline-offset: 2px }
@@ -100,7 +102,7 @@ h2.brief { font-weight: 400 } h2.brief + h2.brief { margin-top: -.4rem }
 :is(.hole, .asks) .state { color: var(--hole) }
 footer { margin-top: 3rem; font-size: .9rem; color: var(--soft); max-width: 46rem }
 @media (prefers-reduced-motion: reduce) { .node, .line { transition: none } }
-@media print { body { padding: 0 } .map { overflow: visible } }
+@media print { body { padding: 0 } main { display: block } main > .map { overflow: visible } }
 """
 
 

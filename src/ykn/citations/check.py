@@ -40,7 +40,7 @@ from typing import Any, Final
 from ykn._core.config import POLICIES, ConfigError, ProjectConfig, check_relative
 from ykn._core.diagnostics import Diagnostic, sort_diagnostics
 from ykn._core.enums import Relation, Review, ReviewerIndependence
-from ykn._core.identifiers import IdKind, is_valid
+from ykn._core.identifiers import PATTERNS, IdKind, is_valid, misfit
 from ykn._core.links import is_link
 from ykn.citations.store import ReferenceStore, load_references, read_json_file
 
@@ -154,7 +154,8 @@ def validate_citation(item: object) -> list[str]:
     if "reference_id" in item and not (
         isinstance(rid, str) and len(rid) <= 80 and is_valid(IdKind.REFERENCE_ID, rid)
     ):
-        problems.append(f"reference_id {rid!r} does not match REF-[A-Z0-9]+(-[A-Z0-9]+)*")
+        said = misfit(rid, PATTERNS[IdKind.REFERENCE_ID])
+        problems.append(f"reference_id {said}, at most 80 characters")
     locator = item.get("locator")
     if "locator" in item and not (
         locator is None or (isinstance(locator, str) and 1 <= len(locator) <= 200)

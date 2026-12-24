@@ -32,6 +32,13 @@ def _no_bytecode(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")
 
 
+@pytest.fixture
+def child_finds_ykn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Python that ``ykn test`` starts finds this source tree, also when ykn is not installed."""
+    paths = [str(Path(__file__).parents[1] / "src"), os.environ.get("PYTHONPATH", "")]
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, paths)))
+
+
 @pytest.fixture(scope="session")
 def symlink_support(tmp_path_factory: pytest.TempPathFactory) -> None:
     """Probe the test volume once. Unexpected I/O errors remain failures (V-108)."""

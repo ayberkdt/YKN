@@ -1014,22 +1014,20 @@ class Recorder:
             "records": dict(records),
         }
 
-    def pytest_terminal_summary(self, terminalreporter: Any) -> None:
-        write = terminalreporter.write_line
-        terminalreporter.section("ykn evidence")
-        if self.catalog_problem is not None:
-            write(self.catalog_problem)
-        where = self.log._relative(self.log.directory)
-        write(f"{len(self.written)} evidence record(s) written to {where}")
-        if self.manifest is not None:
-            write(f"run manifest {self.manifest}")
-        for line in self.narrowed:
-            write(f"scope narrowed to the observed values: {line}")
-        write(self.attestation_note)
-        for line in self.skipped:
-            write(f"not recorded: {line}")
-        for line in self.failed:
-            write(f"could not record: {line}")
+    def pytest_terminal_summary(self, terminalreporter: Any, config: Any) -> None:
+        problems = [] if self.catalog_problem is None else [self.catalog_problem]
+        lines = [f"not recorded: {line}" for line in self.skipped]
+        lines += [f"could not record: {line}" for line in self.failed]
+        if not config.getoption("--ykn-quiet"):
+            where = self.log._relative(self.log.directory)
+            said = [f"{len(self.written)} evidence record(s) written to {where}"]
+            said += [f"run manifest {self.manifest}"] if self.manifest is not None else []
+            said += [f"scope narrowed to the observed values: {line}" for line in self.narrowed]
+            lines = [*said, self.attestation_note, *lines]
+        if problems or lines:
+            terminalreporter.section("ykn evidence")
+        for line in [*problems, *lines]:
+            terminalreporter.write_line(line)
 
     # --- writing ---------------------------------------------------------------------
 
@@ -1161,6 +1159,11 @@ def pytest_addoption(parser: Any) -> None:
         default=None,
         metavar="PATH",
         help="the pyproject.toml with [tool.ykn] (default: the one in the pytest root directory)",
+    )
+    group.addoption(
+        "--ykn-quiet",
+        action="store_true",
+        help="report only what could not be recorded ('ykn test' says itself what is shown)",
     )
 
 

@@ -40,6 +40,7 @@ instructions file at it (for example an `AGENTS.md` line for Codex).
 | Question | Command | Writes |
 |---|---|---|
 | First look at an unfamiliar repository | `ykn scan [DIR] [--output FILE]` | nothing |
+| What rests on what, what is shown of it, where to begin? | `ykn graph [DIR] [--about NAME] [--json]`; to show a person, `--output FILE.html` and give them that file. A dotted line or `reached_by_tests` is a hint from the source, not evidence (ADR-0044) | nothing (`--output FILE` writes the file) |
 | Is there already code for this, in words? | `ykn method search WORD...` (catalogued methods and uncatalogued functions, ranked together; `CODE` hits have no contract) | nothing |
 | Is there a method for this operation? | `ykn method find --operation OP` | nothing |
 | What does a method assume and guarantee? | `ykn method show METHOD_ID` | nothing |
@@ -69,6 +70,7 @@ evidence.
 | Why does a record not cover a scenario, and what evidence would close the gaps? | `ykn verification explain --claim ID --at NAME=VALUE` (per record, per dimension); `ykn verification plan` (investigate failures, re-run stale records, mend records that passed and do not count, run skipped tests, state missing dimensions, and only then new evidence) |
 | May I state this claim as established? (ask before every definite answer) | `ykn verification assertable --claim ID [--at NAME=VALUE]`: exit 0 only for `established` or `established_here`, and never while `ykn evidence audit` reports an error (an unreadable record may be the failure at that point); use its `say` sentence, which never states more than the records show; `outside_target` means the claim says nothing there |
 | What does this support rest on, and what falls if one assumption is wrong? | `ykn verification assumptions [--claim ID] [--without NAME]`: conditions, dependencies the oracle shares with the code, sets that together would hide an error. When you tag an `independent_numerical_test`, state `oracle={..., "shared_dependencies": [...]}`; `[]` says it shares nothing. `accepted-common-causes` and `withdrawn-assumptions` in `[tool.ykn]` are the owner's decisions: propose, do not edit |
+| Make a first claim about a function | `ykn start FUNCTION --says "SENTENCE" --for INPUT=V1,V2 [--within 1e-6]`: writes the claim, its test and the settings, and never edits the code. The sentence and the cases are the person's to state or confirm. Fill in each `...` from a source outside the code and name that source beside it; when you have none, leave it (ADR-0043) |
 | Write the test that would close a gap | `ykn verification compile --claim ID --output tests/test_gaps.py`: one skeleton per gap, skipped until written. Every `...` needs a source outside the code: a derivation, a paper, another program, a measurement. Never run the code to get `expected`; when you have no source, leave the `...` and say so. A claim over several cases is supported once each of them has its evidence, from one test that loops over them or from parametrized ones (ADR-0032) |
 | Would the tests notice a wrong formula? | `ykn verification adequacy --method ID -- python -m pytest -q tests/...` (runs in a copy; `not_exercised` means the tests never call the method, `canary_inconclusive` that the raising run timed out; a survivor may be an equivalent mutant; `--sensitivity` says how large a change of a surviving float constant the tests notice) |
 | Why is a claim with a passing test not supported? | `SE4025`: the claim does not say for which cases it holds. State its `scope` in the contract or the claim file, such as `{"a": {"points": [7000, 42164.5]}}`; write what is to be shown, not what the test happened to run (ADR-0041) |
@@ -109,6 +111,7 @@ methods that ran inside them).
 
 | Check | Command | Runs project code |
 |---|---|---|
+| Run the tests of the claims and read what is shown | `ykn test` (`--strict` also fails on a claim that is not shown yet; `--json` for a program) | yes |
 | Tests with an evidence record | `pytest --ykn-evidence` | yes |
 | Claim support under a policy | `ykn evidence audit --policy development` | no |
 | Catalog matches the code | `ykn catalog check` | no |

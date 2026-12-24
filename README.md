@@ -272,6 +272,7 @@ The design documents are currently written in Turkish. Identifiers, field names,
 | [decisions/ADR-0016-mutation-adequacy.md](decisions/ADR-0016-mutation-adequacy.md) | Test adequacy by mutating a method in a copy of the project, `ykn verification adequacy` (accepted) |
 | [decisions/ADR-0017-trace-package-versions.md](decisions/ADR-0017-trace-package-versions.md) | Versions of imported distributions in run traces, compared by `trace diff` (proposed, not implemented: needs the owner's call on the tracing layer's `importlib` ban) |
 | [decisions/ADR-0044-dependence-graph.md](decisions/ADR-0044-dependence-graph.md) | The graph of a project: what rests on what, and what is shown of it (proposed and implemented) |
+| [decisions/ADR-0043-first-claim.md](decisions/ADR-0043-first-claim.md) | The way to a first claim: `ykn start` and `ykn test` (proposed and implemented) |
 | [decisions/ADR-0042-decimals-in-scopes.md](decisions/ADR-0042-decimals-in-scopes.md) | Decimals in scopes: written as `0.1`, kept as `"0.1"`, compared exactly (proposed and implemented) |
 | [decisions/ADR-0041-claims-name-their-cases.md](decisions/ADR-0041-claims-name-their-cases.md) | A claim says for which cases it holds, or no test shows it (proposed and implemented) |
 | [decisions/ADR-0040-extrapolated-limit.md](decisions/ADR-0040-extrapolated-limit.md) | The limit of a convergence study and how sure it is (proposed and implemented) |
@@ -321,6 +322,7 @@ The design documents are currently written in Turkish. Identifiers, field names,
 | [sources/README.md](sources/README.md) | Local archive of the cited sources: manifest with URL, sections read and SHA-256; the files stay out of the repository (`python tools/sources.py verify`) |
 | [research/05_blind_experiment_protocol.md](research/05_blind_experiment_protocol.md) | Protocol for a paired, repeated, blind study with at least 100 new questions (not run) |
 | [research/06_assurance_baseline_2026-12.md](research/06_assurance_baseline_2026-12.md) | Baseline review of the Scientific Assurance Roadmap package (SA-WP00–SA-WP10) against commit 76004f8 |
+| [adoption/00_first_steps.md](adoption/00_first_steps.md) | The first claim, from installing to CI |
 | [adoption/01_migration.md](adoption/01_migration.md) | Migrating an existing library |
 | [adoption/02_case_studies.md](adoption/02_case_studies.md) | Four scientific case studies |
 | [adoption/uncertis_trace.md](adoption/uncertis_trace.md) | Trace and impact pilot on a real Uncertis computation |

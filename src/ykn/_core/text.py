@@ -7,10 +7,12 @@ control characters in them: an escape sequence in a claim could erase the word
 
 from __future__ import annotations
 
+import difflib
 import re
+from collections.abc import Sequence
 from typing import Final
 
-__all__ = ["visible", "visible_json"]
+__all__ = ["alike", "visible", "visible_json"]
 
 #: What a terminal obeys: the control characters, except the tab and the end of a line, and
 #: the characters that turn the direction of writing. And what no file can hold as text: the
@@ -30,3 +32,17 @@ def visible(text: str) -> str:
 def visible_json(text: str) -> str:
     """The same for a JSON document: its strings keep their value, now written as an escape."""
     return _HIDDEN.sub(lambda found: f"\\u{ord(found[0]):04x}", text)
+
+
+def alike(asked: str, names: Sequence[str], most: int = 3) -> list[str]:
+    """The dotted ``names`` that somebody who wrote ``asked`` can have meant, by their last part.
+
+    Those that have the text in them come first; without any, those that are spelled much like it.
+    """
+    wanted = asked.rpartition(".")[2].lower()
+    last = {name: name.rpartition(".")[2].lower() for name in names}
+    found = [name for name, end in last.items() if wanted and wanted in end]
+    if not found:
+        near = difflib.get_close_matches(wanted, dict.fromkeys(last.values()), n=most, cutoff=0.6)
+        found = [name for end in near for name in names if last[name] == end]
+    return found[:most]

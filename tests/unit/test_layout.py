@@ -166,6 +166,20 @@ def test_the_order_has_little_against_it() -> None:
     assert sum(extra == 0 for extra in excess) >= 55
 
 
+def test_no_node_has_a_better_place_in_the_order() -> None:
+    rng = random.Random(12)
+    for _ in range(60):
+        count = rng.randint(8, 14)
+        pairs = [(a, b) for a in range(count) for b in range(count) if a != b]
+        weights = {pair: float(rng.randint(1, 9)) for pair in pairs if rng.random() < 0.5}
+        order = sequence(count, weights)
+        least = _against(order, weights)
+        for node in order:
+            others = [n for n in order if n != node]
+            for place in range(count):
+                assert _against([*others[:place], node, *others[place:]], weights) >= least
+
+
 def test_the_same_parts_stand_beside_each_other() -> None:
     """Small parts follow each other like words, until a row is full."""
     pairs = [(f"a{i}", f"b{i}") for i in range(12)]

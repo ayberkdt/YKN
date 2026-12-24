@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.3",
+  "method_id": "orbits.kepler.position",
+  "summary": "Position in the plane of the orbit, t after the closest approach.",
+  "implementations": [{"symbol": "orbits.kepler.position"}],
+  "citations": [],
+  "required_claims": [
+    {
+      "claim_id": "orbits.kepler.position#main",
+      "proposition": "at t = 0 the body is closest: a (1 - e) from the Earth, within 1e-6 (relative)",
+      "scope": {
+        "t": {"points": [0]},
+        "a": {"points": [1]},
+        "e": {"points": [0.5]},
+        "mu": {"set": ["MU_EARTH"]}
+      },
+      "requirement": {"kind": "code_test"}
+    }
+  ]
+}

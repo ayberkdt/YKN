@@ -32,7 +32,7 @@ from ykn.evidence.records import ORACLE_KINDS
 from ykn.evidence.regions import region_text
 from ykn.evidence.scope import ends, number, range_of, scenario_text, written
 
-__all__ = ["compile_tests"]
+__all__ = ["comment", "compile_tests", "literal"]
 
 #: Kinds whose records are tested values: they never cover a range.
 _TESTED: Final = ("code_test", "benchmark", "independent_numerical_test")
@@ -112,23 +112,23 @@ _RESERVED: Final = frozenset(
 _SKIP: Final = '    pytest.skip("not written yet")  # delete this line when every ... is replaced'
 
 
-def _literal(value: Any) -> str:
+def literal(value: Any) -> str:
     """``value`` as Python source; text that is not printable is escaped."""
     if isinstance(value, str):
         return json.dumps(value, ensure_ascii=False) if value.isprintable() else ascii(value)
     if isinstance(value, Mapping):
-        return "{" + ", ".join(f"{_literal(k)}: {_literal(v)}" for k, v in value.items()) + "}"
+        return "{" + ", ".join(f"{literal(k)}: {literal(v)}" for k, v in value.items()) + "}"
     if isinstance(value, list | tuple):
-        return "[" + ", ".join(_literal(v) for v in value) + "]"
+        return "[" + ", ".join(literal(v) for v in value) + "]"
     return repr(value)
 
 
-def _comment(text: object, start: str = "# ") -> list[str]:
+def comment(text: object, start: str = "# ", width: int = _WIDTH) -> list[str]:
     """``text`` as comment lines; nothing in it can end the comment or reorder the line."""
     lines, line = [], start
     for word in str(text).split():
         shown = "".join(ch for ch in word if ch.isprintable())
-        if len(line) + len(shown) > _WIDTH and line != start:
+        if len(line) + len(shown) > width and line != start:
             lines.append(line.rstrip())
             line = start
         line += shown + " "
@@ -254,23 +254,23 @@ def _listed(constraint: Mapping[str, Any]) -> list[Any] | None:
 
 
 def _marker(claim_id: str, kind: str, scope: Mapping[str, Any]) -> list[str]:
-    lines = ["@pytest.mark.ykn_claim(", f"    {_literal(claim_id)},", f"    kind={_literal(kind)},"]
+    lines = ["@pytest.mark.ykn_claim(", f"    {literal(claim_id)},", f"    kind={literal(kind)},"]
     if scope:
         lines.append("    scope={")
-        lines += [f"        {_literal(n)}: {_literal(_spelled(c))}," for n, c in scope.items()]
+        lines += [f"        {literal(n)}: {literal(_spelled(c))}," for n, c in scope.items()]
         lines.append("    },")
     oracles = _ORACLES.get(kind)
     if oracles is not None:
         lines.append("    oracle={")
         if len(oracles) == 1:
-            lines.append(f'        "kind": {_literal(oracles[0])},')
+            lines.append(f'        "kind": {literal(oracles[0])},')
         else:
-            lines += _comment(f"one of {', '.join(oracles)}", "        # ")
+            lines += comment(f"one of {', '.join(oracles)}", "        # ")
             lines.append('        "kind": ...,')
         lines.append("        # which paper, table, program or measurement, with its version")
         lines.append('        "revision": ...,')
         if kind == "independent_numerical_test":
-            lines += _comment(
+            lines += comment(
                 "what it shares with the code under test; [] when they share nothing", "        # "
             )
             lines.append('        "shared_dependencies": ...,')
@@ -290,7 +290,7 @@ def _marked(
     listed = _values(scope)
     lines = []
     if whole := [name for name in scope if name not in listed]:
-        lines += _comment(
+        lines += comment(
             f"The record claims the whole range of {', '.join(whole)}. Keep that only if the test "
             "shows it."
         )
@@ -314,14 +314,14 @@ def _per_case(
     if names:
         module.plugin.add("observe")
     cases = [
-        f"@pytest.mark.parametrize({_literal(used)}, {_literal(listed[name])})"
+        f"@pytest.mark.parametrize({literal(used)}, {literal(listed[name])})"
         for name, used in names.items()
     ]
     return [
         *_marked(claim, kind, scope, cases),
         f"def {module.test_name(claim['claim_id'], suffix)}({', '.join(names.values())}):",
         _SKIP,
-        *(f"    observe({_literal(name)}, {used})" for name, used in names.items()),
+        *(f"    observe({literal(name)}, {used})" for name, used in names.items()),
     ], names
 
 
@@ -348,21 +348,21 @@ def _against(
     note = f"{indent}# "
     results = "; ".join(about for _, about in _ports(entry, "outputs"))
     lines = [
-        *_comment("from a source other than the code under test", note),
-        *(_comment(results, note) if results else []),
+        *comment("from a source other than the code under test", note),
+        *(comment(results, note) if results else []),
         f"{indent}expected = ...",
-        *_comment("chosen before the run, from what the claim says", note),
+        *comment("chosen before the run, from what the claim says", note),
         f"{indent}tolerance = ...",
     ]
     call = module.implementation(entry)
     if call is None:
-        return [*lines, *_comment("call the implementation", note), f"{indent}found = ..."]
+        return [*lines, *comment("call the implementation", note), f"{indent}found = ..."]
     inputs = dict(_ports(entry, "inputs"))
     for name, about in inputs.items():
         if name not in given:
-            lines += _comment(about, note)
+            lines += comment(about, note)
     if aside := [used for name, used in given.items() if name not in inputs]:
-        lines += _comment(f"not used by this call yet: {', '.join(aside)}", note)
+        lines += comment(f"not used by this call yet: {', '.join(aside)}", note)
     arguments = ", ".join(f"{name}={given.get(name, '...')}" for name in inputs)
     return [*lines, f"{indent}found = {call}({arguments})"]
 
@@ -383,20 +383,20 @@ def _compare(
         module.plugin.add("observe")
         ((name, values),) = listed.items()
         lines += [
-            f"    for {case} in {_literal(values)}:",
-            f"        observe({_literal(name)}, {case})",
+            f"    for {case} in {literal(values)}:",
+            f"        observe({literal(name)}, {case})",
         ]
     elif names:
         module.plugin.add("observe_scenario")
         module.standard.add("itertools")
         plain = all(name.isidentifier() and not keyword.iskeyword(name) for name in names)
         given = ", ".join(
-            f"{name}={used}" if plain else f"{_literal(name)}: {used}"
+            f"{name}={used}" if plain else f"{literal(name)}: {used}"
             for name, used in names.items()
         )
         lines += [
             f"    for {case} in itertools.product(",
-            *(f"        {_literal(values)}," for values in listed.values()),
+            *(f"        {literal(values)}," for values in listed.values()),
             "    ):",
             f"        observe_scenario({given if plain else '**{' + given + '}'})",
         ]
@@ -423,7 +423,7 @@ def _margin(module: _Module, entry: Any, names: Mapping[str, str], box: Iterable
     plain = all(name == parameter for name, parameter in used.items())
     lines = ["", f"    def margin({', '.join(used) if plain else '**at'}):"]
     if not plain:  # a dimension whose name is no Python name keeps it in the record
-        lines += [f"        {p} = at[{_literal(name)}]" for name, p in used.items()]
+        lines += [f"        {p} = at[{literal(name)}]" for name, p in used.items()]
     return [
         *lines,
         *_against(module, entry, {**names, **used}, "        "),
@@ -435,7 +435,7 @@ def _margin(module: _Module, entry: Any, names: Mapping[str, str], box: Iterable
 def _stated(claim: Mapping[str, Any], box: Mapping[str, Sequence[Any]]) -> list[str]:
     """What a search or a cover study says of the claim: the statement and its box."""
     statement = " ".join(str(claim["proposition"]).split())[:_STATEMENT]
-    return [f"        statement={_literal(statement)},", f"        box={_literal(box)},"]
+    return [f"        statement={literal(statement)},", f"        box={literal(box)},"]
 
 
 def _search(
@@ -444,7 +444,7 @@ def _search(
     """A search for a case where the claim fails, over the ranges of the scope."""
     ranges = _ranges(scope)
     kept = {name: c for name, c in scope.items() if name not in ranges}
-    note = _comment(
+    note = comment(
         f"Tested values never cover the range of {', '.join(ranges)} (SSS-PRV-006). Name the "
         "values that matter in the claim, or let its requirement ask for a bound or a proof. A "
         "search for a case where the claim fails is worth having either way."
@@ -478,9 +478,9 @@ def _whole_range(
     box = _box(_ranges(scope))
     module.plugin.add("cover")
     head, names = _per_case(module, claim, kind, scope, kind)
-    slopes = ", ".join(f"{_literal(name)}: ..." for name in box)
+    slopes = ", ".join(f"{literal(name)}: ..." for name in box)
     return [
-        *_comment(
+        *comment(
             "Values at points cover the range only with a bound on how fast the margin changes "
             "(ADR-0035). The output of a tool for validated numerics shows it too: report that "
             'with observe_study("enclosure", tool=..., certificate_path=..., certificate=..., '
@@ -518,12 +518,12 @@ def _run_again(
     named = {str(r["evidence_id"]): r["test"] for r in claim["evidence"]}
     tests = sorted({*also, *(named[i] for i in ids if named.get(i))})
     others = sorted(i for i in ids if not named.get(i))
-    lines = _comment(why)
+    lines = comment(why)
     if tests:
         command = " ".join(["python -m pytest", *(shlex.quote(t) for t in tests)]) + options
         lines.append("#   " + "".join(ch for ch in command if ch.isprintable()))
     if others:
-        lines += _comment(f"recorded without a test: {', '.join(others)}", "#   ")
+        lines += comment(f"recorded without a test: {', '.join(others)}", "#   ")
     return lines
 
 
@@ -531,7 +531,7 @@ def _skeleton(
     module: _Module, claim: Mapping[str, Any], kind: str, scope: Mapping[str, Any], entry: Any
 ) -> list[str]:
     if kind not in _TESTED and kind not in _STUDIES:
-        return _comment(f"{kind}: needs a person or a document, not a test.")
+        return comment(f"{kind}: needs a person or a document, not a test.")
     module.tests += 1
     if _by_margin(kind, scope):
         return _whole_range(module, claim, kind, scope, entry)
@@ -564,10 +564,10 @@ def _blocks(
         inputs = "; ".join(about for _, about in _ports(entry, "inputs"))
         why += f" Its inputs: {inputs}." if inputs else ""
         ran = "; ".join(scenario_text(scope) for scope in step["ran"])
-        return [_comment(why + (f" The tests so far ran at {ran}." if ran else ""))]
+        return [comment(why + (f" The tests so far ran at {ran}." if ran else ""))]
     if action == "new_evidence":
         left = "; ".join(region_text(region) for region in step["open_regions"])
-        note = _comment(f"The records so far leave this open: {left}.") if left else []
+        note = comment(f"The records so far leave this open: {left}.") if left else []
         return [
             [*note, *_skeleton(module, claim, kind, step["scope"], entry)] for kind in step["kinds"]
         ]
@@ -575,12 +575,12 @@ def _blocks(
         shared = ", ".join(step["dependencies"])
         why = f"The oracle must not use {shared}: no record would show an error in it now."
         skeleton = _skeleton(module, claim, "independent_numerical_test", claim["scope"], entry)
-        return [[*_comment(why), *skeleton]]
+        return [[*comment(why), *skeleton]]
     if action == "review":
         kinds = ", ".join(step["kinds"])
-        return [_comment(f"{kinds}: needs a person or a document, not a test.")]
+        return [comment(f"{kinds}: needs a person or a document, not a test.")]
     if action == "raise_level":
-        return [_comment(f"No gap is left. The next level is {step['next']}: {step['hint']}")]
+        return [comment(f"No gap is left. The next level is {step['next']}: {step['hint']}")]
     why, options = {
         "mend_record": (
             "These records passed and do not count. To mend them, "
@@ -630,15 +630,15 @@ def compile_tests(
         cid = claim["claim_id"]
         entry = methods.get(str(claim["method_id"]))
         blocks = [
-            _comment(f"{doubt['why']} (a test that would show it is an answer)")
+            comment(f"{doubt['why']} (a test that would show it is an answer)")
             for doubt in claim["doubts"]
             if doubt["why"] is not None
         ]
         if cid in broken:
-            blocks.append(_comment(f"No skeleton: {broken[cid]}."))
+            blocks.append(comment(f"No skeleton: {broken[cid]}."))
         for step in steps.get(cid, ()):
             blocks += _blocks(module, claim, step, entry)
         if blocks:
-            title = [*_comment(f"--- {cid} ---"), *_comment(claim["proposition"])]
+            title = [*comment(f"--- {cid} ---"), *comment(claim["proposition"])]
             module.blocks += [title, *blocks]
     return module.source(), module.tests

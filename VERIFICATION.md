@@ -932,11 +932,35 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Bulunmayan ad artık iletide geçiyor: `no function p.m.gone in the source roots`.
 * Mutasyon: `build.py`'nin değişen işlevlerinde 28 değişikliğin 27'si yakalandı; kalan biri için test eklendi.
 
+#### V-160 · İlk iddia: `ykn start` ve `ykn test` (ADR-0043) · `verified in scope`
+
+24 Aralık 2026, Linux x86-64, Python 3.13.
+
+* Boş bir projeden gösterilmiş iddiaya giden yol ayrı süreçlerde koşuldu; sorular sözde bir uçbirimde tek tek yanıtlandı. `a³` yerine `a²` yazan formül `a = 1` için geçti, `a = 4` için iddianın karşısına yazıldı (`tests/integration/test_start_and_test.py`).
+* README, ilk adımlar rehberi ve örneğin README'si komut komut izleniyor: yazılan düzeltmeler dosyalara uygulanıyor, basılan çıktı belgedekiyle satır satır karşılaştırılıyor (`tests/integration/test_first_steps.py`). Örnekteki iddia, test ve ayar dosyaları komutun yazdıklarıyla aynıdır; fark yalnızca beklenen değerlerdir.
+* Yayımlanmış yedi pakette önerilen ilk işlevlere bakıldı. `filterpy` için ilk öneri metin döndüren bir yazdırma işleviydi; metin, üreteç ve hiçbir şey döndüren işlevler artık önerilmiyor.
+* Üretilen test dosyası, örneğin bir kopyasında ruff'ın `E`, `F`, `I`, `UP`, `B`, `SIM`, `PT` ve `RUF` kurallarından ve biçim denetiminden geçti. `ykn test`, pytest-xdist'in iki işçisiyle ve `-W error` ile aynı sonucu verdi.
+* Mutasyon: `first_claim.py` 284 değişikliğin 254'ü, `signatures.py` 75'in 65'i, `progress.py` 70'in 66'sı yakalandı. Kalanlar sayı sınırları, `dataclass` seçenekleri ve aynı sonucu veren yazımlardır.
+* Denenmedi: YKN'yi ilk kez gören bir insan. Akışı bu kararı yazan ajan kurdu ve sınadı.
+
+#### V-161 · Neyin neye dayandığı: `ykn graph` (ADR-0044) · `verified in scope`
+
+24 Aralık 2026, Linux x86-64, Python 3.13.
+
+* Çizilen çizgiler 450 rastgele çizgede tanımdan hesaplanan kümeyle karşılaştırıldı: atlanan çizginin yolu kalıyor, döngünün bütün çizgileri duruyor, kesin bir çağrı tahmin yüzünden atlanmıyor (`tests/unit/test_graph.py`).
+* Kesişme: en az kesişmesi bütün sıralamalar denenerek bulunan 300 küçük çizgede toplam 1.486 kaçınılmaz kesişmeye 8 kesişme eklendi; 297 çizge en iyi sonuçtadır (ayrı bir ölçüm; `tests/unit/test_layout.py` 80 çizgede aynı karşılaştırmayı yapar). Yükseklikler en küçük karelerin koşullarını sağlıyor.
+* Yayımlanmış yedi paketin kaynağı ayarsız çizildi: filterpy 2.0.0 (100 işlev), fluids 1.3.1 (799), lmfit 1.3.4 (134), pymsis 0.13.0 (3), sgp4 2.27 (28), skyfield 1.55 (193), uncertainties 3.2.3 (34). En uzunu 4 saniye sürdü. Bu denemede yerleşik türlerin metotlarına bağlanan yanlış çizgiler bulundu ve kural sıkılaştırıldı.
+* Uncertis'in geçici kopyasında 6.617 işlev, 9.248 iddia: 3.899 gösterilmiş, 56 henüz gösterilmemiş, 2.662 iddiasız; 2 dakika 45 saniye. 1.000'den çok işlevi olan bir çevrede (`--about`) listelenmeyen işleve bağlantı kuran kusur test yazılırken bulundu ve düzeltildi; düzeltmeden sonra böyle üç sayfanın bütün bağlantıları yerini buluyor.
+* Mutasyon: `graph.py` 138 değişikliğin 137'si, `graph_page.py` 145'in 134'ü, `layout.py` 280'in 230'u yakalandı (23'ü süre aşımıyla). Kalanlar ölçü sabitleri, `dataclass` seçenekleri ve kesişme aramasının aynı nitelikte başka sonuç veren adımlarıdır.
+* Denenmedi: Firefox ve Safari; ekran okuyucu; sayfayı okuyan bir insan. "Bir test ona ulaşıyor" durağan bir çağrı yoludur.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
 |---|---|
 | ADR-0022–ADR-0040'ın gerçek bir projede kullanımı | Denetim, plan ve kayıt Uncertis'in tam kaydında (V-135), `cover`, `falsify`, iskelet ve bileşim üç fonksiyonunda denendi (V-143). Sertifikalar, izleme, `goal`, `diversity`, `mca`, `gauss_richardson` ve güvenilirlik düzeyi gerçek bir projede kullanılmadı; bir projenin sahibi hiçbirini henüz kullanmadı |
+| `ykn start`, `ykn test` ve rehberin yeni gelen birine yettiği | Hiçbir insan denemedi; yol ayrı süreçlerde ve sözde uçbirimde koşuldu (V-160) |
+| Sayfaların (`verification case`, `graph`) Firefox ve Safari'deki görünüşü, ekran okuyucuyla okunuşu | Yalnızca Chromium'da bakıldı (V-155, V-161) |
 | Kozmos, RPL ve Toporlogy'nin güncel durumu, Uncertis'in pilot dışı kapsamı | Uncertis için V-111 ve V-135 kapsamı incelendi |
 | İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |
 | V-02, V-03, V-06 kayıtlarının bibliyografik alanları | Sayfalar okunamadı |

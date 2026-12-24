@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -145,3 +146,28 @@ def test_parser_has_a_subcommand_slot() -> None:
     parser = cli.build_parser()
     assert parser.prog == "ykn"
     assert parser.parse_args([]).command is None
+
+
+@pytest.mark.parametrize(
+    ("argv", "code"),
+    [
+        (("--help",), 0),
+        (("start",), 0),
+        (("graph", "--json"), 0),
+        (("start", "nothing_like_this", "--json"), 2),
+    ],
+)
+def test_a_reader_who_has_seen_enough_is_no_error(argv: tuple[str, ...], code: int) -> None:
+    """``ykn ... | head`` closes the pipe before all is written."""
+    with subprocess.Popen(
+        [sys.executable, "-m", "ykn", *argv],
+        cwd=ROOT / "examples" / "orbits",
+        env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    ) as run:
+        assert run.stdout is not None
+        assert run.stderr is not None
+        run.stdout.close()
+        assert run.stderr.read() == b""
+    assert run.returncode == code

@@ -48,7 +48,7 @@ from ykn._core.config import project_path
 from ykn._core.diagnostics import Diagnostic, sort_diagnostics
 from ykn._core.enums import BibliographicCheck
 from ykn._core.errors import SchemaError
-from ykn._core.identifiers import IdKind, is_valid
+from ykn._core.identifiers import PATTERNS, IdKind, is_valid, misfit
 from ykn._core.links import is_link
 
 __all__ = [
@@ -275,7 +275,8 @@ def validate_reference(record: object) -> list[str]:
     if "reference_id" in record and not (
         _string(rid, max_len=80) and is_valid(IdKind.REFERENCE_ID, rid)
     ):
-        problems.append(f"reference_id {rid!r} does not match REF-[A-Z0-9]+(-[A-Z0-9]+)*")
+        said = misfit(rid, PATTERNS[IdKind.REFERENCE_ID])
+        problems.append(f"reference_id {said}, at most 80 characters")
     if "aliases" in record:
         aliases = record["aliases"]
         if not (
