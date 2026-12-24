@@ -36,9 +36,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
-import tempfile
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -48,6 +46,7 @@ from ykn._core.canonical import loads_strict
 from ykn._core.config import ConfigError, project_path
 from ykn._core.diagnostics import Diagnostic, sort_diagnostics
 from ykn._core.errors import EvidenceMismatch, SchemaError
+from ykn._core.files import write_whole
 from ykn.evidence.records import Evidence, EvidenceEvent, untested_ranges
 
 __all__ = [
@@ -62,7 +61,6 @@ __all__ = [
     "artifact_problem",
     "derive_states",
     "write_once",
-    "write_replace",
 ]
 
 #: Where the log lives, relative to the project root, when ``[tool.ykn] evidence`` is unset.
@@ -81,20 +79,6 @@ _ARTIFACT_NAME: Final = re.compile(r"^[0-9a-f]{64}\.json$")
 _EXTENSION: Final = re.compile(r"^[a-z0-9]{1,8}$")
 
 
-def _temp_write(directory: Path, name: str, data: bytes) -> str:
-    directory.mkdir(parents=True, exist_ok=True)
-    handle, temp = tempfile.mkstemp(prefix=f".{name}-", suffix=".tmp", dir=directory)
-    try:
-        with os.fdopen(handle, "wb") as stream:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
-    return temp
-
-
 def write_once(path: Path, data: bytes) -> bool:
     """Write ``data`` to the content-addressed ``path`` atomically; never overwrite.
 
@@ -107,23 +91,8 @@ def write_once(path: Path, data: bytes) -> bool:
         if path.read_bytes() == data:
             return False
         raise EvidenceMismatch(f"{path.name}: an append-only file exists with other content")
-    temp = _temp_write(path.parent, path.name, data)
-    try:
-        os.replace(temp, path)
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
+    write_whole(path, data)
     return True
-
-
-def write_replace(path: Path, data: bytes) -> None:
-    """Replace ``path`` with ``data`` atomically (for derived files such as the index)."""
-    temp = _temp_write(path.parent, path.name, data)
-    try:
-        os.replace(temp, path)
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
 
 
 def _json_bytes(document: Mapping[str, Any]) -> bytes:
@@ -475,7 +444,7 @@ class EvidenceLog:
     def rebuild_index(self) -> dict[str, Any]:
         """Build the index from the log and write it atomically."""
         index = self.build_index()
-        write_replace(self.index_path, _json_bytes(index))
+        write_whole(self.index_path, _json_bytes(index))
         return index
 
     def index(self) -> tuple[dict[str, Any], bool]:

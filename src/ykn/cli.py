@@ -156,6 +156,7 @@ from ykn._core.config import (
 from ykn._core.diagnostics import Diagnostic
 from ykn._core.enums import Check
 from ykn._core.errors import SchemaError, StaleCatalog
+from ykn._core.files import write_whole
 from ykn._core.identifiers import IdKind, is_valid
 from ykn._core.text import visible, visible_json
 from ykn.adapters.http import UrllibTransport
@@ -232,7 +233,6 @@ from ykn.evidence.store import (
     DEFAULT_EVIDENCE_DIR,
     EvidenceLog,
     derive_states,
-    write_replace,
 )
 from ykn.memory import (
     DEFAULT_CANDIDATES,
@@ -1302,7 +1302,7 @@ def _cmd_verification_compile(args: argparse.Namespace) -> _Reply:
                 f"{args.output} exists; it is not overwritten", kind="output_exists"
             )
         try:
-            write_replace(path, source.encode("utf-8"))
+            write_whole(path, source.encode("utf-8"))
         except OSError as exc:
             raise _CommandError(
                 f"the skeletons could not be written: {exc}",
@@ -1356,7 +1356,7 @@ def _cmd_verification_case(args: argparse.Namespace) -> _Reply:
         elif path.suffix != ".md":
             raise _CommandError("--output ends in .html, .md, .json or .gsn.yaml", kind="bad_usage")
         try:
-            write_replace(path, text.encode("utf-8"))
+            write_whole(path, text.encode("utf-8"))
         except OSError as exc:
             raise _CommandError(
                 f"the case could not be written: {exc}",
@@ -1851,7 +1851,7 @@ def _cmd_evidence_audit(args: argparse.Namespace) -> _Reply:
     body = report.to_dict()
     if args.output is not None:
         try:
-            write_replace(Path(args.output), (json.dumps(body, indent=2) + "\n").encode("utf-8"))
+            write_whole(Path(args.output), (json.dumps(body, indent=2) + "\n").encode("utf-8"))
         except OSError as exc:
             raise _CommandError(
                 f"the report could not be written: {exc}",

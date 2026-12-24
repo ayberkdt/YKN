@@ -38,7 +38,6 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -49,6 +48,7 @@ from ykn._core.canonical import canonical_bytes, digest, loads_strict, normalize
 from ykn._core.config import ConfigError, ProjectConfig, check_relative, project_path
 from ykn._core.diagnostics import Diagnostic, sort_diagnostics
 from ykn._core.errors import SchemaError, StaleCatalog
+from ykn._core.files import write_whole
 from ykn._core.identifiers import IdKind, is_valid
 from ykn._core.links import escapes, is_link
 from ykn._core.scope import plain
@@ -1062,16 +1062,7 @@ def catalog_bytes(catalog: Mapping[str, Any]) -> bytes:
 
 def write_catalog(catalog: Mapping[str, Any], path: Path) -> None:
     """Write ``catalog`` to ``path`` atomically (a half-written file is never read)."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    data = catalog_bytes(catalog)
-    handle, temp = tempfile.mkstemp(prefix=".catalog-", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(handle, "wb") as stream:
-            stream.write(data)
-        os.replace(temp, path)
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
+    write_whole(path, catalog_bytes(catalog))
 
 
 @dataclass(frozen=True)

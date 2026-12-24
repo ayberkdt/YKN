@@ -13,15 +13,14 @@ schema (:func:`ykn.tracing.events.run_schema_problems`) and the graph rules
 from __future__ import annotations
 
 import json
-import os
 import re
-import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Final
 
 from ykn._core.canonical import loads_strict
 from ykn._core.errors import SchemaError
+from ykn._core.files import write_whole
 from ykn.tracing.events import graph_problems, run_schema_problems
 
 __all__ = ["DEFAULT_RUNS", "MAX_RUN_BYTES", "load_run", "resolve_run", "run_bytes", "save_run"]
@@ -47,19 +46,8 @@ def save_run(document: Mapping[str, Any], runs_dir: Path) -> Path:
         problems = graph_problems(document)
     if problems:
         raise SchemaError(f"run document is invalid: {problems[0]}")
-    runs_dir = Path(runs_dir)
-    runs_dir.mkdir(parents=True, exist_ok=True)
-    path = runs_dir / f"{document['run_id']}.json"
-    handle, temp = tempfile.mkstemp(prefix=".run-", suffix=".tmp", dir=runs_dir)
-    try:
-        with os.fdopen(handle, "wb") as stream:
-            stream.write(run_bytes(document))
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temp, path)
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
+    path = Path(runs_dir) / f"{document['run_id']}.json"
+    write_whole(path, run_bytes(document))
     return path
 
 
