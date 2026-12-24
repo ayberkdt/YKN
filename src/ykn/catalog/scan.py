@@ -100,9 +100,11 @@ class ScanSettings:
 
     Names are compared by their last part without leading underscores, as the
     prototype did: ``_scimeta``, ``scimeta`` and ``pkg._scimeta`` are one name.
+    With ``hidden`` a scan also records the functions that are not public.
     """
 
     decorator_modules: frozenset[str] = frozenset({"scimeta"})
+    hidden: bool = False
 
     @classmethod
     def from_modules(cls, modules: Iterable[str]) -> ScanSettings:
@@ -553,7 +555,7 @@ def scan_module(
             elif declared and bound.count(node.name) - stubs.count(node.name) != 1:
                 _unsupported(record, "the name is bound more than once in its scope")
             if not declared:
-                if overload or not is_public or dunder:
+                if overload or dunder or not (is_public or settings.hidden):
                     continue
                 record["status"], record["code"] = "unclassified", "SE3003"
                 record["message"] = "public function without a recognised decorator"

@@ -4,6 +4,7 @@
 
 ### İlk kez kuran biri için (24 Aralık 2026)
 
+- **Düzeltme: public olmayan fonksiyon hakkında iddia** ([ADR-0041](decisions/ADR-0041-claims-name-their-cases.md), V-159). Yan dosya `_` ile başlayan ya da `__all__` listesinde bulunmayan bir fonksiyonu adlandırınca `missing required field 'backend'` deniyor ve kanıt kaydedilmiyordu. Fonksiyon artık bulunuyor; hiç yoksa ileti adını söylüyor. Kusur YKN'nin kendi iddiaları yazılırken çıktı.
 - **Düzeltme: kayıt, testin koştuğu kodun kaydı** ([SSS-PRV-006](provenance/04_evidence.md), V-158). `pip install .` ile kurulmuş bir projede kaynak düzenlenip testler koşulduğunda pytest eski kopyayı sınıyor, kayıt ise yeni kaynağın adına yazılıyordu; bozuk kaynak `supported` görünüyordu. Eklenti artık yüklenen modülleri kaynakla karşılaştırıyor ve kod farklıysa kayıt yazmayıp nedenini söylüyor.
 - **Düzeltme: düzeltilen beklenen değer başarısızlığı kapatıyor** ([ADR-0028](decisions/ADR-0028-log-checkpoints.md), V-158). `parametrize` listesindeki yanlış bir beklenen değer düzeltilip test geçince iddia yine `review_required` kalıyordu, çünkü pytest durumun adına değeri de yazıyor ve denetim yeni adı başka bir test sayıyordu.
 - **Düzeltme: plan atlanan testi doğru anlatıyor.** Eski kodda da atlanmış bir test için plan "kod değişti, yeniden koş" diyordu; artık testin neden atlandığını söylüyor.

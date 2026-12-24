@@ -42,6 +42,7 @@ Katalog, bir deponun bütün yöntem sözleşmelerinin, atıf bağlantılarını
 | `typing.overload` saplamasındaki bildirim | `unsupported`, `SE3002` (uygulamayı işaretleyin); dekoratörsüz saplama kaydedilmez |
 | Dekoratörsüz public işlev | `unclassified`, `SE3003` |
 | `__all__` tek kez sabit liste ya da demet olarak bağlanmış | Modül düzeyinde yalnızca listelenen adlar public sayılır |
+| Public olmayan bir işlevi yan bildirim adlandırıyor | İşlev kataloğa girer: hakkında söz söyleyen biri vardır. Adlandırılmayanlar dışarıda kalır |
 | `__all__` dinamik | Bütün `_` ile başlamayan adlar public; dinamik durum kaydedilir |
 | Yeniden dışa aktarma zinciri (`from ._linear import f`, paket `__init__` üzerinden) | Çözülür; yöntem kaydı `exports` altında bütün içe aktarma yollarını listeler |
 | Döngülü zincir ya da dinamik `__all__` modülünden yıldızlı içe aktarma | `unresolved_exports` altında listelenir |

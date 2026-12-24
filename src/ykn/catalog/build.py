@@ -39,8 +39,8 @@ from __future__ import annotations
 import json
 import os
 import unicodedata
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePath, PurePosixPath
 from typing import Any, Final
 
@@ -460,6 +460,14 @@ class _Method:
     problems: list[str] = field(default_factory=list)
 
 
+def _text(data: bytes) -> str | None:
+    """The text of a source file with one kind of line end; ``None`` when it is not UTF-8."""
+    try:
+        return data.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+    except UnicodeDecodeError:
+        return None
+
+
 def _scan_sources(
     sources: Iterable[SourceFile], settings: ScanSettings, cache: ScanCache | None = None
 ) -> tuple[
@@ -495,9 +503,8 @@ def _scan_sources(
             text_digest = f"size:{source.size}"
         else:
             text_digest = normalized_text_digest(source.data)
-            try:
-                text = source.data.decode("utf-8-sig")
-            except UnicodeDecodeError:
+            text = _text(source.data)
+            if text is None:
                 scan = ModuleScan(
                     rel,
                     (
@@ -520,9 +527,7 @@ def _scan_sources(
                 if cached is not None and cached.path == rel:
                     scan = cached
                 else:
-                    scan = scan_module(
-                        text.replace("\r\n", "\n").replace("\r", "\n"), rel, settings=settings
-                    )
+                    scan = scan_module(text, rel, settings=settings)
                     if cache is not None:
                         cache.put(key, scan)
         for record in scan.records:
@@ -726,21 +731,7 @@ def build_catalog(
     for rel in sorted(scans):
         scan, module, _, _ = scans[rel]
         for record in scan.records:
-            qualified = None
-            if record["symbol"] is not None:
-                qualified = f"{module}.{record['symbol']}" if module else record["symbol"]
-            entry = {
-                "path": rel,
-                "module": module,
-                "symbol": qualified,
-                "line": record["line"],
-                "end_line": record["end_line"],
-                "status": record["status"],
-                "code": record["code"],
-                "message": record["message"],
-                "declarations": record["declarations"],
-                "digest": record["digest"],
-            }
+            entry = _symbol(rel, module, record)
             symbols.append(entry)
             _method_from_record(entry, methods, owner, conflicts, found)
     sidecar_list = sorted(((posix_path(p), d, t) for p, d, t in sidecars), key=lambda s: s[0])
@@ -751,6 +742,12 @@ def build_catalog(
         inputs.append({"kind": "reference", "path": posix_path(ref_path), "digest": text_digest})
     exports, unresolved = _exports(scans)
     located = {s["symbol"]: s for s in symbols if s["symbol"]}
+    named = {str(item["symbol"]) for _, item in _beside(methods.values())}
+    if missing := named - located.keys():
+        files = {str(scans[posix_path(s.path)][1]): s for s in ordered}
+        hidden = _hidden(missing, files, scan_settings)
+        symbols += hidden
+        located |= {s["symbol"]: s for s in hidden}
     _declared_beside(methods.values(), located)
     entries = [_finish(m, located, exports, references, found) for _, m in sorted(methods.items())]
     found = sort_diagnostics(found)
@@ -952,6 +949,54 @@ def _method_from_sidecar(
         method.location = f"{rel}:1"
 
 
+def _symbol(path: str, module: str | None, record: Mapping[str, Any]) -> dict[str, Any]:
+    """The entry of the catalog for one record of a scan."""
+    name = record["symbol"]
+    kept = ("line", "end_line", "status", "code", "message", "declarations", "digest")
+    return {
+        "path": path,
+        "module": module,
+        "symbol": f"{module}.{name}" if name is not None and module else name,
+        **{key: record[key] for key in kept},
+    }
+
+
+def _beside(methods: Iterable[_Method]) -> Iterator[tuple[_Method, dict[str, Any]]]:
+    """The implementations that sidecars name, with the method of each."""
+    for method in methods:
+        listed = method.fields.get("implementations")
+        if "sidecar" in method.sources and isinstance(listed, list):
+            for item in listed:
+                if isinstance(item, dict) and isinstance(item.get("symbol"), str):
+                    yield method, item
+
+
+def _hidden(
+    symbols: Collection[str], modules: Mapping[str, SourceFile], settings: ScanSettings
+) -> list[dict[str, Any]]:
+    """The entries of ``symbols`` that are not public: with an underscore, or not in ``__all__``.
+
+    A scan leaves such functions out, because nobody has to say anything of them. A claim that
+    somebody makes about one all the same needs its code.
+    """
+    wanted: dict[str, list[str]] = {}
+    for symbol in sorted(symbols):
+        module = symbol.rpartition(".")[0]
+        while module and module not in modules:
+            module = module.rpartition(".")[0]
+        if module:
+            wanted.setdefault(module, []).append(symbol)
+    found = []
+    for module, names in wanted.items():
+        path = posix_path(modules[module].path)
+        text = _text(modules[module].data or b"")
+        if text is not None:
+            scan = scan_module(text, path, settings=replace(settings, hidden=True))
+            entries = [_symbol(path, module, record) for record in scan.records]
+            found += [entry for entry in entries if entry["symbol"] in names]
+    return found
+
+
 def _declared_beside(methods: Iterable[_Method], located: Mapping[str, dict[str, Any]]) -> None:
     """Join the implementations that a sidecar names to the code they name (ADR-0041).
 
@@ -959,19 +1004,19 @@ def _declared_beside(methods: Iterable[_Method], located: Mapping[str, dict[str,
     and the digest of an implementation: they are those of the scanned function. A function that
     a sidecar declares is classified, without a decorator in the code.
     """
-    for method in methods:
-        listed = method.fields.get("implementations")
-        if "sidecar" not in method.sources or not isinstance(listed, list):
+    for method, item in _beside(methods):
+        code = located.get(str(item["symbol"]))
+        if code is None:
+            if "backend" not in item or "source_digest" not in item:
+                method.problems.append(f"no function {item['symbol']} in the source roots")
+                item.setdefault("backend", "python")
+                item.setdefault("source_digest", None)
             continue
-        for item in listed:
-            code = located.get(str(item.get("symbol"))) if isinstance(item, dict) else None
-            if code is None:
-                continue
-            digests = code["digest"] if isinstance(code["digest"], dict) else {}
-            item.setdefault("backend", "python")
-            item.setdefault("source_digest", digests.get("ast"))
-            if code["status"] == "unclassified":
-                code.update(status="extracted", code=None, message=None)
+        digests = code["digest"] if isinstance(code["digest"], dict) else {}
+        item.setdefault("backend", "python")
+        item.setdefault("source_digest", digests.get("ast"))
+        if code["status"] == "unclassified":
+            code.update(status="extracted", code=None, message=None)
 
 
 def _finish(

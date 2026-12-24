@@ -923,6 +923,15 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Mutasyon: `ykn.evidence.loaded` içinde 31 değişikliğin 31'i, denetimin değişen bölümünde 30 değişikliğin 29'u yakalandı; kalan biri için test eklendi.
 * Denenmedi: kodu başka bir süreçte koşan test; kurulu paketin yalnızca `.pyc` taşıdığı durum.
 
+#### V-159 · Public olmayan fonksiyon hakkında iddia (ADR-0041) · `verified in scope`
+
+24 Aralık 2026, Linux x86-64, Python 3.13. YKN'nin kendi iddiaları yazılırken bulundu.
+
+* Kusur: `ykn.evidence.reliability.runs_needed` modülün `__all__` listesinde yok. Yan dosyası `SE1001 missing required field 'backend'` aldı, geçen üç test `no subject revision` ile kaydedilmedi. Katalog public olmayan işlevi hiç yazmıyordu.
+* Yan dosyanın adlandırdığı işlev artık bulunuyor: `__all__` dışında kalan, `_` ile başlayan ve özel bir sınıfın metodu olan. Özeti, aynı kod public iken verilen özetle aynıdır. Adlandırılmayan işlevler dışarıda kalır; kataloğun sabit özeti (`tests/unit/test_catalog_golden.py`) değişmedi.
+* Bulunmayan ad artık iletide geçiyor: `no function p.m.gone in the source roots`.
+* Mutasyon: `build.py`'nin değişen işlevlerinde 28 değişikliğin 27'si yakalandı; kalan biri için test eklendi.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

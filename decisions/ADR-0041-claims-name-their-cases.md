@@ -31,7 +31,7 @@ Sözleşmedeki iddia (`required_claims`) kapsam yazamıyordu; kapsam yalnızca a
 
 5. **Kapsam yazmayan işaret, testin gözlediğini kullanır.** `ykn_claim` işaretinde `scope` yoksa kaydın kapsamı `observe` ve `observe_scenario` ile bildirilen değerlerdir. Aynı değerleri iki kez yazmak gerekmez.
 
-6. **Yan dosya koda bakar.** Yan dosyadaki `implementations` girdisi `backend` ve `source_digest` yazmayabilir; ikisi de taranan koddan alınır. Yan dosyanın bildirdiği fonksiyon sınıflandırılmış sayılır. Böylece kaynak koda dokunmadan iddia yazılabilir ve dosya her kod değişikliğinde eskimez.
+6. **Yan dosya koda bakar.** Yan dosyadaki `implementations` girdisi `backend` ve `source_digest` yazmayabilir; ikisi de taranan koddan alınır. Yan dosyanın bildirdiği fonksiyon sınıflandırılmış sayılır; public olmasa da (`_` ile başlasa ya da `__all__` listesinde bulunmasa da) kodu bulunur. Böylece kaynak koda dokunmadan iddia yazılabilir ve dosya her kod değişikliğinde eskimez. Adı kaynak köklerinde bulunmayan ve `backend` ile `source_digest` yazmayan girdi `SE1001` alır; ileti eksik alanı değil bulunamayan fonksiyonu adlandırır.
 
 7. **Planın ilk adımı kapsamdır.** `verification plan` bu iddialar için yeni test istemez; önce kapsamı ister ve o güne kadar geçen testlerin koştuğu durumları yanında gösterir (`state_target`). `verification compile` aynısını yöntemin girdileriyle birlikte yazar.
 

@@ -229,6 +229,80 @@ def test_floats_in_a_sidecar_are_a_problem() -> None:
     assert any("SE-CJ1" in p for p in method["problems"])
 
 
+HIDDEN = """__all__ = ["shown"]
+
+
+def shown(a):
+    return other(a)
+
+
+def other(a):
+    return 2 * a
+
+
+def _own(a):
+    return 3 * a
+
+
+class _Rule:
+    def weight(self, a):
+        return 4 * a
+"""
+
+
+@pytest.mark.parametrize("name", ["shown", "other", "_own", "_Rule.weight"])
+def test_a_declaration_can_name_a_function_that_is_not_public(name: str) -> None:
+    """Nobody has to say anything of such a function; who does has it read all the same."""
+    symbol = f"p.m.{name}"
+    sidecar = {"method_id": "p.m.it", "implementations": [{"symbol": symbol}]}
+    catalog = _catalog({"src/p/m.py": HIDDEN}, sidecars=[("it.method.json", sidecar, "x")])
+    (method,) = catalog["methods"]
+    assert method["problems"] == []
+    (code,) = [s for s in catalog["symbols"] if s["symbol"] == symbol]
+    assert (code["status"], code["code"]) == ("extracted", None)
+    (made,) = method["spec"]["implementations"]
+    assert made == {"symbol": symbol, "backend": "python", "source_digest": code["digest"]["ast"]}
+    line = HIDDEN.split("\n").index(f"def {name}(a):") + 1 if "." not in name else 17
+    assert (code["line"], method["location"]) == (line, f"src/p/m.py:{line}")
+    # the other ones stay out of the catalog
+    others = {s["symbol"] for s in catalog["symbols"]} - {symbol}
+    assert others == {"p.m.shown"} - {symbol}
+    # the revision is the one that the same code has when it is public
+    public = HIDDEN.replace('__all__ = ["shown"]', "__all__ = names()").replace("_Rule", "Rule")
+    listed = _catalog({"src/p/m.py": public})["symbols"]
+    same = [s for s in listed if s["symbol"] == symbol.replace("_Rule", "Rule")]
+    assert [s["digest"] for s in same] == ([code["digest"]] if name != "_own" else [])
+
+
+@pytest.mark.parametrize("symbol", ["p.m.gone", "q.other", "p.m._Rule", "p", ""])
+def test_a_declaration_of_nothing_says_what_is_missing(symbol: str) -> None:
+    sidecar = {"method_id": "p.m.it", "implementations": [{"symbol": symbol}]}
+    catalog = _catalog({"src/p/m.py": HIDDEN}, sidecars=[("it.method.json", sidecar, "x")])
+    (method,) = catalog["methods"]
+    assert f"no function {symbol} in the source roots" in method["problems"]
+    assert not any("backend" in problem for problem in method["problems"])
+    # what a person states all the same is taken as it is: the code may be somewhere else
+    sidecar["implementations"] = [{"symbol": "far.f", "backend": "c", "source_digest": None}]
+    (method,) = _catalog({}, sidecars=[("it.method.json", sidecar, "x")])["methods"]
+    assert method["problems"] == []
+    sidecar["implementations"] = [{"symbol": "far.f", "backend": "c"}]
+    (method,) = _catalog({}, sidecars=[("it.method.json", sidecar, "x")])["methods"]
+    assert method["problems"] == ["no function far.f in the source roots"]
+
+
+def test_a_file_that_cannot_be_read_has_no_symbol() -> None:
+    (entry,) = _catalog({"src/p/bad.py": "def f(:\n"})["symbols"]
+    assert (entry["symbol"], entry["module"], entry["code"]) == (None, "p.bad", "SE3001")
+
+
+def test_a_malformed_implementation_is_a_problem_and_no_crash() -> None:
+    sidecar = {"method_id": "p.m.it", "implementations": ["p.m.shown", {"symbol": 3}, {}]}
+    catalog = _catalog({"src/p/m.py": HIDDEN}, sidecars=[("it.method.json", sidecar, "x")])
+    (method,) = catalog["methods"]
+    said = " ".join(method["problems"])
+    assert all(f"implementations[{i}]" in said for i in range(3))
+
+
 def test_an_export_cycle_is_unresolved() -> None:
     files = {
         "src/p/__init__.py": "from .a import g\n",
