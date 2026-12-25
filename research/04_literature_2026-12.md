@@ -200,6 +200,67 @@ Depo sahibinin sorusu üzerine: gsn2x çizimi bir insana ne kadar şey söylüyo
 - **Okuyan için önemli olan.** Purchase, "Which Aesthetic Has the Greatest Effect on Human Understanding?", GD'97, LNCS 1353 **[aktarım, deney ve sonuç bölümleri]**. 55 öğrenci, 16 düğümlü ve 28 kenarlı tek bir çizgenin on çizimi üzerinde soruları yanıtlamış. Hatayı ve süreyi en çok kenarların kesişmesi artırmış; büküm sayısı ve simetri daha az etkili, açı ve dik çizgiler etkisiz bulunmuş. Yazar sonucun bu çizge ve bu sorular için geçerli olduğunu söyler (s. 260).
 - **Döngüyü açmak.** Eades ve Lin, Australasian Journal of Combinatorics 12, 1995 **[aktarım, sezgiselin yeniden anlatıldığı bölüm]**. Eades, Lin ve Smyth'in (1993) açgözlü sırasını anlatır: önce kenarı çıkmayanlar sona, kenarı girmeyenler başa konur; sonra çıkan kenarı girenden en fazla olan düğüm seçilir. Geriye dönen kenar en çok `m/2 − n/6` tanedir. 1993 makalesinin kendisi okunmadı.
 
+### On ikinci tur: varsayımlardan sonuca, sonuçtan varsayıma (24–25 Aralık)
+
+`ykn theory` için ([ADR-0045](../decisions/ADR-0045-theories.md), [0046](../decisions/ADR-0046-lean-export.md), [0047](../decisions/ADR-0047-new-results.md)). Bu turda dört etiket daha var. **[metin]**: makalenin metni okundu. **[yazar özeti]**: yayımlanan özet okundu; arXiv kayıtlarını derleyen açık GitHub depolarından. **[başkasının özeti]**: kaynağı başka bir projenin notu anlatıyor. **[künye]**: yalnızca başlık, yazar ve yer denetlendi. Ötekiler önceki turlardaki anlamdadır.
+
+**En yakın iş.**
+
+- Srivastava, Dash, Cory-Wright, Trager, Cornelio ve Horesh, "Bridging the Gap Between Scientific Laws Derived by AI Systems and Canonical Knowledge via Abductive Inference with AI-Noether", arXiv:2509.23004 **[metin, s. 1–15 ve 22–23; kod deposu d033fd2]**. Varsayımlar ve hedef çokterimli olarak yazılır; hedef çıkmıyorsa ikisinin ortak çözüm kümesi parçalarına ayrılır ve her parçanın denklemleri eksik varsayım adayı olur (s. 4). Bulunan aday özgün varsayımdan farklı görünebilir ama aynı işi görür (s. 12). Eksik varsayımın değişkenleri verilenlerde geçmiyorsa bulunamaz (s. 6). Yazarlar yalnızca iç doğrulama yaptıklarını, fiziksel doğruluğun deney istediğini söyler (s. 7) ve eşitsizlikleri, türev işleçlerini gelecek iş sayar (s. 7). Sistem 12 fizik örneğinde denenmiş (Tablo 1–3). YKN'nin sorduğu öteki soruları (hangi varsayım gereksiz, onsuz ne bozulur, sonuç ne kadar şaşar) makale sormuyor.
+- Cornelio vd., "Combining data and theory for derivable scientific discovery with AI-Descartes", Nature Communications 14:1777, 2023, ve Cory-Wright vd., "Evolving Scientific Discovery by Unifying Data and Background Knowledge with AI Hilbert", Nature Communications 15:5922, 2024 **[AI-Hilbert: yazar özeti, AI-Descartes: künye]**. Veriye uyan ve bilinen kuramla çelişmeyen formülü arar. YKN veriden formül çıkarmaz.
+- Lenchner vd., "SynPAT", arXiv:2505.00878 **[yazar özeti]**. Bu araçları sınamak için yapay kuramlar ve onlara aykırı sonuçlar üretir.
+
+**Eksik koşulu aramak geometride eski bir iştir.**
+
+- Recio ve Vélez, "Automatic Discovery of Theorems in Elementary Geometry", J. Automated Reasoning 23, 1999 **[aktarım]**. Doğru olmayan bir teoreme, onu doğru yapan koşulu değişken eleyerek bulur ve teoremin yalnızca bozulmamış durumlarda (üç nokta aynı doğruda değilken gibi) geçerli olduğunu ayrıca söyler. `ykn theory missing`'in `nonzero` önerileri bu ayrımdan gelir. Aynı çizgideki öteki çalışmalar: Montes ve Recio, ADG 2006; Kovács, Recio ve Vélez, "Detecting truth, just on parts", arXiv:1802.05875 **[özet]**.
+- GeoGebra Discovery **[deponun tanıtımı]**. Bu yöntemleri geometri çizimi üzerinde sunar; `Discover` komutu çizilen şekilde doğru olanları, `LocusEquation` bir ifadenin doğru olduğu yerleri arar. Fizik varsayımları ya da kaynak kaydı yok.
+
+**En küçük varsayım kümeleri.**
+
+- Reiter, "A Theory of Diagnosis from First Principles", Artificial Intelligence 32, 1987, s. 57–95 **[özet]**: arızayı açıklayan en küçük kümeler, çelişen kümelerin her birinden bir öğe alarak aranır. Greiner, Smith ve Wilkerson aynı dergide (cilt 41) algoritmanın küçültülmemiş kümelerle bazı yanıtları kaçırdığını gösterdi **[özet]**. `frontier` bu yüzden her yolu önce küçültür, emin değilse `complete=False` der ve testleri bütün alt kümeleri sayar. Aynı iş için hızlı bir yöntem: Liffiton, Previti, Malik ve Marques-Silva, "Fast, Flexible MUS Enumeration", Constraints 21, 2016 **[künye]**. de Kleer'in ATMS'i sekizinci turda okundu.
+
+**Hangi büyüklükler birbirine bağlı.**
+
+- Rosen, Sidman ve Theran, "Algebraic matroids in action", arXiv:1809.00865 **[yazar özeti]**. Bilinmeyenlerin verilenlere cebirsel olarak ne kadar bağlı olduğunu, vektörlerin doğrusal bağımlılığına benzeyen bir yapıyla inceler. En küçük bağlı kümenin tek bir indirgenemez denklemi vardır **[özet]**; `ykn theory laws` bu kümeleri listeler. Aynı yazarların arXiv:2507.07220'si hesabı doğrusal cebire indirmeyi anlatır **[yazar özeti]**. YKN bunu bir asal sayıya göre rastgele noktalarda yapar.
+
+**Zaman içinde sabit kalan.**
+
+- Liu, Sturm, Bharadwaj, Silva ve Tegmark, "Discovering New Interpretable Conservation Laws as Sparse Invariants", arXiv:2305.19525 **[yazar özeti]**. Denklemler ve denenecek terimler verilince korunan büyüklükleri bulur. Akışkanlar ve atmosfer kimyasından iki örnekte uzmanların bildiği 12 ve 2 yerine 14 ve 3 büyüklük bulmuş. `ykn theory constant` aynı soruyu kesin sayılarla sorar ve her yanıtı türetir.
+- Kimyasal tepkimeler için Desoeuvres vd., "A Computational Approach to Polynomial Conservation Laws", arXiv:2212.14881; güvenlik ispatı için Sogokon vd., "Pegasus: Sound Continuous Invariant Generation", arXiv:2005.09348; Boreale, arXiv:1708.05377; Simmons ve Platzer, arXiv:2301.10935 **[künye]**.
+
+**Varsayımı modelin parçası yapmak.**
+
+- Addanki, Cremonini ve Penberthy, "Reasoning about Assumptions in Graphs of Models", IJCAI 1989, ve Falkenhainer ile Forbus, "Compositional modeling: finding the right model for the job", Artificial Intelligence 51, 1991 **[başkasının özeti]**. Modeller bir çizgenin düğümü, değişen varsayım kenarıdır; "akış katmanlıdır" gibi bir varsayım, bozulduğunda başka modele geçmeyi gerektiren bir kural taşır. YKN'de karşılığı `instead_of` alanıdır.
+- Carcassi ve Aidala, "Reverse Physics: From Laws to Physical Assumptions", Foundations of Physics 52, 2022, arXiv:2111.09107 **[yazarların tanıtımı]**. Yasalardan başlayıp onları veren fiziksel ilkeleri arar; elle yapılır.
+- Li, Faghfoorian ve Ruchkin, "Guarantees and Assumptions in Data-Driven Cyber-Physical Systems: A Survey", arXiv:2612.36318 **[yazar özeti]**. 60 yayında 356 güvence ve 1.072 varsayım saymışlar. Önceki derlemelerin hangi güvencenin hangi varsayıma dayandığını izlemediğini yazıyorlar.
+
+**Fiziği ispat denetleyicisinde yazmak.**
+
+- Physlib (eski adı PhysLean), Lean için ortak fizik kitaplığı **[deponun tanıtımı]**. Tooby-Smith, "Formalizing the stability of the two Higgs doublet model potential into Lean: identifying an error in the literature", arXiv:2603.08139 **[başkasının özeti]**: biçimsel yazım, 2006'da yayımlanmış ve çok atıf almış bir makaledeki kararlılık teoreminin yanlış olduğunu karşı örnekle gösterdi.
+- Bobbin vd., "Formalizing Chemical Physics using the Lean Theorem Prover", arXiv:2210.12150 **[künye, başkasının özeti]**: Langmuir denkleminin Lean'e yazılması `S ≠ 0` ve `k_d ≠ 0` koşullarını ortaya çıkardı. YKN'nin `taken for granted` satırı aynı şeyi formülden okur. Boyut çözümlemesi için aynı gruptan arXiv:2509.13142.
+- Douglas, "Axioms for physical reasoning: codifying the Seiberg–Witten solution in Lean", arXiv:2607.06379 **[yazar özeti]**. Kesin ispatı olmayan fizik için kısa ve adı konmuş bir varsayım listesi önerir; ispatlayıcı her sonucun hangisini kullandığını bildirebilir. ADR-0045'in üçüncü maddesiyle aynı ilkedir.
+- Lean4PHYS, arXiv:2510.26094 **[deponun tanıtımı]**: üniversite düzeyi fizik sorularından bir sınama kümesi. İspat için eğitilmiş modeller burada genel modelleri geçemiyor.
+
+**Denetlenmiş ispatın göstermediği.**
+
+- He vd., "Refuto: Testing Formalized Mathematics by Interpretation", arXiv:2612.29792 **[yazar özeti]**. Bir Lean tanımını bilerek bozmuşlar; modüldeki 812 teoremin hepsi yine geçmiş. "Navier-Stokes lost in translation", arXiv:2610.08144 **[yazar özeti]**: doğal dilden Lean'e çeviri anlamı korumayabilir. [ADR-0046](../decisions/ADR-0046-lean-export.md) çevirinin ispatlanmadığını bu yüzden yazar; YKN'nin kendi çevirisinde de iki kusur çıktı.
+- "The Future of AI-assisted Physics: Discovering, Verifying and Organizing Results via Formalization", arXiv:2610.14059 **[yazar özeti]**: yapay zekâ ispat yazmada, tanım seçmede olduğundan daha iyi.
+
+**Sonucu genişletmek.**
+
+- Best, "Automatically Generalizing Theorems Using Typeclasses", 2021, ve Gandhi, Tadipatri ve Gowers, "Automatically Generalizing Proofs and Statements", ITP 2025 **[künye]**; `unused-assumptions` deposu Mathlib teoremlerinin gereğinden güçlü varsayımlarını sınar **[deponun tanıtımı]**. Üçü de bir ispattan daha geniş teorem çıkarır. `ykn theory needs` bunu fizik varsayımları için yapar ve varsayımların hepsinden zayıf tek koşulu da yazar.
+
+**Küçük terimler.**
+
+- Yang, "Bridging Scales: Asymptotic Analysis and AI-Assisted Formalization", arXiv:2606.10138 **[yazar özeti]**: mertebe mertebe türetimlerin yinelenen simgesel yapısı, biçimsel yazıma elverişlidir. "Observable-Specific Validity Tests for Scientific AI", arXiv:2610.41939 **[yazar özeti]**: bir yaklaşım enerjiyi doğru verip tepkiyi yanlış verebilir, bu yüzden geçerlilik her gözlenen için ayrı yazılmalıdır. `truncation` varsayımının atılan terimi sonuç başına kesin yazması bu iki noktaya karşılıktır.
+
+**Kendiliğinden sonuç arayan sistemler.**
+
+- Tsoukalas vd., "Learning Interestingness in Automated Mathematical Theory Formation", arXiv:2511.14778 **[başkasının özeti]**: tanım, sanı ve ispat üreten bir ortam; asıl güçlük, üretilenlerin çoğunun sıradan olması. "Autonomous Research Agents: A Survey of AI Scientists and the Verification Gap", arXiv:2608.05179 **[başkasının özeti]**: çalıştırılabilen 24 sistemin %38'i çekirdek değerlerini, izlerini ya da yenilik denetimini paylaşıyor.
+- "Single-minus gluon tree amplitudes are nonzero", arXiv:2602.12176 **[başkasının özeti]**: formülü bir dil modeli sanı olarak önermiş, ispatı ayrıca yapılmış. YKN'nin payı bu ikinci adımda, cebirle sınanabilen sonuçlardadır.
+
+**Boşluk.** Taramada, adı konmuş varsayımları olan bir kuram dosyasından hem türetimi hem gerekli varsayımları, hem karşı örnekleri, hem kesin düzeltme terimini, hem de eksik varsayım önerilerini veren tek bir araç görülmedi. Bu, böyle bir araç olmadığını göstermez: arama 20 web çağrısı ve GitHub kod aramasıyla sınırlıydı. Parçaların hiçbiri YKN'nin buluşu değildir.
+
 ## Kullanıcının istediği altı geliştirme
 
 | Geliştirme | Durum | Nerede |
