@@ -172,6 +172,8 @@ class Theory:
     about: str = ""
     #: Where it was read from, for messages.
     where: str = "theory"
+    #: Results of which a derivation is known that drops nothing (:attr:`near`).
+    exact: frozenset[str] = frozenset()
 
     def in_force(self) -> tuple[str, ...]:
         """The assumptions that hold unless somebody asks for another choice."""
@@ -190,6 +192,27 @@ class Theory:
             if out & set(result.using) if result.using else in_force:
                 out.add(result.name)
         return frozenset(out)
+
+    @cached_property
+    def near(self) -> frozenset[str]:
+        """The results that may hold only up to a power that is dropped.
+
+        Such a result is no equation between numbers. ``a = (1 + e)^2`` gives ``a = 1 + 2*e`` where
+        ``e^2`` is dropped; the two together would make ``e`` zero, and the rates of change of the
+        second one's sides differ by ``2*e*e'``. An inequality is never derived in this way.
+        """
+        out: set[str] = set()
+        in_force = self.dropping(self.in_force())
+        for result in self.results.values():  # each one rests on what comes before it
+            if result.name in self.exact or result.formula.relation not in ("=", "!="):
+                continue
+            if self.dropping(result.using) or out & set(result.using) if result.using else in_force:
+                out.add(result.name)
+        return frozenset(out)
+
+    def knowing(self, exact: Collection[str]) -> Theory:
+        """The same theory, when derivations of these results are known that drop nothing."""
+        return self if self.exact == frozenset(exact) else replace(self, exact=frozenset(exact))
 
     def dropping(self, names: Collection[str]) -> frozenset[str]:
         """Those among the names that only say which power of something small is dropped."""
@@ -510,7 +533,7 @@ def loads(text: str, where: str = "theory") -> Theory:
         raise SchemaError(f"{where}: a theory has at most {MAX_BYTES} bytes", code="SE1003")
     try:
         table = tomllib.loads(text, parse_float=Decimal)
-    except (tomllib.TOMLDecodeError, RecursionError) as error:
+    except (ValueError, RecursionError) as error:  # a number can have too many digits for Python
         raise SchemaError(f"{where}: {error}") from None
     top = _Table(where, table, ("schema", "title", "about", "quantities", "assumptions", "results"))
     top.choice("schema", (SCHEMA,))

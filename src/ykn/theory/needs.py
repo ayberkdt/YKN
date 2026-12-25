@@ -67,8 +67,9 @@ class Decider:
 
     theory: Theory
     result: Result | None
-    #: Earlier results that may be used, each with the smallest sets of assumptions that give it.
-    lemmas: Mapping[str, tuple[frozenset[str], ...]] = field(default_factory=dict)
+    #: Earlier results that may be used, each with the smallest sets of assumptions that give it,
+    #: and with the theorems of the author that each of these ways takes for true.
+    lemmas: Mapping[str, Mapping[frozenset[str], frozenset[str]]] = field(default_factory=dict)
     limit: int = LIMIT
     answers: dict[frozenset[str], Answer] = field(default_factory=dict)
 
@@ -77,22 +78,35 @@ class Decider:
         asked = frozenset(names)
         if asked not in self.answers:
             always = {a.name for a in self.theory.assumptions.values() if a.fixed}
-            given = {n for n, ways in self.lemmas.items() if any(w <= asked for w in ways)}
-            every = asked | always | given
+            given = {n: ways for n in self.lemmas if (ways := self._at_hand(n, asked))}
+            exact = {n for n, ways in given.items() if not self.theory.dropping(ways[0])}
+            theory, every = self.theory.knowing(exact), asked | always | given.keys()
             self.answers[asked] = (
-                derive(self.theory, every, None, self.limit)
+                derive(theory, every, None, self.limit)
                 if self.result is None
-                else derive_result(self.theory, every, self.result, self.limit)
+                else derive_result(theory, every, self.result, self.limit)
             )
         return self.answers[asked]
 
-    def uses(self, answer: Answer) -> frozenset[str]:
-        """The assumptions behind a derivation, those of its lemmas included."""
-        assert answer.used is not None
-        own = {n for n in answer.used.assumptions if not self.theory.assumptions[n].fixed}
-        for lemma in answer.used.results:
-            own |= min(self.lemmas[lemma], key=lambda way: (len(way - own), sorted(way)))
-        return frozenset(own)
+    def _at_hand(self, lemma: str, asked: frozenset[str]) -> list[frozenset[str]]:
+        """The ways to a lemma among these assumptions; only the exact ones when there are any."""
+        ways = [way for way in self.lemmas[lemma] if way <= asked]
+        return [way for way in ways if not self.theory.dropping(way)] or ways
+
+    def uses(self, names: Collection[str]) -> tuple[frozenset[str], frozenset[str]]:
+        """The assumptions behind the derivation from these, those of its lemmas included, and
+        the theorems of the author that it takes for true."""
+        asked, theory = frozenset(names), self.theory
+        used = self(asked).used
+        assert used is not None
+        own = {n for n in used.assumptions if not theory.assumptions[n].fixed}
+        taken = {n for n in used.assumptions if theory.assumptions[n].basis == "mathematics"}
+        for lemma in used.results:
+            ways = self._at_hand(lemma, asked)
+            way = min(ways, key=lambda way: (len(way - own), sorted(way)))
+            own |= way
+            taken |= self.lemmas[lemma][way]
+        return frozenset(own), frozenset(taken)
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +123,9 @@ class Frontier:
     complete: bool
     #: The answer without one assumption, for each that every way needs.
     without: Mapping[str, Answer]
+    #: For each way: the assumptions of the kind ``mathematics`` that its derivation uses. They
+    #: always hold, so they are no part of a way, but nobody checked them.
+    mathematics: tuple[tuple[str, ...], ...] = ()
 
     def role(self, name: str) -> str:
         count = sum(name in way for way in self.ways)
@@ -140,7 +157,7 @@ def frontier(decide: Decider, among: Iterable[str]) -> Frontier:
 def _ways(decide: Decider, names: Sequence[str]) -> Frontier:
     every = frozenset(names)
     whole = decide(every)
-    ways: list[frozenset[str]] = []
+    ways: dict[frozenset[str], frozenset[str]] = {}
     complete = whole.verdict != "unknown"
     waiting, seen = [frozenset[str]()], set[frozenset[str]]()
     broken: list[frozenset[str]] = []
@@ -159,40 +176,45 @@ def _ways(decide: Decider, names: Sequence[str]) -> Frontier:
                 complete = complete and answer.verdict != "unknown"
                 broken.append(removed)
                 continue
-            way, sure = _shrunk(decide, answer)
+            way, taken, sure = _shrunk(decide, every - removed)
             complete = complete and sure
-            if way not in ways:
-                ways.append(way)
+            ways.setdefault(way, taken)
         waiting += [removed | {n} for n in names if n in way]
     if not ways and whole:
-        ways = [_shrunk(decide, whole)[0]]
-    ways.sort(key=lambda w: (len(w), [names.index(n) for n in sorted(w, key=names.index)]))
-    always = frozenset.intersection(*ways) if ways else frozenset()
+        way, taken, _ = _shrunk(decide, every)
+        ways[way] = taken
+    order = sorted(
+        ways, key=lambda w: (len(w), [names.index(n) for n in sorted(w, key=names.index)])
+    )
+    always = frozenset.intersection(*order) if order else frozenset()
     return Frontier(
         tuple(names),
         whole,
-        tuple(tuple(n for n in names if n in way) for way in ways),
+        tuple(tuple(n for n in names if n in way) for way in order),
         complete,
         {n: decide(every - {n}) for n in names if n in always},
+        tuple(tuple(n for n in decide.theory.assumptions if n in ways[way]) for way in order),
     )
 
 
-def _shrunk(decide: Decider, answer: Answer) -> tuple[frozenset[str], bool]:
-    """A smallest set inside the assumptions of a derivation, and whether that is certain."""
-    way, sure = decide.uses(answer), True
+def _shrunk(decide: Decider, names: frozenset[str]) -> tuple[frozenset[str], frozenset[str], bool]:
+    """A smallest set inside the assumptions of the derivation from ``names``, the theorems of the
+    author that go with it, and whether it is certain that there is no smaller one."""
+    (way, taken), sure = decide.uses(names), True
     for name in sorted(way):
         if name not in way:
             continue
         less = decide(way - {name})
         if less:
-            way = decide.uses(less)
+            way, taken = decide.uses(way - {name})
         else:
             sure = sure and less.verdict != "unknown"
-    return way, sure
+    return way, taken, sure
 
 
 def implied(theory: Theory, among: Iterable[str]) -> dict[str, tuple[str, ...]]:
-    """The assumptions that follow from the others, each with a set of them that gives it.
+    """The assumptions that follow from the others, each with a set of them that gives it, the
+    theorems of the author among them.
 
     Such an assumption is a result: nobody has to believe it who believes the others. Nothing is
     dropped here, so an assumption that is implied is implied exactly. What it says without
@@ -208,12 +230,12 @@ def implied(theory: Theory, among: Iterable[str]) -> dict[str, tuple[str, ...]]:
         for part in (own, *_unsaid(theory, own)):
             decide = Decider(theory, Result(name, part), limit=LIMIT // 8)
             others = frozenset(names) - {name}
-            answer = decide(others if name in theory.momentary else others - theory.momentary)
-            if not answer:
+            others -= frozenset() if name in theory.momentary else theory.momentary
+            if not decide(others):
                 break
-            way |= _shrunk(decide, answer)[0]
+            way |= frozenset().union(*_shrunk(decide, others)[:2])
         else:
-            out[name] = tuple(n for n in names if n in way)
+            out[name] = tuple(n for n in theory.assumptions if n in way)
     return out
 
 

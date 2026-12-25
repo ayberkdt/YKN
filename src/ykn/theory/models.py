@@ -24,7 +24,16 @@ from random import Random
 from typing import Final
 
 from ykn.theory.expansions import Expansion, Kept
-from ykn.theory.polynomials import ZERO, Polynomial, TooLarge, constant, name, whole_root
+from ykn.theory.polynomials import (
+    ZERO,
+    Polynomial,
+    TooLarge,
+    constant,
+    digits,
+    lengthy,
+    name,
+    whole_root,
+)
 from ykn.theory.proofs import OPPOSITE, Ground, Premise, target
 from ykn.theory.signs import STRICT, Condition, fits
 
@@ -62,7 +71,8 @@ class Root:
     negative: bool = False
 
     def __str__(self) -> str:
-        inner = f"sqrt({self.of})" if self.power == 2 else f"({self.of})^(1/{self.power})"
+        of = digits(self.of)
+        inner = f"sqrt({of})" if self.power == 2 else f"({of})^(1/{self.power})"
         return f"-{inner}" if self.negative else inner
 
     def between(self, bits: int) -> tuple[Fraction, Fraction]:
@@ -266,7 +276,10 @@ def _about(ground: Ground, equations: Sequence[Polynomial]) -> set[str]:
 
 
 def _shortest(models: Iterable[Model], ground: Ground) -> Model | None:
-    """The model that is the easiest to read, above all in what the goal is about."""
+    """The model that is the easiest to read, above all in what the goal is about.
+
+    One with a number that is too long to be written is no example for anybody.
+    """
     shown = ground.goal.zero.names() if ground.goal is not None else frozenset()
 
     def length(model: Model) -> int:
@@ -275,7 +288,16 @@ def _shortest(models: Iterable[Model], ground: Ground) -> Model | None:
             for n, v in model.values.items()
         )
 
-    return min(models, key=length, default=None)
+    return min(filter(_readable, models), key=length, default=None)
+
+
+def _readable(model: Model) -> bool:
+    for value in model.values.values():
+        inner = value.of if isinstance(value, Root) else value
+        parts = inner.terms.values() if isinstance(inner, Polynomial) else (inner,)
+        if any(map(lengthy, parts)):
+            return False
+    return True
 
 
 def _draw(sign: str, random: Random, none: bool, sizes: Sequence[Fraction] = _SIZES) -> Fraction:

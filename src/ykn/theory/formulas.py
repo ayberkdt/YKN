@@ -20,7 +20,7 @@ from fractions import Fraction
 from math import comb, isqrt
 from typing import Final
 
-from ykn.theory.polynomials import ONE, ZERO, Polynomial, constant, name
+from ykn.theory.polynomials import MAX_DIGITS, ONE, ZERO, Polynomial, constant, lengthy, name
 from ykn.theory.signs import fits, written_sign
 
 __all__ = [
@@ -558,6 +558,13 @@ class Reader:
     # --- values ---------------------------------------------------------------------------
 
     def _value(self, node: Node, used: _Used) -> Ratio:
+        out = self._value_of(node, used)
+        for part in (out.top, *(factor for factor, _ in out.below)):
+            if any(map(lengthy, part.terms.values())):
+                raise FormulaError(f"a number in a formula has at most {MAX_DIGITS} digits")
+        return out
+
+    def _value_of(self, node: Node, used: _Used) -> Ratio:
         kind, parts = node.kind, node.parts
         if kind == "number":
             return Ratio(constant(Fraction(node.text)))

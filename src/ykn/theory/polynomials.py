@@ -19,6 +19,7 @@ from math import gcd, lcm
 from typing import Final
 
 __all__ = [
+    "MAX_DIGITS",
     "MAX_WORK",
     "ONE",
     "ZERO",
@@ -27,6 +28,8 @@ __all__ = [
     "Polynomial",
     "TooLarge",
     "constant",
+    "digits",
+    "lengthy",
     "name",
     "whole_root",
 ]
@@ -41,8 +44,29 @@ Number = int | Fraction
 MAX_WORK: Final = 4_000_000
 
 
+#: Most digits above and below the line of a number in a formula, and of one that is written.
+#: Python itself writes no whole number of more than 4300 digits.
+MAX_DIGITS: Final = 1000
+_MAX_WRITTEN: Final = 4000
+
+
 class TooLarge(ArithmeticError):
-    """A product of polynomials with more terms than are multiplied here."""
+    """A product of polynomials with more terms than are multiplied here, or a number with more
+    digits than are written."""
+
+
+def lengthy(value: Number, most: int = MAX_DIGITS) -> bool:
+    """Whether a number has more than so many digits, above or below the line."""
+    size = max(abs(value.numerator), value.denominator)
+    # 10^n has more than 3.3219 n bits, so the exact question is asked for few numbers
+    return size.bit_length() > most * 3.3219 and size >= 10**most
+
+
+def digits(value: Number) -> str:
+    """The text of a number; :class:`TooLarge` where nobody could read it."""
+    if lengthy(value, _MAX_WRITTEN):
+        raise TooLarge(f"a number with more than {_MAX_WRITTEN} digits")
+    return str(value)
 
 
 def _times(one: Monomial, two: Monomial) -> Monomial:
@@ -288,9 +312,9 @@ def _written(terms: Iterable[tuple[Monomial, Number]]) -> str:
         size = coefficient if coefficient > 0 else -coefficient
         text = _product(monomial)
         if size.denominator != 1 and text:  # 3/2*x reads as it is meant
-            text = f"{size}*{text}"
+            text = f"{digits(size)}*{text}"
         elif size != 1 or not text:
-            text = f"{size}*{text}" if text else str(size)
+            text = f"{digits(size)}*{text}" if text else digits(size)
         sign = "-" if coefficient < 0 else "+"
         out += f" {sign} {text}" if out else ("-" if sign == "-" else "") + text
     return out

@@ -19,7 +19,7 @@ from typing import Any, Final
 from ykn.reporting import mathml
 from ykn.reporting.markup import Html, code, join, page, tag
 from ykn.reporting.page_style import BASE, MARKS
-from ykn.reporting.theory import Study, check_theory, ordered, sides, values, what_it_needs
+from ykn.reporting.theory import Study, check_theory, ordered, rough, sides, values, what_it_needs
 from ykn.reporting.wording import begun
 from ykn.theory.document import Assumption, Result
 from ykn.theory.models import Model
@@ -129,12 +129,16 @@ def _stands(checked: dict[str, Any]) -> list[Html]:
     for text in checked["units"]:
         out.append(_p("note bad", f"The units do not fit in {text}."))
     together = checked["together"]
-    for way, once in zip(together["contradictions"], together["gone_at_one_moment"], strict=True):
-        names = ", ".join(way)
+    keys = ("contradictions", "mathematics", "gone_at_one_moment")
+    for way, taken, once in zip(*(together[key] for key in keys), strict=True):
+        named = [*way, *taken]
+        names = ", ".join(named)
         out.append(
             _p("note bad", f"These assumptions contradict each other: {names}. ")
-            if len(way) > 1
+            if len(named) > 1
             else _p("note bad", f"The assumption {names} cannot hold.")
+            if named
+            else _p("note bad", "The definitions contradict each other.")
         )
         for name in once:
             out.append(_p("note", f"They do not if {name} holds at one moment only."))
@@ -161,7 +165,8 @@ def _result(study: Study, result: Result) -> Html:
         parts.append(_p("lead", "as long as"))
         parts.append(tag("ul", *(_need(study, rows[n]) for n in needed), class_="needs"))
     elif not some:
-        parts.append(_p("lead", "whatever else is assumed: it follows from the definitions alone"))
+        base = "the definitions" + (" and mathematics" if needs["mathematics"] else " alone")
+        parts.append(_p("lead", f"whatever else is assumed: it follows from {base}"))
     if some:
         ways = [[n for n in way if n in some] for way in needs["ways"]]
         parts.append(
@@ -196,6 +201,9 @@ def _result(study: Study, result: Result) -> Html:
         )
     if idle:
         parts.append(_p("note", "It does not need ", _words(study, idle), "."))
+    if taken := [study.theory.assumptions[n] for n in needs["mathematics"]]:
+        said = [mathml.formula(own.formula) for own in taken]
+        parts.append(_p("note", "Taken as mathematics: ", join(said, "; "), "."))
     granted = [mathml.formula(study.theory.read(text)) for text in needs["granted"]]
     if granted:
         parts.append(_p("note", "Taken for granted: ", join(granted, ", "), "."))
@@ -297,7 +305,7 @@ def _error(found: dict[str, Any] | None) -> list[Html]:
     if found is None or found["most"] is None:
         return []
     said = "In the ranges that the theory states, the two sides differ by at most "
-    return [_p("note", said, f"{float(Fraction(found['most'])):.3g}.")]
+    return [_p("note", said, f"{rough(Fraction(found['most']), 3)}.")]
 
 
 def _words(study: Study, names: Sequence[str]) -> Html:

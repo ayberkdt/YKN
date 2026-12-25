@@ -172,6 +172,38 @@ def test_pages_and_theorems_are_files(project: Path, capsys: pytest.CaptureFixtu
     assert "could not be written" in err
 
 
+def test_a_page_does_not_take_the_place_of_a_file_by_itself(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    own = Path("two_bodies.html")
+    own.write_text("my own page", encoding="utf-8")
+    code, out, err = ask(capsys, "page", BODIES)
+    assert (code, out) == (2, "")
+    assert "two_bodies.html exists already" in err
+    assert "--output two_bodies.html" in err
+    assert own.read_text(encoding="utf-8") == "my own page"
+    assert ask(capsys, "page", BODIES, "--output", "two_bodies.html")[0] == 0  # asked for
+    assert own.read_text(encoding="utf-8").startswith("<!DOCTYPE html>")
+
+
+@pytest.mark.parametrize(
+    ("line", "said"),
+    [
+        ('[assumptions.big]\nsays = "x = 1e999^24"\nbasis = "law"\n', "at most 1000 digits"),
+        ("y = { between = [0, 1" + "0" * 5000 + "] }\n", "big.theory.toml: "),
+    ],
+)
+def test_a_number_that_is_too_long_is_a_defect_of_the_file(
+    line: str, said: str, project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = 'schema = "ykn-theory/1"\ntitle = "t"\n[quantities]\nx = {}\n' + line
+    Path("big.theory.toml").write_text(text, encoding="utf-8")
+    code, out, err = ask(capsys, "check", "big.theory.toml")
+    assert code == 2
+    assert said in out + err
+    assert "Traceback" not in out + err
+
+
 def test_theories_are_part_of_the_checks_of_a_project(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

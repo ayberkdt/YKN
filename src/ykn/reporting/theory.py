@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from decimal import Decimal
 from fractions import Fraction
 from textwrap import wrap
 from typing import Any, Final
@@ -36,7 +37,7 @@ from ykn.theory.needs import (
     shortened,
     written,
 )
-from ykn.theory.polynomials import Polynomial
+from ykn.theory.polynomials import Polynomial, digits
 from ykn.theory.proofs import Ground, Used
 from ykn.theory.search import Answer, prove
 from ykn.theory.units import groups, problems
@@ -119,11 +120,11 @@ class Study:
     def decider(self, name: str) -> Decider:
         """What answers questions about a result, with the earlier results it may use."""
         result = self.result(name)
-        lemmas = {
-            n: tuple(frozenset(way) for way in self.frontier(n).ways)
-            for n in result.using
-            if n in self.theory.results
-        }
+        lemmas = {}
+        for n in (n for n in result.using if n in self.theory.results):
+            found = self.frontier(n)
+            each = zip(found.ways, found.mathematics, strict=True)
+            lemmas[n] = {frozenset(way): frozenset(taken) for way, taken in each}
         return Decider(self.theory, result, lemmas)
 
     def among(self, name: str) -> tuple[str, ...]:
@@ -164,10 +165,13 @@ class Study:
     def ground(self, name: str, way: Collection[str]) -> Ground:
         """What a derivation from one way may use."""
         result = self.result(name)
-        given = {n for n in result.using if n in self.theory.results}
-        given = {n for n in given if any(set(w) <= set(way) for w in self.frontier(n).ways)}
+        given, exact = set[str](), set[str]()
+        for n in (n for n in result.using if n in self.theory.results):
+            ways = [own for own in self.frontier(n).ways if set(own) <= set(way)]
+            given |= {n} if ways else set()
+            exact |= {n} if any(not self.theory.dropping(own) for own in ways) else set()
         fixed = {a.name for a in self.theory.assumptions.values() if a.fixed}
-        return Ground(self.theory, {*way, *fixed, *given}, result.formula)
+        return Ground(self.theory.knowing(exact), {*way, *fixed, *given}, result.formula)
 
     def example(self, formula: Formula, model: Model) -> str:
         """The numbers of a model, and what the two sides of a formula are for them."""
@@ -179,7 +183,7 @@ class Study:
     def shortest(self, name: str, way: Collection[str]) -> tuple[Ground, Answer]:
         """The shortest derivation that is found from one way."""
         ground = self.ground(name, way)
-        return ground, prove(self.theory, ground.names, ground.goal, smallest=True)
+        return ground, prove(ground.theory, ground.names, ground.goal, smallest=True)
 
 
 # --- small pieces ----------------------------------------------------------------------------
@@ -202,6 +206,17 @@ def number(value: Value) -> str:
     return value.ascending() if isinstance(value, Polynomial) else str(value)
 
 
+def rough(value: Fraction, places: int = 4) -> str:
+    """A size in a few digits, also where it is no floating-point number: 1e600 or 1e-600."""
+    try:
+        near = float(value)
+    except OverflowError:
+        near = 0.0
+    if value and not near:
+        return f"{Decimal(value.numerator) / Decimal(value.denominator):.{places}g}"
+    return f"{near:.{places}g}"
+
+
 def values(formula: Formula, model: Model) -> tuple[str, list[tuple[str, str]]]:
     """How the values of a model are introduced, and those that the formula is about."""
     own = [n for n in model.values if "(" not in n]
@@ -222,9 +237,8 @@ def sides(study: Study, formula: Formula, model: Model) -> tuple[str, str]:
             out.append(str(value) if quotient is None else quotient.ascending())
             continue
         top, bottom = (_real(p, model) for p in (value.top, value.bottom()))
-        exact = isinstance(top, Fraction) and isinstance(bottom, Fraction)
-        ratio_ = top / bottom if bottom else 0
-        out.append(str(ratio_) if exact else f"{float(ratio_):.6g}")
+        ratio_ = top / bottom if bottom else Fraction(0)
+        out.append(digits(ratio_) if isinstance(ratio_, Fraction) else f"{ratio_:.6g}")
     return out[0], out[1]
 
 
@@ -261,13 +275,21 @@ def _fold(text: str, first: str, rest: str) -> list[str]:
     ) or [first.rstrip()]
 
 
-def _from(theory: Theory, way: Iterable[str]) -> str:
-    """The assumptions of a derivation, and the moment at which it holds."""
-    names = list(way)
+def _from(theory: Theory, way: Iterable[str], mathematics: Iterable[str] = ()) -> str:
+    """The assumptions of a derivation, the moment at which it holds, and what the author says is
+    mathematics: nobody checked that."""
+    names, taken = list(way), ", ".join(mathematics)
     always = [n for n in names if n not in theory.momentary]
     once = [n for n in names if n in theory.momentary]
-    text = ", ".join(always) or "the definitions alone"
-    return f"{text}, at the moment of {' and '.join(once)}" if once else text
+    text = ", ".join(always) or ("the definitions" if taken else "the definitions alone")
+    text += f", at the moment of {' and '.join(once)}" if once else ""
+    return f"{text}, with {taken} taken as mathematics" if taken else text
+
+
+def _split(theory: Theory, used: Used) -> tuple[list[str], list[str]]:
+    """The assumptions that a derivation uses, and those of them that are mathematics."""
+    own = [theory.assumptions[n] for n in used.assumptions]
+    return [a.name for a in own if not a.fixed], [a.name for a in own if a.basis == "mathematics"]
 
 
 def _granted(study: Study, used: Used) -> tuple[list[str], list[str]]:
@@ -324,6 +346,7 @@ def check_theory(study: Study) -> Report:
                 "says": result.formula.text,
                 "verdict": found.whole.verdict,
                 "ways": [list(way) for way in found.ways],
+                "mathematics": [list(taken) for taken in found.mathematics],
                 "ways_complete": found.complete,
                 "model": _model_payload(found.whole.model),
             }
@@ -364,6 +387,7 @@ def check_theory(study: Study) -> Report:
                 together.whole.verdict, "open"
             ),
             "contradictions": [list(way) for way in together.ways],
+            "mathematics": [list(taken) for taken in together.mathematics],
             "gone_at_one_moment": [list(study.moments(way)) for way in together.ways],
             "model": _model_payload(together.whole.model),
         },
@@ -378,10 +402,11 @@ def check_theory(study: Study) -> Report:
 def _together_lines(study: Study, together: Frontier) -> list[str]:
     if together.ways:
         lines = ["  the assumptions CONTRADICT each other, so anything follows from them:"]
-        for way in together.ways:
+        for way, taken in zip(together.ways, together.mathematics, strict=True):
             small = ", ".join(sorted({n for m in study.theory.dropped(way) for n, _ in m}))
             where = f" where {small} goes to 0" if small else ""
-            lines.append(f"      {', '.join(way)} cannot all hold{where}")
+            names = ", ".join((*way, *taken)) or "the definitions"
+            lines.append(f"      {names} cannot all hold{where}")
             for name in study.moments(way):
                 text = (
                     f"{name} is taken to hold at all times; if it holds at one moment only, "
@@ -405,7 +430,8 @@ def _together_lines(study: Study, together: Frontier) -> list[str]:
 
 
 def _ways_text(theory: Theory, found: Frontier) -> str:
-    ways = [_from(theory, way) for way in found.ways]
+    each = zip(found.ways, found.mathematics, strict=True)
+    ways = [_from(theory, way, taken) for way, taken in each]
     text = f"from {ways[0]}" + "".join(f"; or from {way}" for way in ways[1:])
     return text if found.complete else f"{text} (there may be other ways)"
 
@@ -424,6 +450,7 @@ def what_it_needs(study: Study, name: str) -> Report:
         "says": result.formula.text,
         "verdict": found.whole.verdict,
         "ways": [list(way) for way in found.ways],
+        "mathematics": list(dict.fromkeys(n for taken in found.mathematics for n in taken)),
         "ways_complete": found.complete,
         "model": _model_payload(found.whole.model),
         "contradictions": [list(way) for way in study.together().ways],
@@ -454,6 +481,9 @@ def what_it_needs(study: Study, name: str) -> Report:
         row, more = _role(study, result, found, own, shown)
         payload["assumptions"].append(row)
         lines += more
+    for own in (theory.assumptions[n] for n in payload["mathematics"]):
+        text = f"taken as mathematics: {own.name}: {own.formula.text}"
+        lines += _fold(text, "  ", "      ")
     if answer.used is not None:
         payload["granted"], payload["constant"] = _granted(study, answer.used)
         payload["used"] = used_payload(answer.used)
@@ -560,22 +590,22 @@ def _bound_lines(
         text = f"how wrong it can be is open; not stated: {'; '.join(found.lacking)}"
         lines = _fold(text, "  ", "    ")
     else:
-        lines = [f"  in the stated ranges the two sides differ by at most {float(found.most):.4g}"]
+        lines = [f"  in the stated ranges the two sides differ by at most {rough(found.most)}"]
     for share in found.shares:
         if not share.most:
             continue
         part = f" ({float(share.most / found.most):.0%})" if found.most else ""
-        size = f"{share.key} can be off by {float(share.off_by):.4g}"
-        lines.append(f"      up to {float(share.most):.4g}{part} because {size}")
+        size = f"{share.key} can be off by {rough(share.off_by)}"
+        lines.append(f"      up to {rough(share.most)}{part} because {size}")
     return lines
 
 
 def _bound_payload(found: Bound) -> dict[str, Any]:
     return {
-        "most": None if found.most is None else str(found.most),
+        "most": None if found.most is None else digits(found.most),
         "not_stated": list(found.lacking),
         "shares": [
-            {"assumption": s.key, "off_by": str(s.off_by), "most": str(s.most)}
+            {"assumption": s.key, "off_by": digits(s.off_by), "most": digits(s.most)}
             for s in found.shares
         ],
     }
@@ -648,18 +678,21 @@ def find_laws(
         if law.answer is None or law.answer.used is None:
             open_.append(law)
             continue
-        used = [n for n in law.answer.used.assumptions if not theory.assumptions[n].fixed]
+        used, taken = _split(theory, law.answer.used)
         known = stated.get(theory.read(law.text).zero.primitive()[1])
         rows.append(
             {
                 "says": law.text,
                 "quantities": list(law.quantities),
                 "uses": used,
+                "mathematics": taken,
                 "stated_as": known.removeprefix("stated as ") if known else None,
             }
         )
         lines.append(f"  {law.text}")
-        lines.append(f"      {known or 'not stated in this file'}; from {_from(theory, used)}")
+        lines.append(
+            f"      {known or 'not stated in this file'}; from {_from(theory, used, taken)}"
+        )
     changed = _changed_text(without, with_)
     count = len([row for row in rows if row["stated_as"] is None])
     lines.insert(
@@ -791,10 +824,11 @@ def constant_quantities(
     rows = []
     for own in found.quantities:
         assert own.answer.used is not None
-        used = [n for n in own.answer.used.assumptions if not theory.assumptions[n].fixed]
-        rows.append({"says": own.text, "uses": used, "held": list(own.answer.used.held)})
+        used, taken = _split(theory, own.answer.used)
+        held = list(own.answer.used.held)
+        rows.append({"says": own.text, "uses": used, "mathematics": taken, "held": held})
         lines += _fold(own.text, "  stays constant: ", "      ")
-        lines.append(f"      from {', '.join(used) or 'the definitions alone'}")
+        lines.append(f"      from {_from(theory, used, taken)}")
     if found.complete:
         lines.append(
             "  nothing else of this form does, except what is made from these"

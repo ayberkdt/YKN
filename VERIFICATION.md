@@ -1013,6 +1013,16 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * `tests/integration/test_uncertis_theories.py` on iki dosyadaki 48 sonucu her koşuda yeniden türetiyor ve nottaki sayıları denetliyor.
 * Denenmedi: aynı on dört Lean dosyasındaki öteki 130 teoremin yazılıp yazılamayacağı; dosyaların Uncertis'in kendi deposunda kullanılması.
 
+#### V-168 · Kuramlarda dört düzeltme · `verified in scope`
+
+25 Aralık 2026, Windows 11, Python 3.12.
+
+* **Atılan terim.** `e^2 = 0` atılarak bulunan sonuç `using` ile taşındığında tam eşitlik sayılıyordu. `tests/unit/test_theory_chains.py` aynı soruyu ara sonuçla ve ara sonuçsuz soruyor, iki yanıt aynı olmalı. Testler düzeltmeden önceki kodda kaldı.
+* **Takımın dışında.** Rastgele kuramlarda her soru ara sonuçla ve ara sonuçsuz soruldu; ara sonuç, onsuz çıkmayan bir şeyi çıkarmamalı. Aynı üç tohumla eski kod 400 soruda 20 kez çıkardı, yeni kod 416 soruda hiç çıkarmadı. Yeni kodda ara sonuçla gelen 63 türetimin 12'si atılan bir terime dayanıyor; örneklem küçük. Bu betik depoda değil.
+* **Gönderilen kuramlar.** Örneklerin ve Uncertis'in 19 kuramında `check`, `needs`, sayfa ve Lean çıktısı düzeltmeden önce ve sonra karşılaştırıldı. Yalnızca matematik varsayımının adı eklendi; hiçbir yargı değişmedi, Lean metni aynı kaldı.
+* **Matematik varsayımı, uzun sayı, dosyanın üzerine yazma.** Her biri için düzeltmeden önce kalan bir test var; komutla ilgili olanlar `tests/integration/test_theory_command.py` içinde.
+* Denenmedi: bağımsız inceleme; kusurları bulan ve düzelten aynı ajan. Linux ve öteki Python sürümleri.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

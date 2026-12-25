@@ -13,7 +13,8 @@
 
 When a power of something small is dropped, a result can follow in two ways: exactly, without
 that assumption, or up to what is dropped. The first way is tried first, and only a result for
-which both fail does not follow.
+which both fail does not follow. An earlier result that holds up to what is dropped can be used in
+the second way alone; :class:`~ykn.theory.proofs.Ground` sees to that.
 """
 
 from __future__ import annotations

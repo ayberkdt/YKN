@@ -45,7 +45,7 @@ Her varsayım `basis` ile neden yapıldığını söyler:
 | `definition` | Bir ifadeye ad verme |
 | `mathematics` | Bir matematik teoremi |
 
-Son ikisi her zaman yürürlüktedir; "bu olmasaydı" sorusu onlara sorulmaz. Zamanla değişen büyüklük `varies = true` yazar, `x'` onun değişim hızıdır. Kök `sqrt(...)`, kuvvet `^` ile yazılır.
+Son ikisi her zaman yürürlüktedir; "bu olmasaydı" sorusu onlara sorulmaz. Matematik teoremini YKN ispatlamaz, senden doğru diye alır. Bu yüzden ona dayanan her sonucun yanında adı yazar: `with chain taken as mathematics`. Zamanla değişen büyüklük `varies = true` yazar, `x'` onun değişim hızıdır. Kök `sqrt(...)`, kuvvet `^` ile yazılır.
 
 ## Sonuç çıkıyor mu?
 
@@ -155,7 +155,7 @@ examples/theories/moon_frame.theory.toml: products of x, y, x', y', z', w, U up 
   stays constant: w
       from even_turn
   stays constant: x^2*w^2 + y^2*w^2 - x'^2 - y'^2 - z'^2 + 2*U
-      from motion_x, motion_y, motion_z, rigid, even_turn
+      from motion_x, motion_y, motion_z, rigid, even_turn, with chain taken as mathematics
   nothing else of this form does, except what is made from these
 ```
 
@@ -206,6 +206,8 @@ advance: P = 3/2*n*J2*(R/a)^2
 
 Son satır atılanın tam değeridir. `J2` biliniyorsa yaklaşımın hatası hesaplanabilir.
 
+Böyle bir sonuç `using` ile başka bir sonuca taşınınca da yaklaşık kalır. Ondan tam bir eşitlik ya da değişim hızı çıkarılmaz; atılan terim yeni sonucun dayanakları arasında da yazar.
+
 ## Sayfa ve ikinci denetim
 
 ```sh
@@ -213,7 +215,7 @@ ykn theory page examples/theories/jacobi.theory.toml
 ykn theory lean examples/theories --output Theories.lean
 ```
 
-İlk komut kuramı insan için bir sayfaya çizer: her sonuç bir cümle, altında gereken varsayımlar, her birinin arkasında tutmadığında ne olduğu. İkincisi eşitliklerin türetimini Lean teoremi olarak yazar; Lean kuruluysa `lean Theories.lean` onu YKN'den bağımsız olarak denetler. YKN'nin kendi örnekleri [`formal/Theories.lean`](../formal/Theories.lean) dosyasındadır ve CI'da derlenir.
+İlk komut kuramı insan için bir sayfaya çizer: her sonuç bir cümle, altında gereken varsayımlar, her birinin arkasında tutmadığında ne olduğu. Sayfa bulunduğun dizine `jacobi.html` adıyla yazılır; o adda bir dosya varsa komut durur, üzerine yazmak için adı `--output` ile verirsin. İkincisi eşitliklerin türetimini Lean teoremi olarak yazar; Lean kuruluysa `lean Theories.lean` onu YKN'den bağımsız olarak denetler. YKN'nin kendi örnekleri [`formal/Theories.lean`](../formal/Theories.lean) dosyasındadır ve CI'da derlenir.
 
 ## Kendi kuramını yaz
 

@@ -33,7 +33,7 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On ikinci t
 
 2. **Türetim bir özdeşliktir:** `çarpan · sonuçᵏ = kalan + Σ çarpanᵢ · varsayımᵢ`. Varsayımların tuttuğu yerde sağdaki toplam sıfırdır. Çarpan sıfır değilse ve kalan yoksa sonuç çıkar; eşitsizlikte kalanın işareti görünmelidir. Özdeşliği bir arama bulur, başka bir modül (`ykn.theory.proofs`) iki yanı rasyonel sayılarla açıp terim terim karşılaştırır. Denetim aramaya güvenmez; denetimi geçmeyen türetim atılır.
 
-3. **Türetimin kullandığı her şey adıyla yazılır:** çarpanı olan varsayımlar, sıfır olmaması ya da artı olması gereken ifadeler ve bunu kimin söylediği, sabit tutulan büyüklükler, işlevler hakkında kullanılan matematik. Formülün söylemeden söylediği de sayılır: içinde `1/b` geçen formül `b ≠ 0`, `sqrt(a)` geçen `a ≥ 0` der. Bu bilgi ancak o formül kullanılıyorsa vardır ve onun adıyla yazılır. Yazılmış bir eşitsizlik de işaret söyler: `b < p` ve `b ≥ 0` birlikte `p > 0` verir. İkinci derece bir denklemin kökü ancak öteki kökün olamayacağı böyle görülüyorsa türetilir.
+3. **Türetimin kullandığı her şey adıyla yazılır:** çarpanı olan varsayımlar, sıfır olmaması ya da artı olması gereken ifadeler ve bunu kimin söylediği, sabit tutulan büyüklükler, işlevler hakkında kullanılan matematik. Formülün söylemeden söylediği de sayılır: içinde `1/b` geçen formül `b ≠ 0`, `sqrt(a)` geçen `a ≥ 0` der. Bu bilgi ancak o formül kullanılıyorsa vardır ve onun adıyla yazılır. Yazılmış bir eşitsizlik de işaret söyler: `b < p` ve `b ≥ 0` birlikte `p > 0` verir. İkinci derece bir denklemin kökü ancak öteki kökün olamayacağı böyle görülüyorsa türetilir. `mathematics` türündeki varsayım bir yolun parçası sayılmaz, çünkü hep yürürlüktedir; ama onu yalnızca yazarı bilir, YKN denetlemez. Bu yüzden kullanan her sonucun, çelişkinin ve bulunan yasanın yanında adı durur.
 
 4. **Dört yanıt vardır.** `derived`: denetlenmiş bir türetim var. `fails`: bütün varsayımları sağlayan ve sonucu bozan sayılar var; her biri kesin aritmetikle yeniden hesaplanır. `not derivable`: bu türden bir özdeşliğin olmadığı kesin, sonuç yine de doğru olabilir. `unknown`: arama sınırında durdu ya da bir işaret görünmedi.
 
@@ -41,7 +41,7 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On ikinci t
 
 6. **Yanlış varsayımın bedeli kesindir.** Özdeşlik her değer için doğru olduğundan `sol − sağ = Σ Kᵢ·δᵢ` eşitliği de öyledir; `δᵢ` i'inci varsayımın iki yanı arasındaki farktır. Sonuç tam olarak bu toplam sıfır olduğunda geçerlidir. Çoğu zaman bu, varsayımların hepsinden zayıf tek bir koşuldur. Varsayımın başka bir seçeneği yazılmışsa (`instead_of`) sonucun neye dönüştüğü verilir. Varsayımın ne kadar şaşabileceği (`off_by`) ve büyüklüklerin aralıkları (`between`) yazılmışsa farkın üst sınırı kesirlerle hesaplanır.
 
-7. **Küçük bir terimi atmak eşitlik değildir.** Sayılar için `e² = 0`, `e = 0` demektir ve ondan yanlış sonuçlar çıkar. `basis = "truncation"` bu yüzden bir hesap kuralıdır: küçük olana bölünmez, sonucun kuvveti sayılmaz, eşitsizlik gösterilmez, örnekler `a = 1 + e` biçimindedir. Atılan terimin sonuca etkisi yine 6. maddedeki eşitlikten kesin olarak bilinir.
+7. **Küçük bir terimi atmak eşitlik değildir.** Sayılar için `e² = 0`, `e = 0` demektir ve ondan yanlış sonuçlar çıkar. `basis = "truncation"` bu yüzden bir hesap kuralıdır: küçük olana bölünmez, sonucun kuvveti sayılmaz, eşitsizlik gösterilmez, örnekler `a = 1 + e` biçimindedir. Atılan terimin sonuca etkisi yine 6. maddedeki eşitlikten kesin olarak bilinir. Böyle türetilen bir sonuç başka bir sonuçta kullanılınca da yaklaşıktır: tam hesaba girmez, değişim hızı alınmaz ve atılan terim yeni sonucun dayanakları arasında yazar. Aynı sonucun hiçbir şey atmayan bir türetimi de varsa o tam sayılır.
 
 8. **Tek bir anda tutan varsayım ayrı yazılır** (`momentary = true`). `A' = 0`, "A en büyük" demek için de "A sabit" demek için de yazılır; ikisi başka varsayımlardır. Bir anda tutanın değişim hızı kullanılmaz. Ondan çıkan sonuç da o an için geçerlidir ve çıktı bunu söyler. Aynı sonuç her an tutan varsayımlardan da çıkıyorsa önce o yol verilir. Tanım, matematik ve atılan terim her an tutar.
 
@@ -53,7 +53,7 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On ikinci t
 
 12. **İnsan için bir sayfa vardır.** `ykn theory page` her sonucu tek cümle olarak yazar: sonuç, "as long as", gereken varsayımlar. Her varsayımın arkasında, tutmadığında ne olduğu durur. Sayfa betik çalıştırmaz ve dışarıdan bir şey yüklemez (T13, T17).
 
-13. **Her iş sayılan bir sınırda durur.** Sınır saniye değil, çokterimli çarpımı sayısıdır; aynı dosya her makinede aynı yanıtı verir. Dış program ve bağımlılık yoktur.
+13. **Her iş sayılan bir sınırda durur.** Sınır saniye değil, çokterimli çarpımı sayısıdır; aynı dosya her makinede aynı yanıtı verir. Formüldeki bir sayı en çok 1000 basamaklıdır; daha uzunu dosyanın kusuru olarak söylenir. Dış program ve bağımlılık yoktur.
 
 ## Reddedilen seçenekler
 
@@ -83,5 +83,5 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On ikinci t
 - Yedi örnek kuram [`examples/theories`](../examples/theories) dizinindedir: iki cisim ve Kepler'in üçüncü yasası, Jacobi sabiti, Ay'la dönen çerçevede aynı integral, basık bir gezegenin çevresinde çembere yakın yörünge, sarkaç, atmosfere giren kapsül, serbest dönen gövde. Rehber: [adoption/03_theories.md](../adoption/03_theories.md).
 - İlk gerçek deneme Uncertis'in 49 teoremidir ([not](../adoption/uncertis_theories.md)). Hepsi türetildi, beşinin varsayımı gereğinden güçlü çıktı. 8. maddeyi, eşitsizlikten okunan işaretleri ve kök seçimini bu deneme getirdi. İki yanlış "çıkmıyor" yanıtı da onda bulundu.
 - Yeni bağımlılık yoktur. `ykn.theory` yeni bir katmandır; `ykn._core` dışında bir şey kullanmaz.
-- Yazarken bulunan iki tür hata sınamalara girdi. Bir dosyada herhangi bir yerde `sqrt(a)` geçmesi, `a ≥ 0` sonucunu hiçbir varsayım olmadan "türetmeye" yetiyordu. Önceki bir sonucun verdiği işaret, onun arkasındaki varsayım yazılmadan kullanılabiliyordu.
-- Kanıt: `tests/unit/test_theory_*.py`, `tests/integration/test_theory_command.py`, `tests/integration/test_uncertis_theories.py`, V-163 ve V-164.
+- Yazarken bulunan iki tür hata sınamalara girdi. Bir dosyada herhangi bir yerde `sqrt(a)` geçmesi, `a ≥ 0` sonucunu hiçbir varsayım olmadan "türetmeye" yetiyordu. Önceki bir sonucun verdiği işaret, onun arkasındaki varsayım yazılmadan kullanılabiliyordu. Aynı gün yapılan ikinci okumada üçüncüsü bulundu: `e² = 0` atılarak bulunan bir sonuç, `using` ile taşınınca tam eşitlik sayılıyor ve `e = 0` "türetiyordu" (V-168).
+- Kanıt: `tests/unit/test_theory_*.py`, `tests/integration/test_theory_command.py`, `tests/integration/test_uncertis_theories.py`, V-163, V-164 ve V-168.

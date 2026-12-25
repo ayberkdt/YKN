@@ -17,7 +17,9 @@ constant, and what mathematics said about functions. That is the whole of what t
 on. A result that needs an assumption nobody wrote down has no such identity.
 
 When a power of a small quantity is dropped, the identity shows an equation up to what is dropped.
-Then the factor must not be small and the power is 1 (:mod:`ykn.theory.expansions`).
+Then the factor must not be small and the power is 1 (:mod:`ykn.theory.expansions`). A result that
+was shown in this way holds up to the same thing wherever it is used: it is a premise only where
+powers are dropped, and its rate of change is none.
 """
 
 from __future__ import annotations
@@ -116,9 +118,11 @@ class Ground:
         self.theory = theory
         self.goal = goal
         chosen = [n for n in [*theory.assumptions, *theory.results] if n in frozenset(names)]
-        self.names = tuple(chosen)
         #: The assumptions that drop a power, and the reckoning without it.
         self.dropping = theory.dropping(chosen)
+        if not self.dropping:  # then only what is exact can be used
+            chosen = [n for n in chosen if n not in theory.near]
+        self.names = tuple(chosen)
         self.kept = Kept(theory.dropped(chosen))
         self.premises: dict[str, Premise] = {}
         self.conditions: list[Condition] = []
@@ -175,9 +179,12 @@ class Ground:
     def premise(self, key: str) -> Premise | None:
         """The premise with this key, if the assumptions give it."""
         name = key.rstrip("'")
-        if key != name and (name == OPPOSITE or name in self.dropping | self.theory.momentary):
+        theory = self.theory
+        no_rate = self.dropping | theory.near | theory.momentary
+        if key != name and (name == OPPOSITE or name in no_rate):
             # what holds at one moment says nothing about its rate of change, and that a result
-            # fails is supposed for one moment too; nor does dropping a power say anything
+            # fails is supposed for one moment too; nor does dropping a power say anything, and
+            # what holds up to e^2 has a rate that is off by e*e'
             return None
         if name in self.premises and len(key) - len(name) <= MAX_RATE:
             if key not in self._rates:

@@ -3533,6 +3533,10 @@ def _cmd_theory_lean(args: argparse.Namespace) -> _Reply:
 
 def _cmd_theory_page(args: argparse.Namespace) -> _Reply:
     target = args.output or Path(args.path).name.removesuffix(SUFFIX) + ".html"
+    if args.output is None and os.path.lexists(target):  # nobody said that it may go
+        raise _CommandError(
+            f"{target} exists already; to write over it: --output {target}", kind="bad_usage"
+        )
     with _asked_well():
         line = _written(target, theory_page(_study(args.path)), "the page")
     return _Reply(ExitCode.OK, {"command": "theory page", "path": target}, [line])

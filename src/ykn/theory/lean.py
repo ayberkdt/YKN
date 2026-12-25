@@ -22,7 +22,7 @@ from typing import Final
 
 from ykn.theory.document import Theory
 from ykn.theory.formulas import FUNCTIONS, Formula, Node, Ratio, factors_of, ratio
-from ykn.theory.polynomials import ZERO, Polynomial
+from ykn.theory.polynomials import ZERO, Polynomial, digits
 from ykn.theory.proofs import Ground, Proof, target
 
 __all__ = ["HEAD", "theorem"]
@@ -207,14 +207,14 @@ def _reckoned(value: Ratio) -> tuple[str, int]:
     """The value of an expression without quantities, and how tightly its text binds."""
     number = Fraction(value.top.constant() or 0)
     if number.denominator != 1:
-        return f"{number.numerator} * {number.denominator}⁻¹", _PRODUCT
-    return str(number), _ATOM if number >= 0 else _SUM
+        return f"{digits(number.numerator)} * {digits(number.denominator)}⁻¹", _PRODUCT
+    return digits(number), _ATOM if number >= 0 else _SUM
 
 
 def _number(value: Fraction) -> str:
     if value.denominator == 1:
-        return str(value.numerator)
-    return f"({value.numerator} * {value.denominator}⁻¹)"
+        return digits(value.numerator)
+    return f"({digits(value.numerator)} * {digits(value.denominator)}⁻¹)"
 
 
 def _hypotheses(ground: Ground, proof: Proof) -> dict[str, str]:
@@ -323,6 +323,8 @@ def theorem(ground: Ground, proof: Proof, title: str, means: str = "") -> str | 
         if own is not None and key == base:
             says = _statement(theory, names, own.formula)
             remark = own.means
+            if base in theory.near:  # the theorem of that name says what is left over
+                remark = f"{remark or base}: up to what is dropped, see the theorem {base}"
             for side in (own.formula.left, own.formula.right):
                 met |= _met(theory, side)
                 for by in _divisors(theory, side):
