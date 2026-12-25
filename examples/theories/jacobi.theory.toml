@@ -1,0 +1,64 @@
+schema = "ykn-theory/1"
+title = "A small body near two large ones, in the frame that turns with them"
+about = "The Jacobi constant of the restricted three-body problem, and how it changes when the large bodies do not move on circles."
+
+[quantities]
+x  = { means = "position along the line of the large bodies", unit = "m", varies = true }
+y  = { means = "position across that line, in their plane", unit = "m", varies = true }
+z  = { means = "position above their plane", unit = "m", varies = true }
+r1 = { means = "distance to the first large body", unit = "m", varies = true, sign = "nonnegative" }
+r2 = { means = "distance to the second large body", unit = "m", varies = true, sign = "nonnegative" }
+x1 = { means = "place of the first large body", unit = "m", varies = true }
+x2 = { means = "place of the second large body", unit = "m", varies = true }
+w  = { means = "angular speed of the frame", unit = "rad/s", varies = true }
+alpha = { means = "angular acceleration of the frame", unit = "rad/s^2", varies = true }
+m1 = { means = "G times the first mass", unit = "m^3/s^2", sign = "positive" }
+m2 = { means = "G times the second mass", unit = "m^3/s^2", sign = "positive" }
+
+[assumptions.distance_1]
+says = "r1 = sqrt((x - x1)^2 + y^2 + z^2)"
+basis = "definition"
+
+[assumptions.distance_2]
+says = "r2 = sqrt((x - x2)^2 + y^2 + z^2)"
+basis = "definition"
+
+[assumptions.motion_x]
+says = "x'' = 2*w*y' + w'*y + w^2*x - m1*(x - x1)/r1^3 - m2*(x - x2)/r2^3"
+basis = "law"
+means = "along the line of the large bodies, only they pull, and the frame adds the other terms"
+
+[assumptions.motion_y]
+says = "y'' = -2*w*x' - w'*x + w^2*y - m1*y/r1^3 - m2*y/r2^3"
+basis = "law"
+means = "and so it is across that line"
+
+[assumptions.motion_z]
+says = "z'' = -m1*z/r1^3 - m2*z/r2^3"
+basis = "law"
+means = "above the plane the frame adds nothing"
+
+[assumptions.even_turn]
+says = "w' = 0"
+basis = "idealization"
+means = "the large bodies move on circles, so the frame turns evenly"
+
+[assumptions.uneven_turn]
+says = "w' = alpha"
+basis = "condition"
+instead_of = "even_turn"
+means = "the frame turns faster and slower"
+
+[assumptions.fixed_1]
+says = "x1' = 0"
+basis = "idealization"
+means = "for the same reason the first one rests in the frame"
+
+[assumptions.fixed_2]
+says = "x2' = 0"
+basis = "idealization"
+means = "and so does the second"
+
+[results.jacobi]
+says = "(x'^2/2 + y'^2/2 + z'^2/2 - w^2*(x^2 + y^2)/2 - m1/r1 - m2/r2)' = 0"
+means = "the Jacobi constant stays constant"

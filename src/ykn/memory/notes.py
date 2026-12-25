@@ -401,6 +401,11 @@ class NoteStore:
                     stack.append(target)
         return sorted(seen)
 
+    def rests_on(self, name: str, rev: int | None = None) -> list[Key]:
+        """Every revision that a revision rests on, directly or not, without itself."""
+        start = self.key(name, rev)
+        return [key for key in self._closure(start) if key != start]
+
     def standing(self, name: str, rev: int | None = None) -> tuple[str, list[str]]:
         """Derive (standing, reasons).
 

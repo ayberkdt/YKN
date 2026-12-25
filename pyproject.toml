@@ -100,3 +100,4 @@ files = ["src"]
 roots = ["src"]
 static-dependencies = true
 sidecars = ["claims/*.method.json"]
+theories = ["examples/theories"]

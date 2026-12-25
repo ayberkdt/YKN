@@ -1,0 +1,559 @@
+"""Theories as people write them: quantities, named assumptions and results (ADR-0045).
+
+A theory is one TOML file, ``*.theory.toml``::
+
+    schema = "ykn-theory/1"
+    title = "Two bodies on circles around their centre of mass"
+
+    [quantities]
+    G = { means = "gravitational constant", unit = "m^3/(kg*s^2)", sign = "positive" }
+
+    [assumptions.gravity]
+    says = "F = G*m1*m2/(d1 + d2)^2"
+    basis = "law"
+    means = "the bodies attract each other as two points do"
+
+    [results.kepler]
+    says = "w^2*(d1 + d2)^3 = G*(m1 + m2)"
+
+The rules make what is taken for granted visible. Every assumption says why it is there
+(:data:`BASES`). A quantity that changes with time says so, and the others are held constant. An
+equation holds at all times, so its rate of change holds too; one that holds at one moment, such as
+``r' = 0`` where an orbit is nearest, says ``momentary = true``. A definition gives a new name to an
+expression and can do nothing else: one that also says something about quantities which already have
+a meaning is an assumption in disguise and is refused.
+"""
+
+from __future__ import annotations
+
+import re
+import tomllib
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
+from decimal import Decimal
+from fractions import Fraction
+from functools import cached_property
+from pathlib import Path
+from typing import Any, Final
+
+from ykn._core.errors import SchemaError
+from ykn._core.identifiers import FORMS, PATTERNS, IdKind, is_valid
+from ykn._core.text import alike
+from ykn.theory.formulas import FUNCTIONS, Formula, FormulaError, Ratio, Reader
+from ykn.theory.polynomials import Monomial, TooLarge
+from ykn.theory.signs import evident_sign
+
+__all__ = [
+    "BASES",
+    "SCHEMA",
+    "SIGNS",
+    "STARTER",
+    "SUFFIX",
+    "Assumption",
+    "Quantity",
+    "Result",
+    "Theory",
+    "load",
+    "loads",
+]
+
+SCHEMA: Final = "ykn-theory/1"
+SUFFIX: Final = ".theory.toml"
+MAX_BYTES: Final = 512 * 1024
+MAX_ENTRIES: Final = 200
+MAX_TEXT: Final = 2000
+
+#: Why an assumption is made. ``definition`` and ``mathematics`` cannot be wrong about the world,
+#: so nobody asks what happens without them.
+BASES: Final[Mapping[str, str]] = {
+    "law": "a law of nature that is tested elsewhere",
+    "idealization": "known not to hold exactly; made to keep the theory simple",
+    "condition": "says which case is looked at",
+    "measurement": "a measured relation or value",
+    "hypothesis": "proposed; nobody knows yet whether it holds",
+    "truncation": "a power of something small that is dropped",
+    "definition": "gives a new name to an expression",
+    "mathematics": "a theorem of mathematics",
+}
+#: The bases of assumptions that are always there.
+FIXED: Final = frozenset({"definition", "mathematics"})
+SIGNS: Final = ("any", "nonzero", "nonnegative", "positive")
+
+#: A small theory to start from.
+STARTER: Final = """schema = "ykn-theory/1"
+title = "A stone that falls"
+about = "Change this file into your own theory. Every line is checked by: ykn theory check"
+
+# What the formulas are about. A quantity that changes with time says varies = true;
+# the others are held constant.
+[quantities]
+g = { means = "acceleration of free fall", unit = "m/s^2", sign = "positive" }
+h = { means = "height", unit = "m", varies = true }
+v = { means = "speed upwards", unit = "m/s", varies = true }
+
+# What is taken for granted. basis says why: law, idealization, condition, measurement,
+# hypothesis, truncation, definition or mathematics. x' is the rate of change of x.
+[assumptions.speed]
+says = "v = h'"
+basis = "definition"
+
+[assumptions.fall]
+says = "v' = -g"
+basis = "idealization"
+means = "nothing but gravity acts on the stone; no air"
+
+# What should follow. YKN finds the derivation, or numbers for which it fails.
+[results.energy]
+says = "(v^2/2 + g*h)' = 0"
+means = "the energy stays constant"
+"""
+
+_QUANTITY: Final = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,39}")
+_NAME: Final = re.compile(r"[a-z][a-z0-9_]{0,63}")
+_PIN: Final = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,5}@[1-9][0-9]*")
+
+
+@dataclass(frozen=True, slots=True)
+class Quantity:
+    name: str
+    means: str = ""
+    unit: str | None = None
+    sign: str = "any"
+    varies: bool = False
+    time: bool = False
+    measured: bool = False
+    between: tuple[Fraction, Fraction] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Assumption:
+    name: str
+    formula: Formula
+    basis: str
+    means: str = ""
+    source: str | None = None
+    #: The note that records it (``id@rev``), and the condition under which methods state it.
+    note: str | None = None
+    condition: str | None = None
+    #: The assumption this one is another choice for; it is not in force until it is asked for.
+    instead_of: str | None = None
+    #: How far the two sides of the equation can be apart in reality.
+    off_by: Fraction | None = None
+    #: It holds at one moment, so its rate of change says nothing.
+    momentary: bool = False
+
+    @property
+    def fixed(self) -> bool:
+        return self.basis in FIXED
+
+
+@dataclass(frozen=True, slots=True)
+class Result:
+    name: str
+    formula: Formula
+    means: str = ""
+    #: The assumptions and earlier results it is derived from; empty: every assumption in force.
+    using: tuple[str, ...] = ()
+    #: For an inequality: an expression that the left side minus the right side is equal to, and
+    #: whose sign shows, such as a sum of squares.
+    because: str | None = None
+    source: str | None = None
+    note: str | None = None
+
+
+@dataclass(frozen=True)
+class Theory:
+    title: str
+    quantities: Mapping[str, Quantity]
+    assumptions: Mapping[str, Assumption]
+    results: Mapping[str, Result]
+    reader: Reader = field(compare=False)
+    about: str = ""
+    #: Where it was read from, for messages.
+    where: str = "theory"
+
+    def in_force(self) -> tuple[str, ...]:
+        """The assumptions that hold unless somebody asks for another choice."""
+        return tuple(a.name for a in self.assumptions.values() if a.instead_of is None)
+
+    @cached_property
+    def momentary(self) -> frozenset[str]:
+        """The assumptions that hold at one moment, and the results that may rest on one.
+
+        A result that holds at all times although something momentary is in force says with
+        ``using`` what it rests on.
+        """
+        out = {a.name for a in self.assumptions.values() if a.momentary}
+        in_force = out & set(self.in_force())
+        for result in self.results.values():  # each one rests on what comes before it
+            if out & set(result.using) if result.using else in_force:
+                out.add(result.name)
+        return frozenset(out)
+
+    def dropping(self, names: Collection[str]) -> frozenset[str]:
+        """Those among the names that only say which power of something small is dropped."""
+        every = {a.name for a in self.assumptions.values() if a.basis == "truncation"}
+        return frozenset(every & frozenset(names))
+
+    def dropped(self, names: Collection[str]) -> list[Monomial]:
+        """The products that these assumptions drop."""
+        dropping = sorted(self.dropping(names))
+        return [m for n in dropping for m in self.assumptions[n].formula.zero.terms]
+
+    def changes(self, formula: Formula) -> bool:
+        """Whether a formula is about something that changes with time."""
+        names = formula.left.names() | formula.right.names()
+        return any(self.quantities[n].varies or self.quantities[n].time for n in names)
+
+    def plus(
+        self, name: str, text: str, basis: str = "hypothesis", *, once: bool = False
+    ) -> Theory:
+        """The theory with one more assumption, which holds at all times or at one moment."""
+        formula = self.read(text)
+        own = Assumption(name, formula, basis, momentary=once and self.changes(formula))
+        return replace(self, assumptions={**self.assumptions, name: own})
+
+    def read(self, text: str) -> Formula:
+        """A formula over the quantities of this theory."""
+        with self._readable():
+            return self.reader.read(text)
+
+    def expression(self, text: str) -> Ratio:
+        """The value of an expression over the quantities of this theory."""
+        with self._readable():
+            return self.reader.expression(text)
+
+    @contextmanager
+    def _readable(self) -> Iterator[None]:
+        try:
+            yield
+        except (FormulaError, TooLarge) as error:
+            raise SchemaError(f"{self.where}: {error}") from None
+
+
+# --- reading a file ------------------------------------------------------------------------
+
+
+class _Table:
+    """One table of the file, with messages that say where the reader is."""
+
+    def __init__(self, where: str, table: object, known: Sequence[str]) -> None:
+        self.where = where
+        if not isinstance(table, dict):
+            raise SchemaError(f"{where} is a table")
+        self.table = table
+        for key in table:
+            if key not in known:
+                meant = alike(str(key), known, 1)
+                hint = f"; did you mean {meant[0]!r}?" if meant else f"; known: {', '.join(known)}"
+                raise SchemaError(f"{where}: unknown key {key!r}{hint}")
+
+    def fail(self, key: str, message: str) -> SchemaError:
+        return SchemaError(f"{self.where}.{key}: {message}")
+
+    def text(self, key: str, needed: bool = False) -> str:
+        value = self.table.get(key)
+        if value is None and not needed:
+            return ""
+        if not isinstance(value, str) or not value.strip() or len(value) > MAX_TEXT:
+            raise self.fail(key, f"a text of at most {MAX_TEXT} characters is needed")
+        return value.strip()
+
+    def pin(self, key: str) -> str | None:
+        """A note in one of its revisions."""
+        text = self.text(key)
+        if text and _PIN.fullmatch(text) is None:
+            raise self.fail(key, "names a note with its revision, such as orbit.point_masses@1")
+        return text or None
+
+    def condition(self, key: str) -> str | None:
+        text = self.text(key)
+        if text and not is_valid(IdKind.CONDITION_ID, text):
+            raise self.fail(key, f"{text!r} is not {FORMS[PATTERNS[IdKind.CONDITION_ID]]}")
+        return text or None
+
+    def flag(self, key: str) -> bool:
+        value = self.table.get(key, False)
+        if not isinstance(value, bool):
+            raise self.fail(key, "is true or false")
+        return value
+
+    def choice(self, key: str, among: Sequence[str], default: str | None = None) -> str:
+        value = self.table.get(key, default)
+        if value not in among:
+            said = f"{value!r} is not one of" if value is not None else "is one of"
+            raise self.fail(key, f"{said} {', '.join(among)}")
+        return str(value)
+
+    def number(self, key: str) -> Fraction | None:
+        value = self.table.get(key)
+        return None if value is None else self._number(key, value)
+
+    def _number(self, key: str, value: object) -> Fraction:
+        if isinstance(value, int) and not isinstance(value, bool):
+            return Fraction(value)
+        if isinstance(value, Decimal) and value.is_finite():
+            exponent = value.as_tuple().exponent
+            if isinstance(exponent, int) and abs(exponent) <= 400:
+                return Fraction(value)
+        raise self.fail(key, "is a finite number")
+
+    def pair(self, key: str) -> tuple[Fraction, Fraction] | None:
+        value = self.table.get(key)
+        if value is None:
+            return None
+        if not isinstance(value, list) or len(value) != 2:
+            raise self.fail(key, "is a pair [lowest, highest]")
+        low, high = (self._number(key, v) for v in value)
+        if low > high:
+            raise self.fail(key, "the lowest value comes first")
+        return low, high
+
+    def names(self, key: str) -> tuple[str, ...]:
+        value = self.table.get(key, [])
+        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+            raise self.fail(key, "is a list of names")
+        if len(set(value)) != len(value):
+            raise self.fail(key, "names something twice")
+        return tuple(value)
+
+
+def _entries(
+    where: str, table: Mapping[str, Any], key: str, pattern: re.Pattern[str]
+) -> list[tuple[str, str, Any]]:
+    entries = table.get(key, {})
+    if not isinstance(entries, dict) or len(entries) > MAX_ENTRIES:
+        raise SchemaError(f"{where}: {key} is a table of at most {MAX_ENTRIES} entries")
+    for name in entries:
+        if pattern.fullmatch(name) is None:
+            raise SchemaError(f"{where}: {key}: {name!r} is no name ({pattern.pattern})")
+    return [(name, f"{where}: {key}.{name}", entry) for name, entry in entries.items()]
+
+
+def _quantity(name: str, where: str, entry: object) -> Quantity:
+    table = _Table(where, entry, ("means", "unit", "sign", "varies", "time", "measured", "between"))
+    if name in FUNCTIONS:
+        raise SchemaError(f"{where}: {name!r} is the name of a function")
+    out = Quantity(
+        name,
+        table.text("means"),
+        table.text("unit") or None,
+        table.choice("sign", SIGNS, "any"),
+        table.flag("varies"),
+        table.flag("time"),
+        table.flag("measured"),
+        table.pair("between"),
+    )
+    if out.time and out.varies:
+        raise table.fail("time", "time itself is not a quantity that varies with time")
+    if out.between is not None and out.sign in ("positive", "nonnegative"):
+        low = out.between[0]
+        if low < 0 or (low == 0 and out.sign == "positive"):
+            raise table.fail("between", f"the quantity is {out.sign}")
+    return out
+
+
+def _formula(table: _Table, key: str, read: Callable[[str], Formula]) -> Formula:
+    text = table.text(key, needed=True)
+    try:
+        return read(text)
+    except (FormulaError, TooLarge) as error:
+        raise table.fail(key, str(error)) from None
+
+
+def _assumption(name: str, where: str, entry: object, reader: Reader) -> Assumption:
+    known = ("says", "means", "basis", "source", "note", "condition", "instead_of", "off_by")
+    table = _Table(where, entry, (*known, "momentary"))
+    formula = _formula(table, "says", reader.read)
+    out = Assumption(
+        name,
+        formula,
+        table.choice("basis", tuple(BASES)),
+        table.text("means"),
+        table.text("source") or None,
+        table.pin("note"),
+        table.condition("condition"),
+        table.text("instead_of") or None,
+        table.number("off_by"),
+        table.flag("momentary"),
+    )
+    if formula.zero.constant() is not None:
+        same = "both sides are the same expression, so it says nothing"
+        what = "it is about numbers and says nothing about a quantity"
+        raise table.fail("says", what if formula.zero else same)
+    if out.off_by is not None and (formula.relation != "=" or out.off_by < 0):
+        raise table.fail("off_by", "is a distance of at least 0 between two sides of an equation")
+    if out.momentary:
+        if out.fixed or out.basis == "truncation":
+            raise table.fail("momentary", f"a {out.basis} holds at all times")
+        if not (formula.left.names() | formula.right.names()) & {*reader.varying, reader.time}:
+            raise table.fail("momentary", "nothing in it changes with time, so it always holds")
+    if out.basis == "truncation":
+        dropped = formula.difference.top
+        if (
+            formula.relation != "="
+            or formula.divides_by
+            or len(dropped.terms) != 1
+            or dropped.degree() < 2
+            or any("(" in n for n in dropped.names())
+        ):
+            raise table.fail("says", "a truncation drops a product of small things, as in e^2 = 0")
+        if out.off_by is not None:
+            raise table.fail("off_by", "what is dropped has the size of the dropped product")
+    return out
+
+
+def _result(name: str, where: str, entry: object, reader: Reader) -> Result:
+    table = _Table(where, entry, ("says", "means", "using", "because", "source", "note"))
+    formula = _formula(table, "says", reader.read)
+    because = table.text("because") or None
+    if because is not None:
+        if formula.relation in ("=", "!="):
+            raise table.fail("because", "shows the sign of an inequality")
+        _formula(table, "because", lambda text: reader.read(f"{text} = 0"))
+    return Result(
+        name,
+        formula,
+        table.text("means"),
+        table.names("using"),
+        because,
+        table.text("source") or None,
+        table.pin("note"),
+    )
+
+
+def _check_definitions(theory: Theory) -> None:
+    """A definition gives a new name to an expression, and that is all it does."""
+    defined: dict[str, str] = {}
+    for own in theory.assumptions.values():
+        if own.basis != "definition":
+            continue
+        where = f"{theory.where}: assumptions.{own.name}"
+        formula = own.formula
+        new = formula.left.text
+        if formula.left.kind != "name" or formula.relation != "=":
+            raise SchemaError(f"{where}: a definition reads: new name = expression")
+        if new in formula.right.names():
+            raise SchemaError(f"{where}: {new} is defined by itself")
+        if new in defined:
+            raise SchemaError(
+                f"{where}: {new} already has a meaning from {defined[new]}; a second equation "
+                "for it is an assumption, so give it another basis"
+            )
+        defined[new] = own.name
+        quantity = theory.quantities[new]
+        moving = [n for n in formula.right.names() if theory.quantities[n].varies]
+        if not quantity.varies and (moving or _mentions_time(theory, formula)):
+            raise SchemaError(f"{where}: {new} changes with time, so it needs varies = true")
+        if quantity.sign != "any":
+            value = theory.reader.expression(formula.text.partition("=")[2])
+            seen = {evident_sign(value.top * value.bottom(), theory.reader.sign)}
+            seen.add(theory.reader.shown(formula.right))
+            fits = {"positive": ("positive",), "nonnegative": ("positive", "nonnegative", "zero")}
+            if seen.isdisjoint(fits.get(quantity.sign, ("positive", "negative"))):
+                raise SchemaError(
+                    f"{where}: that {new} is {quantity.sign} does not show in its definition; "
+                    f"write it as an assumption, such as {new} > 0"
+                )
+    order = {new: theory.assumptions[name].formula.right.names() for new, name in defined.items()}
+    while order:
+        ready = [new for new, names in order.items() if not names & order.keys()]
+        if not ready:
+            raise SchemaError(f"{theory.where}: definitions in a circle: {', '.join(order)}")
+        for new in ready:
+            del order[new]
+
+
+def _mentions_time(theory: Theory, formula: Formula) -> bool:
+    return any(theory.quantities[n].time for n in formula.right.names())
+
+
+def _check_names(theory: Theory) -> None:
+    both = sorted(theory.assumptions.keys() & theory.results.keys())
+    if both:
+        raise SchemaError(f"{theory.where}: {both[0]} is an assumption and a result")
+    for own in theory.assumptions.values():
+        if own.instead_of is None:
+            continue
+        where = f"{theory.where}: assumptions.{own.name}.instead_of"
+        other = theory.assumptions.get(own.instead_of)
+        if other is None or other.instead_of is not None or other.name == own.name:
+            raise SchemaError(f"{where}: names an assumption that is in force")
+        if other.fixed or own.fixed:
+            raise SchemaError(f"{where}: a {other.basis} has no other choice")
+    earlier: set[str] = set()
+    for result in theory.results.values():
+        for name in result.using:
+            if name in theory.assumptions or name in earlier:
+                continue
+            if name in theory.results:
+                raise SchemaError(
+                    f"{theory.where}: results.{result.name}.using: {name} comes later; a result "
+                    "rests on assumptions and on results before it"
+                )
+            raise SchemaError(
+                f"{theory.where}: results.{result.name}.using: nothing is called {name!r}"
+                + _meant(name, [*theory.assumptions, *theory.results])
+            )
+        earlier.add(result.name)
+
+
+def _meant(name: str, names: Sequence[str]) -> str:
+    found = alike(name, names, 1)
+    return f"; did you mean {found[0]!r}?" if found else ""
+
+
+def loads(text: str, where: str = "theory") -> Theory:
+    """Read a theory from TOML text; :class:`SchemaError` says what is wrong and where."""
+    if len(text.encode()) > MAX_BYTES:
+        raise SchemaError(f"{where}: a theory has at most {MAX_BYTES} bytes", code="SE1003")
+    try:
+        table = tomllib.loads(text, parse_float=Decimal)
+    except (tomllib.TOMLDecodeError, RecursionError) as error:
+        raise SchemaError(f"{where}: {error}") from None
+    top = _Table(where, table, ("schema", "title", "about", "quantities", "assumptions", "results"))
+    top.choice("schema", (SCHEMA,))
+    quantities = {
+        name: _quantity(name, place, entry)
+        for name, place, entry in _entries(where, table, "quantities", _QUANTITY)
+    }
+    clocks = [q.name for q in quantities.values() if q.time]
+    if len(clocks) > 1:
+        raise SchemaError(f"{where}: {clocks[0]} and {clocks[1]} cannot both be the time")
+    reader = Reader(
+        {q.name: q.sign for q in quantities.values()},
+        [q.name for q in quantities.values() if q.varies],
+        clocks[0] if clocks else None,
+    )
+    theory = Theory(
+        top.text("title", needed=True),
+        quantities,
+        {
+            name: _assumption(name, place, entry, reader)
+            for name, place, entry in _entries(where, table, "assumptions", _NAME)
+        },
+        {
+            name: _result(name, place, entry, reader)
+            for name, place, entry in _entries(where, table, "results", _NAME)
+        },
+        reader,
+        top.text("about"),
+        where,
+    )
+    _check_names(theory)
+    _check_definitions(theory)
+    return theory
+
+
+def load(path: Path, where: str | None = None) -> Theory:
+    """Read a theory file."""
+    shown = where or path.name
+    try:
+        if path.stat().st_size > MAX_BYTES:
+            raise SchemaError(f"{shown}: a theory has at most {MAX_BYTES} bytes", code="SE1003")
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        reason = error.strerror if isinstance(error, OSError) else "is not UTF-8 text"
+        raise SchemaError(f"{shown}: {reason}") from None
+    return loads(text, shown)

@@ -124,6 +124,16 @@ tracked in Git). Both commands only read a run file:
 ``show`` and ``search --method-id`` resolve a note's ``method_id`` against the
 catalog when one is found (``code_link``); without a catalog the link stays
 ``pending``.
+
+Theories (ADR-0045 to 0047). A theory is a ``*.theory.toml`` file; nothing in it is run as code:
+
+* ``theory check [PATH]... [--store DIR] [--config FILE]``: whether units fit, the assumptions
+  can all hold and every result follows from them; ``0`` when all of them stand, ``1`` when one
+  does not, ``2`` for a file that is no theory. Without a path it checks those of ``[tool.ykn]
+  theories``, as ``check --offline`` and ``doctor`` do, else those below the current directory;
+* ``theory needs``, ``missing``, ``laws`` and ``constant`` answer a question and return ``0``
+  whatever the answer is; ``3`` when the question is too large;
+* ``theory new``, ``lean`` and ``page`` write a file.
 """
 
 from __future__ import annotations
@@ -140,9 +150,10 @@ import tomllib
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime
 from enum import IntEnum
+from itertools import islice
 from pathlib import Path, PurePath, PurePosixPath
 from typing import Any, Final, TextIO
 
@@ -297,6 +308,19 @@ from ykn.reporting.package import FORMATS, parse_formats, write_package
 from ykn.reporting.page import case_page
 from ykn.reporting.progress import progress
 from ykn.reporting.snapshot import ExportError, build_snapshot
+from ykn.reporting.theory import (
+    Study,
+    check_theory,
+    constant_quantities,
+    find_laws,
+    find_missing,
+    lean_file,
+    what_it_needs,
+)
+from ykn.reporting.theory_links import against_notes, has_notes, without_condition
+from ykn.reporting.theory_page import theory_page
+from ykn.theory.document import STARTER, SUFFIX, load
+from ykn.theory.polynomials import TooLarge
 from ykn.tracing.compare import compare_runs
 from ykn.tracing.lineage import LINEAGE_SCOPES, LineageError, lineage_report
 from ykn.tracing.runs import DEFAULT_RUNS, load_run, resolve_run
@@ -531,16 +555,11 @@ def _cmd_check(args: argparse.Namespace) -> _Reply:
         return _Reply(code, {"command": "check", **found}, text, notes_warnings)
     config = _config(args)
     warnings = list(config.warnings)
-    notes_store = args.store
-    if notes_store is None and config.notes is not None:
-        try:
-            notes_store = project_path(config.root, config.notes).as_posix()
-        except ConfigError as exc:
-            raise _CommandError(str(exc), kind="bad_config") from None
+    notes_store = args.store or _project_notes(config)
     citations = bool(config.references or config.sidecars)
-    if not citations and notes_store is None:
+    if not citations and notes_store is None and not config.theories:
         raise _CommandError(
-            "nothing to check offline: configure references, sidecars or notes in "
+            "nothing to check offline: configure references, sidecars, notes or theories in "
             "[tool.ykn] of pyproject.toml, or pass --store",
             kind="nothing_configured",
             warnings=warnings,
@@ -554,6 +573,7 @@ def _cmd_check(args: argparse.Namespace) -> _Reply:
         "policy": args.policy or config.policy,
         "citations": None,
         "notes": None,
+        "theories": None,
     }
     if citations:
         try:
@@ -569,6 +589,11 @@ def _cmd_check(args: argparse.Namespace) -> _Reply:
         payload["notes"] = notes_payload
         lines += notes_lines
         warnings += notes_warnings
+    if config.theories:
+        theories = _theories_check(config, _project_theories(config), notes_store)
+        codes.append(theories.code)
+        payload["theories"] = theories.payload
+        lines += theories.lines
     return _Reply(_worst(codes), payload, lines, warnings)
 
 
@@ -1525,9 +1550,21 @@ def _undeclared_sharing(claim: Mapping[str, Any]) -> bool:
     )
 
 
+def _asked_studies(config: ProjectConfig, asked: Sequence[str]) -> list[Study]:
+    """The theories of the project, when somebody asks what an assumption takes away."""
+    if not asked or not config.theories:
+        return []
+    with _asked_well():
+        return [_study(str(path)) for path in _project_theories(config)]
+
+
 def _cmd_verification_assumptions(args: argparse.Namespace) -> _Reply:
-    claims, errors, warnings = _audit_claims(args)
     asked = list(dict.fromkeys(args.without or ()))
+    config = _config(args)
+    claims: list[dict[str, Any]] = []
+    errors, warnings = list[str](), list(config.warnings)
+    if config.roots or not (asked and config.theories):  # a project of theories has no code
+        claims, errors, warnings = _audit_claims(args)
     known = {
         assumption_key(name)
         for claim in claims
@@ -1535,6 +1572,13 @@ def _cmd_verification_assumptions(args: argparse.Namespace) -> _Reply:
             *(claim["rests_on"]["conditions"] or ()),
             *claim["rests_on"]["shared_dependencies"],
         )
+    }
+    studies = _asked_studies(config, asked)
+    known |= {
+        assumption_key(own.condition)
+        for study in studies
+        for own in study.theory.assumptions.values()
+        if own.condition
     }
     for name in asked:
         if assumption_key(name) not in known:
@@ -1550,6 +1594,11 @@ def _cmd_verification_assumptions(args: argparse.Namespace) -> _Reply:
         weaker = [a for a in answers if a["holds"] and a["lost"]]
         lines.extend(f"  weaker: {a['claim_id']} (loses {', '.join(a['lost'])})" for a in weaker)
         payload.update(without=asked, answers=answers)
+        results = without_condition(studies, asked)
+        for row in results:
+            state = "still follows" if row["holds"] else "LOST"
+            lines.append(f"  {state}: {row['result']} of {row['theory']}: {row['says']}")
+        payload["theories"] = results
     told: list[dict[str, Any]] = [] if asked else list(claims)
     if len(told) > _DIFF_LINES * 5:  # those that share something, and how many do not say
         told = [c for c in claims if c["rests_on"]["shared_dependencies"]]
@@ -3306,6 +3355,189 @@ def _shim_rows(config: ProjectConfig) -> list[dict[str, Any]]:
     return rows
 
 
+# --- theories (ADR-0045 to 0047) -------------------------------------------------------------
+
+_MOST_THEORIES: Final = 200
+
+
+def _study(path: str) -> Study:
+    return Study(load(Path(path), Path(path).as_posix()))
+
+
+def _project_theories(config: ProjectConfig) -> list[Path]:
+    """The theory files that the settings name, as seen from here."""
+    try:
+        paths = [project_path(config.root, p) for p in config.theories]
+    except ConfigError as exc:
+        raise _CommandError(str(exc), kind="bad_config") from None
+    here = Path.cwd()
+    return _theory_files(
+        [(p.relative_to(here) if p.is_relative_to(here) else p).as_posix() for p in paths]
+    )
+
+
+def _project_notes(config: ProjectConfig) -> str | None:
+    """The directory of notes that the settings name."""
+    if config.notes is None:
+        return None
+    try:
+        return project_path(config.root, config.notes).as_posix()
+    except ConfigError as exc:
+        raise _CommandError(str(exc), kind="bad_config") from None
+
+
+def _theories_check(config: ProjectConfig, paths: Sequence[Path], store: str | None) -> _Reply:
+    """Whether theories stand, and whether notes and settings say the same as they do."""
+    rows, lines, defects = list[dict[str, Any]](), list[str](), list[str]()
+    notes: NoteStore | None = None
+    for path in paths:
+        try:
+            study = _study(str(path))
+            payload, said = check_theory(study)
+        except (SchemaError, TooLarge) as exc:
+            defects.append(exc.message if isinstance(exc, SchemaError) else f"{path}: {exc}")
+            continue
+        lines += said
+        lost = without_condition([study], config.withdrawn_assumptions)
+        lost = [row for row in lost if not row["holds"]]
+        payload["withdrawn"] = lost
+        payload["holds"] &= not lost
+        lines += [
+            f"  withdrawn: {row['result']} needs {', '.join(row['needs'])}, which the settings "
+            "no longer hold"
+            for row in lost
+        ]
+        if has_notes(study):
+            if store is None:
+                lines.append("  it names notes that were not looked at: give --store DIR")
+            else:
+                notes = _valid_store(store)[1] if notes is None else notes
+                findings = against_notes(study, notes)
+                payload["notes"] = [asdict(finding) for finding in findings]
+                payload["holds"] &= not any(finding.wrong for finding in findings)
+                lines += [
+                    f"  {'notes differ' if f.wrong else 'notes'}: {f.name}: {f.text}"
+                    for f in findings
+                ]
+        rows.append(payload)
+    lines += [f"error: {text}" for text in defects]
+    code = ExitCode.OK if all(row["holds"] for row in rows) else ExitCode.POLICY_VIOLATION
+    code = ExitCode.USAGE_ERROR if defects else code
+    return _Reply(code, {"theories": rows, "defects": defects}, lines)
+
+
+@contextmanager
+def _asked_well() -> Iterator[None]:
+    """A theory that cannot be read, or a name that is not in it, is an answer, not a crash."""
+    try:
+        yield
+    except SchemaError as exc:
+        raise _CommandError(exc.message, kind="bad_theory") from None
+    except TooLarge as exc:
+        raise _CommandError(
+            f"the question is too large: {exc}", kind="too_large", code=ExitCode.INCOMPLETE
+        ) from None
+
+
+def _theory_files(paths: Sequence[str]) -> list[Path]:
+    """The theory files among the paths, and those below the directories among them."""
+    out: list[Path] = []
+    for text in paths:
+        path = Path(text)
+        if path.is_dir():
+            hidden = (p for p in path.rglob(f"*{SUFFIX}") if ".git" not in p.parts)
+            found = sorted(islice(hidden, _MOST_THEORIES + 1))
+            if not found:
+                raise _CommandError(f"no *{SUFFIX} file below {text}", kind="bad_usage")
+            out += found
+        else:
+            out.append(path)
+    if len(out) > _MOST_THEORIES:
+        raise _CommandError(f"more than {_MOST_THEORIES} theories", kind="bad_usage")
+    return list(dict.fromkeys(out))
+
+
+def _written(target: str, text: str, what: str) -> str:
+    try:
+        write_whole(Path(target), text.encode("utf-8"))
+    except OSError as exc:
+        raise _CommandError(
+            f"{what} could not be written: {exc}",
+            kind="report_unwritable",
+            code=ExitCode.INCOMPLETE,
+        ) from None
+    return f"wrote {Path(target).as_posix()}"
+
+
+def _cmd_theory_new(args: argparse.Namespace) -> _Reply:
+    """A first theory to change into one's own."""
+    path = Path(args.path)
+    if not path.name.endswith(SUFFIX):
+        path = path.with_name(path.name + SUFFIX)
+    if path.exists():
+        raise _CommandError(f"{path.as_posix()} exists already", kind="bad_usage")
+    line = _written(str(path), STARTER, "the theory")
+    lines = [line, f"Next: change it, then run: ykn theory check {path.as_posix()}"]
+    return _Reply(ExitCode.OK, {"command": "theory new", "path": path.as_posix()}, lines)
+
+
+def _cmd_theory_check(args: argparse.Namespace) -> _Reply:
+    """Whether the theories stand (exit code 1 when one of them does not)."""
+    config = _config(args)
+    paths = _theory_files(args.paths) if args.paths else _project_theories(config)
+    store = args.store or _project_notes(config)
+    reply = _theories_check(config, paths or _theory_files(["."]), store)
+    reply.payload = {"command": "theory check", **reply.payload}
+    return reply
+
+
+def _cmd_theory_needs(args: argparse.Namespace) -> _Reply:
+    with _asked_well():
+        study = _study(args.path)
+        payload, lines = what_it_needs(study, study.ask(args.result))
+    return _Reply(ExitCode.OK, {"command": "theory needs", **payload}, lines)
+
+
+def _cmd_theory_missing(args: argparse.Namespace) -> _Reply:
+    with _asked_well():
+        study = _study(args.path)
+        payload, lines = find_missing(study, study.ask(args.result), args.without, args.most)
+    return _Reply(ExitCode.OK, {"command": "theory missing", **payload}, lines)
+
+
+def _cmd_theory_laws(args: argparse.Namespace) -> _Reply:
+    with _asked_well():
+        study = _study(args.path)
+        payload, lines = find_laws(study, args.among, args.without, args.with_, args.most)
+    return _Reply(ExitCode.OK, {"command": "theory laws", **payload}, lines)
+
+
+def _cmd_theory_constant(args: argparse.Namespace) -> _Reply:
+    with _asked_well():
+        study = _study(args.path)
+        payload, lines = constant_quantities(study, args.of, args.degree, args.without, args.with_)
+    return _Reply(ExitCode.OK, {"command": "theory constant", **payload}, lines)
+
+
+def _cmd_theory_lean(args: argparse.Namespace) -> _Reply:
+    """The derivations as Lean theorems (Lean itself is not run)."""
+    with _asked_well():
+        text, payload = lean_file([_study(str(path)) for path in _theory_files(args.paths)])
+    lines = [text.rstrip()]
+    if args.output is not None:
+        lines = [_written(args.output, text, "the theorems")]
+        lines.append(f"{len(payload['theorems'])} theorem(s); check them with: lean {args.output}")
+        lines += [f"  left out: {name}: {why}" for name, why in payload["left_out"].items()]
+    return _Reply(ExitCode.OK, {"command": "theory lean", **payload, "text": text}, lines)
+
+
+def _cmd_theory_page(args: argparse.Namespace) -> _Reply:
+    target = args.output or Path(args.path).name.removesuffix(SUFFIX) + ".html"
+    with _asked_well():
+        line = _written(target, theory_page(_study(args.path)), "the page")
+    return _Reply(ExitCode.OK, {"command": "theory page", "path": target}, [line])
+
+
 def _cmd_doctor(args: argparse.Namespace) -> _Reply:
     """Run every configured offline check once and say what to do next."""
     config = _config(args)
@@ -3332,7 +3564,7 @@ def _cmd_doctor(args: argparse.Namespace) -> _Reply:
             }
         )
         base = {"config": args.config, "json": True}
-        if config.references or config.sidecars or config.notes:
+        if config.references or config.sidecars or config.notes or config.theories:
             code, body, warns = _doctor_step(
                 "offline checks",
                 _cmd_check,
@@ -3344,7 +3576,15 @@ def _cmd_doctor(args: argparse.Namespace) -> _Reply:
                 f"{notes.get('notes', 0)} note(s), {len(notes.get('defects', []))} defect(s); "
                 f"{cites.get('errors', 0)} citation error(s)"
             )
-            rows.append(_doctor_row("notes and citations", code, summary, "ykn check --offline"))
+            what = "notes and citations"
+            if theories := body.get("theories"):
+                standing = [row["holds"] for row in theories["theories"]]
+                what = "notes, citations and theories"
+                summary += (
+                    f"; {sum(standing)} of {len(standing) + len(theories['defects'])} "
+                    "theories stand"
+                )
+            rows.append(_doctor_row(what, code, summary, "ykn check --offline"))
         if config.roots:
             code, body, warns = _doctor_step(
                 "catalog",
@@ -3506,6 +3746,25 @@ def _method_id(text: str) -> str:
     if len(text) > 128 or not is_valid(IdKind.METHOD_ID, text):
         raise argparse.ArgumentTypeError("a method id such as 'example.uq.linear_covariance'")
     return text
+
+
+def _listed(text: str) -> tuple[str, ...]:
+    out = tuple(part.strip() for part in text.split(",") if part.strip())
+    if not out:
+        raise argparse.ArgumentTypeError("names with commas between them")
+    return out
+
+
+def _count(text: str) -> int:
+    if re.fullmatch(r"[0-9]{1,3}", text) is None or int(text) < 1:
+        raise argparse.ArgumentTypeError("a number from 1 to 999")
+    return int(text)
+
+
+def _degree(text: str) -> int:
+    if text not in tuple("123456"):
+        raise argparse.ArgumentTypeError("a number from 1 to 6")
+    return int(text)
 
 
 _FIRST_STEPS: Final = """\
@@ -4300,6 +4559,96 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub.add_argument("--quiet", action="store_true", help="no progress lines on stderr")
     plain(sub, "graph", _cmd_graph)
+
+    text = "theories: which assumptions a result needs, what follows and what is missing"
+    group = commands.add_parser("theory", help=text, description=text)
+    actions = group.add_subparsers(dest="action", metavar="<action>")
+
+    def without_option(sub: argparse.ArgumentParser, others: bool = False) -> None:
+        sub.add_argument(
+            "--without",
+            action="append",
+            default=[],
+            metavar="NAME",
+            help="leave this assumption out (repeatable)",
+        )
+        if others:
+            sub.add_argument(
+                "--with",
+                dest="with_",
+                action="append",
+                default=[],
+                metavar="NAME",
+                help="make this other choice for the assumption it stands in for (repeatable)",
+            )
+
+    file_help = f"theory file (*{SUFFIX})"
+    text = "write a small theory to start from"
+    sub = actions.add_parser("new", help=text, description=text)
+    sub.add_argument("path", metavar="FILE", help=f"the new file; {SUFFIX} is added")
+    plain(sub, "theory new", _cmd_theory_new)
+    text = "whether units fit, the assumptions can all hold, and every result follows from them"
+    sub = actions.add_parser("check", help=text, description=text)
+    sub.add_argument(
+        "paths",
+        nargs="*",
+        metavar="PATH",
+        help="theory files or directories (default: those of [tool.ykn], or here)",
+    )
+    sub.add_argument("--store", default=None, metavar="DIR", help="the notes that they name")
+    sub.add_argument("--config", default=None, metavar="FILE", help="default: ./pyproject.toml")
+    plain(sub, "theory check", _cmd_theory_check)
+    text = "what a result needs: the part of every assumption, and what happens without it"
+    sub = actions.add_parser("needs", help=text, description=text)
+    sub.add_argument("path", metavar="FILE", help=file_help)
+    sub.add_argument("result", metavar="RESULT", help="a result of the file, or any formula")
+    plain(sub, "theory needs", _cmd_theory_needs)
+    text = "what would make a result follow that does not"
+    sub = actions.add_parser("missing", help=text, description=text)
+    sub.add_argument("path", metavar="FILE", help=file_help)
+    sub.add_argument("result", metavar="RESULT", help="a result of the file, or any formula")
+    without_option(sub)
+    sub.add_argument("--most", type=_count, default=8, metavar="N", help="most equations offered")
+    plain(sub, "theory missing", _cmd_theory_missing)
+    text = "every law that the assumptions give between some quantities"
+    sub = actions.add_parser("laws", help=text, description=text)
+    sub.add_argument("path", metavar="FILE", help=file_help)
+    sub.add_argument(
+        "--among",
+        type=_listed,
+        default=(),
+        metavar="A,B,C",
+        help="the quantities (default: those marked measured = true)",
+    )
+    without_option(sub, others=True)
+    sub.add_argument("--most", type=_count, default=40, metavar="N", help="most laws listed")
+    plain(sub, "theory laws", _cmd_theory_laws)
+    text = "what stays constant while everything moves, among sums of products"
+    sub = actions.add_parser("constant", help=text, description=text)
+    sub.add_argument("path", metavar="FILE", help=file_help)
+    sub.add_argument(
+        "--of",
+        type=_listed,
+        default=(),
+        metavar="A,B,1/C",
+        help="what the products are made of, like x,y',1/r,log(m/m0) (default: the state, what is "
+        "divided by, constants, but no functions)",
+    )
+    sub.add_argument(
+        "--degree", type=_degree, default=2, metavar="N", help="most factors in a product (1-6)"
+    )
+    without_option(sub, others=True)
+    plain(sub, "theory constant", _cmd_theory_constant)
+    text = "write the derivations as Lean theorems, for Lean to check"
+    sub = actions.add_parser("lean", help=text, description=text)
+    sub.add_argument("paths", nargs="+", metavar="PATH", help="theory files or directories")
+    sub.add_argument("--output", default=None, metavar="FILE", help="write a .lean file")
+    plain(sub, "theory lean", _cmd_theory_lean)
+    text = "draw a theory as a page: what holds, as long as what, and what happens otherwise"
+    sub = actions.add_parser("page", help=text, description=text)
+    sub.add_argument("path", metavar="FILE", help=file_help)
+    sub.add_argument("--output", default=None, metavar="FILE", help="default: NAME.html, here")
+    plain(sub, "theory page", _cmd_theory_page)
 
     text = "run every configured offline check once and say what to do next"
     sub = commands.add_parser("doctor", help=text, description=text)

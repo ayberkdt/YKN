@@ -1,0 +1,42 @@
+schema = "ykn-theory/1"
+title = "A pendulum that swings a little"
+about = "How fast a pendulum swings, and a bound for what the small angle costs. The ranges are an example, not a measurement."
+
+[quantities]
+g     = { means = "acceleration of free fall", unit = "m/s^2", sign = "positive", between = [9.78, 9.84] }
+L     = { means = "length", unit = "m", sign = "positive", between = [1, 1] }
+theta = { means = "largest angle", unit = "rad", sign = "positive", between = [0.05, 0.1] }
+s     = { means = "sine of the largest angle", unit = "1" }
+d     = { means = "largest displacement along the arc", unit = "m" }
+acc   = { means = "largest acceleration along the arc", unit = "m/s^2" }
+w     = { means = "angular frequency", unit = "rad/s", sign = "positive", between = [3, 3.3] }
+
+[assumptions.sine]
+says = "s = sin(theta)"
+basis = "definition"
+
+[assumptions.arc]
+says = "d = L*theta"
+basis = "definition"
+
+[assumptions.fall]
+says = "acc = g*s"
+basis = "law"
+means = "the part of gravity along the arc; no friction"
+off_by = 0
+
+[assumptions.swing]
+says = "acc = d*w^2"
+basis = "idealization"
+means = "the displacement follows a sine in time"
+off_by = 0
+
+[assumptions.small_angle]
+says = "s = theta"
+basis = "idealization"
+means = "the sine of an angle is off by at most a sixth of its cube"
+off_by = 0.000167
+
+[results.frequency]
+says = "w^2*L = g"
+means = "the frequency does not depend on how far the pendulum swings"

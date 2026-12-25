@@ -1,0 +1,63 @@
+schema = "ykn-theory/1"
+title = "A capsule that comes back through the air"
+about = "Where the air brakes hardest, after Allen and Eggers (1958). The path is a straight line and gravity is left out beside the drag; what gravity changes shows when it is put back."
+
+[quantities]
+V    = { means = "speed", unit = "m/s", varies = true, sign = "positive" }
+h    = { means = "height", unit = "m", varies = true }
+rho  = { means = "density of the air", unit = "kg/m^3", varies = true, sign = "positive" }
+A    = { means = "deceleration by the air", unit = "m/s^2", varies = true }
+H    = { means = "height over which the air gets thinner by a factor e", unit = "m", sign = "positive" }
+beta = { means = "mass over drag coefficient and area", unit = "kg/m^2", sign = "positive" }
+s    = { means = "sine of the angle between path and horizon", sign = "positive" }
+g    = { means = "gravity that speeds the capsule up", unit = "m/s^2" }
+g0   = { means = "gravity near the ground", unit = "m/s^2", sign = "positive" }
+V0   = { means = "speed at the start", unit = "m/s", sign = "positive" }
+
+[assumptions.drag]
+says = "V' = -rho*V^2/(2*beta) + g*s"
+basis = "law"
+means = "the air slows the capsule, gravity speeds it up"
+
+[assumptions.no_gravity]
+says = "g = 0"
+basis = "idealization"
+means = "gravity is small beside the drag"
+
+[assumptions.gravity]
+says = "g = g0"
+basis = "law"
+instead_of = "no_gravity"
+means = "gravity counts as well"
+
+[assumptions.straight]
+says = "h' = -V*s"
+basis = "idealization"
+means = "the path is a straight line"
+
+[assumptions.thin_air]
+says = "rho' = -rho*h'/H"
+basis = "idealization"
+means = "the air gets thinner with height at a steady rate"
+
+[assumptions.braking]
+says = "A = rho*V^2/(2*beta)"
+basis = "definition"
+
+[assumptions.hardest]
+says = "A' = 0"
+basis = "condition"
+momentary = true
+means = "the deceleration is at its largest"
+
+[results.slowing]
+says = "(log(V/V0) + rho*H/(2*beta*s))' = 0"
+means = "how much speed is lost depends on the density of the air alone"
+
+[results.where_hardest]
+says = "rho*H = beta*s"
+means = "a heavier capsule brakes hardest lower down"
+
+[results.how_hard]
+says = "A = V^2*s/(2*H)"
+means = "how hard that is does not depend on the capsule"

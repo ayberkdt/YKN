@@ -1,0 +1,65 @@
+schema = "ykn-theory/1"
+title = "A body that spins freely"
+about = "Euler's equations for a body on which no torque acts: what stays the same, and why a body that turns about the axis with the largest or the smallest moment of inertia only wobbles a little."
+
+[quantities]
+I1 = { means = "moment of inertia about the first axis", unit = "kg*m^2", sign = "positive" }
+I2 = { means = "moment of inertia about the second axis", unit = "kg*m^2", sign = "positive" }
+I3 = { means = "moment of inertia about the third axis", unit = "kg*m^2", sign = "positive" }
+w1 = { means = "turning rate about the first axis", unit = "rad/s", varies = true }
+w2 = { means = "turning rate about the second axis", unit = "rad/s", varies = true }
+w3 = { means = "turning rate about the third axis", unit = "rad/s", varies = true }
+M1 = { means = "torque of a motor about the first axis", unit = "N*m", varies = true }
+B  = { means = "size of the wobble", unit = "kg^2*m^4/s^2" }
+
+[assumptions.axis_1]
+says = "I1*w1' = (I2 - I3)*w2*w3"
+basis = "law"
+means = "no torque acts about the first axis"
+
+[assumptions.motor]
+says = "I1*w1' = (I2 - I3)*w2*w3 + M1"
+basis = "condition"
+instead_of = "axis_1"
+means = "a motor spins the body up about the first axis"
+
+[assumptions.axis_2]
+says = "I2*w2' = (I3 - I1)*w3*w1"
+basis = "law"
+means = "no torque acts about the second axis"
+
+[assumptions.axis_3]
+says = "I3*w3' = (I1 - I2)*w1*w2"
+basis = "law"
+means = "no torque acts about the third axis"
+
+[assumptions.extreme]
+says = "(I1 - I2)*(I1 - I3) > 0"
+basis = "condition"
+means = "the first axis has the largest or the smallest moment of inertia"
+
+[assumptions.start]
+says = "I2*(I1 - I2)*w2^2 + I3*(I1 - I3)*w3^2 = B"
+basis = "condition"
+means = "the wobble had this size at the start, and it stays the same"
+
+[results.energy]
+says = "(I1*w1^2 + I2*w2^2 + I3*w3^2)' = 0"
+means = "the energy stays the same"
+using = ["axis_1", "axis_2", "axis_3"]
+
+[results.momentum]
+says = "(I1^2*w1^2 + I2^2*w2^2 + I3^2*w3^2)' = 0"
+means = "the size of the angular momentum stays the same"
+using = ["axis_1", "axis_2", "axis_3"]
+
+[results.wobble]
+says = "(I2*(I1 - I2)*w2^2 + I3*(I1 - I3)*w3^2)' = 0"
+means = "the size of the wobble stays the same"
+using = ["axis_1", "axis_2", "axis_3"]
+
+[results.small]
+says = "w2^2 <= B/(I2*(I1 - I2))"
+means = "so the body never turns fast about the second axis"
+using = ["start", "extreme"]
+because = "-I3*((I1 - I2)*(I1 - I3))*w3^2/(I2*(I1 - I2)^2)"

@@ -42,8 +42,10 @@ DIRECT: dict[str, set[str]] = {
     "tracing": {"catalog"},
     "assurance": {"evidence", "tracing"},
     "adapters": {"tracing"},
-    "reporting": {"adapters", "assurance", "catalog", "memory"},
-    "cli": {"reporting", "adapters", "assurance", "catalog", "memory", "__init__"},
+    # A theory is a file of its own: the layer reads it and knows no other record.
+    "theory": {"_core"},
+    "reporting": {"adapters", "assurance", "catalog", "memory", "theory"},
+    "cli": {"reporting", "adapters", "assurance", "catalog", "memory", "theory", "__init__"},
     "__init__": {"_core", "citations"},
     # P6 and P7 live in an experimental namespace with no stability promise
     # (ROADMAP.md); no other layer imports it. P6.2 (``bounds``, ``certificate``)
@@ -62,6 +64,7 @@ STDLIB_ONLY = {
     "experimental",
     "memory",
     "resources",
+    "theory",
     "tracing",
 }
 

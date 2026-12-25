@@ -1,0 +1,58 @@
+schema = "ykn-theory/1"
+title = "Two bodies on circles around their common centre of mass"
+about = "Kepler's third law with both masses, from Newton's laws."
+
+[quantities]
+G  = { means = "gravitational constant", unit = "m^3/(kg*s^2)", sign = "positive", measured = true }
+m1 = { means = "mass of the first body", unit = "kg", sign = "positive", measured = true }
+m2 = { means = "mass of the second body", unit = "kg", sign = "positive", measured = true }
+d1 = { means = "radius of the circle of the first body", unit = "m", sign = "positive", measured = true }
+d2 = { means = "radius of the circle of the second body", unit = "m", sign = "positive" }
+a  = { means = "distance between the bodies", unit = "m", sign = "positive", measured = true }
+w  = { means = "angular speed", unit = "rad/s", sign = "positive", measured = true }
+F1 = { means = "force on the first body, towards the second", unit = "N" }
+F2 = { means = "force on the second body, towards the first", unit = "N" }
+J2 = { means = "how flat the first body is", unit = "1" }
+R  = { means = "equatorial radius of the first body", unit = "m", sign = "positive" }
+
+[assumptions.distance]
+says = "a = d1 + d2"
+basis = "definition"
+
+[assumptions.gravity]
+says = "F1 = G*m1*m2/a^2"
+basis = "law"
+means = "Newton's law of gravitation, both bodies taken as points"
+
+[assumptions.oblate]
+says = "F1 = G*m1*m2/a^2*(1 + 3/2*J2*(R/a)^2)"
+basis = "condition"
+instead_of = "gravity"
+means = "the first body is flattened, and the orbit lies in its equatorial plane"
+
+[assumptions.reaction]
+says = "F2 = F1"
+basis = "law"
+means = "Newton's third law"
+
+[assumptions.circle_1]
+says = "F1 = m1*d1*w^2"
+basis = "idealization"
+means = "the first body moves on a circle at an even speed"
+
+[assumptions.circle_2]
+says = "F2 = m2*d2*w^2"
+basis = "idealization"
+means = "the second body moves on a circle at the same angular speed"
+
+[results.balance]
+says = "m1*d1 = m2*d2"
+means = "the centre of both circles is the centre of mass"
+
+[results.kepler]
+says = "w^2*a^3 = G*(m1 + m2)"
+means = "Kepler's third law"
+
+[results.faster]
+says = "w^2*a^3 > G*m1"
+means = "the pair turns faster than around the first body alone"

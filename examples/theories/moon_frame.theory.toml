@@ -1,0 +1,48 @@
+schema = "ykn-theory/1"
+title = "An orbiter around the Moon, in the frame that turns with it"
+about = "The integral that every gravity field fixed in the turning frame has, whatever its degree and order."
+
+[quantities]
+x  = { means = "position in the equatorial plane, towards the prime meridian", unit = "m", varies = true }
+y  = { means = "position in the equatorial plane, across it", unit = "m", varies = true }
+z  = { means = "position along the axis", unit = "m", varies = true }
+U  = { means = "gravity potential at the orbiter, positive", unit = "m^2/s^2", varies = true }
+Ux = { means = "slope of the potential along x", unit = "m/s^2", varies = true }
+Uy = { means = "slope of the potential along y", unit = "m/s^2", varies = true }
+Uz = { means = "slope of the potential along z", unit = "m/s^2", varies = true }
+Ut = { means = "rate of the potential at a fixed point of the frame", unit = "m^2/s^3", varies = true }
+w  = { means = "angular speed of the Moon", unit = "rad/s", varies = true }
+
+[assumptions.motion_x]
+says = "x'' = 2*w*y' + w'*y + w^2*x + Ux"
+basis = "law"
+means = "along x only the Moon pulls, and the frame adds the other terms"
+
+[assumptions.motion_y]
+says = "y'' = -2*w*x' - w'*x + w^2*y + Uy"
+basis = "law"
+means = "and so it is along y"
+
+[assumptions.motion_z]
+says = "z'' = Uz"
+basis = "law"
+means = "along the axis the frame adds nothing, because the axis is fixed"
+
+[assumptions.chain]
+says = "U' = Ux*x' + Uy*y' + Uz*z' + Ut"
+basis = "mathematics"
+means = "the chain rule along the orbit"
+
+[assumptions.rigid]
+says = "Ut = 0"
+basis = "idealization"
+means = "the field is fixed in the frame: no tides"
+
+[assumptions.even_turn]
+says = "w' = 0"
+basis = "idealization"
+means = "the Moon turns evenly: no libration in longitude"
+
+[results.integral]
+says = "(x'^2/2 + y'^2/2 + z'^2/2 - w^2*(x^2 + y^2)/2 - U)' = 0"
+means = "a Jacobi integral for any gravity field that is fixed in the frame"

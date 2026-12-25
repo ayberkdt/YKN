@@ -1,0 +1,61 @@
+schema = "ykn-theory/1"
+title = "A nearly circular orbit above the equator of a flattened planet"
+about = "How the distance swings about a circle, and how fast the point of the orbit that is nearest to the planet moves on. Both hold up to a power of something small, and the page says exactly what was left out."
+
+[quantities]
+mu = { means = "gravitational parameter of the planet", unit = "m^3/s^2", sign = "positive" }
+R  = { means = "equatorial radius of the planet", unit = "m", sign = "positive" }
+J2 = { means = "how flat the planet is", unit = "1", between = [0, 0.0011] }
+a  = { means = "radius of the circle", unit = "m", sign = "positive" }
+r  = { means = "distance to the centre of the planet", unit = "m", varies = true }
+x  = { means = "how far the orbit is from the circle, as a part of its radius", unit = "1", varies = true, between = [-0.01, 0.01] }
+h  = { means = "angular momentum per mass", unit = "m^2/s", sign = "positive" }
+n  = { means = "angular speed on the circle", unit = "rad/s", sign = "positive" }
+k  = { means = "angular frequency of the swing", unit = "rad/s", sign = "positive" }
+P  = { means = "angular speed of the nearest point", unit = "rad/s" }
+
+[assumptions.offset]
+says = "r = a*(1 + x)"
+basis = "definition"
+
+[assumptions.turn]
+says = "n = h/a^2"
+basis = "definition"
+
+[assumptions.shift]
+says = "P = n - k"
+basis = "definition"
+means = "the nearest point moves on by what the swing lags behind in one turn"
+
+[assumptions.radial]
+says = "r'' = h^2/r^3 - mu/r^2 - 3/2*mu*J2*R^2/r^4"
+basis = "law"
+means = "only the planet pulls, with its flattening, and the orbit lies above the equator"
+
+[assumptions.circle]
+says = "h^2 = mu*a*(1 + 3/2*J2*(R/a)^2)"
+basis = "condition"
+means = "the angular momentum is that of the circle"
+
+[assumptions.swing]
+says = "k^2 = mu/a^3*(1 - 3/2*J2*(R/a)^2)"
+basis = "condition"
+means = "the swing has the frequency that the first result gives"
+
+[assumptions.near]
+says = "x^2 = 0"
+basis = "truncation"
+means = "the orbit is so nearly circular that the square of the offset does not matter"
+
+[assumptions.flat]
+says = "J2^2 = 0"
+basis = "truncation"
+means = "the planet is so nearly round that the square of its flattening does not matter"
+
+[results.frequency]
+says = "x'' = -mu/a^3*(1 - 3/2*J2*(R/a)^2)*x"
+means = "the distance swings about the circle like a spring"
+
+[results.advance]
+says = "P = 3/2*n*J2*(R/a)^2"
+means = "the nearest point of the orbit moves forward"
