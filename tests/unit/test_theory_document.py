@@ -188,7 +188,9 @@ def test_what_holds_at_one_moment_says_so() -> None:
 
 def test_what_cannot_be_read_is_said(tmp_path: Path) -> None:
     path = tmp_path / f"own{SUFFIX}"
-    with pytest.raises(SchemaError, match="No such file"):
+    with pytest.raises(FileNotFoundError) as missing:  # Windows has words of its own
+        path.read_bytes()
+    with pytest.raises(SchemaError, match=re.escape(f"{path.name}: {missing.value.strerror}")):
         load(path)
     path.write_bytes(b"\xff\xfe")
     with pytest.raises(SchemaError, match="is not UTF-8 text"):

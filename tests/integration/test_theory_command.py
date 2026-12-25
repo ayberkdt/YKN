@@ -115,13 +115,14 @@ def test_what_a_result_needs(capsys: pytest.CaptureFixture[str]) -> None:
         (["needs", BODIES, "keple"], "no result is called 'keple'; there is kepler"),
         (["needs", BODIES, "w^2*b = 1"], "'b' is not among the quantities"),
         (["needs", BODIES, "w^2*a = "], "expected a quantity"),
-        (["needs", "nowhere.theory.toml", "x"], "No such file"),
+        # what follows the name are the words of the system; Windows has others
+        (["needs", "nowhere.theory.toml", "x"], "nowhere.theory.toml: "),
         (["missing", BODIES, "kepler", "--without", "gravty"], "there is gravity"),
         (["laws", BODIES, "--among", "a,b"], "no quantity is called 'b'"),
         (["laws", (EXAMPLES / "jacobi.theory.toml").as_posix()], "measured = true"),
         (["constant", BODIES, "--of", "q"], "'q' is not among the quantities"),
         (["lean", "."], "no *.theory.toml file below ."),
-        (["page", "nowhere.theory.toml"], "No such file"),
+        (["page", "nowhere.theory.toml"], "nowhere.theory.toml: "),
     ],
 )
 def test_a_question_that_cannot_be_answered(
