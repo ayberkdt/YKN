@@ -51,6 +51,9 @@ jobs:
       # What YKN claims about the functions that judge the studies of others: each has to be
       # shown, on every system and version.
       - run: python -m ykn test --strict
+      # The example theories are searched again, so every derivation is found and multiplied
+      # out on every system and version (ADR-0045).
+      - run: python -m ykn check --offline
       - run: python tools/check_blueprint.py
 
   solver:

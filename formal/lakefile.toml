@@ -1,5 +1,5 @@
 name = "ykn"
-defaultTargets = ["Recurrence", "Alignment", "Comparison"]
+defaultTargets = ["Recurrence", "Alignment", "Comparison", "Theories"]
 
 [[lean_lib]]
 name = "Recurrence"
@@ -11,4 +11,8 @@ leanOptions = { warningAsError = true }
 
 [[lean_lib]]
 name = "Comparison"
+leanOptions = { warningAsError = true }
+
+[[lean_lib]]
+name = "Theories"
 leanOptions = { warningAsError = true }

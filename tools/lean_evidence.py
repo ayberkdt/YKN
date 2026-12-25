@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[1] / "formal"
 THEOREM = "YKN.recurrence"
 CLAIM = "ykn.recurrence#formal"
 REGISTRY = ROOT.parent / "native/crates/kernel/src/recurrence.json"
+#: What Lean itself is built on. A gap in a proof would show up here as ``sorryAx``.
+STANDARD = {"propext", "Classical.choice", "Quot.sound"}
 
 
 def digest(data: str) -> str:
@@ -77,6 +79,36 @@ def build() -> dict[str, Any]:
         "exit_code": result.returncode,
         "stdout": expected,
     }
+
+
+def theory_axioms() -> dict[str, set[str]]:
+    """The axioms behind every theorem that ``ykn theory lean`` wrote (ADR-0046)."""
+    space, names = [], []
+    for line in (ROOT / "Theories.lean").read_text(encoding="utf8").splitlines():
+        word, _, rest = line.partition(" ")
+        if word == "namespace":
+            space.append(rest)
+        elif word == "end":
+            space.pop()
+        elif word == "theorem":
+            names.append(".".join([*space, rest.split()[0]]))
+    result = subprocess.run(
+        ["lake", "env", "lean", "--stdin"],
+        cwd=ROOT,
+        input="import Theories\n" + "".join(f"#print axioms {name}\n" for name in names),
+        text=True,
+        capture_output=True,
+        check=True,
+        timeout=180,
+    )
+    found = {}
+    for line in result.stdout.splitlines():
+        name, _, axioms = line.partition(" depends on axioms: ")
+        plain = name.partition(" does not depend on any axioms")[0].strip("'")
+        found[plain] = {a.strip() for a in axioms.strip("[]").split(",") if a.strip()}
+    if found.keys() != set(names) or any(own - STANDARD for own in found.values()):
+        raise ValueError(f"a theorem of a theory rests on more than Lean itself: {found}")
+    return found
 
 
 def check_workspace(doc: dict[str, Any], path: Path) -> None:
@@ -147,5 +179,6 @@ if __name__ == "__main__":
         with args.output.open("x", encoding="utf8") as stream:
             json.dump(receipt, stream, sort_keys=True, indent=2)
     print(receipt["stdout"], receipt["subject_revision"])
+    print(len(theory_axioms()), "theorem(s) from theories, only the axioms of Lean itself")
     if args.check_workspace:
         check_workspace(receipt, args.check_workspace)
