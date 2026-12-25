@@ -52,3 +52,12 @@ def test_what_fails_changes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         write_whole(path, b"new")
     assert [p.name for p in tmp_path.iterdir()] == ["kept.json"]
     assert path.read_bytes() == b"old"
+
+
+def test_a_directory_is_no_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``--output .`` was a ValueError once, which no command expects."""
+    monkeypatch.chdir(tmp_path)
+    for place in (Path(), tmp_path, Path("..")):
+        with pytest.raises(IsADirectoryError):
+            write_whole(place, b"")
+    assert list(tmp_path.iterdir()) == []

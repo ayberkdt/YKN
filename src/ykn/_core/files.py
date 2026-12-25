@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import os
 import secrets
 import stat
@@ -25,6 +26,8 @@ def write_whole(path: Path, data: bytes) -> None:
     A new file gets the usual ones. :func:`tempfile.mkstemp` makes files that only their owner
     can read, and moving one of them into place would keep it so.
     """
+    if path.is_dir():  # "." has no name that a file could be moved to
+        raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(path))
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(f".ykn-{secrets.token_hex(8)}.tmp")
     handle = os.open(temp, _NEW, 0o666)
