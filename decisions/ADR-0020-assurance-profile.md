@@ -1,6 +1,6 @@
 # ADR-0020: Güvenilirlik çalışmaları ve çok boyutlu güvence profili
 
-Durum: Önerildi (2026-12-18) · Tarih: 2026-12-18 · Karar sahibi: depo sahibi
+Durum: Kabul edildi (2026-12-25; 2026-12-18'de önerildi ve uygulandı) · Tarih: 2026-12-18 · Karar sahibi: depo sahibi
 
 ## Bağlam
 
@@ -93,7 +93,7 @@ Bir kanıt, denetim onu ham sayıdan yeniden hesaplayabildiği ölçüde güçl�
   - metamorfik çalışmada tek vaka, değişmezde iki örnek yeterlidir;
   - `systematic_model_error` raporlanır ama hükmü değiştirmez;
   - `chi_square_quantile` `1-1e-12` olasılıkta yaklaşık `2e-6` göreli hata verir.
-- Eşikler, profilin kodlaması ve `validated` basamağının genişletilmesi sahibin kabulünü bekler.
+- Eşiklerin beyan edilmesini, profilin kodlamasını ve `validated` basamağının genişletilmesini depo sahibi 25 Aralık 2026'da kabul etti.
 
 ## Dış inceleme (19 Aralık 2026)
 
@@ -109,3 +109,12 @@ Bir dış inceleme dört güvence açığı ve bir CI hatası bildirdi. Beşi de
 
 Kanıt: `tests/unit/test_reliability.py` ve `tests/unit/test_vv_level.py` içindeki "external review of 19 December" bölümü.
 
+## Geri alma
+
+Bu bölüm kabulden önce, 25 Aralık 2026'da eklendi; karar maddeleri değişmedi.
+
+- On üç çalışma türü `ykn.evidence.reliability` içindeki `JUDGES` ve `FITS` tablolarındadır. Bir tür silinirse onu taşıyan geçen kayıtlar `SE4014` alır ve sayılmaz; öteki türler etkilenmez.
+- Merdiven eski hâline, `gauss_richardson`, `validation_set`, `crps`, `energy_score` ve `sbc` türleri basamak kurallarından çıkarılınca döner.
+- `assurance_profile` yalnızca rapor üretir, desteğe karar vermez. Kapsamlı profil (ADR-0021) aynı sekiz boyutu kullandığı için boyutlar onunla birlikte silinir.
+- `mca` ve `gauss_richardson` kuralları ADR-0039 ve ADR-0040 ile değişti; o iki karar geri alınırsa buradaki eski kurallar ve onların ölçülmüş yanlış kabulleri geri gelir.
+- Kaynak arşivi (`sources/`) bağımsızdır.

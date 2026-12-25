@@ -1,6 +1,6 @@
 # ADR-0021: Kapsamlı güvence kararı ve deney tasarımı beyanı
 
-Durum: Önerildi (2026-12-21) · Tarih: 2026-12-21 · Karar sahibi: depo sahibi
+Durum: Kabul edildi (2026-12-25; 2026-12-21'de önerildi ve uygulandı) · Tarih: 2026-12-21 · Karar sahibi: depo sahibi
 
 ## Bağlam
 
@@ -102,7 +102,7 @@ ASME V&V 20'nin kendi ilişkili hata formülü okunmadı (`pending`). YKN'nin uy
 
 - Yeni bağımlılık yoktur; `regions.py` yalnızca standart kütüphaneyi kullanır.
 - Beyan istenmesi bir davranış değişikliğidir: var olan beyansız `validation`, `validation_set` ve `nees` çalışmaları `conditional` olur ve `release` altında sayılmaz. Mevcut yedi birim testi, sayıları ve toleransları değişmeden, beyan alanıyla güncellendi.
-- Yeni durumlar, kural kayıt defteri ve politika adı sahibin kabulünü bekler.
+- Yeni durumları, kural kayıt defterini ve politika adını depo sahibi 25 Aralık 2026'da kabul etti.
 - Kanıt: `tests/unit/test_regions.py` (18), `tests/unit/test_scoped_assurance.py` (18), `tests/unit/test_study_design.py` (12), `tests/integration/test_verification_studies.py::test_a_validation_silent_on_independence_is_conditional`, `tests/integration/test_verification_coverage.py` içinde metin çıktısı ve `--require` testleri. Deney tasarımı testlerinin ilk 11'inin 11'i 76004f8'de düşüyor; bölge ve profil testleri orada API olmadığı için toplanamıyor, karşılıkları taban betiğinin çıktısında (A01, A02).
 
 ## İkinci okuma (21 Aralık 2026)

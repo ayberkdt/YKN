@@ -1,6 +1,6 @@
 # ADR-0032: Hedefin her parçası gösterilince iddia desteklenir
 
-Durum: Önerildi (2026-12-22) · Tarih: 2026-12-22 · Karar sahibi: depo sahibi
+Durum: Kabul edildi (2026-12-25; 2026-12-22'de önerildi ve uygulandı) · Tarih: 2026-12-22 · Karar sahibi: depo sahibi
 
 [ADR-0015](ADR-0015-verification-coverage.md)'in "kayıtlar hiçbir zaman birleştirilmez" kuralını ve [ADR-0031](ADR-0031-test-skeletons.md)'in 7. maddesindeki `no_single_record` ile `one_record` adımlarını değiştirir. ADR-0015'in koruduğu ilke yerinde kalır: sınanmamış bir kombinasyon, başka kombinasyonların kayıtları birleştirilerek sınanmış sayılmaz.
 

@@ -1,6 +1,6 @@
 # ADR-0019: En küçük kareler GCI ve ölçüme karşı geçerleme
 
-Durum: Önerildi (2026-12-18) · Tarih: 2026-12-18 · Karar sahibi: depo sahibi
+Durum: Kabul edildi (2026-12-25; 2026-12-18'de önerildi ve uygulandı) · Tarih: 2026-12-18 · Karar sahibi: depo sahibi
 
 ## Bağlam
 
@@ -51,4 +51,25 @@ Ayrı bir ajan (aynı model ailesi; ortak hata riski kayıtlıdır) değişikli�
 - 2014 sürümü, MAVM, ilişkili hatalarda `u_val` ve çok değişkenli V&V 20.1 uygulanmadı.
 - `u_num` beyan edilir. Bir çözüm doğrulaması kaydından otomatik alınmaz; iki kayıt arasında bağ yoktur.
 - Kaydın sayıları yöntemin kendisinden geldiğini kanıtlamaz (ADR-0018'deki sınır aynen geçerlidir).
-- Eşikler ve basamak değişikliği sahibin kabulünü bekler.
+- Eşiklerin beyan edilmesini ve basamak değişikliğini depo sahibi 25 Aralık 2026'da kabul etti.
+
+## Reddedilen seçenekler
+
+Bu bölüm ile altındaki ikisi kabulden önce, 25 Aralık 2026'da eklendi; karar maddeleri değişmedi.
+
+- **Hiçbir şey yapmamak:** `validated` basamağı, ölçümle ne kadar uyuştuğu hesaplanmamış bir kayıtla dolmayı sürdürürdü.
+- **Üç ızgarayla yetinmek:** üç değer bir mertebeyi tam belirler; saçılmayı görecek serbestlik kalmaz.
+- **2014 sürümünü ikincil anlatımdan uygulamak:** birincil kaynak açılmadı. Okunan 2006 sürümü uygulandı.
+- **Kaynağın yordamını her mertebeye uygulamak:** yordam nominal olarak ikinci mertebe yöntemler için verilir; `formal_order` 2 değilse çalışma `invalid` olur.
+- **Geçerleme için hazır bir eşik koymak:** standart yeterliliği kullanım amacına bırakır; `required` ve `max_area` beyan edilir.
+
+## Kabul testi
+
+- `tests/unit/test_order.py`: en küçük kareler yordamının dört dalı, kaba kuvvetle bulunan mertebeyle karşılaştırma, logaritmik ıraksamanın yakınsama sayılmaması, V&V 20 karşılaştırma hatası ve `u_val`, alan ölçütünün kapalı biçimleri, `test_validation_studies_back_only_measured_records`.
+- `tests/integration/test_verification_studies.py`: `test_a_measured_comparison_reaches_validated`, `test_an_experimental_validation_without_a_study_does_not_validate`, `test_synthetic_data_never_reaches_validated`.
+
+## Geri alma
+
+- `lsq_grid`, `validation` ve `area` yargıçları `ykn.evidence.order` içindeki `_JUDGES` tablosundan silinir. Bu çalışmaları taşıyan geçen kayıtlar tanınmayan bir çalışma taşır, `SE4014` alır ve sayılmaz.
+- `validated` basamağı ölçüm çalışması istemeyi bırakırsa kayıt türü tek başına yine yeter ve ikinci boşluk yeniden açılır.
+- ADR-0021'in bağımsızlık beyanı ile ADR-0038'in güvenilirlik düzeyi `validation` çalışmasına dayanır; onlarla birlikte ele alınmalıdır.

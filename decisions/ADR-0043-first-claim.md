@@ -1,6 +1,6 @@
 # ADR-0043: İlk iddiaya giden yol
 
-Durum: Önerildi (2026-12-24) · Tarih: 2026-12-24 · Karar sahibi: depo sahibi
+Durum: Kabul edildi (2026-12-25; 2026-12-24'te önerildi ve uygulandı) · Tarih: 2026-12-24 · Karar sahibi: depo sahibi
 
 ## Bağlam
 

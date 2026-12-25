@@ -1,6 +1,6 @@
 # ADR-0036: Plan önce var olan kaydı onarır
 
-Durum: Önerildi (2026-12-23) · Tarih: 2026-12-23 · Karar sahibi: depo sahibi
+Durum: Kabul edildi (2026-12-25; 2026-12-23'te önerildi ve uygulandı) · Tarih: 2026-12-23 · Karar sahibi: depo sahibi
 
 Bu karar [ADR-0015](ADR-0015-verification-coverage.md)'in "Boşlukları kapatacak adımlar, ucuzdan pahalıya" listesini genişletir: "boyutu yazılmamış kaydı yeniden kaydet" adımından önce iki adım gelir. ADR-0015'in öteki hükümleri aynen geçerlidir.
 

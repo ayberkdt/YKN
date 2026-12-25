@@ -202,33 +202,33 @@ The design documents are in Turkish; identifiers, schemas, code and output are i
 | [decisions/ADR-0047-new-results.md](decisions/ADR-0047-new-results.md) | What else follows from the same assumptions, and what is missing (proposed and implemented) |
 | [decisions/ADR-0046-lean-export.md](decisions/ADR-0046-lean-export.md) | Derivations as Lean theorems (proposed and implemented) |
 | [decisions/ADR-0045-theories.md](decisions/ADR-0045-theories.md) | Theories: which assumptions a result needs, and what happens without them (proposed and implemented) |
-| [decisions/ADR-0044-dependence-graph.md](decisions/ADR-0044-dependence-graph.md) | The graph of a project: what rests on what, and what is shown of it (proposed and implemented) |
-| [decisions/ADR-0043-first-claim.md](decisions/ADR-0043-first-claim.md) | The way to a first claim: `ykn start` and `ykn test` (proposed and implemented) |
-| [decisions/ADR-0042-decimals-in-scopes.md](decisions/ADR-0042-decimals-in-scopes.md) | Decimals in scopes: written as `0.1`, kept as `"0.1"`, compared exactly (proposed and implemented) |
-| [decisions/ADR-0041-claims-name-their-cases.md](decisions/ADR-0041-claims-name-their-cases.md) | A claim says for which cases it holds, or no test shows it (proposed and implemented) |
-| [decisions/ADR-0040-extrapolated-limit.md](decisions/ADR-0040-extrapolated-limit.md) | The limit of a convergence study and how sure it is (proposed and implemented) |
-| [decisions/ADR-0039-stochastic-arithmetic.md](decisions/ADR-0039-stochastic-arithmetic.md) | A lower bound on the significant digits of Monte Carlo arithmetic (proposed and implemented) |
-| [decisions/ADR-0038-confidence-level.md](decisions/ADR-0038-confidence-level.md) | A level of confidence and a stated error distribution for validation against measurements (proposed and implemented) |
-| [decisions/ADR-0037-run-manifest.md](decisions/ADR-0037-run-manifest.md) | What a recorded run did with every marked test (proposed and implemented) |
-| [decisions/ADR-0036-mend-first.md](decisions/ADR-0036-mend-first.md) | The plan mends records that passed and do not count before it asks for new evidence (proposed and implemented) |
-| [decisions/ADR-0035-cover-study.md](decisions/ADR-0035-cover-study.md) | A claim over a range from points and a declared bound on the slopes (proposed and implemented) |
-| [decisions/ADR-0034-varying-refinement.md](decisions/ADR-0034-varying-refinement.md) | Three grids with two different refinement ratios (proposed and implemented) |
-| [decisions/ADR-0033-tested-ranges.md](decisions/ADR-0033-tested-ranges.md) | A test covers the values it ran: no range in the scope of an independent test (proposed and implemented) |
-| [decisions/ADR-0032-joined-support.md](decisions/ADR-0032-joined-support.md) | A claim is supported when every part of its target is shown (proposed and implemented; changes ADR-0015's rule that records are never joined) |
-| [decisions/ADR-0031-test-skeletons.md](decisions/ADR-0031-test-skeletons.md) | Test skeletons compiled from the evidence gaps of a claim, and plans that lead to a supported claim (proposed and implemented) |
-| [decisions/ADR-0030-assurance-case.md](decisions/ADR-0030-assurance-case.md) | Recorded doubts about claims and the assurance case generated from the audit (proposed and implemented) |
-| [decisions/ADR-0029-composition.md](decisions/ADR-0029-composition.md) | Assume-guarantee composition: from supported component claims to a claim about the whole (proposed and implemented) |
-| [decisions/ADR-0028-log-checkpoints.md](decisions/ADR-0028-log-checkpoints.md) | A failure cannot be erased: raw runs, edited tests, checkpoints and heads of the evidence log (proposed and implemented) |
+| [decisions/ADR-0044-dependence-graph.md](decisions/ADR-0044-dependence-graph.md) | The graph of a project: what rests on what, and what is shown of it (accepted and implemented) |
+| [decisions/ADR-0043-first-claim.md](decisions/ADR-0043-first-claim.md) | The way to a first claim: `ykn start` and `ykn test` (accepted and implemented) |
+| [decisions/ADR-0042-decimals-in-scopes.md](decisions/ADR-0042-decimals-in-scopes.md) | Decimals in scopes: written as `0.1`, kept as `"0.1"`, compared exactly (accepted and implemented) |
+| [decisions/ADR-0041-claims-name-their-cases.md](decisions/ADR-0041-claims-name-their-cases.md) | A claim says for which cases it holds, or no test shows it (accepted and implemented) |
+| [decisions/ADR-0040-extrapolated-limit.md](decisions/ADR-0040-extrapolated-limit.md) | The limit of a convergence study and how sure it is (accepted and implemented) |
+| [decisions/ADR-0039-stochastic-arithmetic.md](decisions/ADR-0039-stochastic-arithmetic.md) | A lower bound on the significant digits of Monte Carlo arithmetic (accepted and implemented) |
+| [decisions/ADR-0038-confidence-level.md](decisions/ADR-0038-confidence-level.md) | A level of confidence and a stated error distribution for validation against measurements (accepted and implemented) |
+| [decisions/ADR-0037-run-manifest.md](decisions/ADR-0037-run-manifest.md) | What a recorded run did with every marked test (accepted and implemented) |
+| [decisions/ADR-0036-mend-first.md](decisions/ADR-0036-mend-first.md) | The plan mends records that passed and do not count before it asks for new evidence (accepted and implemented) |
+| [decisions/ADR-0035-cover-study.md](decisions/ADR-0035-cover-study.md) | A claim over a range from points and a declared bound on the slopes (accepted and implemented) |
+| [decisions/ADR-0034-varying-refinement.md](decisions/ADR-0034-varying-refinement.md) | Three grids with two different refinement ratios (accepted and implemented) |
+| [decisions/ADR-0033-tested-ranges.md](decisions/ADR-0033-tested-ranges.md) | A test covers the values it ran: no range in the scope of an independent test (accepted and implemented) |
+| [decisions/ADR-0032-joined-support.md](decisions/ADR-0032-joined-support.md) | A claim is supported when every part of its target is shown (accepted and implemented; changes ADR-0015's rule that records are never joined) |
+| [decisions/ADR-0031-test-skeletons.md](decisions/ADR-0031-test-skeletons.md) | Test skeletons compiled from the evidence gaps of a claim, and plans that lead to a supported claim (accepted and implemented) |
+| [decisions/ADR-0030-assurance-case.md](decisions/ADR-0030-assurance-case.md) | Recorded doubts about claims and the assurance case generated from the audit (accepted and implemented) |
+| [decisions/ADR-0029-composition.md](decisions/ADR-0029-composition.md) | Assume-guarantee composition: from supported component claims to a claim about the whole (accepted and implemented) |
+| [decisions/ADR-0028-log-checkpoints.md](decisions/ADR-0028-log-checkpoints.md) | A failure cannot be erased: raw runs, edited tests, checkpoints and heads of the evidence log (accepted and implemented) |
 | [decisions/ADR-0027-monitoring.md](decisions/ADR-0027-monitoring.md) | Monitoring of a model in use: change detection, anytime-valid interval, expiry (proposed and implemented) |
-| [decisions/ADR-0026-goal-oriented.md](decisions/ADR-0026-goal-oriented.md) | Adjoint identity, Taylor remainders and error estimates of a goal quantity (proposed and implemented) |
-| [decisions/ADR-0025-rechecked-certificates.md](decisions/ADR-0025-rechecked-certificates.md) | Certificates of single numerical results, rechecked by the audit in exact arithmetic (proposed and implemented) |
-| [decisions/ADR-0024-falsification.md](decisions/ADR-0024-falsification.md) | Search of a box for a counterexample, replayed by the audit; exact bound on the failure rate (proposed and implemented) |
-| [decisions/ADR-0023-common-causes.md](decisions/ADR-0023-common-causes.md) | Independence of oracles: stated shared dependencies, single points of failure by minimal cut sets, withdrawn assumptions, `diversity` study (proposed and implemented) |
-| [decisions/ADR-0022-refuting-failures.md](decisions/ADR-0022-refuting-failures.md) | A failing record inside the claim scope refutes the claim even when it covers one point of it (proposed and implemented) |
-| [decisions/ADR-0021-scoped-assurance.md](decisions/ADR-0021-scoped-assurance.md) | Assurance judged over the claim scope by an exact union of record scopes; declared independence for V&V 20 and NEES, verdict `conditional` and `SE4016` (proposed and implemented) |
-| [decisions/ADR-0020-assurance-profile.md](decisions/ADR-0020-assurance-profile.md) | Thirteen reliability studies recomputed by the audit and an eight-dimension assurance profile beside the V&V ladder (proposed and implemented) |
-| [decisions/ADR-0019-modern-vv.md](decisions/ADR-0019-modern-vv.md) | Least-squares GCI on four or more grids and validation against measurements (ASME V&V 20 comparison error, area metric); `validated` needs a verified validation study (proposed and implemented) |
-| [decisions/ADR-0018-order-verification.md](decisions/ADR-0018-order-verification.md) | Order of accuracy (exact and manufactured solutions), three-grid GCI and manufactured-universe coverage recomputed by the audit; verification level per claim (proposed and implemented) |
+| [decisions/ADR-0026-goal-oriented.md](decisions/ADR-0026-goal-oriented.md) | Adjoint identity, Taylor remainders and error estimates of a goal quantity (accepted and implemented) |
+| [decisions/ADR-0025-rechecked-certificates.md](decisions/ADR-0025-rechecked-certificates.md) | Certificates of single numerical results, rechecked by the audit in exact arithmetic (accepted and implemented) |
+| [decisions/ADR-0024-falsification.md](decisions/ADR-0024-falsification.md) | Search of a box for a counterexample, replayed by the audit; exact bound on the failure rate (accepted and implemented) |
+| [decisions/ADR-0023-common-causes.md](decisions/ADR-0023-common-causes.md) | Independence of oracles: stated shared dependencies, single points of failure by minimal cut sets, withdrawn assumptions, `diversity` study (accepted and implemented) |
+| [decisions/ADR-0022-refuting-failures.md](decisions/ADR-0022-refuting-failures.md) | A failing record inside the claim scope refutes the claim even when it covers one point of it (accepted and implemented) |
+| [decisions/ADR-0021-scoped-assurance.md](decisions/ADR-0021-scoped-assurance.md) | Assurance judged over the claim scope by an exact union of record scopes; declared independence for V&V 20 and NEES, verdict `conditional` and `SE4016` (accepted and implemented) |
+| [decisions/ADR-0020-assurance-profile.md](decisions/ADR-0020-assurance-profile.md) | Thirteen reliability studies recomputed by the audit and an eight-dimension assurance profile beside the V&V ladder (accepted and implemented) |
+| [decisions/ADR-0019-modern-vv.md](decisions/ADR-0019-modern-vv.md) | Least-squares GCI on four or more grids and validation against measurements (ASME V&V 20 comparison error, area metric); `validated` needs a verified validation study (accepted and implemented) |
+| [decisions/ADR-0018-order-verification.md](decisions/ADR-0018-order-verification.md) | Order of accuracy (exact and manufactured solutions), three-grid GCI and manufactured-universe coverage recomputed by the audit; verification level per claim (accepted and implemented) |
 | [standards/00_rule_index.md](standards/00_rule_index.md) | All SSS rules |
 | [standards/01_python.md](standards/01_python.md) | Code and API |
 | [standards/02_numerics.md](standards/02_numerics.md) | Numerical mathematics |

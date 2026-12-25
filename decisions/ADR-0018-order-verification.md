@@ -1,6 +1,6 @@
 # ADR-0018: Mertebe doğrulaması, çözüm doğrulaması ve V&V basamağı
 
-Durum: Önerildi (2026-12-18) · Tarih: 2026-12-18 · Karar sahibi: depo sahibi
+Durum: Kabul edildi (2026-12-25; 2026-12-18'de önerildi ve uygulandı) · Tarih: 2026-12-18 · Karar sahibi: depo sahibi
 
 ## Bağlam
 
@@ -53,4 +53,28 @@ Veriyi koşu dosyasına koymak, kanıt kaydının şemasını değiştirmeden ha
 - Eski `convergence_study` kayıtları `development`'ta uyarı alır, `release`'te sayılmaz. Depoda ve demo projede böyle bir kayıt yoktur. Uncertis kopyası denetlenmedi.
 - `independent_numerical_test` kaydı MES oracle'ıyla tek noktada geçebilir. Bu kayıt basamak 1'dir, basamak 2 için mertebe çalışması gerekir.
 - Salınımlı yakınsama ve MMA kapsam dışıdır. Sabit olmayan inceltme oranı [ADR-0034](ADR-0034-varying-refinement.md) ile eklendi.
-- Eşik ve basamak tanımı sahibin kabulünü bekler.
+- Eşiğin beyan edilmesini ve basamak tanımını depo sahibi 25 Aralık 2026'da kabul etti. MMA (madde 7) kaynağını beklemeyi sürdürür.
+
+## Reddedilen seçenekler
+
+Bu bölüm ile altındaki ikisi kabulden önce, 25 Aralık 2026'da eklendi; karar maddeleri değişmedi.
+
+- **Hiçbir şey yapmamak:** bağlamdaki açık kalırdı. Birinci mertebeyle azalan bir hata, yanlış eşikli bir testle yakınsama kanıtı sayılırdı.
+- **Testin kendi geçme kararına güvenmek:** kayıt yalnızca testin geçtiğini söyler; mertebeyi söylemez.
+- **Varsayılan bir mertebe eşiği koymak:** okunan kaynaklarda böyle bir sayı yoktur. Eşik beyan edilir ve raporda görünür (madde 4).
+- **Ham veriyi kanıt kaydına yazmak:** kaydın şemasını değiştirirdi. Koşu dosyası kayda özetiyle zaten bağlıdır.
+- **Asimptotik bölge oranını hükme katmak:** üç ızgarada bu oran özdeş olarak `|f1 / f2|`'dir ve bölge hakkında bir şey söylemez (madde 3).
+- **Tek bir güvenilirlik yüzdesi vermek:** neyin eksik olduğunu gizlerdi. Sıralı basamak bir sonraki adımı söyler.
+
+## Kabul testi
+
+- `tests/unit/test_order.py`: kaynağın üç ızgaralı örneği, kesin kuvvet yasaları, birinci mertebeden hatanın ikinci mertebe iddiasını doğrulamaması, tek bir uyuşan mertebenin yetmemesi, Clopper–Pearson'ın kapalı biçimleri.
+- `tests/unit/test_vv_level.py`: basamağın eksik bir basamağın üstüne çıkmaması; bayat, itirazlı ve sayılmayan kaydın basamak vermemesi; kalan kaydın basamağı düşürmesi.
+- `tests/integration/test_verification_studies.py`: `test_a_pass_whose_numbers_show_another_order_is_not_counted` (`SE4014`), `test_a_convergence_study_without_numbers_counts_only_under_development` (`SE4015`), `test_a_verified_order_study_raises_the_claim_to_code_verified`.
+
+## Geri alma
+
+- `SE4014` ve `SE4015` satırları ile `vv_level` silinirse denetim, kaydın yalnızca testin sonucunu taşıdığı eski hâline döner ve bağlamdaki açık yeniden açılır.
+- Hüküm her denetimde koşu dosyasındaki ham sayılardan hesaplandığı için kayıtlar değişmez.
+- `oracle.kind` listesindeki üç değer şemada kalmalıdır; silinirse onları taşıyan kayıtlar şema denetiminden geçmez.
+- Bu karar tek başına geri alınamaz: ADR-0019–0021, 0023–0027, 0034, 0035 ve 0038–0040 aynı `study` bloğunu kullanır.

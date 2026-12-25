@@ -2,6 +2,13 @@
 
 ## Yayımlanmamış
 
+### ADR kabulü (25 Aralık 2026)
+
+- Depo sahibi 26 kararı kabul etti: ADR-0018–0026 ve ADR-0028–0044. Kodları zaten main'deydi; kod değişmedi. Kabul, matematiksel doğruluk kanıtı ya da bağımsız inceleme değildir.
+- ADR-0018, ADR-0019 ve ADR-0020'nin eksik bölümleri kabulden önce yazıldı: üçünde geri alma yolu, ilk ikisinde reddedilen seçenekler ve kabul testi de.
+- ADR-0032, kabul edilmiş ADR-0015'in "kayıtlar hiçbir zaman birleştirilmez" hükmünün yerine geçti.
+- Beş karar beklemede: ADR-0017 (paket eşlemesi 280 dağıtımlı bir makinede yaklaşık 19 saniye sürdü ve `top_level.txt` taşımayan düzenlenebilir kurulumu bulamadı), ADR-0027 (gerçek ölçüm dizisiyle denenmedi) ve ADR-0045–0047 (bağımsız incelemeden geçmedi).
+
 ### Kuramlar: varsayımdan sonuca (25 Aralık 2026)
 
 - **Bir formül hangi varsayımlara dayanıyor: `ykn theory`** ([ADR-0045](decisions/ADR-0045-theories.md), önerildi, V-163). Büyüklükler, adı olan varsayımlar ve sonuçlar bir `*.theory.toml` dosyasına yazılıyor. `check` her sonucun varsayımlardan çıkıp çıkmadığını kesin cebirle söylüyor. Türetim, iki yanı ayrı bir modülde açılıp karşılaştırılan bir özdeşliktir; çıkmayan sonucun yanında onu bozan sayılar durur. Projenin kodu çalıştırılmaz, yeni bağımlılık yoktur.

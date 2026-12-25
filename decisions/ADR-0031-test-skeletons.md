@@ -1,6 +1,6 @@
 # ADR-0031: Kanıt boşluğundan test iskeleti
 
-Durum: Önerildi (2026-12-22) · Tarih: 2026-12-22 · Karar sahibi: depo sahibi
+Durum: Kabul edildi (2026-12-25; 2026-12-22'de önerildi ve uygulandı) · Tarih: 2026-12-22 · Karar sahibi: depo sahibi
 
 4. maddenin son iki cümlesi, 7. maddedeki `no_single_record` ve `one_record` ile aşağıdaki ilk açık madde [ADR-0032](ADR-0032-joined-support.md) ile değişti: kayıtlar artık hedefin parçaları üzerinden birlikte destekler.
 

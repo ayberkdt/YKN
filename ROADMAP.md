@@ -90,7 +90,7 @@ Bağımsız inceleme (aynı gece, ayrı bir ajan; aynı modelin iki örneği ba�
 
 ## Gelişmiş doğrulama yöntemleri (18 Aralık 2026)
 
-[ADR-0018](decisions/ADR-0018-order-verification.md), önerildi. Kaynaklar ve okunma dereceleri [literatür notunun](research/04_literature_2026-12.md) "Üçüncü tur" bölümünde.
+[ADR-0018](decisions/ADR-0018-order-verification.md), kabul edildi (25 Aralık 2026). Kaynaklar ve okunma dereceleri [literatür notunun](research/04_literature_2026-12.md) "Üçüncü tur" bölümünde.
 
 | Madde | Durum | Kanıt ya da açık koşul |
 |---|---|---|
@@ -99,11 +99,11 @@ Bağımsız inceleme (aynı gece, ayrı bir ajan; aynı modelin iki örneği ba�
 | MMU ile belirsizlik nicelemesi | implemented | `observe_coverage`, Clopper–Pearson aralığı. Ölçüt bizim tasarımımız; makalenin ölçütü okunmadı |
 | MMA | pending | Bu adla kaynak bulunamadı; sahibin kaynağı bekleniyor |
 | V&V basamağı ve teşvik | implemented | `verification coverage` basamağı, `plan` boşluk kalmayınca `raise_level` verir. Basamağın ajanları ya da ekipleri daha çok doğrulamaya yönelttiği ölçülmedi |
-| Mertebe eşiği | pending | Kaynaklarda sayı yok; eşik beyan edilir. Sahibin ADR kabulü bekleniyor |
+| Mertebe eşiği | implemented | Kaynaklarda sayı yok; eşik beyan edilir. Sahip bu kuralı ADR-0018 ile kabul etti (25 Aralık 2026) |
 
 ### Modern doğrulama ve geçerleme (18 Aralık 2026)
 
-[ADR-0019](decisions/ADR-0019-modern-vv.md), önerildi. Kaynaklar [literatür notunun](research/04_literature_2026-12.md) "Dördüncü tur" bölümünde.
+[ADR-0019](decisions/ADR-0019-modern-vv.md), kabul edildi (25 Aralık 2026). Kaynaklar [literatür notunun](research/04_literature_2026-12.md) "Dördüncü tur" bölümünde.
 
 | Madde | Durum | Kanıt ya da açık koşul |
 |---|---|---|
@@ -115,7 +115,7 @@ Bağımsız inceleme (aynı gece, ayrı bir ajan; aynı modelin iki örneği ba�
 
 ### Güvenilirlik çalışmaları ve güvence profili (18 Aralık 2026)
 
-[ADR-0020](decisions/ADR-0020-assurance-profile.md), önerildi. Kaynaklar [`sources/manifest.json`](sources/manifest.json) ve literatür notunun "Beşinci tur" bölümünde.
+[ADR-0020](decisions/ADR-0020-assurance-profile.md), kabul edildi (25 Aralık 2026). Kaynaklar [`sources/manifest.json`](sources/manifest.json) ve literatür notunun "Beşinci tur" bölümünde.
 
 | Madde | Durum | Kanıt ya da açık koşul |
 |---|---|---|
@@ -129,7 +129,7 @@ Bağımsız inceleme (aynı gece, ayrı bir ajan; aynı modelin iki örneği ba�
 
 ### Kapsamlı güvence ve deney tasarımı (21 Aralık 2026)
 
-Depo sahibinin verdiği "Scientific Assurance Roadmap v1.0" paketinin ilk iş paketi (SA-WP00). Paketin iş paketleri SA-WP00–SA-WP10 diye anılır; yerel WP00–WP15 numaralarıyla karışmaz. Taban incelemesi [research/06](research/06_assurance_baseline_2026-12.md), karar [ADR-0021](decisions/ADR-0021-scoped-assurance.md), önerildi.
+Depo sahibinin verdiği "Scientific Assurance Roadmap v1.0" paketinin ilk iş paketi (SA-WP00). Paketin iş paketleri SA-WP00–SA-WP10 diye anılır; yerel WP00–WP15 numaralarıyla karışmaz. Taban incelemesi [research/06](research/06_assurance_baseline_2026-12.md), karar [ADR-0021](decisions/ADR-0021-scoped-assurance.md), kabul edildi (25 Aralık 2026).
 
 | Madde | Durum | Kanıt ya da açık koşul |
 |---|---|---|
@@ -140,11 +140,11 @@ Depo sahibinin verdiği "Scientific Assurance Roadmap v1.0" paketinin ilk iş pa
 | NEES bağımsız koşular | verified in scope | 100 kopya artık `conditional`; 50 ayrı koşu `verified` |
 | Tek duyarlıkta tarama | verified in scope | `invalid` |
 | Etkin örnek boyutu, metamorfik tasarım alanları, onaylı eşik sürümü, Rust eşdeğeri | pending | ADR-0021 "Kapsam dışı" |
-| SA-WP01–SA-WP10 | implemented | Her biri ayrı karar, sahibin kabulünü bekliyor; aşağıdaki bölüm. Paketin kendi iş paketi dosyaları okunmadan yazıldı; onlarla karşılaştırma `pending` |
+| SA-WP01–SA-WP10 | implemented | Her biri ayrı karar; ADR-0027 dışındakileri sahip 25 Aralık 2026'da kabul etti; aşağıdaki bölüm. Paketin kendi iş paketi dosyaları okunmadan yazıldı; onlarla karşılaştırma `pending` |
 
 ### Güvence iş paketleri (22 Aralık 2026)
 
-Her satır ayrı bir ADR'dir ve sahibin kabulünü bekler. Açıklar b19c44a üzerinde betikle yeniden üretildi. Kaynaklar [literatür notunun](research/04_literature_2026-12.md) "Yedinci tur" bölümünde.
+Her satır ayrı bir ADR'dir. Sahip 25 Aralık 2026'da kabul etti; yalnızca ADR-0027 ve ADR-0045–0047 bekliyor. Açıklar b19c44a üzerinde betikle yeniden üretildi. Kaynaklar [literatür notunun](research/04_literature_2026-12.md) "Yedinci tur" bölümünde.
 
 | Madde | Durum | Kanıt ya da açık koşul |
 |---|---|---|

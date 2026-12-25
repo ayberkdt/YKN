@@ -1,6 +1,6 @@
 # ADR-0034: Üç ızgarada sabit olmayan inceltme oranı
 
-Durum: Önerildi (2026-12-22) · Tarih: 2026-12-22 · Karar sahibi: depo sahibi
+Durum: Kabul edildi (2026-12-25; 2026-12-22'de önerildi ve uygulandı) · Tarih: 2026-12-22 · Karar sahibi: depo sahibi
 
 ## Bağlam
 
