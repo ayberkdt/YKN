@@ -10,6 +10,7 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Baş | head | Kanıt günlüğünün son kontrol noktasının özeti; kendisinden önceki her şeyi sabitler |
 | Bayat | stale | Konu sürümü sorulan sürümle uyuşmayan kanıt |
 | Bileşim | composition | Bileşen iddialarının garantilerinden bütünün iddiasını çıkaran, kesin aritmetikle denetlenen belge |
+| Bir anda tutan varsayım | momentary assumption | Yalnızca tek bir an için geçerli koşul; değişim hızı kullanılmaz (`momentary = true`) |
 | Boşluk | gap | Bir notta gösterilmemiş adım; üzerine kurulan her nota taşınır |
 | Bütünleştirme kipi | integration mode | Bir kütüphanenin SDK'ya bağlanma biçimi: M0, M1, M2 |
 | Dayanak | uses | Bir notun sürümüyle andığı başka not |
@@ -35,6 +36,7 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Konum | locator | Kaynak içindeki yer: denklem numarası, bölüm, sayfa |
 | Kontrol noktası | checkpoint | Kanıt günlüğündeki olayları özetleriyle listeleyen ve bir öncekini adlandıran dosya |
 | Koşul | condition | Yöntemin uygulanabilirliği için gereken ön koşul ya da varsayım |
+| Kuram | theory | Büyüklükleri, adı olan varsayımları ve onlardan çıkması beklenen sonuçları tutan dosya |
 | Muafiyet | exemption | Public bir simgenin bilimsel hesap yapmadığının gerekçeli beyanı |
 | Not | note | Belleğin tek bildirimi: kimlik, tür, sürüm, ifade, dayanaklar |
 | Oracle | oracle | Testte beklenen değerin bağımsız kaynağı |
@@ -47,9 +49,11 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Test iskeleti | test skeleton | Bir kanıt boşluğu için üretilen, kişinin doldurmadığı yerleri `...` olan ve o zamana kadar atlanan test |
 | Şüphe | doubt | Kayıtlar geçerken iddianın neden yanlış olabileceğini söyleyen kayıtlı itiraz |
 | Tanı | diagnostic | `SE` kodlu, makinece okunur bulgu |
+| Türetim | derivation | Sonucu varsayımların katlarının toplamı olarak yazan ve iki yanı açılarak denetlenen özdeşlik |
 | Uygulama | implementation | Bir yöntemin belirli arka uçtaki kodu; özetle kimliklenir |
 | Uygulanabilirlik | applicability | Kanıtın sorulan sürüm ve kapsam için geçerli olup olmadığı |
 | Üstveri | metadata | Kodun yanında taşınan bildirim |
+| Varsayım türü | basis | Bir varsayımın neden yapıldığı: yasa, idealleştirme, incelenen durum, ölçüm, hipotez, atılan terim, tanım, matematik |
 | Yapısal durum | standing | Dayanak zincirinin durumu: `grounded`, `incomplete`, `stale`; türetilir |
 | Yan bildirim | sidecar manifest | Kodu değiştirmeden yöntemi bildiren ayrı JSON dosyası |
 | Yöntem | method | `method_id` ile adlandırılan kavramsal matematiksel işlem |

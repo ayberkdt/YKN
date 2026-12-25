@@ -1,0 +1,296 @@
+# Kuramlar: sonuç hangi varsayımlara dayanıyor
+
+Bir formülün arkasında varsayımlar durur: cisimler nokta sayılır, sürtünme yoktur, açı küçüktür. `ykn theory` bu varsayımları ve onlardan çıkmasını beklediğin sonuçları bir dosyada tutar ve dört soruyu yanıtlar:
+
+- Sonuç bu varsayımlardan çıkıyor mu?
+- Hangi varsayım gerekli? Tutmazsa sonuç ne kadar şaşar?
+- Aynı varsayımlardan başka ne çıkıyor?
+- Sonuç çıkmıyorsa ne eksik?
+
+Yanıtlar kesin cebirle bulunur; internet, ek kitaplık ya da dil modeli kullanılmaz. Aşağıdaki komutları ve çıktıları bir test yeniden üretir (`tests/integration/test_first_steps.py`). Bu bölüm denemedir ([ADR-0045](../decisions/ADR-0045-theories.md), [0046](../decisions/ADR-0046-lean-export.md), [0047](../decisions/ADR-0047-new-results.md); öneri durumunda).
+
+## Kuram dosyası
+
+Dosyanın adı `.theory.toml` ile biter. İki cismin ortak kütle merkezi çevresinde dönmesini anlatan [örnekten](../examples/theories/two_bodies.theory.toml) birkaç satır:
+
+```toml
+[quantities]
+G  = { means = "gravitational constant", unit = "m^3/(kg*s^2)", sign = "positive" }
+w  = { means = "angular speed", unit = "rad/s", sign = "positive" }
+
+[assumptions.distance]
+says = "a = d1 + d2"
+basis = "definition"
+
+[assumptions.gravity]
+says = "F1 = G*m1*m2/a^2"
+basis = "law"
+means = "Newton's law of gravitation, both bodies taken as points"
+
+[results.kepler]
+says = "w^2*a^3 = G*(m1 + m2)"
+means = "Kepler's third law"
+```
+
+Her varsayım `basis` ile neden yapıldığını söyler:
+
+| `basis` | Anlamı |
+|---|---|
+| `law` | Başka yerde sınanmış bir doğa yasası |
+| `idealization` | Tam tutmadığı bilinen, işi kolaylaştıran kabul |
+| `condition` | İncelenen durum |
+| `measurement` | Ölçülmüş bir ilişki ya da değer |
+| `hypothesis` | Tutup tutmadığı bilinmeyen öneri |
+| `truncation` | Küçük bir terimin atılması, örneğin `e^2 = 0` |
+| `definition` | Bir ifadeye ad verme |
+| `mathematics` | Bir matematik teoremi |
+
+Son ikisi her zaman yürürlüktedir; "bu olmasaydı" sorusu onlara sorulmaz. Zamanla değişen büyüklük `varies = true` yazar, `x'` onun değişim hızıdır. Kök `sqrt(...)`, kuvvet `^` ile yazılır.
+
+## Sonuç çıkıyor mu?
+
+<!-- follow: clone -->
+```console
+$ ykn theory check examples/theories/two_bodies.theory.toml
+examples/theories/two_bodies.theory.toml: Two bodies on circles around their common centre of mass
+  the assumptions can hold together: there are numbers that satisfy all of them
+  follows: balance: m1*d1 = m2*d2
+      from reaction, circle_1, circle_2
+  follows: kepler: w^2*a^3 = G*(m1 + m2)
+      from gravity, reaction, circle_1, circle_2
+  follows: faster: w^2*a^3 > G*m1
+      from gravity, reaction, circle_2
+```
+
+`from` satırında sonucun gerçekten gereksindiği varsayımlar durur. Kütle merkezi sonucu çekim yasasına dayanmıyor: iki cismi hangi kuvvet tutarsa tutsun geçerli. Komut birimleri de denetler; bir sonuç çıkmıyorsa ya da varsayımlar çelişiyorsa çıkış kodu 1 olur.
+
+Yanlış bir formül sorduğunda, onu bozan sayıları görürsün:
+
+```console
+$ ykn theory needs examples/theories/two_bodies.theory.toml "w^2*a^3 = G*m1"
+w^2*a^3 = G*m1
+  it does NOT follow, from gravity, reaction, circle_1, circle_2
+  with G = 4, a = 2, m1 = 1, w = 1 the left side is 8 and the right side 4
+Next: ykn theory missing examples/theories/two_bodies.theory.toml "w^2*a^3 = G*m1"
+```
+
+Bu sayılar bütün varsayımları sağlar ve formülü bozar. İkinci cismin kütlesi unutulmuş.
+
+## Bir varsayım tutmazsa ne olur?
+
+```console
+$ ykn theory needs examples/theories/two_bodies.theory.toml kepler
+kepler: w^2*a^3 = G*(m1 + m2)
+  from gravity, reaction, circle_1, circle_2
+  needed: gravity (law): F1 = G*m1*m2/a^2
+      without it: with G = 2, a = 3/2, m1 = 6, m2 = 3, w = 1 the left side is 27/8 and the right
+      side 18
+      when it is off by delta, left - right of the result is a^2*(m1 + m2)*delta/(m1*m2)
+      with oblate instead: F1 = G*m1*m2/a^2*(1 + 3/2*J2*(R/a)^2): the result does NOT follow
+        it becomes w^2*a^3 = G*(m1 + m2) + 3/2*G*J2*R^2*(m1 + m2)/a^2
+...
+  taken for granted: m1 > 0; m2 > 0
+  it holds exactly when this is 0 (delta_NAME: left - right of an assumption):
+      a^2*(m1 + m2)*delta_gravity/(m1*m2) + a^2*delta_reaction/m2 - a^2*delta_circle_1/m1 -
+        a^2*delta_circle_2/m2
+```
+
+Her varsayım için sırayla:
+
+- **`without it`**: öteki varsayımları sağlayan ama sonucu bozan sayılar. Varsayımın gerekli olduğunu bunlar gösterir.
+- **`when it is off by delta`**: varsayımın iki yanı `delta` kadar farklıysa sonucun iki yanı ne kadar farklı olur. Yaklaşık değil, kesin bir eşitliktir.
+- **`with oblate instead`**: dosyada çekim yasası için ikinci bir seçenek yazılı (`instead_of = "gravity"`). İlk cisim basıksa Kepler yasası yeni bir terim kazanıyor.
+
+En alttaki satır sonucun gerçek sınırıdır: varsayımların hepsi birden biraz yanlış olabilir, sonuç bu toplam sıfır olduğu sürece geçerlidir.
+
+## Bir anda tutan koşul
+
+"Yavaşlama en büyük" ya da "top en tepede" gibi koşullar tek bir anı anlatır. Böyle bir varsayıma `momentary = true` yazılır. [Kapsül örneğinde](../examples/theories/capsule.theory.toml) atmosfere giren araç bir yerde en sert frenliyor:
+
+```toml
+[assumptions.hardest]
+says = "A' = 0"
+basis = "condition"
+momentary = true
+means = "the deceleration is at its largest"
+```
+
+```console
+$ ykn theory needs examples/theories/capsule.theory.toml where_hardest
+where_hardest: rho*H = beta*s
+  from drag, no_gravity, straight, thin_air, at the moment of hardest
+...
+  needed: no_gravity (idealization): g = 0
+...
+      with gravity instead: g = g0: the result does NOT follow
+        it becomes rho*H = beta*s + 2*H*beta*g0*s/V^2
+...
+```
+
+Bundan çıkan sonuç da yalnızca o an için geçerlidir ve çıktı bunu söyler. İşareti unutursan `A` her an sabit sanılır; kuram çoğu zaman kendi kendisiyle çelişir ve `check` bunu yazar.
+
+## Aynı varsayımlardan başka ne çıkıyor?
+
+Ölçebildiğin büyüklükleri dosyada `measured = true` ile işaretle ya da `--among G,m1,m2` gibi say:
+
+```console
+$ ykn theory laws examples/theories/two_bodies.theory.toml
+examples/theories/two_bodies.theory.toml: 5 law(s) between G, m1, m2, d1, a, w, 4 of them not stated in this file
+  a*m2 = d1*(m1 + m2)
+      not stated in this file; from reaction, circle_1, circle_2
+...
+  d1^3*w^2*(m1 + m2)^2 = G*m2^3
+      not stated in this file; from gravity, reaction, circle_1, circle_2
+  each has a checked derivation; whether it is known in the literature is open
+...
+```
+
+Son yasa dosyada yazılı değildi: ikili yıldızların kütle fonksiyonu. Gökbilimciler onu yıllardır biliyor; komut bunu söyleyemez, çünkü literatüre bakmaz. "Bu dosyada yok" ile "yeni" aynı şey değildir.
+
+Zaman içinde sabit kalanı `constant` arar. Ay'la dönen çerçevede, çerçeveye bağlı herhangi bir çekim alanı için:
+
+```console
+$ ykn theory constant examples/theories/moon_frame.theory.toml --of "x,y,x',y',z',w,U" --degree 4
+examples/theories/moon_frame.theory.toml: products of x, y, x', y', z', w, U up to degree 4
+  stays constant: w
+      from even_turn
+  stays constant: x^2*w^2 + y^2*w^2 - x'^2 - y'^2 - z'^2 + 2*U
+      from motion_x, motion_y, motion_z, rigid, even_turn
+  nothing else of this form does, except what is made from these
+```
+
+Yanıt yalnızca denenen çarpımlar içindir. Logaritma gibi işlevler kendiliğinden denenmez; komut, dosyada geçip denenmeyenleri yazar. Denemek için adını `--of` listesine ekle. [Kapsül](../examples/theories/capsule.theory.toml) örneğinde `--of "log(V/V0),rho,H,1/beta,1/s" --degree 4`, hızın logaritması ile hava yoğunluğu arasındaki sabit toplamı bulur.
+
+Bu arama bir varsayımın gerçekten gerekip gerekmediğini de gösterir. [Dönen gövde](../examples/theories/spinning_body.theory.toml) örneğinde birinci eksene bir motor bağlandığında enerji ve açısal momentum artık sabit değil. Bir büyüklük yine de sabit kalıyor:
+
+```console
+$ ykn theory constant examples/theories/spinning_body.theory.toml --of "I1,I2,I3,w1,w2,w3" --degree 4 --with motor --without start --without extreme
+examples/theories/spinning_body.theory.toml: products of I1, I2, I3, w1, w2, w3 up to degree 4 without start and without extreme and with motor
+  stays constant: I1*I2*w2^2 + I1*I3*w3^2 - I2^2*w2^2 - I3^2*w3^2
+      from axis_2, axis_3
+  nothing else of this form does, except what is made from these
+```
+
+## Ne eksik?
+
+Sonucun çıkmadığını biliyorsan `missing` boşluğu kapatanları arar. Çekim yasasını dosyadan çıkarılmış sayalım:
+
+```console
+$ ykn theory missing examples/theories/two_bodies.theory.toml kepler --without gravity
+kepler: w^2*a^3 = G*(m1 + m2)
+  it does NOT follow without gravity
+  it would follow with any one of these:
+      the assumption gravity of this file, which was left out
+      F1*a^2 = G*m1*m2
+...
+  each closes the gap; which one is true of nature is not decided here
+```
+
+Newton'un çekim yasası ilk öneri olarak geri geldi. Öteki öneriler de boşluğu kapatır; hangisinin doğada tuttuğuna sen karar verirsin.
+
+## Küçük terimleri atmak
+
+"Yörünge çembere yakın" gibi bir kabul `x^2 = 0` diye yazılır ve `basis = "truncation"` alır. Bu bir eşitlik değil, hesap kuralıdır: içinde `x^2` olan terimler atılır. Atılan kaybolmaz. [Örnekte](../examples/theories/near_circle.theory.toml) basık bir gezegenin çevresindeki yörüngenin en yakın noktası ilerliyor ve `J2^2` atılıyor:
+
+```console
+$ ykn theory needs examples/theories/near_circle.theory.toml advance
+advance: P = 3/2*n*J2*(R/a)^2
+  from circle, swing, flat
+...
+  needed: flat (truncation): J2^2 = 0
+...
+      because of what it drops, left - right of the result is -9/4*R^4*k*(k^2 + n^2)*J2^2/(a^4*(k
+      + n)^2)
+...
+```
+
+Son satır atılanın tam değeridir. `J2` biliniyorsa yaklaşımın hatası hesaplanabilir.
+
+## Sayfa ve ikinci denetim
+
+```sh
+ykn theory page examples/theories/jacobi.theory.toml
+ykn theory lean examples/theories --output Theories.lean
+```
+
+İlk komut kuramı insan için bir sayfaya çizer: her sonuç bir cümle, altında gereken varsayımlar, her birinin arkasında tutmadığında ne olduğu. İkincisi eşitliklerin türetimini Lean teoremi olarak yazar; Lean kuruluysa `lean Theories.lean` onu YKN'den bağımsız olarak denetler. YKN'nin kendi örnekleri [`formal/Theories.lean`](../formal/Theories.lean) dosyasındadır ve CI'da derlenir.
+
+## Kendi kuramını yaz
+
+```sh
+ykn theory new science/lift
+ykn theory check science/lift.theory.toml
+```
+
+İlk komut çalışan küçük bir örnek bırakır. Büyüklükleri, varsayımları ve sonucu kendininkilerle değiştir. Birkaç öneri:
+
+- Önce sonucu yaz ve `check` çalıştır. Unuttuğun bir varsayım varsa karşı örnek onu gösterir.
+- Bir büyüklük hep artıysa `sign = "positive"` yaz. Bölme ve kök alma buna dayanır; yazılmazsa sonuç çıkmayabilir.
+- Uzaklık gibi bir kök için ayrı ad ver: `r = sqrt(x^2 + y^2)`, `basis = "definition"`.
+- Bilinen bir özdeşlik gerekiyorsa (`sin(2*a) = 2*sin(a)*cos(a)` gibi) `basis = "mathematics"` ile ekle.
+- İkinci derece bir denklemin kökünü istiyorsan hangi kök olduğunu da söyle. `x > -b/(2*a)` gibi bir koşul ya da ondan önce gelen bir sonuç bunu belirler. Eksikse `missing` gereken koşulu yazar.
+
+Projede kalıcı olsun istersen `pyproject.toml` içine yaz; `ykn check --offline` ve `ykn doctor` kuramlara da bakar:
+
+```toml
+[tool.ykn]
+theories = ["science"]
+```
+
+Varsayım bir nota (`note = "orbit.point_masses@1"`) ya da yöntemlerin kullandığı bir koşula (`condition = "A.point_masses"`) bağlanabilir. O zaman `ykn verification assumptions --without A.point_masses`, koşul geri çekildiğinde hem hangi kod iddialarının hem de hangi kuramsal sonuçların düştüğünü yazar.
+
+Bitmiş bir projede nasıl durduğunu görmek istersen Uncertis'in 49 teoremi [böyle yazıldı](uncertis_theories.md).
+
+## Dosyada yazılabilen her şey
+
+Büyüklük (`[quantities]`):
+
+| Anahtar | Ne söyler |
+|---|---|
+| `means` | Büyüklüğün ne olduğu |
+| `unit` | Birimi, örneğin `"kg*m^2/s"`. Yazılırsa bütün formüllerin birimi denetlenir |
+| `sign` | `positive`, `nonnegative`, `nonzero` ya da `any` (varsayılan) |
+| `varies` | `true` ise zamanla değişir; yazılmazsa sabit tutulur |
+| `time` | `true` ise zamanın kendisidir; en çok bir büyüklük olabilir |
+| `measured` | `true` ise `laws` onu yasalarda kullanır |
+| `between` | `[en küçük, en büyük]`, kendi biriminde. Hatanın sınırını hesaplamak için. Kilometre ile metre karışırsa sınır verilmez |
+
+Varsayım (`[assumptions.ad]`):
+
+| Anahtar | Ne söyler |
+|---|---|
+| `says` | Formülün kendisi. Eşitlik ya da eşitsizlik olabilir |
+| `basis` | Neden yapıldığı; yukarıdaki sekiz sözcükten biri |
+| `means` | Anlamı. Sayfada görünen cümle budur |
+| `momentary` | `true` ise yalnızca bir anda tutar |
+| `instead_of` | Hangi varsayımın yerine geçebileceği. İstenmedikçe yürürlükte değildir |
+| `off_by` | İki yanının en çok ne kadar farklı olabileceği, formülün biriminde |
+| `source` | Nereden alındığı |
+| `note` | Onu kaydeden not, sürümüyle: `orbit.point_masses@1` |
+| `condition` | Yöntemlerin kullandığı koşulun adı: `A.point_masses` |
+
+Sonuç (`[results.ad]`):
+
+| Anahtar | Ne söyler |
+|---|---|
+| `says` | Çıkması beklenen formül |
+| `means` | Anlamı |
+| `using` | Hangi varsayımlardan ve önceki sonuçlardan çıkacağı. Yazılmazsa yürürlükteki bütün varsayımlar |
+| `because` | Yalnızca eşitsizlikte: iki yanın farkı olan ve işareti görünen ifade, örneğin `"-(a - b)^2"` |
+| `source`, `note` | Varsayımdaki gibi |
+
+Bir eşitsizlik kendiliğinden gösterilemediğinde `because` işe yarar. Farkın kareler toplamı olduğunu sen yazarsın, YKN bunun doğru olduğunu ve işaretini denetler.
+
+## Neyi söyler, neyi söylemez
+
+| Çıktı | Anlamı |
+|---|---|
+| `follows` | Denetlenmiş bir türetim var |
+| `does NOT follow` | Bütün varsayımları sağlayan ve sonucu bozan sayılar var |
+| `not shown` | Yalnızca çarpıp toplayan bir türetimin olmadığı kesin; sonuç yine de doğru olabilir |
+| `open` | Arama sınırında durdu |
+
+- **Varsayımın doğru olup olmadığını söylemez.** "Çıkıyor" demek "varsayımlar tutuyorsa doğru" demektir.
+- **Yalnızca cebir bilir.** Kesirler, kökler ve birkaç işlev okunur. İntegral, kısmi türev ve vektör yoktur; bileşenleri tek tek yazarsın. Sinüs hakkında yalnızca `sin² + cos² = 1` gibi özdeşlikler bilinir; sarkaç örneğindeki "no contradiction, as far as algebra knows sin(theta)" bunu anlatır.
+- **Zamanla değişen bir kuramda karşı örnek bir andır.** Büyüklüklerin ve hızlarının o andaki değerleri verilir.
+- **"Yeni" demez.** Bulduğu yasanın bilinip bilinmediğini sen ararsın.

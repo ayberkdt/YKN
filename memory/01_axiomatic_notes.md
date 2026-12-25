@@ -112,6 +112,6 @@ Bir sonuç `grounded` ama `unsupported` olabilir: zinciri eksiksiz yazılmış, 
 
 ## Kapsam dışı
 
-- **İspat denetimi.** Bir `result` notunun ifadesinin gerçekten `uses` listesinden çıktığı denetlenmez. Bunu yapan araç Lean'in kendisidir ve [ertelenenler](04_deferred.md) arasındadır.
+- **İspat denetimi.** Not tek başına denetlenmez: ifadesinin gerçekten `uses` listesinden çıktığını bellek bilmez. İfade cebirle yazılabiliyorsa bir kuram dosyası bunu yapar ([rehber](../adoption/03_theories.md)). Dosyadaki varsayım ve sonuç notu adlandırır (`note = "orbit.kepler@1"`); `ykn theory check`, sonucun dayandığı ama notun `uses` listesinde bulunmayan varsayımı söyler. Cebirin yetmediği yerde araç Lean'in kendisidir ([ertelenenler](04_deferred.md)).
 - **Otomatik çıkarım.** Notlar bir modelin önerisiyle yazılabilir, ama öneri onaylanana kadar belleğe girmez ([02_capture.md](02_capture.md)).
 - **Doğruluk puanı.** Notlara olasılık ya da güven puanı atanmaz.

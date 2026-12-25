@@ -130,6 +130,12 @@ def test_the_guide_for_the_first_steps(follow: Callable[[str], list[str]]) -> No
     assert "ykn graph" in done
 
 
+def test_the_guide_for_theories(follow: Callable[[str], list[str]]) -> None:
+    done = follow((ROOT / "adoption/03_theories.md").read_text(encoding="utf-8"))
+    asked = " ".join(command.split()[2] for command in done)
+    assert asked == "check needs needs needs laws constant constant missing needs"
+
+
 def test_the_readme_of_the_example(follow: Callable[[str], list[str]]) -> None:
     done = follow((EXAMPLE / "README.md").read_text(encoding="utf-8"))
     assert done == ["ykn test"] * 3
@@ -137,7 +143,7 @@ def test_the_readme_of_the_example(follow: Callable[[str], list[str]]) -> None:
 
 def test_the_readme(follow: Callable[[str], list[str]]) -> None:
     done = follow((ROOT / "README.md").read_text(encoding="utf-8"))
-    assert [command.split()[1] for command in done] == ["test", "why", "impact"]
+    assert [command.split()[1] for command in done] == ["test", "theory", "why", "impact"]
 
 
 def test_the_picture_in_the_readme(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

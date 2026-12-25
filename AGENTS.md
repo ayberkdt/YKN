@@ -18,6 +18,7 @@ Bütün paketi okumak gerekmez. Göreve başlarken bu dosya, [ROADMAP.md](ROADMA
 | Nicel sınır, yeniden doğrulama (P6–P7) | [nicel kanıt](provenance/06_quantitative.md), [yeniden doğrulama](provenance/07_revalidation.md) |
 | Deney (P8) | [deney protokolü](research/02_experiments.md), [ajan iş akışı](agents/02_workflow.md) |
 | İlk iddia, projenin çizgesi | [ilk adımlar](adoption/00_first_steps.md), ADR-0043, 0044 |
+| Varsayım, türetim, yeni sonuç arama | [kuramlar](adoption/03_theories.md), ADR-0045, 0046, 0047 |
 | Kütüphane geçişi | [geçiş](adoption/01_migration.md), [vakalar](adoption/02_case_studies.md) |
 | Sayısal yöntem yazımı | [Python](standards/01_python.md), [sayısal matematik](standards/02_numerics.md) |
 

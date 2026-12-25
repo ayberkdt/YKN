@@ -47,6 +47,7 @@ instructions file at it (for example an `AGENTS.md` line for Codex).
 | What was I doing, what is open? | `ykn memory resume STORE` | nothing |
 | Context for a question, within a token budget | `ykn memory research STORE METHOD... --facet conditions --budget N`; if the pack has `loss`, the named limitations, equations or claims did not fit: run the `expand` requests before relying on the pack | nothing |
 | Notes on a topic | `ykn search TEXT`, `ykn show NOTE_ID` | nothing |
+| The theory behind a formula, for a person | `ykn theory page FILE --output FILE.html`, and give them that file | the page |
 
 Search before writing a method (SSS-AGT-002). Start with `ykn method search`
 in plain words when you do not know the operation's name; it also lists
@@ -75,6 +76,8 @@ evidence.
 | Would the tests notice a wrong formula? | `ykn verification adequacy --method ID -- python -m pytest -q tests/...` (runs in a copy; `not_exercised` means the tests never call the method, `canary_inconclusive` that the raising run timed out; a survivor may be an equivalent mutant; `--sensitivity` says how large a change of a surviving float constant the tests notice) |
 | Why is a claim with a passing test not supported? | `SE4025`: the claim does not say for which cases it holds. State its `scope` in the contract or the claim file, such as `{"a": {"points": [7000, 42164.5]}}`; write what is to be shown, not what the test happened to run (ADR-0041) |
 | Record what a test really ran | `from ykn.evidence.pytest_plugin import observe`; `observe("n", n)` inside the marked test narrows the record's scope to the declared values it ran; when several dimensions vary together, use `observe_scenario(dimension=3, sigma=1)` (plain `observe` on two varying dimensions drops them as `unpaired`) |
+| Does a formula follow from stated assumptions, and which does it need? | Write them in a `*.theory.toml` (`ykn theory new FILE`), then `ykn theory check FILE`, `ykn theory needs FILE RESULT` or `ykn theory needs FILE "FORMULA"`. `follows` has a checked derivation; `does NOT follow` comes with numbers; `not shown` and `open` are not refutations. A condition that holds at one moment only, such as `A' = 0` where `A` is largest, says `momentary = true`. The assumptions and their `basis` are the person's to confirm; never weaken one to make a result follow without saying so. The keys of the file are listed in `adoption/03_theories.md` (ADR-0045) |
+| What else follows, or what is missing? | `ykn theory laws FILE [--among A,B]`, `ykn theory missing FILE RESULT`, `ykn theory constant FILE [--of A,B,log(m/m0)]` (functions are tried only when named). Report a law as "follows from ... and is not stated in this file", never as new: the literature is not searched. An equation from `missing` is a candidate, not a finding (ADR-0047) |
 | Can one method feed another? | `ykn method compose A B` (semantic, unit, frame, dtype, shape as declared; one failing input makes it `incompatible`; `partial` when some inputs come from elsewhere; a condition id the two define differently needs review) |
 | What evidence would settle a claim? | `obligations` of each claim in `ykn evidence audit --json` |
 | Is this claim supported, and under which policy? | `ykn memory explain STORE CLAIM_ID --policy release` |

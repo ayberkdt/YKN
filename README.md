@@ -92,6 +92,7 @@ Shown does not mean true. It means that in the cases named, the code agreed with
 |---|---|
 | Show more than single values: an order of convergence, an error bound, a coverage rate, the digits that survive rounding | Studies whose numbers the audit computes again: `observe_order`, `observe_validation`, `observe_study`, `cover`, `falsify` ([evidence](provenance/04_evidence.md)) |
 | Read what speaks for a claim, and what against it | `ykn verification case --claim ID --output case.html` |
+| Find out which assumptions a formula needs, and what it becomes without them | `ykn theory` ([below](#which-assumptions-a-result-needs)) |
 | Find out whether the tests would notice a wrong formula | `ykn verification adequacy` ([demo](examples/demo/README.md)) |
 | Check that cited sources exist and say which equation comes from where | `ykn check --offline`, `ykn refs verify --online` ([citations](provenance/01_citations.md)) |
 | Know what one output of a computation came from | `ykn trace` ([tracing](provenance/05_tracing.md)) |
@@ -99,11 +100,32 @@ Shown does not mean true. It means that in the cases named, the code agreed with
 | Record evidence in CI that nobody can rewrite unseen | [GitHub Actions template](templates/04_evidence_ci.md) |
 | Let a coding agent work with all of it | [Agent skill](agents/skills/ykn/SKILL.md), [AGENTS.md](AGENTS.md) |
 
+## Which assumptions a result needs
+
+The formula in the code rests on assumptions too: point masses, circles, a small angle. `ykn theory` keeps them in a file with the results that should follow, and answers in exact algebra. For Kepler's third law with two masses:
+
+<!-- follow: clone -->
+```console
+$ ykn theory needs examples/theories/two_bodies.theory.toml kepler
+kepler: w^2*a^3 = G*(m1 + m2)
+  from gravity, reaction, circle_1, circle_2
+  needed: gravity (law): F1 = G*m1*m2/a^2
+      without it: with G = 2, a = 3/2, m1 = 6, m2 = 3, w = 1 the left side is 27/8 and the right
+      side 18
+      when it is off by delta, left - right of the result is a^2*(m1 + m2)*delta/(m1*m2)
+      with oblate instead: F1 = G*m1*m2/a^2*(1 + 3/2*J2*(R/a)^2): the result does NOT follow
+        it becomes w^2*a^3 = G*(m1 + m2) + 3/2*G*J2*R^2*(m1 + m2)/a^2
+...
+```
+
+Nothing here is estimated. The derivation is an identity that is multiplied out, the numbers satisfy every other assumption and break the result, and the correction holds whatever `delta` is. From the same file, `ykn theory laws` lists what else follows between chosen quantities, `missing` what would close the gap when a result does not follow, and `constant` what stays constant in time. `page` draws a theory for people, and `lean` writes its derivations as theorems for a second program to check.
+
+It knows algebra and a few facts about roots, angles and exponentials. It does not say whether an assumption is true of nature, or whether a law that it finds is new. This part is experimental; the [guide](adoption/03_theories.md) is in Turkish. The first theories of a real project are [forty-nine theorems of Uncertis](adoption/uncertis_theories.md), proved there in Lean before.
+
 ## Research notes
 
 What a test cannot show can be written down as well: assumptions, definitions, results and failed attempts. A note is a small Markdown file that names every note it rests on, pinned to a revision. In a clone of this repository:
 
-<!-- follow: clone -->
 ```console
 $ ykn why example.stats.normal_interval --store examples/notes
 example.stats.normal_interval@1: incomplete
@@ -125,7 +147,7 @@ A gap is recorded and every note built on it inherits it. Whether a note is `gro
 
 ## Status
 
-YKN is pre-alpha. It has one author, no independent review and no release yet, and whether it pays for itself in real research has not been measured. It keeps [claims about itself](claims): functions that its verdicts rest on are compared with published tables, closed forms and SciPy on every change. [STATUS.md](STATUS.md) lists every component with how it was tested and what was not tried, [VERIFICATION.md](VERIFICATION.md) the runs behind that, and [ROADMAP.md](ROADMAP.md) what comes next.
+YKN is pre-alpha. It has one author, no independent review and no release yet, and whether it pays for itself in real research has not been measured. It keeps [claims about itself](claims): functions that its verdicts rest on are compared with published tables, closed forms and SciPy on every change. [STATUS.md](STATUS.md) begins with a short table of what there is and how far each part was tried; then it lists every component with how it was tested and what was not, [VERIFICATION.md](VERIFICATION.md) the runs behind that, and [ROADMAP.md](ROADMAP.md) what comes next.
 
 ## Documentation
 
@@ -177,6 +199,9 @@ The design documents are in Turkish; identifiers, schemas, code and output are i
 | [decisions/ADR-0015-verification-coverage.md](decisions/ADR-0015-verification-coverage.md) | Scientific verification coverage: scenarios of a claim's target scope by evidence form, `ykn verification` (accepted) |
 | [decisions/ADR-0016-mutation-adequacy.md](decisions/ADR-0016-mutation-adequacy.md) | Test adequacy by mutating a method in a copy of the project, `ykn verification adequacy` (accepted) |
 | [decisions/ADR-0017-trace-package-versions.md](decisions/ADR-0017-trace-package-versions.md) | Versions of imported distributions in run traces, compared by `trace diff` (proposed, not implemented: needs the owner's call on the tracing layer's `importlib` ban) |
+| [decisions/ADR-0047-new-results.md](decisions/ADR-0047-new-results.md) | What else follows from the same assumptions, and what is missing (proposed and implemented) |
+| [decisions/ADR-0046-lean-export.md](decisions/ADR-0046-lean-export.md) | Derivations as Lean theorems (proposed and implemented) |
+| [decisions/ADR-0045-theories.md](decisions/ADR-0045-theories.md) | Theories: which assumptions a result needs, and what happens without them (proposed and implemented) |
 | [decisions/ADR-0044-dependence-graph.md](decisions/ADR-0044-dependence-graph.md) | The graph of a project: what rests on what, and what is shown of it (proposed and implemented) |
 | [decisions/ADR-0043-first-claim.md](decisions/ADR-0043-first-claim.md) | The way to a first claim: `ykn start` and `ykn test` (proposed and implemented) |
 | [decisions/ADR-0042-decimals-in-scopes.md](decisions/ADR-0042-decimals-in-scopes.md) | Decimals in scopes: written as `0.1`, kept as `"0.1"`, compared exactly (proposed and implemented) |
@@ -231,8 +256,10 @@ The design documents are in Turkish; identifiers, schemas, code and output are i
 | [adoption/00_first_steps.md](adoption/00_first_steps.md) | The first claim, from installing to CI |
 | [adoption/01_migration.md](adoption/01_migration.md) | Migrating an existing library |
 | [adoption/02_case_studies.md](adoption/02_case_studies.md) | Four scientific case studies |
+| [adoption/03_theories.md](adoption/03_theories.md) | A theory from its file to what it needs, what else follows and what is missing |
 | [adoption/uncertis.md](adoption/uncertis.md) | The Uncertis pilot: seven methods from the catalog to recovery |
 | [adoption/uncertis_full_audit.md](adoption/uncertis_full_audit.md) | The whole test suite of Uncertis recorded and audited: 9,248 claims |
+| [adoption/uncertis_theories.md](adoption/uncertis_theories.md) | Forty-nine theorems of Uncertis as theories: what they need, and what the trial found wrong in the tool |
 | [adoption/uncertis_trace.md](adoption/uncertis_trace.md) | Trace and impact pilot on a real Uncertis computation |
 | [adoption/uncertis_verification_protocol.md](adoption/uncertis_verification_protocol.md) | Verification coverage and mutation pilot on Uncertis: protocol fixed before the results |
 | [adoption/uncertis_verification_results.md](adoption/uncertis_verification_results.md) | Results of that pilot (not independent) |

@@ -15,7 +15,7 @@ Aşağıdaki teknikler 10 Aralık 2026 tarihli "Scientific Memory Infrastructure
 | Artımlı Datalog ya da veri akışı | Etki hesabı tam yeniden hesaplamayla hedefi aşıyor | Tam yeniden hesaplama başvuru alınır |
 | Yalıtılmış koşu işçileri, araç kaydı | Koşuların bellekten başlatılması isteniyor | Koşu bildirimi ve çıktı özeti; çalıştırma yok |
 | Çok kullanıcılı yetkilendirme, paylaşımlı hizmet | İkinci bir kişi aynı belleğe yazıyor | Git'in kendi erişim denetimi |
-| Biçimsel ispat (Lean) | Bir `result` notunun türetimi makineyle denetlenmek isteniyor | Tek teorem; not ile teorem ifadesinin eşlemesi elle incelenir |
+| Biçimsel ispat (Lean) | Bir `result` notunun türetimi cebirin ötesine geçiyor ve makineyle denetlenmek isteniyor | Tek teorem; not ile teorem ifadesinin eşlemesi elle incelenir. Eşitlikler için `ykn theory lean` var ([ADR-0046](../decisions/ADR-0046-lean-export.md)) |
 | PROV-O, RO-Crate dışa aktarımı | Belleğin başka bir araca verilmesi gerekiyor | [Birlikte çalışabilirlik](../provenance/08_interop.md) belgesindeki eşleme |
 | Çift zamanlı kayıt (geçerlilik zamanı) | Bir ifadenin "ne zaman doğruydu" sorusu soruluyor | Not başlığına isteğe bağlı alan |
 

@@ -963,13 +963,66 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * Bu denemenin bulduğu kusur V-159'dur.
 * Denenmedi: bağımsız inceleme. Durumları ve kaynakları kodu yazan ajan seçti; iddialar on bir işlevin adlandırılan durumlarını kapsar, YKN'nin bütün yargılarını değil.
 
+#### V-163 · Kuramlar: türetim ve gereken varsayımlar (ADR-0045) · `verified in scope`
+
+25 Aralık 2026, Linux x86-64, Python 3.11–3.15.
+
+* **Denetim.** Örneklerin bütün türetimleri tek tek bozuldu: katsayı, çarpan, kuvvet, eksik ya da yabancı varsayım. Bozulmuş hiçbiri kabul edilmedi (`tests/unit/test_theory_proofs.py`). Bir ifadenin işareti hakkında söylenen, 120 rastgele kuramda 1.331 noktalık bir ızgarada Python'un kendi aritmetiğiyle tutuyor.
+* **Gereken varsayımlar.** En küçük kümeler, 80 rastgele durumda önceden bilinen listeyle, küçük kuramlarda bütün alt kümelerin sayımıyla aynı çıktı. Bir yanıt belirsiz kaldığında listeye "tam" denmiyor.
+* **Düzeltme.** "Varsayım şu kadar şaşarsa sonuç bu kadar şaşar" eşitliği, varsayımların hiçbirini sağlamayan rastgele sayılarla kesin olarak denendi.
+* **Mutasyon.** Yargının dayandığı dört modülün kaynağı satır satır bozuldu: `proofs` 149 değişikliğin 143'ü, `signs` 186'nın 173'ü, `polynomials` 180'in 168'i, `formulas` 353'ün 315'i yakalandı (20'si süre aşımıyla). Kalanlar tek tek incelendi: sınır sayıları, `dataclass` seçenekleri, yazım sırası, aynı sonucu veren yazımlar ve aracın daha az şey görmesine yol açan iki değişiklik. İlk koşuda `cos(0)` ile `sqrt(4/3)`'ün yanlış değeri testlerden geçiyordu; kod doğruydu, eksik testler eklendi. Aramayı yapan modüllerde (`search`, `models`, `samples`) yakalanma oranı daha düşük. Oradaki bir hata yanıtı bulamamaya yol açar, yanlış yanıta değil; bulunan her şeyi ayrı bir modül denetliyor.
+* Bu denemelerin gösterdiği iki kusur düzeltildi. Hatanın sınırı hesaplanırken kilometre ile metre aynı sayılıyordu. `sqrt(a)` geçen bir türetim, köke anlam veren `a > 0` işaretini kullandığını söylemiyordu.
+* Denenmedi: bağımsız inceleme; aracı yazandan başka bir kullanıcı; sayfaların Chromium dışındaki görünüşü.
+
+#### V-164 · Rastgele kuramlar, test takımının dışında · `verified in scope`
+
+25 Aralık 2026, Linux x86-64, Python 3.13. mpmath ve SymPy ayrı bir ortamdaydı. Tohumlar geliştirme sırasında kullanılanlardan başkaydı.
+
+* **7.000 kuram, cebir.** 3.060 türetim, varsayımların tuttuğu 33.046 ızgara noktasında denendi; ayrıca yalnızca kullandığını söylediği varsayımların tuttuğu 238.498 noktada. 2.311 karşı örneğin 2.244 tanesi kesirlerle yeniden hesaplandı; kalanında bir kök ya da boş bırakılmış bir değer vardı. Aykırı sonuç çıkmadı.
+* **6.000 kuram, atılan küçük terimle.** Türetimlerin 2.686 tanesi küçük terimi atıyordu; düzeltme terimleri 21.835 rastgele noktada kesin olarak tuttu. 2.998 karşı örnek, terime iki küçük değer verilerek sınandı. Aykırı sonuç çıkmadı.
+* **40.000 kuram, kök, üstel, logaritma ve açı işlevleriyle.** 20.073 türetim, yalnızca adını verdiği varsayım ve işaretlerin tuttuğu 6.888.621 noktada 40 basamakla denendi; 1.044 türetim için böyle bir nokta bulunamadı. 8.344 karşı örneğin biri dışında hepsi yeniden hesaplandı. Aykırı sonuç çıkmadı.
+* **20.000 kuram, zamanla değişen büyüklüklerle.** SymPy varsayımların türevlerini kendi aldı, Newton yinelemesi onları sağlayan 28.817 durum buldu. 9.213 türetim bu durumlarda tuttu. 8.605 karşı örneğin 8.566 tanesi bütün hızlarıyla tamamlandı; kalan 39 tanesinde kök vardı ve denenmedi. Aykırı sonuç çıkmadı. Yinelemenin çift kök yakınında güvenilmez olduğu 43 durum sayılmadı.
+* Geliştirme sırasında aynı denemeler iki yanlış "çıkmıyor" yanıtı, birkaç uydurma karşı örnek ve söylenmeyen işaretler buldu. Hepsi düzeltildi, örnekleri testlerdedir.
+* Denenmedi: dörtten çok varsayımı olan rastgele kuramlar; derecesi yüksek formüller.
+
+#### V-165 · Türetimler Lean teoremi olarak (ADR-0046) · `verified in scope`
+
+25 Aralık 2026, Linux x86-64, Lean 4.33.1, kitaplıksız.
+
+* Örneklerin 13 teoremi uyarılar hata sayılarak derlendi (iki çekirdekli makinede iki koşu, 26 ve 28 saniye). Yalnızca `propext`, `Classical.choice` ve `Quot.sound` aksiyomlarına dayanıyorlar (`tools/lean_evidence.py`, CI). Uncertis denemesinin 41 teoremi de kabul edildi.
+* **Çeviri.** 3.000 rastgele kuramdan 2.521 teorem yazıldı. Adlar bilerek zor seçildi: Lean'in sözcükleri, ispatın adımlarının adları, sonuna çizgi eklenmiş eşleri. Lean metnini kendi kurallarıyla okuyan ayrı bir program sonucu 7.520, varsayımları 8.297 karşılaştırmada dosyadaki formülle aynı buldu. 34 teoremin formülü denenen noktaların hiçbirinde anlam taşımıyordu; onlar karşılaştırılamadı.
+* Aynı 2.521 teoremin 2.443 tanesini Lean kabul etti. 78 tanesinde ispat adım ya da süre sınırında durdu; çoğu, bir toplamın karesine bölen formüllerdi. Bunlar yanlış çıkmadı, ama denetlenmiş de sayılmaz.
+* Bu denemenin bulduğu kusurlar düzeltildi: `1/(a*b)^2` ayraçsız yazılıyordu, iki büyüklük tek ad alabiliyordu, `K` ve `r` adları başka şeyle karışıyordu, iki yanı aynı olan sonuç yazılamıyordu.
+* Denenmedi: eşitsizliklerin aktarılması; Lean'in başka sürümleri.
+
+#### V-166 · Başka ne çıkıyor, ne eksik (ADR-0047) · `verified in scope`
+
+25 Aralık 2026, Linux x86-64, Python 3.13.
+
+* AI-Noether'ın on iki sistemi (d033fd2) üzerinde `benchmarks/theory_noether.py`: 14 hedefin 14'ü türetildi ve her biri için tek yol var. Gereken 70 varsayım tek tek çıkarıldı. `missing` 63 durumda çıkarılanın kendisini, 5 durumda eşdeğerini, 2 durumda boşluğu kapatan başka denklemleri önerdi; hiçbir durum önerisiz kalmadı. Koşu 159 saniye sürdü.
+* Bilinen yasalar söylenmeden bulundu: ikili yıldızın kütle fonksiyonu, Jacobi sabiti, roket denklemi, Euler denklemlerinin değişmezleri. Çıkarılan çekim yasası da geri geldi.
+* Sabit kalan büyüklüklerin aranması, işi ölçeğe göre bölerek kısaltır. 40 rastgele sistemde bölmeden yapılan aramayla aynı sayıda büyüklük çıktı.
+* Denenmedi: gürültülü hedef; birden çok varsayımın birlikte silinmesi. Bulunan hiçbir sonuç literatürde aranmadı.
+
+#### V-167 · Uncertis'in teoremleri kuram olarak · `verified in scope`
+
+25 Aralık 2026, Python 3.13, Uncertis `a23d718` (yalnızca okundu).
+
+* 49 teorem 55 sonuç olarak yazıldı ve hepsi türetildi. Teoremler orada Lean ve Mathlib ile ispatlı olduğundan doğru yanıt biliniyordu. Ayrıntı ve bulunan kusurlar [nottadır](adoption/uncertis_theories.md).
+* Beş teoremin varsayımı gereğinden güçlü. Beşi de SymPy ile ayrıca sınandı.
+* `tests/integration/test_uncertis_theories.py` on iki dosyadaki 48 sonucu her koşuda yeniden türetiyor ve nottaki sayıları denetliyor.
+* Denenmedi: aynı on dört Lean dosyasındaki öteki 130 teoremin yazılıp yazılamayacağı; dosyaların Uncertis'in kendi deposunda kullanılması.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
 |---|---|
 | ADR-0022–ADR-0040'ın gerçek bir projede kullanımı | Denetim, plan ve kayıt Uncertis'in tam kaydında (V-135), `cover`, `falsify`, iskelet ve bileşim üç fonksiyonunda denendi (V-143). Sertifikalar, izleme, `goal`, `diversity`, `mca`, `gauss_richardson` ve güvenilirlik düzeyi gerçek bir projede kullanılmadı; bir projenin sahibi hiçbirini henüz kullanmadı |
 | `ykn start`, `ykn test` ve rehberin yeni gelen birine yettiği | Hiçbir insan denemedi; yol ayrı süreçlerde ve sözde uçbirimde koşuldu (V-160) |
-| Sayfaların (`verification case`, `graph`) Firefox ve Safari'deki görünüşü, ekran okuyucuyla okunuşu | Yalnızca Chromium'da bakıldı (V-155, V-161) |
+| Sayfaların (`verification case`, `graph`, `theory page`) Firefox ve Safari'deki görünüşü, ekran okuyucuyla okunuşu | Yalnızca Chromium'da bakıldı (V-155, V-161, V-163) |
+| Türetim denetleyicisinin (`ykn.theory.proofs`) kendisi | İspatlanmadı, bağımsız incelenmedi. Eşitlikleri Lean ikinci kez denetliyor (V-165); eşitsizlikler yalnızca sayılarla sınandı (V-164) |
+| `ykn theory`'nin bulduğu yasa ve genişletmelerin literatürde bilinip bilinmediği | Hiçbiri aranmadı (V-166, V-167) |
+| `ykn theory`'nin onu yazandan başkasına yettiği | Hiç kimse denemedi. Uncertis'in teoremlerini de aynı ajan yazdı (V-167) |
 | Kozmos, RPL ve Toporlogy'nin güncel durumu, Uncertis'in pilot dışı kapsamı | Uncertis için V-111 ve V-135 kapsamı incelendi |
 | İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |
 | V-02, V-03, V-06 kayıtlarının bibliyografik alanları | Sayfalar okunamadı |
