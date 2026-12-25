@@ -1,0 +1,34 @@
+schema = "ykn-theory/1"
+title = "Hovering and holding a point"
+about = "HoverGain.lean and VelocityHold.lean: the algebra behind the bounds."
+
+[quantities]
+a = { means = "first eigenvalue", sign = "nonnegative" }
+b = { means = "second eigenvalue", sign = "nonnegative" }
+c = { means = "third eigenvalue", sign = "nonnegative" }
+r = { means = "square of the decay rate", sign = "nonnegative" }
+k = { means = "pull at the surface over the radius" }
+W = { means = "spin rate" }
+s = { means = "sine of the latitude" }
+u = { means = "cosine of the latitude" }
+
+[assumptions.fast]
+says = "r^3 <= a*b*c"
+basis = "condition"
+means = "all modes die out fast enough"
+[assumptions.angle]
+says = "s^2 + u^2 = 1"
+basis = "mathematics"
+means = "sine and cosine"
+
+[results.mean_cubed]
+says = "27*a*b*c <= (a + b + c)^3"
+means = "the arithmetic and the geometric mean"
+because = "-(7*(a*(b - c)^2 + b*(a - c)^2 + c*(a - b)^2) + a*(a - b)^2 + a*(a - c)^2 + b*(b - a)^2 + b*(b - c)^2 + c*(c - a)^2 + c*(c - b)^2)/2"
+[results.three_mean]
+says = "(3*r)^3 <= (a + b + c)^3"
+means = "so the sum is large enough"
+because = "-(27*(a*b*c - r^3) + (7*(a*(b - c)^2 + b*(a - c)^2 + c*(a - b)^2) + a*(a - b)^2 + a*(a - c)^2 + b*(b - a)^2 + b*(b - c)^2 + c*(c - a)^2 + c*(c - b)^2)/2)"
+[results.sphere_det]
+says = "(k*(3*s^2 - 1) + W^2)*((W^2 - k)*(k*(3*u^2 - 1))) - 3*k*s*u*((W^2 - k)*(3*k*s*u)) = (W^2 - k)*k*(2*W^2 - 2*k - 3*W^2*s^2)"
+means = "the determinant for a point carried round by a turning sphere"

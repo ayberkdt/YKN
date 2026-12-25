@@ -1,0 +1,46 @@
+schema = "ykn-theory/1"
+title = "When to avoid a collision"
+about = "AvoidanceTiming.lean (ADR-0603): the best time of a single manoeuvre."
+
+[quantities]
+t = { means = "time left at the best moment", unit = "s", sign = "positive" }
+tau = { means = "any other time left", unit = "s", sign = "positive" }
+y = { means = "tau over t", sign = "positive" }
+D = { means = "miss distance needed at t", unit = "m", sign = "nonnegative" }
+E = { means = "miss distance needed at tau", unit = "m" }
+a = { means = "variance that remains", unit = "m^2" }
+b = { means = "growth of the variance", unit = "m^2/s^2", sign = "positive" }
+r = { means = "noise of steady tracking", unit = "m^2*s", sign = "nonnegative" }
+T = { means = "time from the first track to the approach", unit = "s", sign = "positive" }
+
+[assumptions.tangent]
+says = "E >= D + D/(2*t)*(tau - t)"
+basis = "condition"
+means = "the needed distance lies above its tangent, whose slope is D/(2*t)"
+[assumptions.best]
+says = "b*t^2 = a"
+basis = "condition"
+means = "t is the best time without a margin"
+[assumptions.scaled]
+says = "tau = y*t"
+basis = "condition"
+means = "the manoeuvre comes at y times the best time"
+[assumptions.before]
+says = "tau < T"
+basis = "condition"
+means = "tracking has begun"
+
+[results.best_time]
+says = "D^2/t <= E^2/tau"
+means = "no other time costs less"
+using = ["tangent"]
+because = "-((E - D*(tau + t)/(2*t))*(E + D*(tau + t)/(2*t))/tau + D^2*(tau - t)^2/(4*t^2*tau))"
+[results.mistiming]
+says = "(a + b*tau^2)/tau = (y + 1/y)/2*((a + b*t^2)/t)"
+means = "the cost of another time"
+using = ["best", "scaled"]
+[results.best_time_tracking]
+says = "r/(T - T/2)/(T/2) <= r/(T - tau)/tau"
+means = "with steady tracking the best time is half way"
+using = ["before"]
+because = "-r*(T - 2*tau)^2/(T^2*tau*(T - tau))"

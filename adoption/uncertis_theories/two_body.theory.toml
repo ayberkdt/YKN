@@ -1,0 +1,57 @@
+schema = "ykn-theory/1"
+title = "The motion of two bodies"
+about = "TwoBodyConservation.lean and VirialKepler.lean: what a central force keeps, and the identities of the vector of Laplace."
+
+[quantities]
+x  = { means = "position along the first axis", unit = "m", varies = true }
+y  = { means = "position along the second axis", unit = "m", varies = true }
+z  = { means = "position along the third axis", unit = "m", varies = true }
+u  = { means = "velocity along the first axis", unit = "m/s", varies = true }
+v  = { means = "velocity along the second axis", unit = "m/s", varies = true }
+w  = { means = "velocity along the third axis", unit = "m/s", varies = true }
+r  = { means = "distance", unit = "m", varies = true, sign = "nonnegative" }
+mu = { means = "gravitational parameter", unit = "m^3/s^2", sign = "positive" }
+
+[assumptions.distance]
+says = "r = sqrt(x^2 + y^2 + z^2)"
+basis = "definition"
+[assumptions.velocity_x]
+says = "u = x'"
+basis = "definition"
+[assumptions.velocity_y]
+says = "v = y'"
+basis = "definition"
+[assumptions.velocity_z]
+says = "w = z'"
+basis = "definition"
+[assumptions.gravity_x]
+says = "u' = -mu/r^3*x"
+basis = "law"
+means = "nothing but gravity pulls along the first axis"
+[assumptions.gravity_y]
+says = "v' = -mu/r^3*y"
+basis = "law"
+means = "along the second axis"
+[assumptions.gravity_z]
+says = "w' = -mu/r^3*z"
+basis = "law"
+means = "along the third axis"
+
+[results.ang_mom_conserved]
+says = "(x*v - y*u)' = 0"
+means = "the angular momentum about the third axis stays constant"
+[results.energy_conserved]
+says = "((u^2 + v^2 + w^2)/2 - mu/r)' = 0"
+means = "the energy stays constant"
+[results.lrl_conserved]
+says = "(v*(x*v - y*u) - w*(z*u - x*w) - mu*x/r)' = 0"
+means = "the vector of Laplace stays constant"
+[results.dot_lrl]
+says = "x*(v*(x*v - y*u) - w*(z*u - x*w) - mu*x/r) + y*(w*(y*w - z*v) - u*(x*v - y*u) - mu*y/r) + z*(u*(z*u - x*w) - v*(y*w - z*v) - mu*z/r) = (y*w - z*v)^2 + (z*u - x*w)^2 + (x*v - y*u)^2 - mu*r"
+means = "the equation of the orbit"
+[results.lrl_sq]
+says = "(v*(x*v - y*u) - w*(z*u - x*w) - mu*x/r)^2 + (w*(y*w - z*v) - u*(x*v - y*u) - mu*y/r)^2 + (u*(z*u - x*w) - v*(y*w - z*v) - mu*z/r)^2 = mu^2 + 2*((u^2 + v^2 + w^2)/2 - mu/r)*((y*w - z*v)^2 + (z*u - x*w)^2 + (x*v - y*u)^2)"
+means = "the length of the vector of Laplace"
+[results.virial_deriv_kepler]
+says = "(x*u + y*v + z*w)' = u^2 + v^2 + w^2 - mu/r"
+means = "the rate of the virial"

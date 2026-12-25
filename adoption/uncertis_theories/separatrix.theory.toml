@@ -1,0 +1,52 @@
+schema = "ykn-theory/1"
+title = "A body that turns over"
+about = "separatrix_solution of RigidBodyEuler.lean."
+
+[quantities]
+I1 = { means = "moment of inertia about axis 1", unit = "kg*m^2", sign = "positive" }
+I2 = { means = "moment of inertia about axis 2", unit = "kg*m^2", sign = "positive" }
+I3 = { means = "moment of inertia about axis 3", unit = "kg*m^2", sign = "positive" }
+O = { means = "spin about axis 2 at the start and at the end", unit = "rad/s" }
+k = { means = "how fast the body turns over", unit = "1/s" }
+a = { means = "largest rate about axis 1", unit = "rad/s" }
+b = { means = "largest rate about axis 3", unit = "rad/s" }
+s = { means = "exp(k*t)", varies = true, sign = "positive" }
+w1 = { means = "turning rate about axis 1", unit = "rad/s", varies = true }
+w2 = { means = "turning rate about axis 2", unit = "rad/s", varies = true }
+w3 = { means = "turning rate about axis 3", unit = "rad/s", varies = true }
+
+[assumptions.grows]
+says = "s' = k*s"
+basis = "condition"
+means = "s grows exponentially"
+[assumptions.rate_1]
+says = "w1 = 2*a*s/(s^2 + 1)"
+basis = "definition"
+[assumptions.rate_2]
+says = "w2 = O*(s^2 - 1)/(s^2 + 1)"
+basis = "definition"
+[assumptions.rate_3]
+says = "w3 = 2*b*s/(s^2 + 1)"
+basis = "definition"
+[assumptions.c1]
+says = "I2*O*k = (I3 - I1)*a*b"
+basis = "condition"
+means = "the first relation between the constants"
+[assumptions.c2]
+says = "I1*a*k = -((I2 - I3)*O*b)"
+basis = "condition"
+means = "the second one"
+[assumptions.c3]
+says = "I3*b*k = -((I1 - I2)*O*a)"
+basis = "condition"
+means = "the third one"
+
+[results.separatrix_1]
+says = "I1*w1' = (I2 - I3)*w2*w3"
+means = "the equation of Euler for axis 1 holds"
+[results.separatrix_2]
+says = "I2*w2' = (I3 - I1)*w3*w1"
+means = "for axis 2"
+[results.separatrix_3]
+says = "I3*w3' = (I1 - I2)*w1*w2"
+means = "for axis 3"

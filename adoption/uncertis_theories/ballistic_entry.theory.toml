@@ -1,0 +1,56 @@
+schema = "ykn-theory/1"
+title = "A capsule that falls into the air"
+about = "EntryBallistic.lean after Allen and Eggers: where the deceleration is largest, and what gravity changes in it."
+
+[quantities]
+V = { means = "speed", unit = "m/s", varies = true, sign = "positive" }
+h = { means = "height", unit = "m", varies = true }
+rho = { means = "density of the air", unit = "kg/m^3", varies = true, sign = "positive" }
+A = { means = "deceleration by the air", unit = "m/s^2", varies = true }
+H = { means = "height over which the density falls to 1/e", unit = "m", sign = "positive" }
+beta = { means = "ballistic coefficient", unit = "kg/m^2", sign = "positive" }
+s = { means = "sine of the angle of the path", sign = "positive" }
+g = { means = "gravity that speeds the capsule up", unit = "m/s^2" }
+g0 = { means = "gravity", unit = "m/s^2", sign = "positive" }
+VE = { means = "speed at entry", unit = "m/s", sign = "positive" }
+
+[assumptions.drag]
+says = "V' = -rho*V^2/(2*beta) + g*s"
+basis = "law"
+means = "the air slows the capsule and gravity speeds it up"
+[assumptions.no_gravity]
+says = "g = 0"
+basis = "idealization"
+means = "gravity is left out beside the drag"
+[assumptions.gravity]
+says = "g = g0"
+basis = "law"
+instead_of = "no_gravity"
+means = "gravity counts as well"
+[assumptions.straight]
+says = "h' = -V*s"
+basis = "idealization"
+means = "the path is a straight line"
+[assumptions.atmosphere]
+says = "rho' = -rho*h'/H"
+basis = "idealization"
+means = "the density falls exponentially with the height"
+[assumptions.deceleration]
+says = "A = rho*V^2/(2*beta)"
+basis = "definition"
+[assumptions.peak]
+says = "A' = 0"
+basis = "condition"
+momentary = true
+means = "the deceleration is at its largest"
+
+[results.has_deriv_at_velocity]
+says = "(log(V/VE) + rho*H/(2*beta*s))' = 0"
+means = "the speed depends on the density alone"
+using = ["drag", "no_gravity", "straight", "atmosphere"]
+[results.peak_density]
+says = "rho*H = beta*s"
+means = "the density at the largest deceleration"
+[results.decel_peak]
+says = "A = V^2*s/(2*H)"
+means = "the largest deceleration does not depend on the ballistic coefficient"

@@ -1,0 +1,85 @@
+schema = "ykn-theory/1"
+title = "Frequencies near an equilibrium that turns with a body"
+about = "EquilibriumFrequencySum.lean (ADR-0600): three squared frequencies add up to 2*w^2 + 4*pi*G*rho."
+
+[quantities]
+f1 = { means = "first frequency, squared", unit = "1/s^2" }
+f2 = { means = "second frequency, squared", unit = "1/s^2" }
+f3 = { means = "third frequency, squared", unit = "1/s^2" }
+w1 = { means = "spin rate about axis 1", unit = "1/s" }
+w2 = { means = "spin rate about axis 2", unit = "1/s" }
+w3 = { means = "spin rate about axis 3", unit = "1/s" }
+spin = { means = "spin rate, squared", unit = "1/s^2", sign = "nonnegative" }
+g11 = { means = "change of the pull along axis 1", unit = "1/s^2" }
+g22 = { means = "change of the pull along axis 2", unit = "1/s^2" }
+g33 = { means = "change of the pull along axis 3", unit = "1/s^2" }
+h11 = { means = "the same with the centrifugal force, axis 1", unit = "1/s^2" }
+h22 = { means = "the same with the centrifugal force, axis 2", unit = "1/s^2" }
+h33 = { means = "the same with the centrifugal force, axis 3", unit = "1/s^2" }
+c1 = { means = "a coefficient of the cubic", unit = "1/s^4" }
+c0 = { means = "the last coefficient of the cubic", unit = "1/s^6" }
+k = { means = "4*pi*G", unit = "m^3/(kg*s^2)", sign = "positive" }
+rho = { means = "density at the point", unit = "kg/m^3", sign = "nonnegative" }
+
+[assumptions.spin_rate]
+says = "spin = w1^2 + w2^2 + w3^2"
+basis = "definition"
+[assumptions.effective_1]
+says = "h11 = g11 + spin - w1^2"
+basis = "definition"
+[assumptions.effective_2]
+says = "h22 = g22 + spin - w2^2"
+basis = "definition"
+[assumptions.effective_3]
+says = "h33 = g33 + spin - w3^2"
+basis = "definition"
+[assumptions.sum_of_roots]
+says = "f1 + f2 + f3 = 4*spin - (h11 + h22 + h33)"
+basis = "mathematics"
+means = "the squared frequencies are the roots of the cubic of the motion"
+[assumptions.poisson]
+says = "g11 + g22 + g33 = -k*rho"
+basis = "law"
+means = "matter at the point is the source of gravity"
+[assumptions.vacuum]
+says = "rho = 0"
+basis = "condition"
+means = "the point lies outside the body"
+[assumptions.stable_1]
+says = "f1 > 0"
+basis = "condition"
+means = "the first motion is an oscillation"
+[assumptions.stable_2]
+says = "f2 > 0"
+basis = "condition"
+means = "the second one is"
+[assumptions.stable_3]
+says = "f3 > 0"
+basis = "condition"
+means = "the third one is"
+
+[results.trace_effective]
+says = "h11 + h22 + h33 = g11 + g22 + g33 + 2*spin"
+means = "what the centrifugal force adds"
+[results.freq_sq_sum]
+says = "f1 + f2 + f3 = 2*spin + k*rho"
+means = "the sum rule"
+using = ["poisson"]
+[results.freq_sq_sum_vacuum]
+says = "f1 + f2 + f3 = 2*spin"
+means = "outside the body"
+using = ["poisson", "vacuum"]
+[results.freq_sq_lt]
+says = "f1 < 2*spin"
+means = "no frequency of a stable point is larger than that"
+using = ["freq_sq_sum_vacuum", "stable_2", "stable_3"]
+because = "-(f2 + f3)"
+[results.det_bound]
+says = "f1*f2*f3 <= ((f1 + f2 + f3)/3)^3"
+means = "the product of the three is bounded"
+using = ["stable_1", "stable_2", "stable_3"]
+because = "-(7*(f1*(f2 - f3)^2 + f2*(f1 - f3)^2 + f3*(f1 - f2)^2) + f1*(f1 - f2)^2 + f1*(f1 - f3)^2 + f2*(f2 - f1)^2 + f2*(f2 - f3)^2 + f3*(f3 - f1)^2 + f3*(f3 - f2)^2)/54"
+[results.middle_bound]
+says = "f1*f2 + f1*f3 + f2*f3 <= (f1 + f2 + f3)^2/3"
+means = "and so is the middle coefficient"
+because = "-((f1 - f2)^2 + (f1 - f3)^2 + (f2 - f3)^2)/6"

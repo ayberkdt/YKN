@@ -1,0 +1,62 @@
+schema = "ykn-theory/1"
+title = "A rocket"
+about = "RocketEquation.lean: the equation of Tsiolkovsky, the loss by gravity and the vertical burn."
+
+[quantities]
+m = { means = "mass", unit = "kg", varies = true, sign = "positive" }
+m0 = { means = "mass at the start", unit = "kg", sign = "positive" }
+v = { means = "speed", unit = "m/s", varies = true }
+h = { means = "height", unit = "m", varies = true }
+t = { means = "time", unit = "s", time = true }
+ve = { means = "exhaust speed", unit = "m/s", sign = "positive" }
+g = { means = "gravity along the path", unit = "m/s^2" }
+q = { means = "mass flow", unit = "kg/s", sign = "positive" }
+va = { means = "speed before an impulse", unit = "m/s" }
+vb = { means = "a larger speed before an impulse", unit = "m/s" }
+dv = { means = "impulse", unit = "m/s" }
+
+[assumptions.thrust]
+says = "m*v' = -ve*m' - m*g"
+basis = "law"
+means = "the exhaust pushes the rocket and gravity pulls it"
+[assumptions.no_gravity]
+says = "g = 0"
+basis = "idealization"
+means = "gravity is left out"
+[assumptions.steady]
+says = "m = m0 - q*t"
+basis = "condition"
+means = "the engine burns steadily"
+[assumptions.height]
+says = "h = ve*(m0/q)*((1 - q*t/m0)*log(1 - q*t/m0) + q*t/m0) - g*t^2/2"
+basis = "definition"
+[assumptions.faster]
+says = "va < vb"
+basis = "condition"
+means = "the second rocket is faster"
+[assumptions.forward]
+says = "dv > 0"
+basis = "condition"
+means = "the impulse is forward"
+
+[results.tsiolkovsky]
+says = "(v + ve*log(m/m0))' = 0"
+means = "the speed gained depends on the mass alone"
+using = ["thrust", "no_gravity"]
+[results.gravity_loss]
+says = "(v + ve*log(m/m0) + g*t)' = 0"
+means = "gravity takes g*t of it"
+using = ["thrust"]
+[results.has_deriv_at_burn_altitude]
+says = "h' = -ve*log(1 - q*t/m0) - g*t"
+means = "the height grows with the speed of a vertical burn"
+using = ["steady"]
+[results.energy_gain]
+says = "(va + dv)^2/2 - va^2/2 = va*dv + dv^2/2"
+means = "the energy that an impulse adds"
+using = []
+[results.oberth]
+says = "(va + dv)^2/2 - va^2/2 < (vb + dv)^2/2 - vb^2/2"
+means = "the same impulse adds more energy to the faster rocket"
+using = ["faster", "forward"]
+because = "-dv*(vb - va)"

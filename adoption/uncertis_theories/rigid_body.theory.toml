@@ -1,0 +1,71 @@
+schema = "ykn-theory/1"
+title = "A rigid body that turns freely"
+about = "RigidBodyEuler.lean: what stays constant, and why a wobble about the largest or the smallest axis stays small."
+
+[quantities]
+I1 = { means = "moment of inertia about axis 1", unit = "kg*m^2", sign = "positive" }
+I2 = { means = "moment of inertia about axis 2", unit = "kg*m^2", sign = "positive" }
+I3 = { means = "moment of inertia about axis 3", unit = "kg*m^2", sign = "positive" }
+w1 = { means = "turning rate about axis 1", unit = "rad/s", varies = true }
+w2 = { means = "turning rate about axis 2", unit = "rad/s", varies = true }
+w3 = { means = "turning rate about axis 3", unit = "rad/s", varies = true }
+M1 = { means = "torque about axis 1", unit = "N*m", varies = true }
+B = { means = "what the wobble has at the start", unit = "kg^2*m^4/s^2" }
+
+[assumptions.axis_1]
+says = "I1*w1' = (I2 - I3)*w2*w3"
+basis = "law"
+means = "no torque acts about axis 1"
+
+[assumptions.driven]
+says = "I1*w1' = (I2 - I3)*w2*w3 + M1"
+basis = "condition"
+instead_of = "axis_1"
+means = "a torque about axis 1 spins the body up or down"
+
+[assumptions.axis_2]
+says = "I2*w2' = (I3 - I1)*w3*w1"
+basis = "law"
+means = "no torque acts about axis 2"
+
+[assumptions.axis_3]
+says = "I3*w3' = (I1 - I2)*w1*w2"
+basis = "law"
+means = "no torque acts about axis 3"
+
+[assumptions.extreme]
+says = "(I1 - I2)*(I1 - I3) > 0"
+basis = "condition"
+means = "axis 1 has the largest or the smallest moment of inertia"
+
+[assumptions.wobble]
+says = "I2*(I1 - I2)*w2^2 + I3*(I1 - I3)*w3^2 = B"
+basis = "condition"
+means = "the wobble began with B"
+
+[results.energy_conserved]
+says = "(I1*w1^2 + I2*w2^2 + I3*w3^2)' = 0"
+means = "the kinetic energy stays constant"
+using = ["axis_1", "axis_2", "axis_3"]
+
+[results.momentum_conserved]
+says = "(I1^2*w1^2 + I2^2*w2^2 + I3^2*w3^2)' = 0"
+means = "the size of the angular momentum stays constant"
+using = ["axis_1", "axis_2", "axis_3"]
+
+[results.transverse_conserved]
+says = "(I2*(I1 - I2)*w2^2 + I3*(I1 - I3)*w3^2)' = 0"
+means = "the size of the wobble stays constant"
+using = ["axis_1", "axis_2", "axis_3"]
+
+[results.extreme_axis_bound_2]
+says = "w2^2 <= B/(I2*(I1 - I2))"
+means = "so the turning rate about axis 2 stays small"
+using = ["wobble", "extreme"]
+because = "-I3*((I1 - I2)*(I1 - I3))*w3^2/(I2*(I1 - I2)^2)"
+
+[results.extreme_axis_bound_3]
+says = "w3^2 <= B/(I3*(I1 - I3))"
+means = "and so does the one about axis 3"
+using = ["wobble", "extreme"]
+because = "-I2*((I1 - I2)*(I1 - I3))*w2^2/(I3*(I1 - I3)^2)"

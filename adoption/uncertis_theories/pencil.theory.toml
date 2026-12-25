@@ -1,0 +1,32 @@
+schema = "ykn-theory/1"
+title = "The determinant of the motion near a turning equilibrium"
+about = "det_pencil of EquilibriumFrequencySum.lean, for a gradient that need not be symmetric."
+
+[quantities]
+l = { means = "growth rate of a mode" }
+w1 = { means = "spin rate about axis 1" }
+w2 = { means = "spin rate about axis 2" }
+w3 = { means = "spin rate about axis 3" }
+a = { means = "gradient 11" }
+b = { means = "gradient 22" }
+c = { means = "gradient 33" }
+d = { means = "gradient 12" }
+e = { means = "gradient 13" }
+f = { means = "gradient 23" }
+d2 = { means = "gradient 21" }
+e2 = { means = "gradient 31" }
+f2 = { means = "gradient 32" }
+
+[assumptions.symmetric_12]
+says = "d2 = d"
+basis = "law"
+means = "the force has a potential"
+[assumptions.symmetric_13]
+says = "e2 = e"
+basis = "law"
+[assumptions.symmetric_23]
+says = "f2 = f"
+basis = "law"
+
+[results.det_pencil]
+says = "(l^2 - a)*((l^2 - b)*(l^2 - c) - (-2*l*w1 - f)*(2*l*w1 - f2)) - (-2*l*w3 - d)*((2*l*w3 - d2)*(l^2 - c) - (-2*l*w1 - f)*(-2*l*w2 - e2)) + (2*l*w2 - e)*((2*l*w3 - d2)*(2*l*w1 - f2) - (l^2 - b)*(-2*l*w2 - e2)) = l^6 + (4*(w1^2 + w2^2 + w3^2) - (a + b + c))*l^4 + (a*b + a*c + b*c - d^2 - e^2 - f^2 - 4*(a*w1^2 + b*w2^2 + c*w3^2 + 2*d*w1*w2 + 2*e*w1*w3 + 2*f*w2*w3))*l^2 - (a*(b*c - f^2) - d*(d*c - f*e) + e*(d*f - b*e))"

@@ -1,0 +1,64 @@
+schema = "ykn-theory/1"
+title = "The orbit through a point"
+about = "The planar elements of TwoBodyConservation.lean, as orbital_elements computes them."
+
+[quantities]
+mu = { means = "gravitational parameter", unit = "m^3/s^2", sign = "positive" }
+r = { means = "distance", unit = "m", sign = "positive" }
+v = { means = "speed", unit = "m/s" }
+gamma = { means = "flight path angle", unit = "rad" }
+E = { means = "energy", unit = "m^2/s^2" }
+H = { means = "angular momentum", unit = "m^2/s" }
+p = { means = "semi-latus rectum", unit = "m" }
+e = { means = "eccentricity", sign = "nonnegative" }
+rp = { means = "smallest distance", unit = "m" }
+ra = { means = "largest distance", unit = "m" }
+
+[assumptions.energy]
+says = "E = v^2/2 - mu/r"
+basis = "definition"
+[assumptions.momentum]
+says = "H = r*v*cos(gamma)"
+basis = "definition"
+[assumptions.latus]
+says = "p = H^2/mu"
+basis = "definition"
+[assumptions.eccentricity]
+says = "e^2 = 1 + 2*E*H^2/mu^2"
+basis = "law"
+means = "the square of the eccentricity"
+[assumptions.nearest]
+says = "rp = p/(1 + e)"
+basis = "law"
+means = "the nearest point"
+[assumptions.farthest]
+says = "ra = p/(1 - e)"
+basis = "law"
+means = "the farthest point"
+[assumptions.bound]
+says = "E != 0"
+basis = "condition"
+means = "the orbit is no parabola"
+[assumptions.no_fall]
+says = "H != 0"
+basis = "condition"
+means = "the body does not move straight at the centre"
+
+[results.radicand_eq]
+says = "1 + 2*E*H^2/mu^2 = (1 - r*v^2*cos(gamma)^2/mu)^2 + (r*v^2*cos(gamma)*sin(gamma)/mu)^2"
+means = "the square of the eccentricity is a sum of two squares"
+[results.energy_radial]
+says = "E*r^2 + mu*r - H^2/2 = r^2*v^2*sin(gamma)^2/2"
+means = "the energy at this point"
+[results.periapsis_root]
+says = "E*rp^2 + mu*rp - H^2/2 = 0"
+means = "at the nearest point there is no radial speed"
+[results.apoapsis_root]
+says = "E*ra^2 + mu*ra - H^2/2 = 0"
+means = "nor at the farthest"
+[results.periapsis_add_apoapsis]
+says = "rp + ra = -mu/E"
+means = "both together are twice the semi-major axis"
+[results.sma_eq]
+says = "-mu/(2*E) = 1/(2/r - v^2/mu)"
+means = "the semi-major axis by the equation of the living force"
