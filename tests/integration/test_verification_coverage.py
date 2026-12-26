@@ -17,10 +17,10 @@ from typing import Any
 
 import pytest
 
-from ykn import cli
 from ykn._core.config import load_config
 from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.cli import ExitCode, main
+from ykn.commands import shell
 from ykn.evidence.coverage import _merge, claim_coverage, scenarios
 from ykn.evidence.records import Evidence
 from ykn.evidence.store import EvidenceLog
@@ -229,10 +229,10 @@ def test_text_about_a_whole_project_stays_readable(
     assert main(["verification", command]) == ExitCode.OK
     printed = capsys.readouterr().out
     size = len(printed.splitlines())
-    monkeypatch.setattr(cli, "_LONG_TEXT", size)
+    monkeypatch.setattr(shell, "LONG_TEXT", size)
     assert main(["verification", command]) == ExitCode.OK
     assert capsys.readouterr().out == printed
-    monkeypatch.setattr(cli, "_LONG_TEXT", size - 1)
+    monkeypatch.setattr(shell, "LONG_TEXT", size - 1)
     assert main(["verification", command]) == ExitCode.OK
     first, second = capsys.readouterr().out.splitlines()
     gap = f"1 claim(s), 1 with an evidence gap: {size} lines are too many to read here"

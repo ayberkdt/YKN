@@ -18,13 +18,13 @@ from typing import Any
 
 import pytest
 
-from ykn import cli as cli_module
 from ykn._core.canonical import loads_strict
 from ykn._core.diagnostics import Diagnostic
 from ykn._core.errors import SchemaError
 from ykn._core.links import escapes, is_link
 from ykn._core.text import visible
 from ykn.cli import ExitCode, main
+from ykn.commands import project, shell
 from ykn.memory import load_store
 from ykn.memory.files import FileDefect
 
@@ -293,10 +293,10 @@ def test_every_way_out_of_a_command_shows_them(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def answers(_: Any) -> Any:
-        return cli_module._Reply(ExitCode.OK, {"x": ESCAPES}, [f"line{ESCAPES}"], [f"w{ESCAPES}"])
+        return shell.Reply(ExitCode.OK, {"x": ESCAPES}, [f"line{ESCAPES}"], [f"w{ESCAPES}"])
 
     def fails(_: Any) -> Any:
-        raise cli_module._CommandError(
+        raise shell.CommandError(
             f"message{ESCAPES}",
             kind="bad_config",
             defects=[FileDefect(f"a{ESCAPES}", 1, "SE1001", "m")],
@@ -304,14 +304,14 @@ def test_every_way_out_of_a_command_shows_them(
         )
 
     shown = r"\x1b[1A\x1b[2K\x9b31m\x7f"
-    monkeypatch.setattr(cli_module, "_cmd_doctor", answers)
+    monkeypatch.setattr(project, "_cmd_doctor", answers)
     assert main(["doctor"]) == ExitCode.OK
     assert capsys.readouterr() == (f"line{shown}\n", f"warning: w{shown}\n")
     assert main(["doctor", "--json"]) == ExitCode.OK
     text = capsys.readouterr().out
     assert visible(text) == text
     assert (json.loads(text)["x"], json.loads(text)["warnings"]) == (ESCAPES, [f"w{ESCAPES}"])
-    monkeypatch.setattr(cli_module, "_cmd_doctor", fails)
+    monkeypatch.setattr(project, "_cmd_doctor", fails)
     assert main(["doctor"]) == ExitCode.USAGE_ERROR
     out, err = capsys.readouterr()
     assert out == ""

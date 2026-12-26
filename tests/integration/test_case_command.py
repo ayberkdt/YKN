@@ -23,10 +23,10 @@ from xml.etree import ElementTree
 
 import pytest
 
-from ykn import cli
 from ykn._core.config import load_config
 from ykn.catalog.build import build_catalog, collect_inputs
 from ykn.cli import ExitCode, main
+from ykn.commands import shell
 from ykn.evidence.audit import run_audit
 from ykn.evidence.records import Evidence
 from ykn.evidence.store import EvidenceLog
@@ -780,10 +780,10 @@ def test_a_case_too_long_to_read_is_not_printed(
     command = ["verification", "case"]
     assert main(command) == ExitCode.OK
     printed = capsys.readouterr().out
-    monkeypatch.setattr(cli, "_LONG_TEXT", len(printed.splitlines()))
+    monkeypatch.setattr(shell, "LONG_TEXT", len(printed.splitlines()))
     assert main(command) == ExitCode.OK
     assert capsys.readouterr().out == printed
-    monkeypatch.setattr(cli, "_LONG_TEXT", len(printed.splitlines()) - 1)
+    monkeypatch.setattr(shell, "LONG_TEXT", len(printed.splitlines()) - 1)
     assert main(command) == ExitCode.OK
     first, second = capsys.readouterr().out.splitlines()
     counts = f" element(s), 0 open point(s): {len(printed.splitlines())} lines"

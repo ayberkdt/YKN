@@ -199,6 +199,7 @@ The design documents are in Turkish; identifiers, schemas, code and output are i
 | [decisions/ADR-0015-verification-coverage.md](decisions/ADR-0015-verification-coverage.md) | Scientific verification coverage: scenarios of a claim's target scope by evidence form, `ykn verification` (accepted) |
 | [decisions/ADR-0016-mutation-adequacy.md](decisions/ADR-0016-mutation-adequacy.md) | Test adequacy by mutating a method in a copy of the project, `ykn verification adequacy` (accepted) |
 | [decisions/ADR-0017-trace-package-versions.md](decisions/ADR-0017-trace-package-versions.md) | Versions of imported distributions in run traces, compared by `trace diff` (proposed, not implemented: needs the owner's call on the tracing layer's `importlib` ban) |
+| [decisions/ADR-0048-commands-package.md](decisions/ADR-0048-commands-package.md) | One module for each command, read only when it is asked for (proposed and implemented) |
 | [decisions/ADR-0047-new-results.md](decisions/ADR-0047-new-results.md) | What else follows from the same assumptions, and what is missing (proposed and implemented) |
 | [decisions/ADR-0046-lean-export.md](decisions/ADR-0046-lean-export.md) | Derivations as Lean theorems (proposed and implemented) |
 | [decisions/ADR-0045-theories.md](decisions/ADR-0045-theories.md) | Theories: which assumptions a result needs, and what happens without them (proposed and implemented) |

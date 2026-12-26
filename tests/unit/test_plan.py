@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from ykn import cli
 from ykn._core.diagnostics import Diagnostic
+from ykn.commands.evidence import _claim_lines, some_of_each
 from ykn.evidence import audit
 from ykn.evidence.coverage import MENDS, PLAN_ACTIONS, coverage, gaps, plan
 from ykn.evidence.skeletons import compile_tests
@@ -264,12 +264,12 @@ def test_every_step_has_its_place_in_the_order() -> None:
 def test_one_code_does_not_hide_the_others() -> None:
     many = [Diagnostic("SE4017", "warning", "a.json", None, f"m{i}") for i in range(30)]
     few = [Diagnostic("SE4005", "error", "b.json", None, f"n{i}") for i in range(20)]
-    lines = cli._some_of_each([*many, *few])
+    lines = some_of_each([*many, *few])
     assert len(lines) == 20 + 1 + 20
     assert lines[19] == str(many[19])
     assert lines[20] == "  ... 10 more SE4017 (--json lists all)"
     assert lines[21:] == [str(d) for d in few]
-    assert cli._some_of_each([]) == []
+    assert some_of_each([]) == []
 
 
 def test_functions_that_nothing_is_said_of_are_one_line() -> None:
@@ -282,14 +282,14 @@ def test_functions_that_nothing_is_said_of_are_one_line() -> None:
     other = Diagnostic("SE4005", "warning", "b.json", "lib.g#main", "no record")
     said = "warning SE3003: {} public functions have neither a declaration nor a decorator: "
     first = "lib.f0, lib.f1, lib.f2, lib.f3, lib.f4"
-    assert cli._some_of_each([*unsaid(7), other]) == [
+    assert some_of_each([*unsaid(7), other]) == [
         str(other),
         f"{said.format(7)}{first} and 2 more (--json lists all)",
     ]
-    assert cli._some_of_each(unsaid(5)) == [f"{said.format(5)}{first}"]
-    assert cli._some_of_each(unsaid(1)) == [str(unsaid(1)[0])]
+    assert some_of_each(unsaid(5)) == [f"{said.format(5)}{first}"]
+    assert some_of_each(unsaid(1)) == [str(unsaid(1)[0])]
     # where each of them is a mistake, each is told with its place
-    assert cli._some_of_each(unsaid(3, "error")) == [str(d) for d in unsaid(3, "error")]
+    assert some_of_each(unsaid(3, "error")) == [str(d) for d in unsaid(3, "error")]
 
 
 def test_of_many_claims_those_without_support_are_listed() -> None:
@@ -297,19 +297,19 @@ def test_of_many_claims_those_without_support_are_listed() -> None:
         supports = ["supported"] * supported + ["unsupported"] * unsupported
         return [{"claim_id": f"c{i}", "support": s} for i, s in enumerate(supports)]
 
-    assert cli._claim_lines(rows(99, 1)) == [
+    assert _claim_lines(rows(99, 1)) == [
         *(f"c{i}: supported" for i in range(99)),
         "c99: unsupported",
     ]
-    assert cli._claim_lines(rows(99, 2)) == [
+    assert _claim_lines(rows(99, 2)) == [
         "c99: unsupported",
         "c100: unsupported",
         "  ... 99 more claim(s), 0 not supported (--json lists all)",
     ]
-    lines = cli._claim_lines(rows(5, 130))
+    lines = _claim_lines(rows(5, 130))
     assert len(lines) == 101
     assert lines[-1] == "  ... 35 more claim(s), 30 not supported (--json lists all)"
-    assert cli._claim_lines([]) == []
+    assert _claim_lines([]) == []
 
 
 # --- a claim that does not say for which cases it holds (ADR-0041) ------------------------------

@@ -53,6 +53,7 @@ from typing import Any, Final
 
 __all__ = [
     "CONFIG_FILE",
+    "DEFAULT_CATALOG",
     "MAX_CONFIG_BYTES",
     "POLICIES",
     "ConfigError",
@@ -66,6 +67,8 @@ __all__ = [
 
 #: The configuration file looked up in the working directory.
 CONFIG_FILE: Final = "pyproject.toml"
+#: Where ``catalog build`` writes and the queries look, relative to the project.
+DEFAULT_CATALOG: Final = ".science/catalog.json"
 #: Largest configuration file read, in bytes.
 MAX_CONFIG_BYTES: Final = 1024 * 1024
 #: The two policies of architecture/02_sdk_design.md.

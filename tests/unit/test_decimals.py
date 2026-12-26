@@ -17,7 +17,7 @@ import pytest
 
 from ykn._core.canonical import canonical_bytes
 from ykn._core.scope import too_large
-from ykn.cli import _matches
+from ykn.commands.verification import _matches
 from ykn.evidence.composition import scope_text
 from ykn.evidence.coverage import read_at
 from ykn.evidence.doubts import read_doubts

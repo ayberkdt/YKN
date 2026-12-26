@@ -18,8 +18,8 @@ from typing import Any
 
 import pytest
 
-from ykn import cli
 from ykn.cli import main
+from ykn.commands import claims
 
 pytestmark = pytest.mark.usefixtures("child_finds_ykn")
 
@@ -352,7 +352,7 @@ def test_what_ykn_test_needs(
     assert "pyproject.toml has no [tool.ykn]; 'ykn start' writes" in _ykn(capfd, "test", code=2)
     assert main([*PERIOD, "--for", "a=1"]) == 0
     with monkeypatch.context() as at:
-        at.setattr(cli, "has_pytest", lambda: False)
+        at.setattr(claims, "has_pytest", lambda: False)
         assert "is not installed here: python -m pip install pytest" in _ykn(capfd, "test", code=3)
     (orbits / TEST).unlink()
     assert "no test is marked with a claim" in _ykn(capfd, "test", code=2)

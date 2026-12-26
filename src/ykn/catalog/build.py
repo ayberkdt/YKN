@@ -45,7 +45,13 @@ from pathlib import Path, PurePath, PurePosixPath
 from typing import Any, Final
 
 from ykn._core.canonical import canonical_bytes, digest, loads_strict, normalize
-from ykn._core.config import ConfigError, ProjectConfig, check_relative, project_path
+from ykn._core.config import (
+    DEFAULT_CATALOG,
+    ConfigError,
+    ProjectConfig,
+    check_relative,
+    project_path,
+)
 from ykn._core.diagnostics import Diagnostic, sort_diagnostics
 from ykn._core.errors import SchemaError, StaleCatalog
 from ykn._core.files import write_whole
@@ -100,8 +106,6 @@ __all__ = [
 CATALOG_SCHEMA_VERSION: Final = "1.0"
 #: Version of the scanning and merging rules; a change here changes every digest.
 GENERATOR: Final = "ykn-catalog/1"
-#: Where ``catalog build`` writes and the queries look, relative to the project.
-DEFAULT_CATALOG: Final = ".science/catalog.json"
 #: Most Python files scanned in one build.
 MAX_SOURCE_FILES: Final = 100_000
 #: Largest catalog file read.

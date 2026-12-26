@@ -25,7 +25,8 @@ scientific-software-blueprint/
 │   ├── theory/                # varsayım, türetim, karşı örnek (ADR-0045)
 │   ├── reporting/             # dışa aktarma ve denetim raporu
 │   ├── resources/             # şemalar, işlem sözlüğü
-│   └── cli.py                 # ince komut satırı
+│   ├── commands/              # konu başına bir modül: ayrıştır, servisi çağır, yanıtı kur (ADR-0048)
+│   └── cli.py                 # istenen komutun modülünü seçer
 ├── tests/
 │   ├── unit/  integration/  properties/  reference/  regression/
 │   ├── architecture/          # içe aktarma kuralları ve API sınırı
@@ -61,10 +62,12 @@ Bu ağaç hedeftir. Bir dizin, içine konacak ilk dosya yazılana kadar oluştur
 
 ```mermaid
 flowchart TD
-    CLI[cli / reporting] --> AD[adapters]
-    CLI --> AS[assurance]
-    CLI --> CA[catalog]
-    CLI --> TH[theory]
+    CLI[cli] --> CM[commands]
+    CM --> RE[reporting]
+    RE --> AD[adapters]
+    RE --> AS[assurance]
+    RE --> CA[catalog]
+    RE --> TH[theory]
     AD --> TR[tracing]
     AS --> EV[evidence]
     AS --> TR
@@ -90,7 +93,9 @@ Bir katman yalnızca altındakileri içe aktarır.
 | `assurance` | Sınır, etki, plan | Zorunlu çalışma zamanı bağımlılığı olma |
 | `experimental` | Kararlılık sözü olmayan deneysel kod; P6.2 sınır üreticisi ve bağımsız sertifika denetleyicisi; P7 değişiklik olayları, bağımlılık çizgesi, korumacı etki çözümlemesi, yeniden doğrulama planı, eklenmiş hata değerlendirmesi ve `python -m ykn.experimental revalidate` | `_core`, `evidence`, `tracing` ve `memory` katmanlarını içe aktarabilir (`bounds` ve `certificate` yalnızca `_core`u); hiçbir katman, `cli` de, onu içe aktarmaz; standart kütüphane dışına bağımlılık |
 | `adapters` | Üçüncü taraf biçim ve kütüphaneler | Bağımlılığı çekirdeğe sızdırma |
-| `reporting`, `cli` | Serileştirme; ayrıştır, servisi çağır, çıkış kodu | Hesap ya da kanıt değişikliği |
+| `reporting` | Rapor, sayfa, resim, dışa aktarma | Hesap ya da kanıt değişikliği |
+| `commands` | Bir komutun ayrıştırıcısı ve yanıtı; `shell` yanıtı yazar ve çıkış kodunu verir ([ADR-0048](../decisions/ADR-0048-commands-package.md)) | Hesap; `_core` ve servislerin yapacağı iş |
+| `cli` | İstenen komutun modülünü seçmek | Başka her şey |
 
 `_core`, `citations`, `contracts`, `catalog`, `evidence` ve `theory` yalnızca standart kütüphaneyi kullanır; bu, tabandaki kurulumun bağımlılıksız kalmasını sağlar. `jsonschema` gibi doğrulayıcılar geliştirme bağımlılığıdır: çalışma zamanı doğrulaması elle yazılmış denetimlerle yapılır ve şemayla tutarlılığı testle korunur. Sayısal bağımlılık yalnızca `assurance` ve bağdaştırıcılarda, isteğe bağlı ekstra olarak bulunur.
 

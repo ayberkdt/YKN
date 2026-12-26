@@ -17,7 +17,7 @@ YKN is an installable Python package in pre-alpha. The offline CLI checks notes,
 | Research notes: `ykn why`, `impact`, `memory` | What does an idea rest on? | Yes, with an optional Rust store | Only notes written for tests. Whether they help was not measured |
 | Bound certificates, revalidation plans | Is a bound proved? What has to be checked again? | As an experiment, on synthetic data | No |
 
-The trials were made by the agent that wrote the code. Uncertis uses an older YKN for its method catalog; no other user is known, and there is no release on PyPI yet. Five decisions, ADR-0017, 0027, 0045, 0046 and 0047, [wait for the owner's acceptance](decisions/README.md).
+The trials were made by the agent that wrote the code. Uncertis uses an older YKN for its method catalog; no other user is known, and there is no release on PyPI yet. Decisions that are marked as proposed in [the list](decisions/README.md) wait for the owner's acceptance.
 
 ## Components
 

@@ -5,8 +5,8 @@ Each import of a ``ykn`` module, including relative imports, imports nested in
 functions and ``TYPE_CHECKING`` blocks, is mapped to its layer and checked
 against :data:`ALLOWED`. Layers named in :data:`STDLIB_ONLY` may import nothing
 outside the standard library. Dynamic imports (``importlib.import_module``,
-``__import__``) are allowed only with a literal module name, which is checked
-like a static import.
+``__import__``) are allowed only with a literal module name, or with a literal
+layer and a module of it that is chosen; both are checked like a static import.
 
 A subpackage that is not in the table fails the test, so every phase that adds
 one must place it here first.
@@ -45,7 +45,17 @@ DIRECT: dict[str, set[str]] = {
     # A theory is a file of its own: the layer reads it and knows no other record.
     "theory": {"_core"},
     "reporting": {"adapters", "assurance", "catalog", "memory", "theory"},
-    "cli": {"reporting", "adapters", "assurance", "catalog", "memory", "theory", "__init__"},
+    # The commands call services and say what they found; ``cli`` only picks the command.
+    "commands": {
+        "reporting",
+        "adapters",
+        "assurance",
+        "catalog",
+        "memory",
+        "theory",
+        "__init__",
+    },
+    "cli": {"commands"},
     "__init__": {"_core", "citations"},
     # P6 and P7 live in an experimental namespace with no stability promise
     # (ROADMAP.md); no other layer imports it. P6.2 (``bounds``, ``certificate``)
@@ -142,8 +152,11 @@ def imported_modules(source: str, module: str, is_package: bool) -> Iterator[tup
             )
             if name in {"import_module", "__import__"}:
                 arg = node.args[0] if node.args else None
+                # ``f"ykn.commands.{name}"``: the layer is written, only the module is chosen.
+                if isinstance(arg, ast.JoinedStr) and isinstance(arg.values[0], ast.Constant):
+                    arg = arg.values[0] if arg.values[0].value.count(".") == 2 else None
                 if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-                    yield node.lineno, arg.value
+                    yield node.lineno, arg.value.rstrip(".")
                 else:
                     yield node.lineno, "<dynamic>"
 
@@ -216,6 +229,9 @@ def _tree(tmp_path: Path, files: dict[str, str]) -> Path:
         ({"ykn/catalog/x.py": "def f():\n    import ykn.tracing\n"}, "must not import"),
         ({"ykn/_core/x.py": "import numpy\n"}, "stdlib-only but imports numpy"),
         ({"ykn/_core/x.py": "import importlib\nimportlib.import_module(n)\n"}, "dynamic"),
+        ({"ykn/_core/x.py": "__import__(f'ykn.{n}')\n"}, "dynamic"),
+        ({"ykn/_core/x.py": "__import__(f'{n}.cli')\n"}, "dynamic"),
+        ({"ykn/_core/x.py": "__import__(f'ykn.commands.{n}')\n"}, "not import ykn.commands"),
         ({"ykn/_core/x.py": "__import__('ykn.cli')\n"}, "_core must not import ykn.cli"),
         ({"ykn/newlayer/x.py": ""}, "not in the layer table"),
         ({"ykn/evidence/x.py": "from ykn.experimental import bounds\n"}, "must not import"),
@@ -238,6 +254,7 @@ def test_checker_accepts_allowed_imports(tmp_path: Path) -> None:
         "ykn/citations/y.py": "from .._core.a import z\n",
         "ykn/memory/m.py": "from ykn.catalog import x\n",
         "ykn/cli.py": "import argparse\nfrom ykn import __version__\nfrom ykn.memory import m\n",
+        "ykn/commands/c.py": "from ykn.memory import m\n__import__(f'ykn.commands.{m}')\n",
         "ykn/__main__.py": "from ykn.cli import main\n",
     }
     assert violations(_tree(tmp_path, files)) == []

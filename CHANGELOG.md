@@ -2,6 +2,10 @@
 
 ## Yayımlanmamış
 
+### Varsayımdan koda: zincirin ortası (26 Aralık 2026)
+
+- **Komut satırı konu başına bir modüle bölündü: `ykn.commands`** ([ADR-0048](decisions/ADR-0048-commands-package.md), önerildi, V-169). 4.722 satırlık `cli.py` 261 satıra indi; yalnızca istenen komutun kodu yükleniyor. Komutlar, seçenekler, yardım metinleri, çıkış kodları ve JSON alanları aynı.
+
 ### ADR kabulü (25 Aralık 2026)
 
 - Depo sahibi 26 kararı kabul etti: ADR-0018–0026 ve ADR-0028–0044. Kodları zaten main'deydi; kod değişmedi. Kabul, matematiksel doğruluk kanıtı ya da bağımsız inceleme değildir.

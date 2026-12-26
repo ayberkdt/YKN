@@ -1023,6 +1023,12 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * **Matematik varsayımı, uzun sayı, dosyanın üzerine yazma.** Her biri için düzeltmeden önce kalan bir test var; komutla ilgili olanlar `tests/integration/test_theory_command.py` içinde.
 * Denenmedi: bağımsız inceleme; kusurları bulan ve düzelten aynı ajan. Linux ve öteki Python sürümleri.
 
+#### V-169 · Komut satırı modüllere bölündü (ADR-0048) · `verified in scope`
+
+* **Çıktılar aynı.** Eski (`ced7d11`) ve yeni sürüm yan yana koşuldu: 65 yardım metni (bütün komutlar ve gruplar) ile 18 yanıt; `check --offline`, `doctor`, `graph`, `verification gaps`, `evidence audit`, `theory check` ve hatalı çağrılar, çoğu `--json` ile. Çıkış kodu, standart çıktı ve hata çıktısı zaman damgaları dışında aynı.
+* **Başlama süresi.** Bu makinede (Linux, Python 3.13, beş koşunun en iyisi) `ykn --version` 0,23 → 0,07 s, `graph --help` 0,22 → 0,16 s, `evidence audit --help` 0,23 → 0,15 s, `method --help` 0,23 → 0,11 s, `theory check` 0,34 → 0,31 s. `ykn --help` bütün modülleri okuduğu için aynı kaldı (0,23 s).
+* **Testler.** Komutun içine uzanan sekiz test dosyası yeni modüllere bakıyor; hiçbir testin beklediği sonuç değişmedi.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

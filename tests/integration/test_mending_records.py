@@ -12,8 +12,8 @@ from typing import Any
 
 import pytest
 
-from ykn import cli
 from ykn.cli import ExitCode, main
+from ykn.commands import verification
 from ykn.evidence.attestation import ENV_KEY, ENV_KEY_ID
 
 pytest_plugins = ["pytester"]
@@ -196,7 +196,7 @@ def test_many_steps_are_counted_before_they_are_listed(
     make: Any, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     make("independent_numerical_test", HAND)
-    monkeypatch.setattr(cli, "_DIFF_LINES", 0)
+    monkeypatch.setattr(verification, "DIFF_LINES", 0)
     said = _text(capsys, "verification", "plan", "--policy", "release").splitlines()
     assert said[1].startswith("  1 x mend record (independence): say in the marker what its")
     assert said[2] == "  ... 1 more (--json lists all)"
