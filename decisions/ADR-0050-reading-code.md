@@ -37,9 +37,16 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On üçünc
 
 9. **Kuramlar `asin`, `acos`, `atan` işlevlerini ve `pi` sayısını tanır.** `pi`, bildirilmeden kullanılabilen tek büyüklüktür ve 3,14159… sayısının kendisidir: `S = pi*r^2` ise `S < 4*r^2` türetilir. İlk yazımda herhangi bir artı sayı sayılıyordu; bu, doğru sonuçların reddedilmesine yol açtı (V-174).
 
+10. **Diziler NumPy'deki gibidir** (`ykn.reading.arrays`, 2026-12-27). Bir dizinin parçası kopya değildir: `v = state[3:]` yazıldıktan sonra `v[0] = 0` `state[3]`'ü de değiştirir. Bu yüzden dizinin her sayısının bir gözü vardır ve parçası aynı gözleri gösterir. Değişen uzunluklar NumPy'nin kuralıyla birbirine uydurulur, `axis` ve `ord` okunur. Üç şey okunmaz ve nedeni yazılır:
+    - tam sayılardan yapılmış bir diziye kesirli sayı koymak, çünkü NumPy kesri atar (`x = np.array([0, 0]); x[0] = 1.5` sonunda 1 vardır);
+    - `reshape` ya da `ravel` sonrasında dizinin değiştirilmesi, çünkü NumPy bazen kopya çıkarır, bazen çıkarmaz;
+    - sayı mı dizi mi olduğu bilinmeyen bir girdinin toplamı, boyu ya da `@` çarpımı.
+
+    Adıyla verilen her seçenek ya okunur ya da işlevi okunmaz yapar. Sessizce geçilen seçenek yoktur.
+
 ## Ne kadar güvenilir
 
-Okuyucunun kendisi ispatlanmadı. Yerine şu yapıldı (V-171): işlevler gerçekten çalıştırılıp okunan adımların verdiği kayan noktalı sayıyla karşılaştırıldı; karşılaştırma son bite kadardır. Test takımındaki 28 örnek işlevin bütün yollarında, `fluids` 1.3.1'in karşılaştırılabilen 488 işlevinin 481'inde ve Uncertis'in 61 işlevinin hepsinde sonuçlar aynı. `fluids`'teki yedi farkın hepsi tanım kümesinin dışında: `try` içinde hata oluşması, kullanılmayan bir ara değerin taşması ve negatif sayının kesirli kuvveti.
+Okuyucunun kendisi ispatlanmadı. Yerine şu yapıldı (V-171, diziler için V-176): işlevler gerçekten çalıştırılıp okunan adımların verdiği kayan noktalı sayıyla karşılaştırıldı; karşılaştırma son bite kadardır. Test takımındaki 28 örnek işlevin bütün yollarında, `fluids` 1.3.1'in karşılaştırılabilen 488 işlevinin 481'inde ve Uncertis'in 61 işlevinin hepsinde sonuçlar aynı. `fluids`'teki yedi farkın hepsi tanım kümesinin dışında: `try` içinde hata oluşması, kullanılmayan bir ara değerin taşması ve negatif sayının kesirli kuvveti.
 
 ## Reddedilen seçenekler
 
@@ -50,6 +57,7 @@ Okuyucunun kendisi ispatlanmadı. Yerine şu yapıldı (V-171): işlevler gerçe
 ## Kapsam dışı ve açık kalanlar (`pending`)
 
 - Uzunluğu bilinmeyen diziler. `--shape r=3` belli bir uzunluk için okur; toplam işareti (Σ) yoktur.
+- `float32` ve karmaşık diziler; `einsum`, `linalg.solve`, `linalg.inv`, `cumsum`.
 - `floor`, `round`, `%` ve sayısal çözücüler (`scipy.optimize`, `scipy.integrate`).
 - Karmaşık sayılar.
 - `max` ve `min` formülde kalır, ama cebir onları tanımaz.

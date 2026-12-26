@@ -17,10 +17,23 @@ import ast
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from fractions import Fraction
-from typing import Final, NoReturn
+from functools import partial
+from types import EllipsisType
+from typing import Any, Final, NoReturn
 
 from ykn.catalog.calls import CallIndex, Definition, Meaning
+from ykn.reading.arrays import (
+    array_of,
+    elementwise,
+    flat,
+    is_whole,
+    put,
+    shape_of,
+    transposed,
+    write,
+)
 from ykn.reading.values import (
+    Cell,
     Closure,
     Infinite,
     Known,
@@ -116,6 +129,25 @@ class _Frame:
     top: bool = False
     #: The class in whose body an expression stands, as the default of an argument of a method.
     body_of: str | None = None
+
+
+#: What gives whole numbers for whole numbers.
+_STAY_WHOLE: Final[Mapping[str, Callable[[list[int]], int]]] = {
+    "absolute": lambda numbers: abs(numbers[0]),
+    "negate": lambda numbers: -numbers[0],
+    "maximum": max,
+    "minimum": min,
+}
+#: What stands between the brackets behind an array.
+_Key = slice | int | list[int] | EllipsisType | None
+
+
+class _Mask(list[int]):
+    """The places at which a list of truth values says so, and how long that list is."""
+
+    def __init__(self, truths: Sequence[bool]) -> None:
+        super().__init__(i for i, holds in enumerate(truths) if holds)
+        self.length = len(truths)
 
 
 _FUNCTION = ast.FunctionDef | ast.AsyncFunctionDef
@@ -509,14 +541,12 @@ class Interpreter:
             if op == "multiply" and count is not None and len(lists) == 1:
                 return Seq(lists[0].items * max(count, 0), lists[0].kind)
             raise Unreadable("lists are combined in a way that is not read", self._line)
-        if isinstance(a, Seq) and isinstance(b, Seq):
-            left, right = _broadcast(a, b, self._line)
-            pairs = zip(left, right, strict=True)
-            return Seq([self.arithmetic(op, x, y) for x, y in pairs], "array")
-        if isinstance(a, Seq):
-            return Seq([self.arithmetic(op, x, b) for x in a.items], "array")
-        assert isinstance(b, Seq)
-        return Seq([self.arithmetic(op, a, y) for y in b.items], "array")
+        whole = op != "divide" and is_whole(a) and is_whole(b)
+
+        def run(x: Value, y: Value) -> Value:
+            return self.arithmetic(op, x, y)
+
+        return elementwise(run, (a, b), self._line, whole=whole)
 
     def each(self, op: str, *values: Value) -> Value:
         """A function of numbers, applied element by element to arrays."""
@@ -524,11 +554,12 @@ class Interpreter:
             if isinstance(value, Opaque):
                 return value
         if any(isinstance(v, Seq) for v in values):
-            length = max(len(v.items) for v in values if isinstance(v, Seq))
-            rows = []
-            for i in range(length):
-                rows.append([v.items[i] if isinstance(v, Seq) else v for v in values])
-            return Seq([self.each(op, *row) for row in rows], "array")
+            whole = op in _STAY_WHOLE and all(map(is_whole, values))
+            return elementwise(lambda *own: self.each(op, *own), values, self._line, whole=whole)
+        known = [self.whole(v) for v in values]
+        numbers = [n for n in known if n is not None]
+        if op in _STAY_WHOLE and len(numbers) == len(known):
+            return Known(_STAY_WHOLE[op](numbers))
         return self.step(op, *(self.real(v) for v in values))
 
     def raise_to(self, base: Value, exponent: Value) -> Value:
@@ -536,8 +567,13 @@ class Interpreter:
             return base
         if isinstance(exponent, Opaque):
             return exponent
-        if isinstance(base, Seq):
-            return Seq([self.raise_to(item, exponent) for item in base.items], "array")
+        if isinstance(base, Seq) or isinstance(exponent, Seq):
+            whole = is_whole(base) and is_whole(exponent)
+            if whole and any((self.whole(n) or 0) < 0 for n in flat(exponent)):
+                raise Unreadable(
+                    "an array of whole numbers is raised to a negative one", self._line
+                )
+            return elementwise(self.raise_to, (base, exponent), self._line, whole=whole)
         x, n = self.whole(base), self.whole(exponent)
         if x is not None and n is not None and 0 <= n <= 4096 and abs(x).bit_length() * n < 20_000:
             return Known(x**n)
@@ -765,6 +801,8 @@ class Interpreter:
         plain = all(word == "·" for word in words)
         title = name if plain else f"{name}({', '.join(words)})"
         self.assume(f"{name} returns the same for the same arguments")
+        if any(isinstance(value, Seq) for value in (*args, *keywords.values())):
+            self.assume(f"{name} does not change what it is given")
         shape = self._shape_of.get(name, ("",))
         out: list[Value] = []
         for label in shape:
@@ -1138,9 +1176,9 @@ class Interpreter:
 
     def _of_sequence(self, value: Seq, name: str) -> Value:
         if name == "T" and value.kind == "array":
-            return _transposed(value)
+            return transposed(value, self._line)
         if name in ("size", "ndim", "shape") and value.kind == "array":
-            shape = _shape(value)
+            shape = shape_of(value, self._line)
             if name == "shape":
                 return Seq([Known(n) for n in shape], "tuple")
             total = 1
@@ -1231,28 +1269,39 @@ class Interpreter:
         for side in (a, b):
             if isinstance(side, Opaque):
                 return side
-        if type(node.op) in _BINARY:
-            return self.arithmetic(_BINARY[type(node.op)], a, b)
-        if isinstance(node.op, ast.Pow):
+        return self._operated(node.op, a, b)
+
+    def _operated(self, op: ast.operator, a: Value, b: Value) -> Value:
+        """What an operator gives."""
+        if type(op) in _BINARY:
+            return self.arithmetic(_BINARY[type(op)], a, b)
+        own = [side for side in (a, b) if isinstance(side, Seq)]
+        if own and all(side.kind != "array" for side in own):
+            raise Unreadable("lists are combined in a way that is not read", self._line)
+        if isinstance(op, ast.Pow):
             return self.raise_to(a, b)
-        if isinstance(node.op, ast.MatMult):
+        if isinstance(op, ast.MatMult):
             from ykn.reading import library
 
-            return library.product(self, a, b)
+            return library.product(self, a, b, numbers=False)
         x, y = self.whole(a), self.whole(b)
-        if x is not None and y and isinstance(node.op, ast.FloorDiv | ast.Mod):
-            return Known(x // y if isinstance(node.op, ast.FloorDiv) else x % y)
-        sign = "//" if isinstance(node.op, ast.FloorDiv) else "%"
-        if isinstance(node.op, ast.FloorDiv | ast.Mod):
-            raise Unreadable(f"{sign} jumps from one value to another", node.lineno, frame.path)
-        raise Unreadable("an operation on bits is not read", node.lineno, frame.path)
+        if x is not None and y and isinstance(op, ast.FloorDiv | ast.Mod):
+            return Known(x // y if isinstance(op, ast.FloorDiv) else x % y)
+        if isinstance(op, ast.FloorDiv | ast.Mod):
+            sign = "//" if isinstance(op, ast.FloorDiv) else "%"
+            raise Unreadable(f"{sign} jumps from one value to another", self._line)
+        raise Unreadable("an operation on bits is not read", self._line)
 
     def _unary(self, node: ast.UnaryOp, frame: _Frame) -> Value:
         if isinstance(node.op, ast.Not):
             return Known(not self.condition(node.operand, frame))
         value = self.value(node.operand, frame)
-        if isinstance(value, Opaque) or isinstance(node.op, ast.UAdd):
+        if isinstance(value, Opaque):
             return value
+        if isinstance(value, Seq) and value.kind != "array":
+            raise Unreadable("a sign stands before a list", node.lineno, frame.path)
+        if isinstance(node.op, ast.UAdd):
+            return array_of(value, node.lineno)
         if isinstance(node.op, ast.Invert):
             raise Unreadable("an operation on bits is not read", node.lineno, frame.path)
         return self.negative(value)
@@ -1264,7 +1313,7 @@ class Interpreter:
         if isinstance(value, Infinite):
             return Infinite(-value.sign)
         if isinstance(value, Seq):
-            return Seq([self.negative(item) for item in value.items], "array")
+            return elementwise(self.negative, (value,), self._line, whole=is_whole(value))
         return self.step("negate", self.real(value))
 
     def condition(self, node: ast.expr, frame: _Frame) -> bool:
@@ -1295,10 +1344,18 @@ class Interpreter:
                 if isinstance(side, Opaque):
                     return side
             self._line = node.lineno
+            arrays = [s for s in (left, right) if isinstance(s, Seq) and s.kind == "array"]
+            if arrays and not isinstance(op, ast.Is | ast.IsNot | ast.In | ast.NotIn):
+                if len(node.ops) > 1:
+                    raise Unreadable("arrays are compared with two others at once", node.lineno)
+                return elementwise(partial(self._held, op), (left, right), node.lineno, whole=True)
             if not self.compare(op, left, right):
                 return Known(False)
             left = right
         return Known(True)
+
+    def _held(self, op: ast.cmpop, a: Value, b: Value) -> Value:
+        return Known(self.compare(op, a, b))
 
     def _elements(self, nodes: Sequence[ast.expr], frame: _Frame) -> list[Value]:
         out: list[Value] = []
@@ -1372,20 +1429,15 @@ class Interpreter:
         line = self._line
         if isinstance(value, Opaque):
             return value
-        if isinstance(index, ast.Tuple) and isinstance(value, Seq):
-            return self._across(value, list(index.elts), frame)
+        if isinstance(value, Seq) and value.kind == "array":
+            found = self._view(value, self._keys(index, frame))
+            return found.value if isinstance(found, Cell) else found
         if isinstance(index, ast.Slice):
-            bounds = [
-                None if part is None else self.settle(self.value(part, frame))
-                for part in (index.lower, index.upper, index.step)
-            ]
-            asked = [part for part in (index.lower, index.upper, index.step) if part is not None]
-            if len(asked) != sum(b is not None for b in bounds):
-                raise Unreadable("a part of a sequence with limits that are not known", line)
+            limits = self._limits(index, frame)
             if isinstance(value, Seq):
-                return Seq(value.items[slice(*bounds)], value.kind)
-            if isinstance(value, Param) and bounds[2] is None and bounds[1] is not None:
-                first, last = bounds[0] or 0, bounds[1]
+                return Seq(value.parts[limits], value.kind)
+            if isinstance(value, Param) and limits.step is None and limits.stop is not None:
+                first, last = limits.start or 0, limits.stop
                 if 0 <= first <= last:
                     return Seq([Param(f"{value.name}[{i}]") for i in range(first, last)], "array")
             raise Unreadable(f"a part of {_called(value)} whose length is not known", line)
@@ -1401,9 +1453,8 @@ class Interpreter:
             raise Unreadable("a key that is not known", line)
         place = self.settle(key)
         if isinstance(value, Seq):
-            if place is None or not -len(value.items) <= place < len(value.items):
-                raise Unreadable("an index that is not known or not there", line)
-            return value.items[place]
+            part: Value = self._there(value, place)
+            return part
         if isinstance(value, Param):
             if place is not None and place >= 0:
                 return Param(f"{value.name}[{place}]")
@@ -1417,17 +1468,82 @@ class Interpreter:
                 )
         raise Unreadable("an index that is not known", line)
 
-    def _across(self, value: Seq, index: list[ast.expr], frame: _Frame) -> Value:
-        """``a[i, j]`` and ``a[:, j]`` of an array with rows."""
-        found = self._item(value, index[0], frame)
-        if len(index) == 1:
-            return found
-        if not isinstance(found, Seq):
+    def _there(self, value: Seq, place: int | None) -> Any:
+        """The part at a place."""
+        if place is None or not -len(value.parts) <= place < len(value.parts):
+            raise Unreadable("an index that is not known or not there", self._line)
+        return value.parts[place]
+
+    def _limits(self, index: ast.Slice, frame: _Frame) -> slice:
+        asked = (index.lower, index.upper, index.step)
+        bounds = [None if part is None else self.settle(self.value(part, frame)) for part in asked]
+        if any(part is not None and b is None for part, b in zip(asked, bounds, strict=True)):
+            raise Unreadable("a part of a sequence with limits that are not known", self._line)
+        if bounds[2] == 0:
+            raise Unreadable("a part of a sequence in steps of 0", self._line)
+        return slice(*bounds)
+
+    def _keys(self, index: ast.expr, frame: _Frame) -> list[_Key]:
+        """What stands between the brackets behind an array."""
+        if isinstance(index, ast.Tuple):
+            return [key for own in index.elts for key in self._keys(own, frame)]
+        if isinstance(index, ast.Slice):
+            return [self._limits(index, frame)]
+        if isinstance(index, ast.Constant) and index.value is Ellipsis:
+            return [Ellipsis]
+        key = self.value(index, frame)
+        if isinstance(key, Seq) and key.kind == "tuple":
+            return [self._key(own) for own in key.items]
+        return [self._key(key)]
+
+    def _key(self, key: Value) -> _Key:
+        if isinstance(key, Opaque):
+            raise Unreadable(key.reason, key.line, key.path)
+        if key == Known(None):
+            return None
+        asked = key.items if isinstance(key, Seq) else [key]
+        truths = [k.value for k in asked if isinstance(k, Known) and isinstance(k.value, bool)]
+        if truths and isinstance(key, Seq) and len(truths) == len(asked):
+            return _Mask(truths)
+        places = [self.settle(own) for own in asked]
+        found = [place for place in places if place is not None]
+        if truths or len(found) < len(places):
+            raise Unreadable("an index that is not known", self._line)
+        return found if isinstance(key, Seq) else found[0]
+
+    def _picked(self, value: Seq, key: list[int]) -> Seq:
+        """``a[[2, 0]]`` and ``a[a > 0]``: the parts at some places."""
+        if isinstance(key, _Mask) and len(value.parts) != key.length:
+            raise Unreadable("an index with True and False for another length", self._line)
+        parts = [self._there(value, place) for place in key]
+        return Seq(parts, "array", whole=value.whole)
+
+    def _view(self, value: Seq | Cell, keys: list[_Key]) -> Seq | Cell:
+        """``a[i, j]``, ``a[:, j]`` and ``a[..., None]``: the same cells, in a new array."""
+        if Ellipsis in keys:
+            place = keys.index(Ellipsis)
+            taken = sum(key is not None and key is not Ellipsis for key in keys)
+            left = len(shape_of(value, self._line)) - taken
+            keys = [*keys[:place], *[slice(None)] * left, *keys[place + 1 :]]
+        if not keys:
+            return value
+        key, *rest = keys
+        whole = isinstance(value, Seq) and value.whole
+        if key is None:
+            return Seq([self._view(value, rest)], "array", whole=whole)
+        if not isinstance(value, Seq):
             raise Unreadable("an index with more places than the array has", self._line)
-        if isinstance(index[0], ast.Slice):
-            rows = [r for r in found.items if isinstance(r, Seq)]
-            return Seq([self._across(row, index[1:], frame) for row in rows], "array")
-        return self._across(found, index[1:], frame)
+        if isinstance(key, slice):
+            parts = [self._view(part, rest) for part in value.parts[key]]
+            return Seq(parts, "array", whole=whole)
+        if isinstance(key, list):  # what is picked out by a list of places is a copy
+            if rest:
+                raise Unreadable("several places are picked out at once", self._line)
+            copy = array_of(self._picked(value, key), self._line, whole=whole)
+            assert isinstance(copy, Seq)
+            return copy
+        assert isinstance(key, int)
+        return self._view(self._there(value, key), rest)
 
     def _call(self, node: ast.Call, frame: _Frame) -> Value:
         function = self.value(node.func, frame)
@@ -1480,10 +1596,7 @@ class Interpreter:
                 if node.value is not None:
                     self._store(node.target, self.value(node.value, frame), frame)
             case ast.AugAssign():
-                load = ast.copy_location(
-                    ast.BinOp(_as_load(node.target), node.op, node.value), node
-                )
-                self._store(node.target, self.value(load, frame), frame)
+                self._augment(node, frame)
             case ast.If():
                 self._if(node, frame)
             case ast.For():
@@ -1619,7 +1732,7 @@ class Interpreter:
                 target = self.value(call.func.value, frame)
                 if isinstance(target, Seq) and target.kind == "list":
                     added = self._elements(call.args, frame)
-                    target.items.extend(
+                    target.parts.extend(
                         added if call.func.attr == "append" else self.items(added[0])
                     )
                     return
@@ -1708,26 +1821,69 @@ class Interpreter:
 
     def _change(self, target: ast.Subscript, value: Value, frame: _Frame) -> None:
         box = self.value(target.value, frame)
+        self._line = line = target.lineno
         if isinstance(box, Record) and box.kind is None:
             key = self.value(target.slice, frame)
             if isinstance(key, Known) and isinstance(key.value, str):
                 box.fields[key.value] = value
                 return
-        if isinstance(box, Seq) and box.kind != "tuple":
-            index = target.slice
-            while isinstance(index, ast.Tuple) and len(index.elts) > 1:
-                row = self._item(box, index.elts[0], frame)
-                if not isinstance(row, Seq) or isinstance(index.elts[0], ast.Slice):
-                    raise Unreadable("a part of an array is changed", target.lineno, frame.path)
-                box = row
-                index = ast.copy_location(ast.Tuple(index.elts[1:], ast.Load()), target)
-            if isinstance(index, ast.Tuple):
-                index = index.elts[0]
-            place = None if isinstance(index, ast.Slice) else self.settle(self.value(index, frame))
-            if place is not None and -len(box.items) <= place < len(box.items):
-                box.items[place] = value
+        if isinstance(box, Opaque):
+            raise Unreadable(box.reason, box.line or line, box.path or frame.path)
+        if isinstance(box, Seq) and box.kind == "array":
+            keys = self._keys(target.slice, frame)
+            if len(keys) == 1 and isinstance(keys[0], list):
+                write(self._picked(box, keys[0]), value, line)
                 return
-        raise Unreadable("a part of something is changed", target.lineno, frame.path)
+            if not any(isinstance(key, list) for key in keys):
+                found = self._view(box, keys)
+                if isinstance(found, Cell):
+                    put(found, value, line, whole=box.whole)
+                else:
+                    write(found, value, line)
+                return
+        elif isinstance(box, Seq) and box.kind == "list" and isinstance(target.slice, ast.Slice):
+            limits = self._limits(target.slice, frame)
+            news = self.items(value)
+            if limits.step in (None, 1) or len(box.parts[limits]) == len(news):
+                box.parts[limits] = news
+                return
+        elif isinstance(box, Seq) and box.kind == "list":
+            place = self.settle(self.value(target.slice, frame))
+            if place is not None and -len(box.parts) <= place < len(box.parts):
+                box.parts[place] = value
+                return
+        raise Unreadable("a part of something is changed", line, frame.path)
+
+    def _augment(self, node: ast.AugAssign, frame: _Frame) -> None:
+        """``x += y``. An array and a list are changed where they are, a number is replaced."""
+        held = self.value(_as_load(node.target), frame)
+        right = self.value(node.value, frame)
+        self._line = node.lineno
+        if isinstance(held, Opaque) or isinstance(right, Opaque):
+            unread = held if isinstance(held, Opaque) else right
+            if isinstance(held, Seq) and isinstance(unread, Opaque):
+                raise Unreadable(unread.reason, unread.line, unread.path)
+            self._store(node.target, unread, frame)
+            return
+        if isinstance(held, Seq) and held.kind == "array":
+            if isinstance(node.op, ast.MatMult):
+                raise Unreadable("@= is not read", node.lineno, frame.path)
+            news = self._operated(node.op, held, right)
+            if held.whole and not is_whole(news):  # NumPy refuses this, also where nothing changes
+                raise Unreadable("an array of whole numbers is changed by others", node.lineno)
+            write(held, news, node.lineno)
+        elif isinstance(held, Seq) and held.kind == "list" and isinstance(node.op, ast.Add):
+            held.parts.extend(self.items(right))
+        elif isinstance(held, Seq) and held.kind == "list" and isinstance(node.op, ast.Mult):
+            count = self.whole(right)
+            if count is None:
+                raise Unreadable(
+                    "a list is repeated a number of times that is not known", self._line
+                )
+            held.parts[:] = held.parts * max(count, 0)
+        else:
+            held = self._operated(node.op, held, right)
+        self._store(node.target, held, frame)
 
 
 # --- small questions about a syntax tree ----------------------------------------------------------
@@ -1879,26 +2035,3 @@ def _implied(test: Test, relation: str, left: int, right: int) -> bool | None:
     if test.holds:  # one says "=", the other "<": they exclude each other
         return False
     return None
-
-
-def _broadcast(a: Seq, b: Seq, line: int) -> tuple[list[Value], list[Value]]:
-    if len(a.items) == len(b.items):
-        return a.items, b.items
-    if len(a.items) == 1:
-        return a.items * len(b.items), b.items
-    if len(b.items) == 1:
-        return a.items, b.items * len(a.items)
-    raise Unreadable("arrays of different lengths are combined", line)
-
-
-def _shape(value: Value) -> list[int]:
-    if not isinstance(value, Seq):
-        return []
-    return [len(value.items), *(_shape(value.items[0]) if value.items else [])]
-
-
-def _transposed(value: Seq) -> Value:
-    rows = [row.items for row in value.items if isinstance(row, Seq)]
-    if len(rows) != len(value.items) or not rows:
-        return value
-    return Seq([Seq(list(column), "array") for column in zip(*rows, strict=True)], "array")

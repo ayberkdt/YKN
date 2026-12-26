@@ -2,6 +2,12 @@
 
 ## Yayımlanmamış
 
+### Diziler ve alanlar (27 Aralık 2026)
+
+- **Düzeltme: diziler NumPy'deki gibi okunuyor** (ADR-0050, V-176). `ykn read`, `ykn theory code` ve `prove_formula` 26 Aralık'tan beri bir dizinin parçasını kopya, tam sayı dizisini kesirli sayı dizisi sanıyor, `axis=1` gibi seçenekleri sessizce geçiyordu. Bu yüzden bazı işlevlerin formülü yanlış çıkıyordu. **NumPy dizileri kullanan bir işlev için bu komutlardan yanıt aldıysanız yeniden sorun.** Yalnızca sayılarla çalışan işlevlerin yanıtı değişmedi.
+- **Daha çok dizi kodu okunuyor.** Dilime ve satıra atama, `+=` ile yerinde değişiklik, `x[x > 0]`, `x[:, None]`, `axis`, `ord`, `concatenate`, `stack`, `hstack`, `vstack`, `column_stack`, `append`, `reshape`, `diag`, `trace`, `linspace`, `full` ve dizilerin karşılaştırılması.
+- **Tam sayı dizisine kesirli sayı koyan kod bildiriliyor.** `x = np.array([0, 0]); x[0] = 1.5` sonunda NumPy 1 tutar. `ykn read` böyle bir satırı artık nedeniyle gösteriyor.
+
 ### Varsayımdan koda: zincirin ortası (26 Aralık 2026)
 
 - **Ajan, düzenleyici ve GitHub bağlantıları** ([ADR-0053](decisions/ADR-0053-connections.md), önerildi, V-175). `ykn mcp` bir ajana yalnızca okuyan on araç açıyor; her yanıtta komut satırı ve çıkış kodu var. `ykn lsp` düzenleyicide işlevin üstüne neyin gösterildiğini, imlecin altına formülünü yazıyor; kod kuramdan ayrılınca ya da kuram dosyasında yanlış olunca satırı işaretliyor. `uses: ayberkdt/YKN@main` iddiaların testlerini bir iş akışında koşuyor. Kurulum: [bağlantılar kılavuzu](adoption/04_connections.md).

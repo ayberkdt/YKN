@@ -7,10 +7,12 @@ numbers, texts, truth values and ``None`` that do not depend on them are known a
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 __all__ = [
+    "Cell",
     "Closure",
     "Infinite",
     "Known",
@@ -23,6 +25,7 @@ __all__ = [
     "Seq",
     "Unreadable",
     "Value",
+    "as_float",
     "leaves",
 ]
 
@@ -68,12 +71,49 @@ class Param:
     kind: str | None = None
 
 
-@dataclass(eq=False, slots=True)
-class Seq:
-    """A tuple, a list or an array whose length is known. Lists and arrays can be changed."""
+def as_float(value: Value) -> Value:
+    """A number as an array of floats keeps it: 0 becomes 0.0, which is no index and no count."""
+    if isinstance(value, Known) and isinstance(value.value, int):
+        near = float(value.value) if abs(value.value) < 1 << 53 else None
+        return value if near is None else Known(near)
+    return value
 
-    items: list[Value]
-    kind: str  # "tuple", "list" or "array"
+
+@dataclass(eq=False, slots=True)
+class Cell:
+    """Where an array keeps one number. Two arrays have the same cell when one shows the other."""
+
+    value: Value
+    #: Why it is only read from now on: NumPy may or may not have made a copy.
+    fixed: str = ""
+
+
+class Seq:
+    """A tuple, a list or an array whose length is known. Lists and arrays can be changed.
+
+    The parts of an array are cells or, for more than one dimension, arrays (:mod:`.arrays`). The
+    numbers of an array are whole, each one of them, or floats, also where one of them is 0.
+    """
+
+    __slots__ = ("kind", "parts", "whole")
+
+    def __init__(self, items: Iterable[Value | Cell], kind: str, *, whole: bool = False) -> None:
+        self.kind = kind  # "tuple", "list" or "array"
+        #: An array of whole numbers, which can hold no others.
+        self.whole = whole
+        self.parts: list[Any] = list(items)
+        if kind == "array":
+            self.parts = [
+                p if isinstance(p, Cell | Seq) else Cell(p if whole else as_float(p))
+                for p in self.parts
+            ]
+
+    @property
+    def items(self) -> list[Value]:
+        """The elements as they are now."""
+        if self.kind != "array":
+            return self.parts
+        return [part.value if isinstance(part, Cell) else part for part in self.parts]
 
 
 @dataclass(eq=False, slots=True)

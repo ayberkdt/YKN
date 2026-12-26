@@ -1083,6 +1083,15 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * **Eylem.** Betiği burada iki kez koşuldu: örnek projede çıkış 0 ve "2 shown, 1 not yet", formülü bozulunca çıkış 1 ve işlevin satırında hata. CI'daki `action` işi aynı ikisini `uses: ./` ile deniyor.
 * Denenmedi: gerçek bir ajanın bu araçlarla daha doğru çalışıp çalışmadığı; Neovim, Helix ve VS Code'un kendisi; shields.io'nun `.json` rozetini çizmesi; bağımsız inceleme.
 
+#### V-176 · Diziler NumPy'deki gibi okunmuyordu (ADR-0050) · `verified in scope`
+
+* **Kusur.** `ykn read` ile kodu formül olarak okumaya başladığımızdan beri (V-171, 26 Aralık) dizilerde üç şey yanlıştı. Bir dizinin parçası kopya sayılıyordu; oysa `y = x[1:]; y[0] = 5` satırları `x`'i de değiştirir. Tam sayılardan yapılmış dizi kesirli sayı tutabiliyor sanılıyordu. `axis=1`, `dtype=int`, `k=1` gibi seçenekler sessizce geçiliyordu. `np.inner`, `np.vdot`, `np.cross` ve `np.prod` matrislerde yanlış okunuyordu.
+* **Ne kadar yanlıştı.** NumPy'nin bu davranışlarını tek tek deneyen 73 küçük işlevden 23'ünün formülü yanlış çıktı. Rastgele üretilen 4.000 dizi programında eski sürüm 486'sını doğru, 135'ini yanlış okudu; kalanını okumadı.
+* **Düzeltmeden sonra.** Aynı 4.000 programın 3.549'u okundu ve NumPy 2.5.5 ile aynı sayıyı verdi; hiçbiri yanlış çıkmadı. 349'u nedeni yazılarak geri çevrildi, 102'sinin bir parçası okunmadı. NumPy'nin bir davranışını gösteren 160 örnek işlev ve altı tohumla 360 rastgele program artık test takımında; CI'da NumPy'li iş bunları atlayamıyor.
+* **Kimi etkiliyor.** Uncertis'in 9.380 açık işlevinden sekizinin yanıtı değişti (23'ünün de yalnızca okunmama nedeni). Üçü artık okunmuyor: ikisi biçimi bilinmeyen `@` çarpımını sayı çarpımı, biri `np.any(dizi)`'yi tek bir sayı sanıyordu. Yalnızca sayılarla çalışan işlevlerin formülü aynı kaldı. Örnek projede ve depodaki kuramlarda dizi yok, yanıtları değişmedi.
+* **Neden daha önce görülmedi.** V-171'deki karşılaştırma dış projelerde yalnızca sayı alan işlevlere bakıyordu; test takımındaki dizi örnekleri de dizinin parçasını değiştirmiyordu.
+* Denenmedi: `float32` ve karmaşık diziler (okunmuyor); üçten çok boyutlu diziler; bağımsız inceleme.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
