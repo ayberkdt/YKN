@@ -52,8 +52,11 @@ DIRECT: dict[str, set[str]] = {
     # What the other records say about each other: a theory, the code, the claims, the notes.
     "chain": {"reading", "memory"},
     "reporting": {"adapters", "assurance", "catalog", "chain", "memory", "theory"},
+    # Other programs ask over pipes; what answers them is handed in by the commands (ADR-0053).
+    "servers": {"reporting"},
     # The commands call services and say what they found; ``cli`` only picks the command.
     "commands": {
+        "servers",
         "reporting",
         "adapters",
         "assurance",

@@ -4,6 +4,8 @@
 
 ### Varsayımdan koda: zincirin ortası (26 Aralık 2026)
 
+- **Ajan, düzenleyici ve GitHub bağlantıları** ([ADR-0053](decisions/ADR-0053-connections.md), önerildi, V-175). `ykn mcp` bir ajana yalnızca okuyan on araç açıyor; her yanıtta komut satırı ve çıkış kodu var. `ykn lsp` düzenleyicide işlevin üstüne neyin gösterildiğini, imlecin altına formülünü yazıyor; kod kuramdan ayrılınca ya da kuram dosyasında yanlış olunca satırı işaretliyor. `uses: ayberkdt/YKN@main` iddiaların testlerini bir iş akışında koşuyor. Kurulum: [bağlantılar kılavuzu](adoption/04_connections.md).
+- **`ykn test` başka yerlere de yazıyor.** `--summary` Markdown sayfası, `--badge` rozet, `--annotate` GitHub notları üretiyor. `--no-run` hiçbir şey koşmadan eski kayıtların bugünkü kod için ne gösterdiğini söylüyor. JSON yanıtında her iddianın cümlesi ve sonraki adımı da var.
 - **Düzeltme: kuramlarda `pi` artık pi sayısı** (V-174). Herhangi bir artı sayı sayıldığı için `ykn theory`, `S = pi*r^2` varken doğru olan `S < 4*r^2` sonucunu reddediyordu. `pi` içeren bir kuramda "does NOT follow" yanıtı aldıysanız yeniden sorun. `sqrt(2)` gibi köklerin büyüklüğü de artık biliniyor.
 - **Düzeltme: kayıt eklentisi oturum bitince durumunu bırakmıyor.** Aynı süreçte arka arkaya koşan iki oturumdan ikincisi, birincinin kaynağını okuyordu.
 - **`ykn theory check` gereksiz varsayımı ancak bütün sonuçlar türetilince söylüyor.** Bir sonuç açıkken "no result needs …" yanıltıcıydı. Karşı örnek, kökün içindeki büyüklükleri de yazıyor.

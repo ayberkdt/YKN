@@ -27,7 +27,7 @@ Bir dış değerlendirme F0 acil sorunlarını, P0–P6 geliştirmelerini ve ür
 | P2 Koşul akıl yürütme motoru | implemented | Sınırlı sürüm: `ykn trace assumptions`, `ykn method assumptions`, `method alternatives`, `method compose`, audit'te `obligations`, `--rules` ile gerektirme ve dışlama kuralları, çelişki ve yayılım ([sözleşme](provenance/02_contracts.md)); koşullarda nicel doğrusal kısıtlar: tek değişkenliler temel kurulumda kesin, çok değişkenliler isteğe bağlı z3 ile ([ADR-0013](decisions/ADR-0013-condition-solver.md)); değişken kimliği bildirilen nicelikten, `integer` tanım kümesi ([ADR-0014](decisions/ADR-0014-quantity-identity.md)); Datalog ve Lean yükümlülüğü yok |
 | P3 Boşluk ayrımı | implemented | `ykn scan` depo ve kaynakça boşluklarını ayırır; kanıt boşluğu `ykn evidence audit` ile, birleşik rapor yok |
 | P4 Deney planlama (bilgi kazancı / maliyet) | implemented | Deneysel: `python -m ykn.experimental design plan`, ikili hipotezlerde tam karşılıklı bilgi, açgözlü plan, gereksiz tekrar ([yeniden doğrulama](provenance/07_revalidation.md)); tek ve iki değişkenli duyarlılık analizi var (üç ve üstü yok); önseller kullanıcının, ilişkili hipotez yok; gerçek bir araştırmada kullanılmadı |
-| P5 Ajan entegrasyonu | implemented | [Ajan becerisi](agents/skills/ykn/SKILL.md) var olan komutlarla döngüyü kurar ve yalnızca öneri yazar; MCP sunucusu MVP dışı (aşağıda) |
+| P5 Ajan entegrasyonu | implemented | [Ajan becerisi](agents/skills/ykn/SKILL.md) var olan komutlarla döngüyü kurar ve yalnızca öneri yazar; `ykn mcp` salt okunur araçları sunar ([ADR-0053](decisions/ADR-0053-connections.md)) |
 | P6 Yayın yardımcısı | implemented | `ykn export --format paper` → `paper.md`: sonuç başına dayanak, varsayım tablosu, V&V matrisi, gönderim öncesi eksikler ([birlikte çalışabilirlik](provenance/08_interop.md)); LaTeX çıktısı yok |
 | İngilizce hızlı başlangıç, demo depo, Jupyter | implemented | README hızlı başlangıcı İngilizce; [`examples/demo`](examples/demo/README.md): tek yöntemli kuadratür kütüphanesi, iddia, etiketli test ve [defter](examples/demo/walkthrough.ipynb); dört senaryonun birini koşmayan testi ve dört hayatta kalan mutantı gösterir; `tests/integration/test_demo.py` her değişiklikte koşar. Yeni kullanıcıyla denenmedi |
 
@@ -324,7 +324,7 @@ Aşağıdaki gözlemlerden biri yapılırsa ilgili iş durdurulur ya da kapsamı
 
 0.1 sürümü P1–P3'ü içerir: atıf, statik katalog, sözleşme, kanıt denetimi. 0.2 sürümü izleme ve dışa aktarmayı ekler. Nicel sınır ve plan kurucu `scievidence.experimental` ad alanında kalır ve kararlılık sözü taşımaz.
 
-MVP koşulu olmayanlar: keyfî Python için program dilimleme, CUDA ve JAX izi, otomatik fizik ispatı, tam anlamsal planlayıcı, dağıtık soy, evrensel ontoloji, geri çekme izleme ve MCP sunucusu. Bunlar gerçek kullanıcı ihtiyacı ve güvenilirlik kanıtı ortaya çıktığında değerlendirilir.
+MVP koşulu olmayanlar: keyfî Python için program dilimleme, CUDA ve JAX izi, otomatik fizik ispatı, tam anlamsal planlayıcı, dağıtık soy, evrensel ontoloji ve geri çekme izleme. Bunlar gerçek kullanıcı ihtiyacı ve güvenilirlik kanıtı ortaya çıktığında değerlendirilir.
 
 ## Riskler
 

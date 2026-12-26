@@ -1073,6 +1073,16 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * **Süre.** Karşı örnek araması tam sayılarla hesaplıyor ve denklemlerden çıkanı saklıyor. Örnek projenin kuramı 8,3–8,4 yerine 5,4–6,1 saniye işlemci süresi alıyor (yük altında, sırayla ikişer koşu); öteki kuramlarda belirgin bir fark yok.
 * Bilinmeyen: `exp(1)` ve `sin(1)` gibi değerlerin büyüklüğü. Onlara bağlı sonuçlar "open" kalır, reddedilmez.
 
+#### V-175 · Ajan, düzenleyici ve GitHub bağlantıları (ADR-0053) · `verified in scope`
+
+* **Başkalarının istemcileriyle.** `mcp` 2.4.1'in istemcisi `ykn mcp`'ye hem el sıkışmasız 2026-07-28 sürümüyle hem de el sıkışmalı eski sürümle bağlandı; araçları listeledi, sordu ve yanlış argümana düzeltilebilir bir yanıt aldı. `pygls` 3.0.0'ın istemcisi `ykn lsp`'den işlev notlarını, formülü ve yazılmakta olan bir kuramın yanlışını aldı. CI'da bu üç test atlanırsa iş düşüyor.
+* **Araçlar yalnızca okuyor.** On aracın hepsi örnek projede çağrıldı; sonrasında projenin hiçbir dosyası bayt bayt değişmemişti ve kullanıcının önbellek dizini boş kaldı. Proje dışındaki dosya, seçenek kılığındaki ad ve yanlış türde argüman geri çevrildi.
+* **Bozuk ileti.** JSON olmayan, çok uzun, çok iç içe ve yarım kalan iletiler hata yanıtı alıyor, arkadan gelen ileti yine okunuyor. Araç çalışırken gelen `ping` hemen yanıtlanıyor; geri çekilen istek hiç koşmuyor.
+* **Düzenleyici.** Testler sırasında bulunan ve düzeltilen kusur: kaydedilen dosyalara bakış, o sırada yazılmakta olan yanlışın işaretini siliyordu. Örnek projede iddialar bir saniyeden kısa sürede görünüyor. Kuramın denetimi ilk bakışta yaklaşık 10 saniye, sonrakilerde 0,02 saniye sürüyor; koddaki bir değişiklikten sonra 1–2 saniye.
+* **Kaçış.** Biçim, HTML, satır sonu ve `::error::` içeren iddia cümleleri özet sayfasında, notta ve rozette düz metin kalıyor.
+* **Eylem.** Betiği burada iki kez koşuldu: örnek projede çıkış 0 ve "2 shown, 1 not yet", formülü bozulunca çıkış 1 ve işlevin satırında hata. CI'daki `action` işi aynı ikisini `uses: ./` ile deniyor.
+* Denenmedi: gerçek bir ajanın bu araçlarla daha doğru çalışıp çalışmadığı; Neovim, Helix ve VS Code'un kendisi; shields.io'nun `.json` rozetini çizmesi; bağımsız inceleme.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

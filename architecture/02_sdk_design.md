@@ -81,7 +81,7 @@ Pakette `ykn check` bayraksız olarak not deposunu denetler (M1); `ykn check --o
 
 Makine çıktısı standart çıktıya JSON, günlük standart hataya yazılır. Her yanıt `schema_version`, `catalog_digest`, `truncated`, `next_cursor` ve `warnings` alanlarını taşır. Çıkış kodları: `0` başarı, `1` politika ihlali, `2` kullanım ya da şema hatası, `3` işlem tamamlanamadı. Ağ kullanan komut bunu bayrağında taşır. Girdi JSON'u için boyut, derinlik, yol ve URL sınırları uygulanır ([SSS-SEC-004](../standards/04_release_security.md)).
 
-Ajan bütünleştirmesi bu CLI ile başlar. MCP sunucusu, CLI kararlı olduktan sonra onun üzerine ince bir bağdaştırıcı olarak eklenebilir; MVP koşulu değildir.
+Ajan bütünleştirmesi bu CLI ile başlar. `ykn mcp` ve `ykn lsp` onun üzerinde ince bağdaştırıcılardır: yanıtı komutlar verir, sunucular yalnızca protokolü konuşur ([ADR-0053](../decisions/ADR-0053-connections.md)).
 
 ## İki politika
 

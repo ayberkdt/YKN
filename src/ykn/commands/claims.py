@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import sys
 from collections import Counter
 from collections.abc import Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ykn._core.config import CONFIG_FILE, ProjectConfig
 from ykn._core.files import write_whole
 from ykn.adapters.pytest_run import FAILED, NONE_FOUND, PASSED, has_pytest, run_marked
-from ykn.catalog.build import import_root
+from ykn.catalog.build import collect_inputs, import_root
 from ykn.catalog.signatures import Function
 from ykn.commands.catalog import cmd_catalog_build
 from ykn.commands.evidence import audited, some_of_each
@@ -37,7 +40,8 @@ from ykn.evidence.first_claim import (
     split_input,
 )
 from ykn.evidence.marks import MARKER
-from ykn.reporting.progress import progress
+from ykn.reporting.progress import Row, progress, rows
+from ykn.reporting.summary import badge, badge_picture, markdown, plain_text, remarks
 
 if TYPE_CHECKING:
     from ykn.commands.shell import Commands
@@ -210,12 +214,52 @@ def _cmd_test(args: argparse.Namespace) -> Reply:
             f"{CONFIG_FILE} has no [tool.ykn]; 'ykn start' writes a first claim and its test",
             kind="not_configured",
         )
+    if args.badge is not None and Path(args.badge).suffix not in (".svg", ".json"):
+        raise CommandError(
+            f"--badge writes a picture (.svg) or the endpoint of shields.io (.json), not "
+            f"{args.badge}",
+            kind="bad_usage",
+        )
+    ran = PASSED if args.no_run else _run_tests(config, args)
+    report, _ = audited(argparse.Namespace(config=args.config, policy=None))
+    listed = rows(report.claims)
+    against = [c for c in report.claims if c["support"] in ("contradicted", "review_required")]
+    errors = [d for d in report.diagnostics if d.severity == "error" and d.code != "SE4004"]
+    lines = [*([] if args.no_run else [""]), *progress(report.claims)]
+    if errors:
+        lines += ["", "Mistakes in the files:", *some_of_each(errors)]
+    lines += ["", "ykn graph    draws what rests on what"]
+    support = Counter(claim["support"] for claim in report.claims)
+    waiting = args.strict and support["unsupported"] > 0
+    failed = ran == FAILED or bool(against) or bool(errors) or waiting
+    payload = {
+        "command": "test",
+        "tests_failed": ran == FAILED,
+        "support": dict(sorted(support.items())),
+        "claims": [
+            {
+                **{k: row.claim[k] for k in ("claim_id", "proposition", "support")},
+                "sentence": plain_text(row.sentence),
+                "next": None if row.then is None else plain_text(row.then),
+            }
+            for row in listed
+        ],
+        "errors": [str(d) for d in errors],
+    }
+    lines[:0] = _written(config, args, listed)
+    code = ExitCode.POLICY_VIOLATION if failed else ExitCode.OK
+    return Reply(code, payload, lines, list(config.warnings))
+
+
+def _run_tests(config: ProjectConfig, args: argparse.Namespace) -> int:
+    """Run the marked tests with pytest, which records them; the exit code of pytest."""
     if not has_pytest():
         raise CommandError(
             "pytest runs the tests and is not installed here: python -m pip install pytest",
             kind="no_pytest",
             code=ExitCode.INCOMPLETE,
         )
+    assert config.source is not None
     sys.stdout.flush()
     ran = run_marked(
         config.root,
@@ -236,30 +280,41 @@ def _cmd_test(args: argparse.Namespace) -> Reply:
             kind="pytest_failed",
             code=ExitCode.INCOMPLETE,
         )
-    built = argparse.Namespace(config=args.config, root=None, output=None)
     if config.roots:
-        cmd_catalog_build(built)
-    report, _ = audited(argparse.Namespace(config=args.config, policy=None))
-    against = [c for c in report.claims if c["support"] in ("contradicted", "review_required")]
-    errors = [d for d in report.diagnostics if d.severity == "error" and d.code != "SE4004"]
-    lines = ["", *progress(report.claims)]
-    if errors:
-        lines += ["", "Mistakes in the files:", *some_of_each(errors)]
-    lines += ["", "ykn graph    draws what rests on what"]
-    support = Counter(claim["support"] for claim in report.claims)
-    waiting = args.strict and support["unsupported"] > 0
-    failed = ran == FAILED or bool(against) or bool(errors) or waiting
-    payload = {
-        "command": "test",
-        "tests_failed": ran == FAILED,
-        "support": dict(sorted(support.items())),
-        "claims": [
-            {k: c[k] for k in ("claim_id", "proposition", "support")} for c in report.claims
-        ],
-        "errors": [str(d) for d in errors],
-    }
-    code = ExitCode.POLICY_VIOLATION if failed else ExitCode.OK
-    return Reply(code, payload, lines, list(config.warnings))
+        cmd_catalog_build(argparse.Namespace(config=args.config, root=None, output=None))
+    return ran
+
+
+def _written(config: ProjectConfig, args: argparse.Namespace, listed: Sequence[Row]) -> list[str]:
+    """Write the summary and the badge that were asked for; the remarks for GitHub as lines."""
+    try:
+        if args.summary is not None:
+            with Path(args.summary).open("a", encoding="utf-8", newline="\n") as handle:
+                handle.write(markdown(listed))
+        if args.badge is not None:
+            picture = args.badge.endswith(".svg")
+            text = badge_picture(listed) if picture else json.dumps(badge(listed), indent=2) + "\n"
+            write_whole(Path(args.badge).resolve(), text.encode("utf-8"))
+    except OSError as exc:
+        raise CommandError(
+            f"it could not be written: {exc}", kind="unwritable", code=ExitCode.INCOMPLETE
+        ) from None
+    if not args.annotate:
+        return []
+    built = collect_inputs(config).build().catalog
+    methods = () if built is None else built["methods"]
+    places = {m["method_id"]: str(m.get("location") or "") for m in methods}
+    return remarks(listed, places, _inside_of_the_repository(config.root))
+
+
+def _inside_of_the_repository(root: Path) -> str:
+    """Where the project lies in the checkout, which GitHub's paths start from: ``pkg/``."""
+    checkout = os.environ.get("GITHUB_WORKSPACE")
+    here = root.resolve()
+    if not checkout or not here.is_relative_to(Path(checkout).resolve()):
+        return ""
+    inside = here.relative_to(Path(checkout).resolve()).as_posix()
+    return "" if inside == "." else f"{inside}/"
 
 
 def add_start(commands: Commands) -> None:
@@ -296,6 +351,25 @@ def add_test(commands: Commands) -> None:
     text = "run the tests that are marked with a claim, record them and say what is shown"
     sub = commands.add_parser("test", help=text, description=text)
     sub.add_argument("pytest", nargs="*", metavar="PYTEST_ARG", help="for pytest, after --")
+    sub.add_argument(
+        "--no-run",
+        action="store_true",
+        help="run nothing: say what the records of earlier runs show for the code as it is",
+    )
+    sub.add_argument(
+        "--summary", default=None, metavar="FILE", help="add the report to this Markdown file"
+    )
+    sub.add_argument(
+        "--badge",
+        default=None,
+        metavar="FILE",
+        help="write a badge: a picture (.svg) or the endpoint of shields.io (.json)",
+    )
+    sub.add_argument(
+        "--annotate",
+        action="store_true",
+        help="print remarks that GitHub Actions puts beside the functions",
+    )
     sub.add_argument(
         "--strict", action="store_true", help="exit with 1 also when a claim is not shown yet"
     )

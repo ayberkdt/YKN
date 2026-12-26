@@ -75,7 +75,7 @@ In the test that `ykn start` writes, `...` stands where the expected values go. 
 
 When what you say is a formula, it can be shown for a whole range instead of a few values, and nothing is left to fill in: `ykn start period --says "T = 2*pi*sqrt(a^3/mu)" --for a=6500..42164`. YKN reads the source of the function, derives the formula from it in exact algebra and bounds the rounding of floats between the two ends ([ADR-0052](decisions/ADR-0052-formula-study.md)).
 
-In CI, `ykn test` fails when a test does or when a record speaks against a claim, and `ykn test --strict` also when a claim is not shown yet.
+In CI, `ykn test` fails when a test does or when a record speaks against a claim, and `ykn test --strict` also when a claim is not shown yet. On GitHub it is one step, `uses: ayberkdt/YKN@main`: the report stands on the page of the run, and each gap as a remark beside its function.
 
 [First steps](adoption/00_first_steps.md) goes through all of this in Turkish. The tool speaks English.
 
@@ -100,7 +100,8 @@ Shown does not mean true. It means that in the cases named, the code agreed with
 | Know what one output of a computation came from | `ykn trace` ([tracing](provenance/05_tracing.md)) |
 | Hand a reader the claims, assumptions and gaps of a paper | `ykn export --format paper` ([export](provenance/08_interop.md)) |
 | Record evidence in CI that nobody can rewrite unseen | [GitHub Actions template](templates/04_evidence_ci.md) |
-| Let a coding agent work with all of it | [Agent skill](agents/skills/ykn/SKILL.md), [AGENTS.md](AGENTS.md) |
+| See above each function what is shown of it, and under the pointer its formula | `ykn lsp`, a language server ([connections](adoption/04_connections.md)) |
+| Let a coding agent ask before it answers | `ykn mcp`, ten tools that only read ([connections](adoption/04_connections.md)); [agent skill](agents/skills/ykn/SKILL.md), [AGENTS.md](AGENTS.md) |
 
 ## Which assumptions a result needs
 
@@ -201,6 +202,7 @@ The design documents are in Turkish; identifiers, schemas, code and output are i
 | [decisions/ADR-0015-verification-coverage.md](decisions/ADR-0015-verification-coverage.md) | Scientific verification coverage: scenarios of a claim's target scope by evidence form, `ykn verification` (accepted) |
 | [decisions/ADR-0016-mutation-adequacy.md](decisions/ADR-0016-mutation-adequacy.md) | Test adequacy by mutating a method in a copy of the project, `ykn verification adequacy` (accepted) |
 | [decisions/ADR-0017-trace-package-versions.md](decisions/ADR-0017-trace-package-versions.md) | Versions of imported distributions in run traces, compared by `trace diff` (proposed, not implemented: needs the owner's call on the tracing layer's `importlib` ban) |
+| [decisions/ADR-0053-connections.md](decisions/ADR-0053-connections.md) | `ykn mcp` for agents, `ykn lsp` for editors and an action for GitHub, all of them reading what the commands say (proposed and implemented) |
 | [decisions/ADR-0052-formula-study.md](decisions/ADR-0052-formula-study.md) | Show a claim for a whole range by reading the source, and let the audit prove it again (proposed and implemented) |
 | [decisions/ADR-0051-theory-code-chain.md](decisions/ADR-0051-theory-code-chain.md) | Derive what a function computes from a theory, and follow every record from assumption to claim (proposed and implemented) |
 | [decisions/ADR-0050-reading-code.md](decisions/ADR-0050-reading-code.md) | Read a function as a formula, compare it with a paper's, bound its rounding error (proposed and implemented) |
@@ -264,6 +266,7 @@ The design documents are in Turkish; identifiers, schemas, code and output are i
 | [adoption/01_migration.md](adoption/01_migration.md) | Migrating an existing library |
 | [adoption/02_case_studies.md](adoption/02_case_studies.md) | Four scientific case studies |
 | [adoption/03_theories.md](adoption/03_theories.md) | A theory from its file to what it needs, what else follows and what is missing |
+| [adoption/04_connections.md](adoption/04_connections.md) | Set up `ykn` for an agent, an editor and a GitHub workflow |
 | [adoption/uncertis.md](adoption/uncertis.md) | The Uncertis pilot: seven methods from the catalog to recovery |
 | [adoption/uncertis_full_audit.md](adoption/uncertis_full_audit.md) | The whole test suite of Uncertis recorded and audited: 9,248 claims |
 | [adoption/uncertis_theories.md](adoption/uncertis_theories.md) | Forty-nine theorems of Uncertis as theories: what they need, and what the trial found wrong in the tool |

@@ -14,6 +14,12 @@ imports or runs the project's code unless the row says so.
 Copy this folder to `.claude/skills/ykn/` (Claude Code) or point your agent's
 instructions file at it (for example an `AGENTS.md` line for Codex).
 
+An agent that speaks the Model Context Protocol can ask through `ykn mcp`: ten
+tools that only read (what is shown, may I say this, read a function as a
+formula, why, impact, graph, find code, check a theory, check the code against
+it, draft a claim). Each answer holds the command line and its exit code. What
+runs tests or writes files stays in the terminal.
+
 ## The rules that do not bend
 
 1. **You never accept your own work.** Commands that change the record

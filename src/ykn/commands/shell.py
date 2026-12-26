@@ -277,7 +277,8 @@ def run(args: argparse.Namespace) -> int:
         else:
             for warning in reply.warnings:
                 say(f"warning: {warning}", sys.stderr)
-            say("\n".join(reply.lines))
+            if reply.lines:
+                say("\n".join(reply.lines))
     return int(reply.code)
 
 

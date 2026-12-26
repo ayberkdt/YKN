@@ -1,0 +1,47 @@
+# The tests of a project's claims as one step of a GitHub workflow (ADR-0053).
+#
+#     - uses: actions/setup-python@v7
+#       with: { python-version: "3.13" }
+#     - run: python -m pip install -e .        # the project and what its tests need
+#     - uses: ayberkdt/YKN@main
+name: What is shown
+description: Run the tests of the claims about your code and say what is shown, what is not yet and what speaks against one
+author: Ayberk Demirkanat
+branding:
+  icon: check-square
+  color: green
+inputs:
+  working-directory:
+    description: Where the project with its pyproject.toml is
+    default: "."
+  strict:
+    description: "\"true\" also fails when a claim is not shown yet"
+    default: "false"
+  badge:
+    description: A file for a badge, a picture (.svg) or the endpoint of shields.io (.json)
+    default: ""
+  pytest-args:
+    description: Arguments for pytest, separated by spaces
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Install ykn
+      shell: bash
+      run: python -m pip install --quiet pytest "$YKN_FROM"
+      env:
+        YKN_FROM: ${{ github.action_path }}
+    - name: Test the claims
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      # The inputs come in through the environment, so that none of them is read as a command.
+      env:
+        YKN_STRICT: ${{ inputs.strict }}
+        YKN_BADGE: ${{ inputs.badge }}
+        YKN_PYTEST_ARGS: ${{ inputs.pytest-args }}
+      run: |
+        args=(--annotate --summary "$GITHUB_STEP_SUMMARY")
+        if [ "$YKN_STRICT" = "true" ]; then args+=(--strict); fi
+        if [ -n "$YKN_BADGE" ]; then args+=(--badge "$YKN_BADGE"); fi
+        read -r -a more <<< "$YKN_PYTEST_ARGS"
+        python -m ykn test "${args[@]}" -- "${more[@]}"

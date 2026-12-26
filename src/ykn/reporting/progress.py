@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import textwrap
 from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Final
 
 from ykn.evidence.coverage import coverage, plan
 from ykn.reporting.wording import NO_BREAK, asked, either, places, some, stands, where
 
-__all__ = ["MOST", "progress"]
+__all__ = ["MOST", "Row", "grouped", "progress", "rows"]
 
 #: Most claims that one group lists.
 MOST: Final = 8
@@ -133,28 +134,55 @@ def _instruction(claim: Mapping[str, Any], mark: str, step: Mapping[str, Any] | 
     return None if step is None else _next(step, claim)
 
 
-def progress(claims: Sequence[Mapping[str, Any]]) -> list[str]:
-    """The claims of an audit as lines for a person: three groups, and one step for each gap."""
+@dataclass(frozen=True, slots=True)
+class Row:
+    """One claim for a person: what is shown of it, and what to do next."""
+
+    claim: Mapping[str, Any]
+    #: ``Shown for a from 6500 to 42000.``
+    sentence: str
+    #: ``shown``, ``hole`` (not shown yet), ``fails`` or ``asks`` (somebody has to decide).
+    mark: str
+    #: One instruction, or ``None`` when nothing is left to do.
+    then: str | None
+
+    @property
+    def claim_id(self) -> str:
+        return str(self.claim["claim_id"])
+
+
+def rows(claims: Sequence[Mapping[str, Any]]) -> list[Row]:
+    """The claims of an audit, each with its sentence and the first step of its plan."""
     found = coverage(claims)
-    rows = {row["claim_id"]: row for row in found["claims"]}
+    scenarios = {row["claim_id"]: row.get("scenarios") or [] for row in found["claims"]}
     steps: dict[str, Mapping[str, Any]] = {}
     for step in plan(found):
         if step["action"] != "raise_level":
             steps.setdefault(step["claim_id"], step)
-    states = {c["claim_id"]: stands(c, rows[c["claim_id"]].get("scenarios") or []) for c in claims}
+    out = []
+    for claim in claims:
+        sentence, mark = stands(claim, scenarios[claim["claim_id"]])
+        then = _instruction(claim, mark, steps.get(claim["claim_id"]))
+        out.append(Row(claim, sentence, mark, then))
+    return out
+
+
+def grouped(listed: Sequence[Row]) -> list[tuple[str, list[Row]]]:
+    """The three groups that ``ykn test`` prints, without the empty ones."""
+    groups = [(title, [row for row in listed if row.mark in marks]) for title, marks in _GROUPS]
+    return [(title, inside) for title, inside in groups if inside]
+
+
+def progress(claims: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The claims of an audit as lines for a person: three groups, and one step for each gap."""
     lines: list[str] = []
-    for title, marks in _GROUPS:
-        listed = [claim for claim in claims if states[claim["claim_id"]][1] in marks]
-        if not listed:
-            continue
+    for title, listed in grouped(rows(claims)):
         lines += [*([""] if lines else []), f"{title} ({len(listed)})"]
-        for claim in listed[:MOST]:
-            claim_id = claim["claim_id"]
-            lines += _wrapped(claim["proposition"], "  ")
-            lines += _wrapped(f"{states[claim_id][0]}  [{claim_id}]", "    ")
-            mark = states[claim_id][1]
-            if (then := _instruction(claim, mark, steps.get(claim_id))) is not None:
-                lines += _wrapped(then, "          ", "    next: ")
+        for row in listed[:MOST]:
+            lines += _wrapped(row.claim["proposition"], "  ")
+            lines += _wrapped(f"{row.sentence}  [{row.claim_id}]", "    ")
+            if row.then is not None:
+                lines += _wrapped(row.then, "          ", "    next: ")
         if len(listed) > MOST:
             lines.append(f"  ... and {len(listed) - MOST} more: ykn verification coverage")
     return lines
