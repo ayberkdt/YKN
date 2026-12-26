@@ -1,0 +1,206 @@
+"""A theory and what was worked out about it so far: what each result rests on.
+
+The answers are kept, so that whoever asks about the same theory again (a command, the page, the
+chain from assumptions to code) does not search twice.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Collection, Iterable
+from dataclasses import dataclass, field, replace
+from decimal import Decimal
+from fractions import Fraction
+from typing import Final
+
+from ykn._core.errors import SchemaError
+from ykn._core.text import alike
+from ykn.theory.document import Result, Theory
+from ykn.theory.formulas import Formula
+from ykn.theory.models import Model, Root, Value
+from ykn.theory.needs import Decider, Frontier, frontier
+from ykn.theory.polynomials import Polynomial, digits
+from ykn.theory.proofs import Ground
+from ykn.theory.search import Answer, prove
+
+__all__ = ["ASKED", "Study", "number", "rough", "sides", "values"]
+
+
+#: The name of a formula that was asked about and is no result of the file. A name in a file has
+#: no capitals.
+ASKED: Final = "ASKED"
+
+
+@dataclass
+class Study:
+    """A theory and what was worked out about it so far."""
+
+    theory: Theory
+    #: A quick way to see that something does not follow (:attr:`Decider.refuted`). Whoever wants
+    #: to show the numbers for which it fails does without.
+    refuted: Callable[[Theory, frozenset[str], Result], bool] | None = None
+    _frontiers: dict[str, Frontier] = field(default_factory=dict)
+    _together: Frontier | None = None
+
+    def ask(self, text: str) -> str:
+        """Take a formula as a result of the theory; its name."""
+        if text in self.theory.results:
+            return text
+        if not any(sign in text for sign in "=<>"):
+            self.result(text)  # says which results there are
+        asked = Result(ASKED, self.theory.read(text))
+        self.theory = replace(self.theory, results={**self.theory.results, ASKED: asked})
+        self._frontiers.pop(ASKED, None)
+        return ASKED
+
+    def result(self, name: str) -> Result:
+        if name not in self.theory.results:
+            meant = alike(name, list(self.theory.results))
+            known = meant or list(self.theory.results)[:5]
+            raise SchemaError(
+                f"{self.theory.where}: no result is called {name!r}"
+                + (f"; there is {', '.join(known)}" if known else "")
+            )
+        return self.theory.results[name]
+
+    def names(self, names: Iterable[str]) -> tuple[str, ...]:
+        """Names of assumptions, with a message for one that does not exist."""
+        for name in names:
+            if name not in self.theory.assumptions:
+                meant = alike(name, list(self.theory.assumptions))
+                hint = f"; there is {', '.join(meant)}" if meant else ""
+                raise SchemaError(f"{self.theory.where}: no assumption is called {name!r}{hint}")
+        return tuple(names)
+
+    def decider(self, name: str) -> Decider:
+        """What answers questions about a result, with the earlier results it may use."""
+        result = self.result(name)
+        lemmas = {}
+        for n in (n for n in result.using if n in self.theory.results):
+            found = self.frontier(n)
+            each = zip(found.ways, found.mathematics, strict=True)
+            lemmas[n] = {frozenset(way): frozenset(taken) for way, taken in each}
+        return Decider(self.theory, result, lemmas, refuted=self.refuted)
+
+    def among(self, name: str) -> tuple[str, ...]:
+        """The assumptions that a result may rest on."""
+        result = self.result(name)
+        if not result.using:
+            return self.theory.in_force()
+        own = {n for n in result.using if n in self.theory.assumptions}
+        for lemma in result.using:
+            if lemma in self.theory.results:
+                own |= {n for way in self.frontier(lemma).ways for n in way}
+        return tuple(n for n in self.theory.assumptions if n in own)
+
+    def also(self, theory: Theory) -> Study:
+        """What is known here, for a theory that has more in it than this one."""
+        return Study(theory, self.refuted, dict(self._frontiers))
+
+    def frontier(self, name: str) -> Frontier:
+        if name not in self._frontiers:
+            self._frontiers[name] = frontier(self.decider(name), self.among(name))
+        return self._frontiers[name]
+
+    def together(self) -> Frontier:
+        """Whether the assumptions in force can all hold; its ways are the contradictions."""
+        if self._together is None:
+            self._together = frontier(Decider(self.theory, None), self.theory.in_force())
+        return self._together
+
+    def moments(self, way: Collection[str]) -> tuple[str, ...]:
+        """The assumptions of a contradiction that end it when they hold at one moment only."""
+        theory, out = self.theory, []
+        for own in (theory.assumptions[n] for n in way):
+            if own.basis not in ("condition", "measurement") or own.formula.relation != "=":
+                continue
+            if own.momentary or not theory.changes(own.formula):
+                continue
+            once = {**theory.assumptions, own.name: replace(own, momentary=True)}
+            if not Decider(replace(theory, assumptions=once), None)(frozenset(way)):
+                out.append(own.name)
+        return tuple(out)
+
+    def ground(self, name: str, way: Collection[str]) -> Ground:
+        """What a derivation from one way may use."""
+        result = self.result(name)
+        given, exact = set[str](), set[str]()
+        for n in (n for n in result.using if n in self.theory.results):
+            ways = [own for own in self.frontier(n).ways if set(own) <= set(way)]
+            given |= {n} if ways else set()
+            exact |= {n} if any(not self.theory.dropping(own) for own in ways) else set()
+        fixed = {a.name for a in self.theory.assumptions.values() if a.fixed}
+        return Ground(self.theory.knowing(exact), {*way, *fixed, *given}, result.formula)
+
+    def example(self, formula: Formula, model: Model) -> str:
+        """The numbers of a model, and what the two sides of a formula are for them."""
+        left, right = sides(self, formula, model)
+        where, shown = values(formula, model)
+        said = ", ".join(f"{name} = {text}" for name, text in shown)
+        return f"{where} {said} the left side is {left} and the right side {right}"
+
+    def shortest(self, name: str, way: Collection[str]) -> tuple[Ground, Answer]:
+        """The shortest derivation that is found from one way."""
+        ground = self.ground(name, way)
+        return ground, prove(ground.theory, ground.names, ground.goal, smallest=True)
+
+
+# --- numbers ---------------------------------------------------------------------------------
+
+
+def number(value: Value) -> str:
+    """A value as it is, with its size when it is no plain number."""
+    if isinstance(value, Root):
+        low, _ = value.between(64)
+        return f"{value} (about {float(low):.4g})"
+    return value.ascending() if isinstance(value, Polynomial) else str(value)
+
+
+def rough(value: Fraction, places: int = 4) -> str:
+    """A size in a few digits, also where it is no floating-point number: 1e600 or 1e-600."""
+    try:
+        near = float(value)
+    except OverflowError:
+        near = 0.0
+    if value and not near:
+        return f"{Decimal(value.numerator) / Decimal(value.denominator):.{places}g}"
+    return f"{near:.{places}g}"
+
+
+def values(formula: Formula, model: Model) -> tuple[str, list[tuple[str, str]]]:
+    """How the values of a model are introduced, and those that the formula is about."""
+    own = [n for n in model.values if "(" not in n]
+    asked = [n for n in own if n in formula.zero.names()] or own
+    where = "at an instant with" if any("'" in n for n in model.values) else "with"
+    return where, [(n, number(model.values[n])) for n in asked]
+
+
+def sides(study: Study, formula: Formula, model: Model) -> tuple[str, str]:
+    """What the two sides of a formula are for the values of a model."""
+    out = []
+    for node in (formula.left, formula.right):
+        value = study.theory.reader.value(node)
+        if model.kept is not None:
+            expansions = {n: v for n, v in model.values.items() if isinstance(v, Polynomial)}
+            above, below = (model.kept.value(p, expansions) for p in (value.top, value.bottom()))
+            quotient = model.kept.over(above, below)
+            out.append(str(value) if quotient is None else quotient.ascending())
+            continue
+        top, bottom = (_real(p, model) for p in (value.top, value.bottom()))
+        ratio_ = top / bottom if bottom else Fraction(0)
+        out.append(digits(ratio_) if isinstance(ratio_, Fraction) else f"{ratio_:.6g}")
+    return out[0], out[1]
+
+
+def _real(polynomial: Polynomial, model: Model) -> Fraction | float:
+    total: Fraction | float = Fraction(0)
+    for monomial, coefficient in polynomial.terms.items():
+        term: Fraction | float = Fraction(coefficient)
+        for quantity, power in monomial:
+            value = model.values[quantity]
+            if isinstance(value, Root):
+                low, high = value.between(96)
+                term = float(term) * float((low + high) / 2) ** power
+            elif isinstance(value, Fraction):
+                term = term * value**power
+        total = total + term
+    return total

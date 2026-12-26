@@ -20,8 +20,8 @@ __all__ = ["HOLDS"]
 HOLDS: Final[Mapping[str, str]] = {
     "check": "check",
     "show": "notes",
-    "why": "notes",
-    "impact": "notes",
+    "why": "chain",
+    "impact": "chain",
     "search": "notes",
     "bundle": "notes",
     "refs": "citations",

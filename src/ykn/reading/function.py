@@ -10,11 +10,11 @@ from typing import Any, Final
 
 from ykn.catalog.calls import CallIndex
 from ykn.reading.formula import Notation, shown, written
-from ykn.reading.interpreter import Interpreter, Limits, Outcome
+from ykn.reading.interpreter import Called, Interpreter, Limits, Outcome
 from ykn.reading.values import Unreadable
 from ykn.rounding.program import Program, Step, Test
 
-__all__ = ["Condition", "Reading", "Result", "Way", "read"]
+__all__ = ["Called", "Condition", "Reading", "Result", "Way", "read"]
 
 _SIGNS: Final = {("<", True): "<", ("<", False): ">=", ("=", True): "=", ("=", False): "!="}
 
@@ -53,6 +53,8 @@ class Way:
     line: int = 0
     assumed: tuple[tuple[str, int], ...] = ()
     notation: Notation | None = None
+    #: Parts of what is returned that are no number, and what they are: ``(".bound", "True")``.
+    others: tuple[tuple[str, str], ...] = ()
 
     @property
     def when(self) -> str:
@@ -80,6 +82,8 @@ class Reading:
     #: Everything whose source was read, with its line.
     read: tuple[tuple[str, str, int], ...]
     lines: Mapping[int, int]
+    #: The steps that are results of functions that stay names.
+    called: Mapping[int, Called]
 
     @property
     def name(self) -> str:
@@ -111,6 +115,7 @@ class Reading:
                         {"part": r.label or None, "name": r.name, "formula": r.formula}
                         for r in way.results
                     ],
+                    "no_number": [{"part": p, "is": t} for p, t in way.others],
                     "taken_for_granted": [{"text": t, "line": n} for t, n in way.assumed],
                 }
                 for way in self.ways
@@ -172,6 +177,7 @@ def read(
         tuple(reader.apart.items()),
         tuple((d.symbol, d.path, d.nodes[0].lineno) for d in reader.read.values()),
         reader.lines,
+        reader.called,
     )
 
 
@@ -219,6 +225,7 @@ def _way(symbol: str, outcome: Outcome, steps: tuple[Step, ...], reader: Interpr
         outcome.line,
         outcome.assumed,
         notation,
+        outcome.others,
     )
 
 

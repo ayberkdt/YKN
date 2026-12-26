@@ -6,9 +6,9 @@ A derivation is an identity between polynomials::
 
 Every premise is 0 where the assumptions hold. So where they hold, ``factor * result^power`` is
 ``rest``, and what is known about the factor and the rest gives the result: for an equation the
-factor is not 0 and there is no rest; for ``result >= 0`` the factor is positive and the rest is a
-sum of squares and of things that are not negative. That two sides differ is shown by supposing that
-they do not and deriving ``1 = 0``.
+factor is not 0, or 0 only where the result holds (:meth:`Ground.vanishing`), and there is no rest;
+for ``result >= 0`` the factor is positive and the rest is a sum of squares and of things that are
+not negative. That two sides differ is shown by supposing that they do not and deriving ``1 = 0``.
 
 :func:`check` multiplies the identity out and compares both sides term by term, in rational
 numbers. It does not know how the derivation was found and does not trust it. What it returns is
@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Final
 
 from ykn.theory.document import Theory
@@ -81,6 +82,8 @@ class Premise:
     #: For mathematics: what must have which sign, so that the function has a meaning.
     where: Sized | None = None
 
+
+_HALF: Final = Fraction(1, 2)
 
 #: A product of powers: ``((f, 2), (g, 1))`` is ``f^2 g``.
 Product = tuple[tuple[Polynomial, int], ...]
@@ -157,6 +160,7 @@ class Ground:
                 **{key: (zero, None) for key, zero in zeros.items()},
                 **{fact.says: (fact.zero, fact.where) for fact in facts},
             },
+            [n for n in names if theory.reader.calls.get(n, ("",))[0] in ("sin", "cos")],
         )
 
     def _condition(self, name: str, formula: Formula) -> None:
@@ -226,6 +230,28 @@ class Ground:
         """The sign that the quantity was declared to have."""
         return self.theory.reader.sign(quantity)
 
+    def vanishing(self, factor: Polynomial) -> tuple[Condition, ...] | None:
+        """Why the goal holds where this factor is 0, if it is ``x + y`` for the goal ``x = y``.
+
+        Neither ``x`` nor ``y`` is negative. So where their sum is 0 both of them are, and
+        ``(x + y)*(x - y) = 0`` gives ``x = y`` also there. ``None`` for any other factor.
+        """
+        goal = self.goal
+        if goal is None or goal.relation != "=" or self.small:
+            return None
+        whole = target(goal)
+        if whole.terms.keys() != factor.terms.keys():
+            return None
+        sizes = {abs(Fraction(c) / Fraction(factor.terms[m])) for m, c in whole.terms.items()}
+        if len(sizes) != 1:
+            return None
+        both = factor * sizes.pop()
+        sides = [self.sign((both + whole) * _HALF), self.sign((both - whole) * _HALF)]
+        for wanted in ("nonnegative", "nonpositive"):
+            if all(fits(sign, wanted) for sign, _ in sides):
+                return tuple(dict.fromkeys(c for _, why in sides for c in why))
+        return None
+
 
 def _holds(relation: str, factor: str, rest: str) -> bool:
     """Whether ``factor * result = rest`` gives ``result <relation> 0`` from the two signs."""
@@ -281,17 +307,27 @@ def check(ground: Ground, proof: Proof) -> tuple[Used, list[str]]:
             small.update(polynomial.names() & ground.small)
         return sign
 
-    def multiplied(product: Product) -> tuple[Polynomial, str]:
+    def multiplied(product: Product, *, of_goal: bool = False) -> tuple[Polynomial, str]:
         value, sign = ONE, "positive"
         for part, power in product:
-            value, own = value * part**power, sign_of(part)
+            value, own = value * part**power, ground.size(part)[0]
+            why = ground.vanishing(part) if of_goal and own not in STRICT else None
+            if why is not None:  # it is 0 only where the goal holds
+                own = "nonzero"
+                conditions.update({c.says: c for c in why})
+            else:
+                own = sign_of(part)
             sign = product_sign(sign, power_sign(own, power))
         return value, sign
 
-    factor, factor_sign = multiplied(proof.factor)
+    factor, factor_sign = multiplied(proof.factor, of_goal=True)
     left = target(ground.goal) ** proof.power * factor
     if factor_sign not in ("positive", "negative", "nonzero"):
-        unclear = [f for f, _ in proof.factor if ground.size(f)[0] not in STRICT]
+        unclear = [
+            f
+            for f, _ in proof.factor
+            if ground.size(f)[0] not in STRICT and ground.vanishing(f) is None
+        ]
         problems.append(f"nothing says that {', '.join(map(str, unclear))} is not 0")
     right, signs = ZERO, list[str]()
     for weights, root in proof.rest:
@@ -348,6 +384,8 @@ def check(ground: Ground, proof: Proof) -> tuple[Used, list[str]]:
         sign = ground.declared(quantity)
         own = Condition(as_quantity(quantity), sign, "declared", quantity)
         conditions.setdefault(own.says, own)
+    facts |= {c.says for c in conditions.values() if c.kind == "mathematics"}
+    conditions = {n: c for n, c in conditions.items() if c.kind != "mathematics"}
     conditions = _spared(ground, conditions, used)
     used += [c.origin for c in conditions.values() if c.kind != "declared"]
     theory = ground.theory

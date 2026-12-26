@@ -19,10 +19,11 @@ from typing import Any, Final
 from ykn.reporting import mathml
 from ykn.reporting.markup import Html, code, join, page, tag
 from ykn.reporting.page_style import BASE, MARKS
-from ykn.reporting.theory import Study, check_theory, ordered, rough, sides, values, what_it_needs
+from ykn.reporting.theory import check_theory, ordered, what_it_needs
 from ykn.reporting.wording import begun
 from ykn.theory.document import Assumption, Result
 from ykn.theory.models import Model
+from ykn.theory.study import Study, rough, sides, values
 
 __all__ = ["theory_page"]
 

@@ -14,19 +14,23 @@ from typing import TYPE_CHECKING, Any, Final
 from ykn._core.config import ConfigError, ProjectConfig, project_path
 from ykn._core.errors import SchemaError
 from ykn._core.files import write_whole
+from ykn.chain.code import Links
+from ykn.chain.notes import against_notes, has_notes, without_condition
 from ykn.commands.notes import valid_store
 from ykn.commands.shell import (
     CommandError,
     ExitCode,
     Reply,
+    config_option,
     name_list,
     plain,
     project_config,
     some_count,
 )
 from ykn.memory import NoteStore
+from ykn.reading.project import Sources
+from ykn.reporting.chain import code_report
 from ykn.reporting.theory import (
-    Study,
     check_theory,
     constant_quantities,
     find_laws,
@@ -34,10 +38,10 @@ from ykn.reporting.theory import (
     lean_file,
     what_it_needs,
 )
-from ykn.reporting.theory_links import against_notes, has_notes, without_condition
 from ykn.reporting.theory_page import theory_page
 from ykn.theory.document import STARTER, SUFFIX, load
 from ykn.theory.polynomials import TooLarge
+from ykn.theory.study import Study
 
 if TYPE_CHECKING:
     from ykn.commands.shell import Commands
@@ -62,6 +66,22 @@ def project_theories(config: ProjectConfig) -> list[Path]:
     )
 
 
+def found_theories(config: ProjectConfig) -> list[Path]:
+    """The theory files of a project: those of the settings, else all that are there."""
+    if config.theories:
+        return project_theories(config)
+    here = Path.cwd()
+    root = config.root.relative_to(here) if config.root.is_relative_to(here) else config.root
+    return sorted(_below(root))[:_MOST_THEORIES]
+
+
+def _below(directory: Path) -> Iterator[Path]:
+    """The theory files below a directory, without those of hidden directories."""
+    for path in directory.rglob(f"*{SUFFIX}"):
+        if not any(part.startswith(".") for part in path.relative_to(directory).parts):
+            yield path
+
+
 def project_notes(config: ProjectConfig) -> str | None:
     """The directory of notes that the settings name."""
     if config.notes is None:
@@ -73,9 +93,10 @@ def project_notes(config: ProjectConfig) -> str | None:
 
 
 def theories_check(config: ProjectConfig, paths: Sequence[Path], store: str | None) -> Reply:
-    """Whether theories stand, and whether notes and settings say the same as they do."""
+    """Whether theories stand, and whether notes, settings and functions say the same."""
     rows, lines, defects = list[dict[str, Any]](), list[str](), list[str]()
     notes: NoteStore | None = None
+    sources: Sources | None = None
     for path in paths:
         try:
             study = read_study(str(path))
@@ -105,6 +126,13 @@ def theories_check(config: ProjectConfig, paths: Sequence[Path], store: str | No
                     f"  {'notes differ' if f.wrong else 'notes'}: {f.name}: {f.text}"
                     for f in findings
                 ]
+        if study.theory.code:
+            sources = sources or project_sources(config)
+            found = Links(sources, study.theory).every()
+            told, said = code_report(found, short=True)
+            payload.update(told)
+            payload["holds"] &= not any(c.verdict in ("differs", "missing") for c in found)
+            lines += said
         rows.append(payload)
     lines += [f"error: {text}" for text in defects]
     code = ExitCode.OK if all(row["holds"] for row in rows) else ExitCode.POLICY_VIOLATION
@@ -175,6 +203,46 @@ def _cmd_theory_check(args: argparse.Namespace) -> Reply:
     reply = theories_check(config, paths or _theory_files(["."]), store)
     reply.payload = {"command": "theory check", **reply.payload}
     return reply
+
+
+def _cmd_theory_code(args: argparse.Namespace) -> Reply:
+    """Whether functions compute what the theories say (exit code 1 when one does not)."""
+    config = project_config(args)
+    paths = _theory_files(args.paths) if args.paths else found_theories(config)
+    rows, lines = list[dict[str, Any]](), list[str]()
+    verdicts: list[str] = []
+    with asked_well():
+        theories = [load(path, path.as_posix()) for path in paths]
+        named = [t for t in theories if t.code]
+        if not named:
+            raise CommandError(
+                "no theory names a function: [code.NAME] says what one computes (ykn theory "
+                "code --help)",
+                kind="bad_usage",
+            )
+        sources = project_sources(config)
+        for theory in named:
+            found = Links(sources, theory).every()
+            payload, said = code_report(found)
+            verdicts += [own.verdict for own in found]
+            rows.append({"theory": theory.where, "title": theory.title, **payload})
+            lines += [f"{theory.where}: {theory.title}", *said]
+    lines.append("  in exact arithmetic; for the rounding of floats: ykn read FUNCTION --from ...")
+    return Reply(code_exit(verdicts), {"command": "theory code", "theories": rows}, lines)
+
+
+def project_sources(config: ProjectConfig) -> Sources:
+    try:
+        return Sources.of(config)
+    except ConfigError as exc:
+        raise CommandError(str(exc), kind="bad_config") from None
+
+
+def code_exit(verdicts: Sequence[str]) -> ExitCode:
+    if any(verdict in ("differs", "missing") for verdict in verdicts):
+        return ExitCode.POLICY_VIOLATION
+    settled = all(verdict == "follows" for verdict in verdicts)
+    return ExitCode.OK if settled else ExitCode.INCOMPLETE
 
 
 def _cmd_theory_needs(args: argparse.Namespace) -> Reply:
@@ -273,6 +341,22 @@ def add_theory(commands: Commands) -> None:
     sub.add_argument("--store", default=None, metavar="DIR", help="the notes that they name")
     sub.add_argument("--config", default=None, metavar="FILE", help="default: ./pyproject.toml")
     plain(sub, "theory check", _cmd_theory_check)
+    text = "whether the functions that a theory names compute what it says"
+    sub = actions.add_parser(
+        "code",
+        help=text,
+        description=text,
+        epilog='an entry of a theory: [code.period] function = "orbits.period", gives = "T", '
+        'takes = { mu = "G*(m1 + m2)" }; an input that is left out means the quantity of its name',
+    )
+    sub.add_argument(
+        "paths",
+        nargs="*",
+        metavar="PATH",
+        help="theory files or directories (default: those of the project)",
+    )
+    config_option(sub)
+    plain(sub, "theory code", _cmd_theory_code)
     text = "what a result needs: the part of every assumption, and what happens without it"
     sub = actions.add_parser("needs", help=text, description=text)
     sub.add_argument("path", metavar="FILE", help=file_help)

@@ -22,6 +22,7 @@ from typing import Final, NoReturn
 from ykn.catalog.calls import CallIndex, Definition, Meaning
 from ykn.reading.values import (
     Closure,
+    Infinite,
     Known,
     Method,
     Named,
@@ -64,6 +65,20 @@ class Outcome:
     lines: tuple[int, ...] = ()
     #: What was taken for granted on the way, with the line: a condition, a pure function.
     assumed: tuple[tuple[str, int], ...] = ()
+    #: Parts of what is returned that are no number, and what they are.
+    others: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Called:
+    """A call that stays a name: which function, which part of what it returns, and its arguments.
+
+    An argument that is a number has its step under the name that the function gives it.
+    """
+
+    symbol: str
+    label: str
+    arguments: tuple[tuple[str, int], ...]
 
 
 class _Return(Exception):
@@ -164,6 +179,8 @@ class Interpreter:
         #: Called functions that stay names in the formula, with the reason.
         self.apart: dict[str, str] = dict.fromkeys(apart, "asked for")
         self._shape_of: dict[str, tuple[str, ...]] = {}
+        #: The steps that are results of such functions.
+        self.called: dict[int, Called] = {}
         #: Arguments that were given the value of their default, and that value.
         self.defaults: dict[str, str] = {}
         #: Where a step first appears, and the name that the source gives to its result.
@@ -220,10 +237,23 @@ class Interpreter:
         self._stack.append(symbol)
         values = self._arguments(node, frame)
         kind, text, line, results = "returns", "", 0, []
+        others: list[tuple[str, str]] = []
         try:
             value = self._body(node, frame, values)
-            for label, leaf in leaves(value):
-                results.append((label, self._result(leaf, node)))
+            parts = list(leaves(value))
+            for label, leaf in parts:
+                word = _word(leaf)
+                if word and len(parts) > 1:
+                    others.append((label, word))
+                    continue
+                try:
+                    results.append((label, self._result(leaf, node)))
+                except Unreadable as exc:
+                    if len(parts) == 1:
+                        raise
+                    others.append((label, f"not read: {exc.reason} (line {exc.line})"))
+            if parts and not results:
+                raise Unreadable("it returns no number", node.lineno)
         except _Raise as exc:
             kind, text, line, results = "raises", exc.text, exc.line, []
         return Outcome(
@@ -234,6 +264,7 @@ class Interpreter:
             line,
             tuple(self._test_lines),
             tuple(self._assumed),
+            tuple(others),
         )
 
     def _result(self, value: Value, node: _FUNCTION) -> int:
@@ -419,6 +450,8 @@ class Interpreter:
             raise Unreadable(value.reason, value.line, value.path)
         if isinstance(value, Seq):
             raise Unreadable("a sequence is used as a number", self._line)
+        if isinstance(value, Infinite):
+            raise Unreadable("infinity is used as a number", self._line)
         raise Unreadable("something that is no number is used as one", self._line)
 
     def exact(self, value: Value) -> Fraction | None:
@@ -550,7 +583,7 @@ class Interpreter:
             return not self.decide("=", self.real(value), self.number(0).step)
         if isinstance(value, Opaque):
             raise Unreadable(value.reason, value.line, value.path)
-        if isinstance(value, Named | Method | Closure | Record):
+        if isinstance(value, Named | Method | Closure | Record | Infinite):
             return True
         raise Unreadable("a condition on an array is not read", self._line)
 
@@ -560,14 +593,18 @@ class Interpreter:
             unsure = isinstance(a, Opaque) or isinstance(b, Opaque)
             if unsure:
                 raise Unreadable("a comparison with something that is not read", self._line)
-            return same == isinstance(op, ast.Is)
+            return (same or self._same_name(a, b)) == isinstance(op, ast.Is)
         if isinstance(op, ast.In | ast.NotIn):
             return self._contains(b, a) == isinstance(op, ast.In)
         if isinstance(a, Known) and isinstance(b, Known) and not _numbers(a, b):
             if isinstance(op, ast.Eq | ast.NotEq):
                 return (a.value == b.value) == isinstance(op, ast.Eq)
             raise Unreadable("texts are compared by order", self._line)
+        if isinstance(a, Infinite) or isinstance(b, Infinite):
+            return self._by_rank(op, a, b)
         if isinstance(op, ast.Eq | ast.NotEq):
+            if isinstance(a, Named) or isinstance(b, Named):
+                return self._same_name(a, b) == isinstance(op, ast.Eq)
             equal = self._same(a, b)
             if equal is not None:
                 return equal == isinstance(op, ast.Eq)
@@ -585,6 +622,30 @@ class Interpreter:
                 return self.decide("=", x, y)
             case _:
                 return not self.decide("=", x, y)
+
+    def _same_name(self, a: Value, b: Value) -> bool:
+        """Whether two values are the same function or class."""
+        return isinstance(a, Named) and isinstance(b, Named) and a == b
+
+    def _by_rank(self, op: ast.cmpop, a: Value, b: Value) -> bool:
+        """A comparison with infinity, which is settled as soon as the other side is a number."""
+        ranks = []
+        for side in (a, b):
+            if isinstance(side, Infinite):
+                ranks.append(side.sign)
+                continue
+            self.real(side)
+            self.assume("every number is finite")
+            ranks.append(0)
+        x, y = ranks
+        return {
+            ast.Lt: x < y,
+            ast.LtE: x <= y,
+            ast.Gt: x > y,
+            ast.GtE: x >= y,
+            ast.Eq: x == y,
+            ast.NotEq: x != y,
+        }[type(op)]
 
     def _same(self, a: Value, b: Value) -> bool | None:
         """Whether two values that are not both numbers are equal; ``None`` for numbers."""
@@ -658,9 +719,8 @@ class Interpreter:
         self._stack.append(symbol)
         try:
             value = self._body(node, frame, bound)
-            for _, leaf in leaves(value):
-                if isinstance(leaf, Opaque):
-                    raise Unreadable(leaf.reason, leaf.line, leaf.path)
+            if isinstance(value, Opaque):  # a part that is not read matters where it is used
+                raise Unreadable(value.reason, value.line, value.path)
         except Unreadable as exc:
             where = f" ({exc.path or definition.path}:{exc.line})" if exc.line else ""
             return self._keep_apart(symbol, exc.reason + where)
@@ -684,13 +744,17 @@ class Interpreter:
         """A function of its arguments that is not looked into."""
         steps: list[int] = []
         words: list[str] = []
-        for key, value in [*(("", a) for a in args), *keywords.items()]:
-            for _, leaf in leaves(value):
+        places = self._parameters(name)
+        given: list[tuple[str, int]] = []
+        for k, (key, value) in enumerate([*(("", a) for a in args), *keywords.items()]):
+            own = key or (places[k] if k < len(places) else f"argument {k + 1}")
+            for label, leaf in leaves(value):
                 if isinstance(leaf, Real | Param) or self.exact(leaf) is not None:
                     if isinstance(leaf, Param) and leaf.kind is not None:
                         words.append(leaf.name)
                         continue
                     steps.append(self.real(leaf))
+                    given.append((own + label, steps[-1]))
                     words.append(f"{key}=·" if key else "·")
                 elif isinstance(leaf, Known):
                     words.append(f"{key}={leaf.value!r}" if key else repr(leaf.value))
@@ -705,8 +769,18 @@ class Interpreter:
         out: list[Value] = []
         for label in shape:
             step = self.builder.add(Step("call", tuple(steps), name=title + label))
+            self.called[step] = Called(name, label, tuple(given))
             out.append(self._new(step))
         return out[0] if shape == ("",) else Seq(out, "tuple")
+
+    def _parameters(self, symbol: str) -> list[str]:
+        """The names of the arguments of a function of the project, in their order."""
+        found = self.index.definition(symbol)
+        if found is None or found.kind not in ("function", "method"):
+            return []
+        node = found.nodes[0]
+        assert isinstance(node, _FUNCTION)
+        return [a.arg for a in (*node.args.posonlyargs, *node.args.args)]
 
     def assume(self, text: str) -> None:
         """Something that is taken for granted and that the reader of the answer should know."""
@@ -1143,8 +1217,8 @@ class Interpreter:
             try:
                 exact = Fraction(text.replace("_", ""))
             except (ValueError, ZeroDivisionError):
-                if node.value in (float("inf"), float("-inf")):
-                    return Opaque("infinity is used", node.lineno, frame.path)
+                if node.value == float("inf"):  # 1e999
+                    return Infinite(1)
                 exact = Fraction(repr(node.value))
             return self.number(exact)
         if isinstance(node.value, complex):
@@ -1187,6 +1261,8 @@ class Interpreter:
         whole = self.whole(value)
         if whole is not None:
             return Known(-whole)
+        if isinstance(value, Infinite):
+            return Infinite(-value.sign)
         if isinstance(value, Seq):
             return Seq([self.negative(item) for item in value.items], "array")
         return self.step("negate", self.real(value))
@@ -1695,6 +1771,15 @@ def _is_no_argument(default: ast.expr | None) -> bool:
         k.arg == "init" and isinstance(k.value, ast.Constant) and k.value.value is False
         for k in default.keywords
     )
+
+
+def _word(value: Value) -> str:
+    """What a part of a result is that is no number, in words."""
+    if isinstance(value, Infinite):
+        return "infinite" if value.sign > 0 else "minus infinity"
+    if isinstance(value, Known) and not isinstance(value.value, int | float | Fraction):
+        return repr(value.value)
+    return str(value.value) if isinstance(value, Known) and isinstance(value.value, bool) else ""
 
 
 def _constant(value: object) -> Value:

@@ -1,0 +1,41 @@
+schema = "ykn-theory/1"
+title = "A body in a plane, around another one"
+
+[quantities]
+mu = { sign = "positive" }
+r  = { sign = "positive", varies = true }
+x  = { varies = true }
+y  = { varies = true }
+q  = { varies = true }
+a  = { sign = "positive" }
+n  = { sign = "positive" }
+
+[assumptions.distance]
+says = "r = sqrt(x^2 + y^2)"
+basis = "law"
+
+[assumptions.along]
+says = "x'' = -mu*x/r^3"
+basis = "law"
+
+[assumptions.across]
+says = "y'' = -mu*y/r^3"
+basis = "law"
+
+[code.acceleration]
+function = "motion.circle.acceleration"
+gives = ["x'", "y'", "x''", "y''"]
+takes = { state = ["x", "y", "x'", "y'"] }
+
+[code.slip]
+function = "motion.circle.acceleration_with_a_slip"
+gives = ["x'", "y'", "x''", "y''"]
+takes = { state = ["x", "y", "x'", "y'"] }
+
+[code.radius]
+function = "motion.circle.radius_from_angle"
+gives = "r"
+
+[code.angle]
+function = "motion.circle.angle_of"
+gives = "q"

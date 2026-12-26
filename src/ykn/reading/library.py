@@ -12,6 +12,8 @@ from fractions import Fraction
 from typing import TYPE_CHECKING, Final
 
 from ykn.reading.values import (
+    Closure,
+    Infinite,
     Known,
     Method,
     Named,
@@ -130,8 +132,10 @@ def constant(reader: Interpreter, name: str) -> Value | None:
         return reader.step("multiply", reader.number(2).step, reader.constant("pi").step)
     if name == "numpy.newaxis":
         return Known(None)
-    if last in ("inf", "nan", "infty") and module in ("math", "numpy"):
-        return Opaque(f"{last} is used", reader._line)
+    if last in ("inf", "infty") and module in ("math", "numpy"):
+        return Infinite(1)
+    if last == "nan" and module in ("math", "numpy"):
+        return Opaque("nan is used", reader._line)
     if (
         module == "scipy.constants"
         and last.isidentifier()
@@ -190,7 +194,11 @@ def _same(reader: Interpreter, name: str, value: Value) -> Value:
         if name == "float":
             raise Unreadable("a sequence is used as a number", reader._line)
         return _array(value)
+    if isinstance(value, Infinite):
+        return value
     if isinstance(value, Known) and isinstance(value.value, str):
+        if value.value.strip().lower().lstrip("+-") in ("inf", "infinity"):
+            return Infinite(-1 if value.value.strip().startswith("-") else 1)
         raise Unreadable("a number is made from a text", reader._line)
     if name in ("float", "numpy.float64", "numpy.double"):
         return Real(reader.real(value))
@@ -213,6 +221,13 @@ def _extreme(op: str) -> Callable[..., Value]:
         if keywords:
             return Opaque("the largest of something by a key", reader._line)
         items = _items(reader, args)
+        ends = [item.sign for item in items if isinstance(item, Infinite)]
+        most = 1 if op == "maximum" else -1
+        if most in ends:
+            return Infinite(most)
+        items = [item for item in items if not isinstance(item, Infinite)]
+        if not items and ends:
+            return Infinite(-most)
         if not items:
             raise Unreadable("the largest of nothing", reader._line)
         known = [reader.whole(item) for item in items]
@@ -484,10 +499,35 @@ def _every(wanted: bool) -> Callable[..., Value]:
 
 def _finite(answer: bool) -> Callable[..., Value]:
     def run(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
+        if args and isinstance(args[0], Infinite):
+            return Known(not answer)
         reader.assume("every number is finite")
         return Known(answer)
 
     return run
+
+
+def _is_nan(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
+    return Known(False) if isinstance(args[0], Infinite) else _finite(False)(reader, args, keywords)
+
+
+def _type(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
+    """An input is taken for a float, as everywhere else."""
+    value = args[0]
+    if len(args) != 1 or isinstance(value, Opaque | Method | Closure | Named):
+        return Opaque("a type that is not read is asked for", reader._line)
+    if isinstance(value, Seq):
+        array = value.kind == "array"
+        return Named("external", "numpy.ndarray") if array else Named("builtin", value.kind)
+    if isinstance(value, Record):
+        return Named("project", value.kind) if value.kind else Named("builtin", "dict")
+    if isinstance(value, Known):
+        return Named("builtin", type(value.value).__name__)
+    if isinstance(value, Param) and value.kind is not None:
+        return Named("project", value.kind)
+    if isinstance(value, Param):
+        reader.assume(f"{value.name} is a float")
+    return Named("builtin", "float")
 
 
 _NUMBERS: Final = frozenset(
@@ -521,7 +561,7 @@ def _is_instance(reader: Interpreter, args: list[Value], keywords: Mapping[str, 
         return Known(value.kind in names)
     if isinstance(value, Record):
         return Known(value.kind in names)
-    return Known(bool(names & (_NUMBERS - {"int", "complex"})))
+    return Known(bool(names & (_NUMBERS - {"int", "complex"})))  # infinity is a float too
 
 
 def _truth(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
@@ -620,13 +660,14 @@ _SPECIAL: Final[dict[str, Callable[..., Value]]] = {
     "all": _every(True),
     "numpy.any": _every(False),
     "numpy.all": _every(True),
-    "math.isnan": _finite(False),
+    "math.isnan": _is_nan,
     "math.isinf": _finite(False),
     "math.isfinite": _finite(True),
-    "numpy.isnan": _finite(False),
+    "numpy.isnan": _is_nan,
     "numpy.isinf": _finite(False),
     "numpy.isfinite": _finite(True),
     "isinstance": _is_instance,
+    "type": _type,
     "bool": _truth,
     "dict": _dictionary,
     "dataclasses.replace": _replaced,

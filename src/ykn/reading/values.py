@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 __all__ = [
     "Closure",
+    "Infinite",
     "Known",
     "Method",
     "Named",
@@ -46,6 +47,13 @@ class Known:
     """A value that Python has before the function runs: 3, True, "sum", None."""
 
     value: object
+
+
+@dataclass(frozen=True, slots=True)
+class Infinite:
+    """``math.inf``, or its negative: larger than every number, and none itself."""
+
+    sign: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,7 +119,7 @@ class Opaque:
     path: str = ""
 
 
-Value = Real | Known | Param | Seq | Record | Named | Method | Closure | Opaque
+Value = Real | Known | Infinite | Param | Seq | Record | Named | Method | Closure | Opaque
 
 
 def leaves(value: Value, label: str = "") -> Iterator[tuple[str, Value]]:

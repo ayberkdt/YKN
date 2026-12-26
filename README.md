@@ -199,6 +199,7 @@ The design documents are in Turkish; identifiers, schemas, code and output are i
 | [decisions/ADR-0015-verification-coverage.md](decisions/ADR-0015-verification-coverage.md) | Scientific verification coverage: scenarios of a claim's target scope by evidence form, `ykn verification` (accepted) |
 | [decisions/ADR-0016-mutation-adequacy.md](decisions/ADR-0016-mutation-adequacy.md) | Test adequacy by mutating a method in a copy of the project, `ykn verification adequacy` (accepted) |
 | [decisions/ADR-0017-trace-package-versions.md](decisions/ADR-0017-trace-package-versions.md) | Versions of imported distributions in run traces, compared by `trace diff` (proposed, not implemented: needs the owner's call on the tracing layer's `importlib` ban) |
+| [decisions/ADR-0051-theory-code-chain.md](decisions/ADR-0051-theory-code-chain.md) | Derive what a function computes from a theory, and follow every record from assumption to claim (proposed and implemented) |
 | [decisions/ADR-0050-reading-code.md](decisions/ADR-0050-reading-code.md) | Read a function as a formula, compare it with a paper's, bound its rounding error (proposed and implemented) |
 | [decisions/ADR-0049-rounding-bounds.md](decisions/ADR-0049-rounding-bounds.md) | How far the floats of a computation can be from its exact value: a proven bound (proposed and implemented) |
 | [decisions/ADR-0048-commands-package.md](decisions/ADR-0048-commands-package.md) | One module for each command, read only when it is asked for (proposed and implemented) |

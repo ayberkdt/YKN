@@ -244,12 +244,19 @@ def exactly(
     Not a proof: the errors of the operations are not followed. With 60 digits they are far below
     those of floats unless a result loses more than 40 digits to cancellation.
     """
+    return every_step(program, values, digits)[program.result]
+
+
+def every_step(
+    program: Program, values: Mapping[str, float | Fraction], digits: int = 60
+) -> list[decimal.Decimal]:
+    """The values of all steps, as :func:`exactly` works them out."""
     context = decimal.Context(prec=digits, Emin=-999999, Emax=999999)
     with decimal.localcontext(context):
         found: list[decimal.Decimal] = []
         for step in program.steps:
             found.append(_exact_step(step, [found[i] for i in step.args], values, digits))
-        return found[program.result]
+        return found
 
 
 def _exact_step(

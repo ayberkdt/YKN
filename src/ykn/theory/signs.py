@@ -7,18 +7,19 @@ or it follows from an equation all of whose other parts have one: ``F = m*d*w^2`
 ``m``, ``d`` and ``w`` are. An inequality is such an equation too: ``b < p`` says that ``p`` is
 ``b`` and something positive, so ``p`` is positive when ``b`` is not negative.
 
-Signs are never guessed. The sign of a sum is known only when all its terms point the same way:
-``a^2 - 2*a*b + b^2`` has none here.
+Signs are never guessed. The sign of a sum is known when all its terms point the same way, or when
+the numbers between which its parts lie settle it: ``1 - e*cos(E)`` is positive for ``0 <= e < 1``,
+because no cosine is larger than 1. ``a^2 - 2*a*b + b^2`` has no sign here.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import Final
 
-from ykn.theory.polynomials import Polynomial, name
+from ykn.theory.polynomials import Monomial, Number, Polynomial, name
 
 __all__ = [
     "STRICT",
@@ -140,15 +141,101 @@ class Condition:
     polynomial: Polynomial
     sign: str
     #: ``declared`` for a quantity, ``stated`` as an assumption, the ``meaning`` of a formula that
-    #: divides by it, or it ``follows`` from an equation.
+    #: divides by it, it ``follows`` from an equation, or it is ``mathematics``.
     kind: str
     #: The quantity, the assumption or the result; empty for the formula that is derived.
     origin: str
 
     @property
     def says(self) -> str:
+        if self.kind == "mathematics":  # of a sine or a cosine
+            return f"{self.origin}^2 <= 1"
         return f"{self.polynomial} {_WORDS[self.sign]}"
 
+
+@dataclass(frozen=True, slots=True)
+class _Range:
+    """Between which numbers something lies; ``None`` where there is no end.
+
+    ``with_low`` and ``with_high`` say whether it can be as large as the end itself.
+    """
+
+    low: Fraction | None = None
+    high: Fraction | None = None
+    with_low: bool = False
+    with_high: bool = False
+
+    def __add__(self, other: _Range) -> _Range:
+        low = None if self.low is None or other.low is None else self.low + other.low
+        high = None if self.high is None or other.high is None else self.high + other.high
+        with_low = self.with_low and other.with_low
+        return _Range(low, high, with_low, self.with_high and other.with_high)
+
+    def __mul__(self, other: _Range) -> _Range:
+        ends = []
+        for one, with_one, side in ((self.low, self.with_low, -1), (self.high, self.with_high, 1)):
+            for two, with_two, way in (
+                (other.low, other.with_low, -1),
+                (other.high, other.with_high, 1),
+            ):
+                if one == 0 or two == 0:
+                    ends.append(
+                        (0, Fraction(0), (one == 0 and with_one) or (two == 0 and with_two))
+                    )
+                elif one is not None and two is not None:
+                    ends.append((0, one * two, with_one and with_two))
+                else:  # an end without a number: only its direction counts
+                    up = side if one is None else 1 if one > 0 else -1
+                    up *= way if two is None else 1 if two > 0 else -1
+                    ends.append((up, Fraction(0), False))
+        first, last = min(e[:2] for e in ends), max(e[:2] for e in ends)
+        return _Range(
+            None if first[0] else first[1],
+            None if last[0] else last[1],
+            any(e[2] for e in ends if e[:2] == first),
+            any(e[2] for e in ends if e[:2] == last),
+        )
+
+    def power(self, power: int) -> _Range:
+        out = self
+        for _ in range(power - 1):
+            out = out * self
+        if power % 2 == 0 and (out.low is None or out.low < 0):
+            holds_zero = _Range(Fraction(0), out.high, True, out.with_high)
+            return holds_zero
+        return out
+
+    def both(self, other: _Range) -> _Range:
+        """What is left when both hold."""
+        low, with_low = self.low, self.with_low
+        if low is None or (other.low is not None and other.low >= low):
+            same = low is not None and other.low == low
+            low, with_low = other.low, other.with_low and (with_low or not same)
+        high, with_high = self.high, self.with_high
+        if high is None or (other.high is not None and other.high <= high):
+            same = high is not None and other.high == high
+            high, with_high = other.high, other.with_high and (with_high or not same)
+        return _Range(low, high, with_low, with_high)
+
+    @property
+    def sign(self) -> str:
+        if self.low is not None and self.low >= 0:
+            return "nonnegative" if self.low == 0 and self.with_low else "positive"
+        if self.high is not None and self.high <= 0:
+            return "nonpositive" if self.high == 0 and self.with_high else "negative"
+        return "any"
+
+
+_OF_SIGN: Final[Mapping[str, _Range]] = {
+    "positive": _Range(low=Fraction(0)),
+    "nonnegative": _Range(low=Fraction(0), with_low=True),
+    "negative": _Range(high=Fraction(0)),
+    "nonpositive": _Range(high=Fraction(0), with_high=True),
+}
+#: A sine or a cosine.
+_WAVE: Final = _Range(Fraction(-1), Fraction(1), True, True)
+#: Longer sums are not looked at for the numbers between which they lie.
+_MOST_TERMS: Final = 14
 
 #: A polynomial that is 0, and what has to have which sign for that; ``None`` when nothing has.
 Equation = tuple[Polynomial, tuple[Polynomial, str] | None]
@@ -167,6 +254,7 @@ class Signs:
     ``declared`` gives the sign of a name. ``equations`` are polynomials that are 0, by where they
     come from; what they say about signs is worked out once, until nothing new follows. That
     ``sqrt(a)^2 = a`` says something about ``a`` only once it is known that ``a`` has a root.
+    ``waves`` are the names that stand for a sine or a cosine.
     """
 
     def __init__(
@@ -175,7 +263,10 @@ class Signs:
         declared: Callable[[str], str],
         conditions: Sequence[Condition],
         equations: Mapping[str, Equation],
+        waves: Collection[str] = (),
     ) -> None:
+        self._waves = frozenset(waves)
+        self._ranges: dict[str, tuple[_Range, tuple[Condition, ...]]] = {}
         self._known: dict[str, _Known] = {}
         self._conditions: dict[Polynomial, _Known] = {}
         for condition in conditions:
@@ -197,6 +288,7 @@ class Signs:
         while waiting:
             waiting = any([self._from_equation(origin, own) for origin, own in said])
             waiting |= any([self._from_product(plain) for plain in list(self._conditions)])
+            self._ranges.clear()  # they rest on the signs
 
     def _learn(self, quantity: str, new: _Known) -> bool:
         """Remember a sign of a name; whether it says more than before."""
@@ -282,7 +374,110 @@ class Signs:
         if plain in self._conditions:
             sign, reasons = self._conditions[plain]
             return sign if size > 0 else _OPPOSITE.get(sign, sign), reasons
-        return (seen, _joined(why)) if seen != "any" else self._in_parts(polynomial)
+        if seen != "any":
+            return seen, _joined(why)
+        parts = self._in_parts(polynomial)
+        return parts if parts[0] != "any" else self._between(polynomial)
+
+    # --- between which numbers something lies -------------------------------------------------
+
+    def _between(self, polynomial: Polynomial, depth: int = 2) -> _Known:
+        """The sign that shows in the numbers between which the parts lie.
+
+        ``-a + a*e*cos(E)`` shows none as it stands. Taken together by ``a`` it is
+        ``a*(-1 + e*cos(E))``, and that does.
+        """
+        if not 1 < len(polynomial.terms) <= _MOST_TERMS:
+            return _UNKNOWN
+        total, why = _Range(Fraction(0), Fraction(0), True, True), list[Condition]()
+        for monomial, coefficient in polynomial.terms.items():
+            size = Fraction(coefficient)
+            part = _Range(size, size, True, True)
+            for quantity, power in monomial:
+                own, reasons = self._range_of(quantity)
+                part = part * own.power(power)
+                why += reasons
+            total = total + part
+            if total.low is None and total.high is None:
+                break
+        if total.sign != "any":
+            return total.sign, _joined(why)
+        return self._together(polynomial, depth) if depth else _UNKNOWN
+
+    def _together(self, polynomial: Polynomial, depth: int) -> _Known:
+        """The same for a sum that is ordered by the powers of one of its names."""
+        for quantity in sorted(polynomial.names()):
+            known, reasons = self._known.get(quantity, _UNKNOWN)
+            if known == "any":
+                continue
+            groups: dict[int, dict[Monomial, Number]] = {}
+            for monomial, coefficient in polynomial.terms.items():
+                power = dict(monomial).get(quantity, 0)
+                rest = tuple(own for own in monomial if own[0] != quantity)
+                groups.setdefault(power, {})[rest] = coefficient
+            if not any(power and len(terms) > 1 for power, terms in groups.items()):
+                continue
+            signs, why = list[str](), list(reasons)
+            for power, terms in groups.items():
+                sign, more = self._of_group(Polynomial(terms), depth - 1)
+                if power:
+                    sign = product_sign(power_sign(known, power), sign)
+                if sign == "any":
+                    break
+                signs.append(sign)
+                why += more
+            else:
+                seen = sum_sign(signs)
+                if seen != "any":
+                    return seen, _joined(why)
+        return _UNKNOWN
+
+    def _of_group(self, polynomial: Polynomial, depth: int) -> _Known:
+        why: list[Condition] = []
+
+        def of_name(quantity: str) -> str:
+            sign, reasons = self._known.get(quantity, _UNKNOWN)
+            why.extend(reasons)
+            return sign
+
+        seen = evident_sign(polynomial, of_name)
+        if seen != "any":
+            return seen, _joined(why)
+        size, plain = polynomial.primitive()
+        if plain in self._conditions:
+            sign, reasons = self._conditions[plain]
+            return sign if size > 0 else _OPPOSITE.get(sign, sign), reasons
+        return self._between(polynomial, depth)
+
+    def _range_of(self, quantity: str) -> tuple[_Range, tuple[Condition, ...]]:
+        """Between which numbers a name lies: by its sign, by what is stated, or as a sine."""
+        if quantity not in self._ranges:
+            sign, why = self._known.get(quantity, _UNKNOWN)
+            out = _OF_SIGN.get(sign, _Range())
+            if quantity in self._waves:
+                own = Condition(
+                    Polynomial({(): 1, ((quantity, 2),): -1}),
+                    "nonnegative",
+                    "mathematics",
+                    quantity,
+                )
+                out, why = out.both(_WAVE), _joined(why, (own,))
+            for plain, (sign, reasons) in self._conditions.items():
+                size = plain.terms.get(((quantity, 1),))
+                if size is None or len(plain.terms) != 2 or () not in plain.terms:
+                    continue
+                end = -Fraction(plain.terms[()]) / Fraction(size)
+                if size < 0:
+                    sign = _OPPOSITE.get(sign, sign)
+                if sign in ("positive", "nonnegative"):
+                    side = _Range(low=end, with_low=sign == "nonnegative")
+                elif sign in ("negative", "nonpositive"):
+                    side = _Range(high=end, with_high=sign == "nonpositive")
+                else:
+                    continue
+                out, why = out.both(side), _joined(why, reasons)
+            self._ranges[quantity] = out, why
+        return self._ranges[quantity]
 
     def _in_parts(self, polynomial: Polynomial) -> _Known:
         """``J*P - l + r`` is positive when ``J*P - l`` is stated to be and ``r`` is."""

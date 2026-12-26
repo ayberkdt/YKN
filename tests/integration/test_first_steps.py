@@ -3,7 +3,7 @@
 A document is read from the top. A ``console`` block holds commands after ``$`` and what they
 print; a line of its own with ``...`` stands for output that is left out. A ``diff`` block names a
 file and the lines to change in it. ``<!-- follow: example -->`` starts in a new copy of
-``examples/orbits``, ``<!-- follow: bare -->`` in one without its claims, tests and settings and
+``examples/orbits``, ``<!-- follow: bare -->`` in one of its code alone and
 ``<!-- follow: clone -->`` in this repository.
 """
 
@@ -37,7 +37,7 @@ def _copy(kind: str, to: Path) -> Path:
         shutil.rmtree(root)
     shutil.copytree(EXAMPLE, root, ignore=shutil.ignore_patterns(".science", "__pycache__"))
     if kind == "bare":
-        for name in ("claims", "tests"):
+        for name in ("claims", "tests", "theories"):
             shutil.rmtree(root / name)
         (root / ".gitignore").unlink()
         settings = (root / "pyproject.toml").read_text(encoding="utf-8")
@@ -133,12 +133,12 @@ def test_the_guide_for_the_first_steps(follow: Callable[[str], list[str]]) -> No
 def test_the_guide_for_theories(follow: Callable[[str], list[str]]) -> None:
     done = follow((ROOT / "adoption/03_theories.md").read_text(encoding="utf-8"))
     asked = " ".join(command.split()[2] for command in done)
-    assert asked == "check needs needs needs laws constant constant missing needs"
+    assert asked == "check needs needs needs laws constant constant missing needs code code"
 
 
 def test_the_readme_of_the_example(follow: Callable[[str], list[str]]) -> None:
     done = follow((EXAMPLE / "README.md").read_text(encoding="utf-8"))
-    assert done == ["ykn test"] * 3
+    assert done == [*["ykn test"] * 3, "ykn theory code", "ykn impact kepler:closed"]
 
 
 def test_the_readme(follow: Callable[[str], list[str]]) -> None:
@@ -191,9 +191,10 @@ def test_the_example_is_what_the_command_writes(
         return {p.relative_to(at).as_posix(): p.read_text(encoding="utf-8") for p in listed}
 
     made, kept = files(root), files(_copy("example", tmp_path))
-    assert made.keys() == kept.keys()
+    written = {name for name in kept if name.startswith("theories/")}  # by hand, as a theory is
+    assert made.keys() == kept.keys() - written
     for name, text in made.items():
-        lines = kept[name].split("\n")
+        lines = [line for line in kept[name].split("\n") if not line.startswith("theories = ")]
         for line in text.split("\n"):
             if line.endswith(": ...,") and line not in lines:
                 begun = line.removesuffix("...,")  # the case, with a value in the place of ...

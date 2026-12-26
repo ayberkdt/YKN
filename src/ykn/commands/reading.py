@@ -163,6 +163,7 @@ def _way(way: Way, *, alone: bool) -> list[str]:
     for name, formula in shown:
         lines.append(f"{indent}{name} = {formula}" if name else f"{indent}... {left} more")
     lines += [f"{indent}{r.name} = {r.formula}" for r in way.results]
+    lines += [f"{indent}{label.strip('.')} is {word}" for label, word in way.others]
     return lines
 
 

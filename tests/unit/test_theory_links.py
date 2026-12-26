@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from ykn.chain.notes import against_notes, has_notes, without_condition
 from ykn.memory.notes import NoteStore
 from ykn.reporting.theory import Study
-from ykn.reporting.theory_links import against_notes, has_notes, without_condition
 from ykn.theory.document import loads
 
 TEXT = """

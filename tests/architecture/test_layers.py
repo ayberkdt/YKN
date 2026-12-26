@@ -48,13 +48,16 @@ DIRECT: dict[str, set[str]] = {
     "rounding": {"_core"},
     # A theory is a file of its own: the layer reads it and knows no other record.
     "theory": {"_core"},
-    "reporting": {"adapters", "assurance", "catalog", "memory", "theory"},
+    # What the other records say about each other: a theory, the code, the claims, the notes.
+    "chain": {"reading", "memory"},
+    "reporting": {"adapters", "assurance", "catalog", "chain", "memory", "theory"},
     # The commands call services and say what they found; ``cli`` only picks the command.
     "commands": {
         "reporting",
         "adapters",
         "assurance",
         "catalog",
+        "chain",
         "memory",
         "reading",
         "theory",
@@ -75,6 +78,7 @@ STDLIB_ONLY = {
     "citations",
     "contracts",
     "catalog",
+    "chain",
     "evidence",
     "experimental",
     "memory",

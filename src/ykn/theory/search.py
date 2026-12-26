@@ -61,6 +61,8 @@ __all__ = [
 LIMIT: Final = 2_000_000
 #: The work of one attempt to multiply with things that are not 0.
 LIFT: Final = 30_000
+#: A result with more terms than this is not asked for its other root.
+_MOST_ROOTS: Final = 40
 
 
 @dataclass(frozen=True, slots=True)
@@ -482,14 +484,19 @@ def other_roots(ground: Ground) -> list[Polynomial]:
     """``J*P - l + r`` for the target ``J*P - l - r`` with ``r = sqrt(l^2 + q*J)``.
 
     The product of the two is an equation of the second degree. When the other one is not 0, the
-    target is, so this is what has to be known to say which of the two roots it is.
+    target is, so this is what has to be known to say which of the two roots it is. A quantity
+    whose square is given, such as ``r`` in ``r^2 = x^2 + y^2``, has two roots as well.
     """
-    calls, zero, out = ground.theory.reader.calls, target(ground.goal), []
-    for root in sorted(zero.names() & calls.keys()):
-        if calls[root][0] == "sqrt" and len(zero.terms) > 1:
+    calls, zero = ground.theory.reader.calls, target(ground.goal)
+    out: list[Polynomial] = []
+    if not 1 < len(zero.terms) <= _MOST_ROOTS:
+        return out
+    signed = {n for n in zero.names() if ground.sign(name(n))[0] != "any"}
+    for root in sorted(zero.names()):
+        if calls.get(root, ("",))[0] == "sqrt" or root in signed:
             terms = {m: -c if dict(m).get(root, 0) % 2 else c for m, c in zero.terms.items()}
             out.append(Polynomial(terms).primitive()[1])
-    return out
+    return [p for p in dict.fromkeys(out) if p != zero.primitive()[1]]
 
 
 class Known:
@@ -517,7 +524,11 @@ class Known:
         # a premise of two terms is left to the search, which takes the root of both
         about = [self.target, *(zero for zero in zeros if len(zero.terms) > 2)]
         self.factors += [p for p in map(self._partner, about) if p is not None]
-        self.factors += [p for p in other_roots(ground) if ground.size(p)[0] in STRICT]
+        self.factors += [
+            p
+            for p in other_roots(ground)
+            if ground.size(p)[0] in STRICT or ground.vanishing(p) is not None
+        ]
         self.factors = list(dict.fromkeys(self.factors))
         self.names = names
 

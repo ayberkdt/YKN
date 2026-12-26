@@ -24,6 +24,7 @@ from ykn.theory.document import Theory
 from ykn.theory.formulas import FUNCTIONS, Formula, Node, Ratio, factors_of, ratio
 from ykn.theory.polynomials import ZERO, Polynomial, digits
 from ykn.theory.proofs import Ground, Proof, target
+from ykn.theory.signs import STRICT
 
 __all__ = ["HEAD", "theorem"]
 
@@ -340,9 +341,12 @@ def theorem(ground: Ground, proof: Proof, title: str, means: str = "") -> str | 
             for by in _divisors(theory, side):
                 conditions.setdefault(by, "the result divides by it")
     for factor, _ in proof.factor:
-        _, why = ground.size(factor)
+        sign, why = ground.size(factor)
         near = " and what is small is small enough" if factor.names() & ground.small else ""
-        conditions.setdefault(factor, "because " + ", ".join(c.says for c in why) + near)
+        text = "because " + ", ".join(c.says for c in why) + near
+        if sign not in STRICT and (also := ground.vanishing(factor)) is not None:
+            text = "where it is 0 both sides are, because " + ", ".join(c.says for c in also)
+        conditions.setdefault(factor, text)
     zero = target(goal)
     quantities = sorted(
         {n for _, m, z in used for n in m.names() | z.names()}

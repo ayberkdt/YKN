@@ -1,0 +1,86 @@
+schema = "ykn-theory/1"
+title = "A satellite on an ellipse around the Earth"
+about = "Kepler's laws, and what the functions of orbits compute of them."
+
+[quantities]
+mu = { means = "gravitational parameter of the Earth", unit = "km^3/s^2", sign = "positive" }
+a  = { means = "semi-major axis", unit = "km", sign = "positive" }
+e  = { means = "eccentricity", unit = "1", sign = "nonnegative", between = [0, 0.9] }
+n  = { means = "mean motion", unit = "rad/s", sign = "positive" }
+T  = { means = "orbital period", unit = "s", sign = "positive" }
+t  = { means = "time after the closest approach", unit = "s", time = true }
+M  = { means = "mean anomaly", unit = "rad", varies = true }
+E  = { means = "eccentric anomaly", unit = "rad", varies = true }
+x  = { means = "position towards the closest approach", unit = "km", varies = true }
+y  = { means = "position in the direction of flight there", unit = "km", varies = true }
+r  = { means = "distance from the centre of the Earth", unit = "km", sign = "nonnegative", varies = true }
+v  = { means = "speed", unit = "km/s", sign = "nonnegative", varies = true }
+
+[assumptions.third_law]
+says = "n^2*a^3 = mu"
+basis = "law"
+means = "Kepler's third law; the satellite has no mass that matters"
+
+[assumptions.round]
+says = "T = 2*pi/n"
+basis = "definition"
+
+[assumptions.even]
+says = "M = n*t"
+basis = "definition"
+
+[assumptions.kepler]
+says = "M = E - e*sin(E)"
+basis = "law"
+means = "Kepler's equation, from his second law"
+
+[assumptions.along]
+says = "x = a*(cos(E) - e)"
+basis = "law"
+means = "the orbit is an ellipse with the Earth at a focus"
+
+[assumptions.across]
+says = "y = a*sqrt(1 - e^2)*sin(E)"
+basis = "law"
+means = "the same ellipse"
+
+[assumptions.closed]
+says = "e < 1"
+basis = "condition"
+
+[assumptions.distance]
+says = "r = sqrt(x^2 + y^2)"
+basis = "definition"
+
+[assumptions.speed]
+says = "v = sqrt(x'^2 + y'^2)"
+basis = "definition"
+
+[results.radius]
+says = "r = a*(1 - e*cos(E))"
+
+[results.energy]
+says = "v^2 = mu*(2/r - 1/a)"
+means = "the vis-viva law"
+
+[code.period]
+function = "orbits.kepler.period"
+gives = "T"
+
+[code.mean_motion]
+function = "orbits.kepler.mean_motion"
+gives = "n"
+
+[code.eccentric_anomaly]
+function = "orbits.kepler.eccentric_anomaly"
+gives = "E"
+takes = { mean = "M" }
+claim = "orbits.kepler.eccentric_anomaly#main"
+
+[code.position]
+function = "orbits.kepler.position"
+gives = ["x", "y"]
+
+[code.speed]
+function = "orbits.ground.speed"
+gives = "v"

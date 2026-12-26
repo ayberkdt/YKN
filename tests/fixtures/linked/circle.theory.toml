@@ -1,0 +1,108 @@
+schema = "ykn-theory/1"
+title = "A body on a circle"
+
+[quantities]
+mu = { sign = "positive", unit = "m^3/s^2" }
+r  = { sign = "positive", unit = "m" }
+w  = { sign = "positive", unit = "rad/s" }
+v  = { sign = "positive", unit = "m/s" }
+T  = { sign = "positive", unit = "s" }
+g  = { sign = "positive", unit = "m/s^2" }
+
+[assumptions.gravity]
+says = "g = mu/r^2"
+basis = "law"
+
+[assumptions.circle]
+says = "g = r*w^2"
+basis = "idealization"
+
+[assumptions.path]
+says = "v = r*w"
+basis = "definition"
+
+[assumptions.turn]
+says = "T = 2*pi/w"
+basis = "definition"
+
+[code.period]
+function = "motion.circle.period"
+gives = "T"
+
+[code.period_without_root]
+function = "motion.circle.period_without_root"
+gives = "T"
+
+[code.half_period]
+function = "motion.circle.half_period"
+gives = "T"
+
+[code.rate]
+function = "motion.circle.rate"
+gives = "w"
+
+[code.speed]
+function = "motion.circle.speed"
+gives = "v"
+takes = { MU_EARTH = "mu" }
+
+[code.speed_of_a_number]
+function = "motion.circle.speed"
+gives = "v"
+
+[code.speed_near]
+function = "motion.circle.speed_near"
+gives = "v"
+takes = { bound = "2" }
+
+[code.method]
+function = "motion.circle.Circle.speed"
+gives = "v"
+takes = { radius = "r" }
+
+[code.shape]
+function = "motion.circle.shape"
+gives = { period = "T", rate = "w" }
+
+[code.until_small]
+function = "motion.circle.until_small"
+gives = "w"
+takes = { mean = "r" }
+
+[code.uses_it]
+function = "motion.circle.uses_it"
+gives = "w*v"
+
+[code.branches]
+function = "motion.circle.branches"
+gives = "v"
+
+[code.never_under]
+function = "motion.circle.never_under"
+gives = "v"
+
+[code.power]
+function = "motion.circle.power"
+gives = "g"
+given = { degree = 2 }
+
+[code.wrong_power]
+function = "motion.circle.power"
+gives = "g"
+given = { degree = 3 }
+
+[code.gone]
+function = "motion.circle.perod"
+gives = "T"
+
+[code.unnamed_input]
+function = "motion.circle.speed_near"
+gives = "v"
+
+[code.two_numbers]
+function = "motion.circle.shape"
+gives = "T"
+
+[code.asks_for_more]
+function = "motion.circle.asks_for_more"
+gives = "w*v"

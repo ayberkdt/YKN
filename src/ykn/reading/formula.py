@@ -105,6 +105,10 @@ class Notation:
     def __post_init__(self) -> None:
         self._taken.add("pi")
 
+    def fresh(self, wanted: str) -> str:
+        """A name that no step has yet."""
+        return self._free_name(_short(wanted))
+
     def _free_name(self, wanted: str) -> str:
         name, k = wanted, 1
         while name in self._taken:
@@ -159,6 +163,29 @@ class Notation:
 
     def name(self, i: int) -> str | None:
         return self.symbols.get(i) or self.kept.get(i)
+
+    def weight(self, ends: Iterable[int]) -> int:
+        """How many parts the formulas of some steps have together when they are written out.
+
+        Only counted, not written: a loop that uses a value twice in each turn doubles the formula
+        every time.
+        """
+        tops = set(ends)
+        reached, waiting = set(tops), list(tops)
+        while waiting:
+            i = waiting.pop()
+            if i in tops or self.name(i) is None:
+                more = set(self.steps[i].args) - reached
+                reached |= more
+                waiting += more
+        whole: dict[int, int] = {}
+        for i in sorted(reached):
+            whole[i] = 1
+            if i in tops or self.name(i) is None:
+                named = (self.name(a) is not None for a in self.steps[i].args)
+                parts = zip(self.steps[i].args, named, strict=True)
+                whole[i] += sum(1 if short else whole[a] for a, short in parts)
+        return sum(whole[i] for i in tops)
 
 
 def _short(name: str) -> str:

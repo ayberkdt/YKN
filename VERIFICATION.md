@@ -1045,6 +1045,16 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * **Karşılaştırma.** Örnek projenin formülleri ders kitabındaki biçimleriyle: yörünge dönemi, ortalama hareket, konum, vis-viva, `r = a(1 - e cos E)`, beşinci Legendre polinomu. Hepsi kesin cebirle türetildi. Tek işareti, katsayısı ya da üssü değişen yakın formüllerin hepsi bir nokta ile çürütüldü.
 * Denenmedi: başka birinin kodunda ve makalesinde kullanım; SciCoQA'nın uyuşmazlıkları (çoğu öğrenme kodunda ve formül değil); bağımsız inceleme.
 
+#### V-172 · Kodu kuramdan türetmek ve tek zincir (ADR-0051) · `verified in scope`
+
+* **Doğru ve yanlış işlevler.** Test takımında üç kuram ve yirmi beş kayıt: doğru formüller, bir katsayısı, üssü ya da işareti yanlış olanlar, dallananlar, veri sınıfı ve dizi döndürenler, yakınsayana kadar dönen bir çözücü. Her birinin yanıtı elle yazıldı. Dokuz işlev ayrıca kayan noktalı sayılarla çalıştırıldı: "follows" denenler varsayımların tuttuğu on iki noktada kuramla on iki basamak aynı, "does NOT follow" denenlerin hiçbiri değil.
+* **Küçük değişiklikler.** Sekiz işlevin formülü tek tek yerlerinden değiştirildi (`+` yerine `-`, `*` yerine `/`, sabitin biri fazlası). 51 değişiklikten 43'ünde kod kuramdan ayrıldı ve bunu bir nokta gösterdi. Yedisi aynı değeri hesaplıyor (dalın eşiği, iterasyonun başlangıcı ve adım sayısı). Biri "karar verilemedi" yanıtını aldı: çözücüden artık kaydının söylediğinden başka bir şey istiyor.
+* **Uncertis'in kodu**, deposu değiştirilmeden, dışarıda yazılan kuramlarla. `orbital_elements` altı parçasıyla ve dört yoluyla türetildi; dış merkezliği eksantriklik vektörünün boyundan hesaplayan kod, kuramdaki `e^2 = 1 + 2*En*H^2/mu^2` ile aynı çıktı, kuramın dışladığı iki yol da ölü olarak işaretlendi. Aynı işlevin geçici bir kopyasında 43 küçük değişiklik denendi: 22'sini bir nokta çürüttü, ikisi kararsız kaldı; kalan 19'un 11'i kuramda adı geçmeyen apoje değerlerinde, sekizi dalların eşiğindeydi. Roket denklemi, dikey yükselişin hızı ve yüksekliği, Euler denklemleri ve dönme enerjisi de türetildi. Yükseklikteki seri toplamı okunamıyor; onu hesaplayan yardımcı işlevin sözü tutuldu ve adı yazıldı.
+* **Vis-viva.** Örnek projedeki `speed` yörünge enerjisini kullanıyor; kuram hızı konumun değişimi olarak tanımlıyor. İkisinin aynı olduğu Kepler denkleminden türetildi.
+* **Aralıktan işaret.** Rastgele 1.500 toplamın bulunan işareti, rastgele noktalardaki değerleriyle hiç çelişmedi; aralık aritmetiği 20.000 rastgele çiftte sınandı. Var olan 944 kuram testi değişmeden geçti.
+* **Zincir.** Düşme hesabı elle çözülen küçük çizgelerde sınandı: iki yollu sonuç, birbirini çağıran işlevler, iki adla kaydedilen aynı varsayım.
+* Denenmedi: başka birinin projesinde; yüzlerce kaydı olan bir kuramda süre; bağımsız inceleme.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

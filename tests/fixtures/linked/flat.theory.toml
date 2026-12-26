@@ -1,0 +1,39 @@
+schema = "ykn-theory/1"
+title = "Gravity with two choices"
+
+[quantities]
+mu = { sign = "positive" }
+r  = { sign = "positive" }
+J2 = { sign = "positive" }
+R  = { sign = "positive" }
+g  = { sign = "positive" }
+s  = { sign = "positive" }
+
+[assumptions.point]
+says = "g = mu/r^2"
+basis = "idealization"
+source = "newton1687"
+condition = "A.point_mass"
+
+[assumptions.oblate]
+says = "g = mu/r^2*(1 + 3/2*J2*(R/r)^2)"
+basis = "condition"
+instead_of = "point"
+
+[assumptions.root]
+says = "s^2 = g"
+basis = "condition"
+
+[results.weight]
+says = "s^2*r^2 = mu"
+
+[code.flattened]
+function = "motion.circle.flattened"
+gives = "g"
+takes = { j2 = "J2", radius = "R" }
+
+[code.root]
+function = "motion.circle.newton_root"
+gives = "s"
+takes = { number = "g" }
+claim = "motion.circle.newton_root#main"

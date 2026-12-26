@@ -208,6 +208,55 @@ Son satır atılanın tam değeridir. `J2` biliniyorsa yaklaşımın hatası hes
 
 Böyle bir sonuç `using` ile başka bir sonuca taşınınca da yaklaşık kalır. Ondan tam bir eşitlik ya da değişim hızı çıkarılmaz; atılan terim yeni sonucun dayanakları arasında da yazar.
 
+## Kod aynı şeyi mi hesaplıyor?
+
+Kuram `T` hakkında bir şey söylüyor, projede de `period` adında bir işlev var. İkisini bağlayan tablo şu:
+
+```toml
+[code.period]
+function = "orbits.kepler.period"
+gives = "T"
+```
+
+`gives` işlevin kuramdaki karşılığıdır. Girdiler adlarından tanınır; adı farklı olanı `takes = { mean = "M" }` söyler. YKN işlevi çalıştırmaz: kaynağını formül olarak okur, girdilerin yerine kuramdaki karşılıklarını koyar ve çıkanı kuramdan türetmeye çalışır. `examples/orbits` klasöründe:
+
+<!-- follow: example -->
+```console
+$ ykn theory code
+theories/kepler.theory.toml: A satellite on an ellipse around the Earth
+  follows: code.period: orbits.kepler.period gives T
+      T = 2*pi*sqrt(a^3/mu)
+      from third_law
+...
+  agrees, not derived: code.eccentric_anomaly: orbits.kepler.eccentric_anomaly gives E
+      E = angle_20 - (angle_20 - e*sin(angle_20) - M)/(1 - e*cos(angle_20))
+        the same at 24 points in forty digits, and no derivation was found: its formula is too
+          long for algebra
+      by the numbers it needs kepler, closed
+      claim orbits.kepler.eccentric_anomaly#main is to show it
+...
+```
+
+İki yanıtın farkına dikkat et. `period` için bir türetim var. `eccentric_anomaly` ise yirmi adımda yakınsayan bir döngü; varsayımların tuttuğu yirmi dört noktada kuramla aynı sonucu veriyor, ama bunu gösteren bir türetim yok. Onu çağıran `position` ve `speed` bu yüzden "as long as … gives E" diyor.
+
+İşlev yanlışsa bunu sayılar gösterir. Periyot formülündeki küpü kareye çevir:
+
+```diff
+--- src/orbits/kepler.py
+-    return 2 * math.pi * math.sqrt(a**3 / mu)
++    return 2 * math.pi * math.sqrt(a**2 / mu)
+```
+
+```console
+$ ykn theory code
+theories/kepler.theory.toml: A satellite on an ellipse around the Earth
+  does NOT follow: code.period: orbits.kepler.period gives T
+      T = 2*pi*sqrt(a^2/mu)
+...
+```
+
+`ykn check --offline` de artık hata verir. Bir işlevin hangi yasalara dayandığını `ykn why orbits.ground.speed`, bir yasa tutmazsa neye yeniden bakılacağını `ykn impact third_law` söyler.
+
 ## Sayfa ve ikinci denetim
 
 ```sh
@@ -281,6 +330,18 @@ Sonuç (`[results.ad]`):
 | `because` | Yalnızca eşitsizlikte: iki yanın farkı olan ve işareti görünen ifade, örneğin `"-(a - b)^2"` |
 | `source`, `note` | Varsayımdaki gibi |
 
+İşlev (`[code.ad]`):
+
+| Anahtar | Ne söyler |
+|---|---|
+| `function` | İşlevin içe aktarma adı: `orbits.kepler.period` |
+| `gives` | Döndürdüğü şeyin kuramdaki karşılığı. Birden çok sayı için liste, adlı parçalar için tablo: `{ period = "T", rate = "w" }` |
+| `takes` | Girdilerin ve adı olan sabitlerin karşılığı: `{ mean = "M", state = ["x", "y"] }`. Yazılmayan, aynı adlı büyüklüktür |
+| `given` | Bir argümanın değeri: `{ degree = 3 }`. İşlev o değer için okunur |
+| `using` | Sonuçlardaki gibi |
+| `claim` | Kaynağı okunamayan bir işlevi gösteren iddia |
+| `means` | Anlamı |
+
 Bir eşitsizlik kendiliğinden gösterilemediğinde `because` işe yarar. Farkın kareler toplamı olduğunu sen yazarsın, YKN bunun doğru olduğunu ve işaretini denetler.
 
 ## Neyi söyler, neyi söylemez
@@ -293,6 +354,6 @@ Bir eşitsizlik kendiliğinden gösterilemediğinde `because` işe yarar. Farkı
 | `open` | Arama sınırında durdu |
 
 - **Varsayımın doğru olup olmadığını söylemez.** "Çıkıyor" demek "varsayımlar tutuyorsa doğru" demektir.
-- **Yalnızca cebir bilir.** Kesirler, kökler ve birkaç işlev okunur. İntegral, kısmi türev ve vektör yoktur; bileşenleri tek tek yazarsın. Sinüs hakkında yalnızca `sin² + cos² = 1` gibi özdeşlikler bilinir; sarkaç örneğindeki "no contradiction, as far as algebra knows sin(theta)" bunu anlatır.
+- **Yalnızca cebir bilir.** Kesirler, kökler ve birkaç işlev okunur. İntegral, kısmi türev ve vektör yoktur; bileşenleri tek tek yazarsın. Sinüs hakkında yalnızca `sin² + cos² = 1` gibi özdeşlikler ve 1'i aşmadığı bilinir; sarkaç örneğindeki "no contradiction, as far as algebra knows sin(theta)" bunu anlatır.
 - **Zamanla değişen bir kuramda karşı örnek bir andır.** Büyüklüklerin ve hızlarının o andaki değerleri verilir.
 - **"Yeni" demez.** Bulduğu yasanın bilinip bilinmediğini sen ararsın.

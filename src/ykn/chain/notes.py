@@ -20,8 +20,8 @@ from typing import Any, Final
 
 from ykn._core.config import assumption_key
 from ykn.memory.notes import Key, NoteStore, format_key, parse_pin
-from ykn.reporting.theory import Study
 from ykn.theory.document import Assumption, Result
+from ykn.theory.study import Study
 
 __all__ = ["Finding", "against_notes", "has_notes", "without_condition"]
 

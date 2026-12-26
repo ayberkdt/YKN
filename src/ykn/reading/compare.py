@@ -26,8 +26,6 @@ from ykn.reading.formula import (
     Notation,
     algebra,
     number_text,
-    shown,
-    size,
     written,
 )
 from ykn.reading.function import Reading, Result, Way
@@ -46,7 +44,16 @@ from ykn.theory.polynomials import Polynomial
 from ykn.theory.polynomials import name as name_of
 from ykn.theory.search import derive
 
-__all__ = ["Comparison", "Mismatch", "compare", "facts_of", "theory_text"]
+__all__ = [
+    "Comparison",
+    "Mismatch",
+    "algebraic",
+    "compare",
+    "facts_of",
+    "familiar",
+    "replaced",
+    "theory_text",
+]
 
 #: Points at which both formulas are evaluated, and how often one is drawn at most.
 POINTS: Final = 24
@@ -54,6 +61,8 @@ _DRAWS: Final = 1500
 _DIGITS: Final = 60
 #: Two values that agree to this are taken for the same number.
 _SAME: Final = Fraction(1, 10**40)
+#: Formulas with more parts than this are compared step by step, with the names of the source.
+_MOST_AT_ONCE: Final = 120
 _CHAIN: Final = re.compile(r"(<=|>=|!=|<|>|=)")
 _SIGN_OF: Final = {">": "positive", ">=": "nonnegative", "!=": "nonzero"}
 _TURNED: Final = {"<": ">", "<=": ">=", ">": "<", ">=": "<=", "=": "=", "!=": "!="}
@@ -177,7 +186,7 @@ def _say(said: _Said, left: Node, relation: str, right: Node, text: str) -> None
         said.conditions.append(text)
 
 
-def _algebraic(way: Way, mentioned: Collection[str]) -> tuple[Notation, dict[str, int]]:
+def algebraic(way: Way, mentioned: Collection[str]) -> tuple[Notation, dict[str, int]]:
     """The names for a comparison, and every name that the formula could have used.
 
     Only what the formula mentions keeps its name, and what algebra has no operation for;
@@ -193,7 +202,7 @@ def _algebraic(way: Way, mentioned: Collection[str]) -> tuple[Notation, dict[str
     notation.kept = {
         i: name for i, name in notation.kept.items() if name in mentioned or steps[i].op in FOREIGN
     }
-    if sum(size(shown(notation, i, top=True)) for i in ends) > 120:
+    if notation.weight(ends) > _MOST_AT_ONCE:
         notation.kept = {i: name for name, i in names.items() if i not in notation.symbols}
     return notation, names
 
@@ -287,7 +296,7 @@ def _compare(
         raise Mismatch("a formula to compare with is an equation or an expression")
     mentioned = left.names() | right.names()
     mentioned |= {n for fact in known for n in fact.left.names() | fact.right.names()}
-    notation, names = _algebraic(way, mentioned)
+    notation, names = algebraic(way, mentioned)
     results = {r.name for r in way.results}
     new = sorted((left.names() | right.names()) - {"", "pi", *names, *results})
     if len(new) > 1 or (new and "" in left.names()):
@@ -317,7 +326,7 @@ def _compare(
         said = _said(way, notation, known)
         # The name of the result gives way to what the function computes.
         own_formula = algebra(notation, result.step, top=True)
-        left, right = (_replaced(side, label, own_formula) for side in (left, right))
+        left, right = (replaced(side, {label: own_formula}) for side in (left, right))
         goal = f"{written(left)} = {written(right)}"
         exact = _Exact(reading.symbol, said, goal, _bounds(known, way, notation))
         found = exact.shown() or exact.shown_with_signs(sorted(notation.symbols.values()))
@@ -338,10 +347,11 @@ def _check_names(used: frozenset[str], known: set[str], names: Mapping[str, int]
         raise Mismatch(f"{name} is no name of the function; it has {', '.join(sorted(names))}")
 
 
-def _replaced(node: Node, name: str, by: Node) -> Node:
+def replaced(node: Node, by: Mapping[str, Node]) -> Node:
+    """The formula with other formulas in the place of some names."""
     if node.kind == "name":
-        return by if node.text == name else node
-    return replace(node, parts=tuple(_replaced(part, name, by) for part in node.parts))
+        return by.get(node.text, node)
+    return replace(node, parts=tuple(replaced(part, by) for part in node.parts))
 
 
 def _said(way: Way, notation: Notation, known: Sequence[Fact]) -> _Said:
@@ -645,7 +655,7 @@ def _different(base: Comparison, seen: _Seen, notation: Notation) -> Comparison:
     if len(seen.ratios) >= 3 and len(seen.ratios) == seen.points:
         first = seen.ratios[0]
         if all(abs(r - first) <= abs(first) * decimal.Decimal("1e-35") for r in seen.ratios):
-            factor = _familiar(first)
+            factor = familiar(first)
     return _with(
         base,
         verdict="differs",
@@ -659,7 +669,7 @@ def _short(value: decimal.Decimal) -> str:
     return f"{value:.12g}"
 
 
-def _familiar(value: decimal.Decimal) -> str:
+def familiar(value: decimal.Decimal) -> str:
     """A number as a person knows it: 2, 1/3, 2*pi, sqrt(2)."""
     circle = exactly(Program((Step("constant", name="pi"),), 0), {}, _DIGITS)
     with decimal.localcontext(decimal.Context(prec=_DIGITS)):

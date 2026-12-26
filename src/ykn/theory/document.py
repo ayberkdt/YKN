@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import re
 import tomllib
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
@@ -51,6 +51,7 @@ __all__ = [
     "STARTER",
     "SUFFIX",
     "Assumption",
+    "CodeLink",
     "Quantity",
     "Result",
     "Theory",
@@ -111,6 +112,7 @@ means = "the energy stays constant"
 
 _QUANTITY: Final = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,39}")
 _NAME: Final = re.compile(r"[a-z][a-z0-9_]{0,63}")
+_FUNCTION: Final = re.compile(r"[^\W\d]\w*(\.[^\W\d]\w*)+")
 _PIN: Final = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,5}@[1-9][0-9]*")
 
 
@@ -168,6 +170,29 @@ class Result:
     note: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class CodeLink:
+    """A function of a project that computes something of the theory (ADR-0051)."""
+
+    name: str
+    function: str
+    #: What it returns, in the quantities of the theory. The key is empty for a single number,
+    #: ``[0]`` for the first of several, else the name of the part of what is returned.
+    gives: Mapping[str, str]
+    #: What its inputs and named constants are in the theory. One that is left out means the
+    #: quantity of the same name. An element of an array is called ``r[0]``.
+    takes: Mapping[str, str]
+    #: How long the arguments are that are arrays.
+    shapes: Mapping[str, tuple[int, ...]]
+    #: Arguments with a value, such as ``degree = 3``: the function is read for it.
+    given: Mapping[str, object]
+    #: As in a result: what the formula of the function is derived from.
+    using: tuple[str, ...] = ()
+    #: The claim that shows what the function returns where its source cannot be read.
+    claim: str | None = None
+    means: str = ""
+
+
 @dataclass(frozen=True)
 class Theory:
     title: str
@@ -180,6 +205,10 @@ class Theory:
     where: str = "theory"
     #: Results of which a derivation is known that drops nothing (:attr:`near`).
     exact: frozenset[str] = frozenset()
+    #: Functions that compute something of it.
+    code: Mapping[str, CodeLink] = field(default_factory=dict)
+    #: The file as it was read, for :meth:`extended`.
+    table: Mapping[str, Any] = field(default_factory=dict, compare=False, repr=False)
 
     def in_force(self) -> tuple[str, ...]:
         """The assumptions that hold unless somebody asks for another choice."""
@@ -243,6 +272,31 @@ class Theory:
         own = Assumption(name, formula, basis, momentary=once and self.changes(formula))
         return replace(self, assumptions={**self.assumptions, name: own})
 
+    def extended(
+        self,
+        quantities: Iterable[Quantity] = (),
+        assumptions: Iterable[tuple[str, str, str]] = (),
+        results: Iterable[tuple[str, str, Sequence[str]]] = (),
+        signs: Mapping[str, str] | None = None,
+    ) -> Theory:
+        """The theory of the file with more in it than the file says.
+
+        An assumption is ``(name, formula, basis)`` and a result ``(name, formula, using)``. Their
+        names may have a dot, which no name in a file has. ``signs`` narrows what is declared of a
+        quantity.
+        """
+        more = {q.name: q for q in quantities}
+        if "pi" not in self.quantities:
+            more["pi"] = PI
+        theory = _theory(self.table, self.where, more, signs or {})
+        added = {
+            name: Assumption(name, theory.read(text), basis) for name, text, basis in assumptions
+        }
+        every = {**theory.assumptions, **added}
+        theory = replace(theory, assumptions=every)
+        further = {name: Result(name, theory.read(text), using=(*u,)) for name, text, u in results}
+        return replace(theory, results={**theory.results, **further})
+
     def read(self, text: str) -> Formula:
         """A formula over the quantities of this theory."""
         with self._readable():
@@ -300,6 +354,12 @@ class _Table:
         text = self.text(key)
         if text and not is_valid(IdKind.CONDITION_ID, text):
             raise self.fail(key, f"{text!r} is not {FORMS[PATTERNS[IdKind.CONDITION_ID]]}")
+        return text or None
+
+    def claim(self, key: str) -> str | None:
+        text = self.text(key)
+        if text and not is_valid(IdKind.CLAIM_ID, text):
+            raise self.fail(key, f"{text!r} is not {FORMS[PATTERNS[IdKind.CLAIM_ID]]}")
         return text or None
 
     def flag(self, key: str) -> bool:
@@ -452,6 +512,80 @@ def _result(name: str, where: str, entry: object, reader: Reader) -> Result:
     )
 
 
+def _spread(value: object, name: str) -> Iterator[tuple[str, object]]:
+    """The elements of nested lists with their places: ``r[0]``, ``m[1][2]``."""
+    if not isinstance(value, list):
+        yield name, value
+        return
+    for k, own in enumerate(value):
+        yield from _spread(own, f"{name}[{k}]")
+
+
+def _lengths(value: object) -> tuple[int, ...] | None:
+    """How long a list is, and the lists in it; ``None`` when they are not equally long."""
+    if not isinstance(value, list):
+        return ()
+    inner = {_lengths(own) for own in value}
+    if len(inner) != 1 or None in inner:
+        return None
+    (first,) = inner
+    assert first is not None
+    return (len(value), *first)
+
+
+def _code(name: str, where: str, entry: object, reader: Reader) -> CodeLink:
+    known = ("function", "gives", "takes", "given", "using", "claim", "means")
+    table = _Table(where, entry, known)
+    function = table.text("function", needed=True)
+    if not _FUNCTION.fullmatch(function):
+        raise table.fail("function", "is the import name of a function, such as orbits.period")
+
+    def expressions(key: str, pairs: Iterable[tuple[str, object]], hint: str) -> dict[str, str]:
+        out = {}
+        for own, text in pairs:
+            place = key + (own if own.startswith("[") else f".{own}" if own else "")
+            if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT:
+                raise table.fail(place, f"is an expression, as in {hint}")
+            try:
+                reader.expression(text)
+            except (FormulaError, TooLarge) as error:
+                raise table.fail(place, str(error)) from None
+            out[own] = text.strip()
+        return out
+
+    said = table.table.get("gives")
+    parts = list(_spread(said, ""))
+    if isinstance(said, dict):
+        parts = [p for k, own in said.items() for p in _spread(own, str(k))]
+    if not parts:
+        raise table.fail("gives", "names what the function returns")
+    taken = table.table.get("takes", {})
+    if not isinstance(taken, dict):
+        raise table.fail("takes", 'names inputs, as in { a = "d1 + d2" }')
+    shapes = {str(n): _lengths(v) for n, v in taken.items() if isinstance(v, list)}
+    for own, shape in shapes.items():
+        if not shape or 0 in shape:
+            raise table.fail(f"takes.{own}", 'a vector is a list of expressions: ["x", "y"]')
+    given = table.table.get("given", {})
+    if not isinstance(given, dict) or not all(
+        isinstance(v, bool | int | str | Decimal) for v in given.values()
+    ):
+        raise table.fail("given", "sets arguments to a number, a word or a switch: { degree = 3 }")
+    return CodeLink(
+        name,
+        function,
+        expressions("gives", parts, 'gives = "m*v^2/2"'),
+        expressions(
+            "takes", (p for n, v in taken.items() for p in _spread(v, str(n))), '{ a = "d1 + d2" }'
+        ),
+        {n: shape for n, shape in shapes.items() if shape},
+        {str(n): Fraction(v) if isinstance(v, Decimal) else v for n, v in given.items()},
+        table.names("using"),
+        table.claim("claim"),
+        table.text("means"),
+    )
+
+
 def _check_definitions(theory: Theory) -> None:
     """A definition gives a new name to an expression, and that is all it does."""
     defined: dict[str, str] = {}
@@ -526,18 +660,29 @@ def _check_names(theory: Theory) -> None:
                 + _meant(name, [*theory.assumptions, *theory.results])
             )
         earlier.add(result.name)
+    for link in theory.code.values():
+        for name in link.using:
+            if name not in theory.assumptions and name not in theory.results:
+                raise SchemaError(
+                    f"{theory.where}: code.{link.name}.using: nothing is called {name!r}"
+                    + _meant(name, [*theory.assumptions, *theory.results])
+                )
 
 
 def _mentions(table: Mapping[str, Any], name: str) -> bool:
     """Whether a formula of the file uses a name."""
     word = re.compile(rf"(?<![A-Za-z0-9_]){name}(?![A-Za-z0-9_])")
-    for part in ("assumptions", "results"):
+    texts: list[object] = []
+    for part in ("assumptions", "results", "code"):
         entries = table.get(part)
         for entry in entries.values() if isinstance(entries, dict) else ():
-            texts = [entry.get(k) for k in ("says", "because")] if isinstance(entry, dict) else []
-            if any(isinstance(text, str) and word.search(text) for text in texts):
-                return True
-    return False
+            if isinstance(entry, dict):
+                texts += [entry.get(key) for key in ("says", "because")]
+                for key in ("gives", "takes"):
+                    own = entry.get(key)
+                    parts = own.values() if isinstance(own, dict) else [own]
+                    texts += [text for part in parts for _, text in _spread(part, "")]
+    return any(isinstance(text, str) and word.search(text) for text in texts)
 
 
 def _meant(name: str, names: Sequence[str]) -> str:
@@ -553,7 +698,14 @@ def loads(text: str, where: str = "theory") -> Theory:
         table = tomllib.loads(text, parse_float=Decimal)
     except (ValueError, RecursionError) as error:  # a number can have too many digits for Python
         raise SchemaError(f"{where}: {error}") from None
-    top = _Table(where, table, ("schema", "title", "about", "quantities", "assumptions", "results"))
+    return _theory(table, where, {}, {})
+
+
+def _theory(
+    table: Mapping[str, Any], where: str, more: Mapping[str, Quantity], signs: Mapping[str, str]
+) -> Theory:
+    known = ("schema", "title", "about", "quantities", "assumptions", "results", "code")
+    top = _Table(where, table, known)
     top.choice("schema", (SCHEMA,))
     quantities = {
         name: _quantity(name, place, entry)
@@ -561,6 +713,8 @@ def loads(text: str, where: str = "theory") -> Theory:
     }
     if "pi" not in quantities and _mentions(table, "pi"):
         quantities["pi"] = PI
+    quantities |= {n: replace(quantities[n], sign=sign) for n, sign in signs.items()}
+    quantities |= more
     clocks = [q.name for q in quantities.values() if q.time]
     if len(clocks) > 1:
         raise SchemaError(f"{where}: {clocks[0]} and {clocks[1]} cannot both be the time")
@@ -583,6 +737,11 @@ def loads(text: str, where: str = "theory") -> Theory:
         reader,
         top.text("about"),
         where,
+        code={
+            name: _code(name, place, entry, reader)
+            for name, place, entry in _entries(where, table, "code", _NAME)
+        },
+        table=table,
     )
     _check_names(theory)
     _check_definitions(theory)

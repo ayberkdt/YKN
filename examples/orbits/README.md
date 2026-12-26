@@ -33,9 +33,10 @@ ykn graph    draws what rests on what
 | `src/orbits/` | The code. Nothing in it knows of YKN |
 | `claims/` | What is said of three functions, and for which inputs |
 | `tests/` | A test for each claim. The expected values were worked out by hand |
-| `pyproject.toml` | `[tool.ykn]` says where the code and the claims are |
+| `theories/` | Kepler's laws, what follows from them, and which functions compute it |
+| `pyproject.toml` | `[tool.ykn]` says where the code, the claims and the theory are |
 
-`ykn start` wrote the claims, the tests and the settings; only the expected values were added.
+`ykn start` wrote the claims, the tests and the settings; only the expected values were added. The theory was written by hand.
 
 ## Things to try
 
@@ -79,5 +80,44 @@ ykn graph    draws what rests on what
 **Make a claim of your own.** `ykn start mean_motion` asks what should be true of the mean motion. Its value is easy to know without the code: one turn of 2 pi in each period, so 1 at `a = 1`, `mu = 1` and 1/8 at `a = 4`.
 
 **See what rests on what.** `ykn graph --output graph.html` writes a page to open in a browser.
+
+## Which laws the code rests on
+
+A test shows that a function is right for some inputs. `theories/kepler.theory.toml` goes the other way: it states Kepler's laws and says what five of the functions give. YKN reads the functions, without running them, and looks whether that follows:
+
+<!-- follow: example -->
+```console
+$ ykn theory code
+theories/kepler.theory.toml: A satellite on an ellipse around the Earth
+  follows: code.period: orbits.kepler.period gives T
+      T = 2*pi*sqrt(a^3/mu)
+      from third_law
+...
+  follows: code.speed: orbits.ground.speed gives v
+      v = sqrt(mu*(2/sqrt((a*(cos(E) - e))^2 + (a*sqrt(1 - e^2)*sin(E))^2) - 1/a))
+      from third_law, kepler, along, across
+      as long as orbits.kepler.eccentric_anomaly gives E (code.eccentric_anomaly)
+  in exact arithmetic; for the rounding of floats: ykn read FUNCTION --from ...
+```
+
+`speed` uses the energy of the orbit. The theory says that speed is how fast the position changes, and derives the one from the other. `eccentric_anomaly` is the exception: it iterates, so its formula is too long for algebra. It agrees with Kepler's equation at every point that was tried, and its claim is there to show the rest.
+
+What would have to be looked at again if one of the laws did not hold?
+
+```console
+$ ykn impact kepler:closed
+kepler:closed  (an assumption of a theory, theories/kepler.theory.toml)
+    e < 1
+
+Results that no longer follow
+    kepler:radius: r = a*(1 - e*cos(E))
+...
+Still follows without it
+    kepler:energy: v^2 = mu*(2/r - 1/a)
+    orbits.kepler.period gives T  [kepler:code.period]
+    orbits.kepler.mean_motion gives n  [kepler:code.mean_motion]
+```
+
+`ykn why NAME` asks the other way round: what does this function, claim or result rest on? Break the formula of the period as above, and `ykn theory code` shows numbers for which it is wrong, and that the mean motion is wrong with it.
 
 The same steps with more explanation, in Turkish: [adoption/00_first_steps.md](../../adoption/00_first_steps.md).

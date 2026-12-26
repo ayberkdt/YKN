@@ -13,6 +13,7 @@ from ykn._core.config import ConfigError, ProjectConfig, assumption_key
 from ykn._core.files import write_whole
 from ykn.adapters.mutation import analyse as analyse_mutants
 from ykn.catalog.build import collect_inputs, import_root, module_of, posix_path
+from ykn.chain.notes import without_condition
 from ykn.commands.evidence import (
     ONE_CLAIM,
     as_of_option,
@@ -64,8 +65,7 @@ from ykn.reporting.case import (
     unknown_name,
 )
 from ykn.reporting.page import case_page
-from ykn.reporting.theory import Study
-from ykn.reporting.theory_links import without_condition
+from ykn.theory.study import Study
 
 if TYPE_CHECKING:
     from ykn.commands.shell import Commands

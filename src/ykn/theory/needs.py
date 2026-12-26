@@ -24,7 +24,7 @@ right angle to the velocity.
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from typing import Final
@@ -36,7 +36,7 @@ from ykn.theory.formulas import Formula, Ratio, factors_of, ratio
 from ykn.theory.polynomials import Polynomial
 from ykn.theory.polynomials import name as as_quantity
 from ykn.theory.proofs import MAX_RATE, Ground, Proof
-from ykn.theory.search import LIMIT, Answer, derive, derive_result
+from ykn.theory.search import LIMIT, Answer, derive, derive_result, prove
 
 __all__ = [
     "MAX_WAYS",
@@ -71,6 +71,10 @@ class Decider:
     #: and with the theorems of the author that each of these ways takes for true.
     lemmas: Mapping[str, Mapping[frozenset[str], frozenset[str]]] = field(default_factory=dict)
     limit: int = LIMIT
+    #: Says quickly and for certain that a result does not follow from some assumptions, or
+    #: nothing. Whoever gives it wants to know the ways and not why there are no others: where it
+    #: says nothing, only a derivation is looked for.
+    refuted: Callable[[Theory, frozenset[str], Result], bool] | None = None
     answers: dict[frozenset[str], Answer] = field(default_factory=dict)
 
     def __call__(self, names: Collection[str]) -> Answer:
@@ -81,11 +85,15 @@ class Decider:
             given = {n: ways for n in self.lemmas if (ways := self._at_hand(n, asked))}
             exact = {n for n, ways in given.items() if not self.theory.dropping(ways[0])}
             theory, every = self.theory.knowing(exact), asked | always | given.keys()
-            self.answers[asked] = (
-                derive(theory, every, None, self.limit)
-                if self.result is None
-                else derive_result(theory, every, self.result, self.limit)
-            )
+            if self.result is None:
+                answer = derive(theory, every, None, self.limit)
+            elif self.refuted is not None and self.result.because is None:
+                no = self.refuted(theory, asked | always, self.result)
+                goal = self.result.formula
+                answer = Answer("not derivable") if no else prove(theory, every, goal)
+            else:
+                answer = derive_result(theory, every, self.result, self.limit)
+            self.answers[asked] = answer
         return self.answers[asked]
 
     def _at_hand(self, lemma: str, asked: frozenset[str]) -> list[frozenset[str]]:

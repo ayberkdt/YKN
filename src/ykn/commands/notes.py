@@ -1,4 +1,4 @@
-"""Commands on research notes: show, why, impact, search, bundle and the index."""
+"""Commands on research notes: show, search, bundle and the index; why and impact of a note."""
 
 from __future__ import annotations
 
@@ -129,9 +129,10 @@ def _cmd_show(args: argparse.Namespace) -> Reply:
     return Reply(ExitCode.OK, payload, lines, warnings)
 
 
-def _cmd_why(args: argparse.Namespace) -> Reply:
-    _, notes = valid_store(args.store)
-    name, rev = _target(args.id, notes, allow_rev=True)
+def why_note(store: str, text: str) -> Reply:
+    """The standing of a note and what it rests on."""
+    _, notes = valid_store(store)
+    name, rev = _target(text, notes, allow_rev=True)
     key = notes.key(name, rev)
     state, reasons = notes.standing(*key)
     found = notes.footprint(*key)
@@ -149,9 +150,10 @@ def _cmd_why(args: argparse.Namespace) -> Reply:
     return Reply(ExitCode.OK, payload, lines)
 
 
-def _cmd_impact(args: argparse.Namespace) -> Reply:
-    _, notes = valid_store(args.store)
-    name, _ = _target(args.id, notes, allow_rev=False)
+def impact_note(store: str, text: str) -> Reply:
+    """The notes that rest on a note, and the attempts at it."""
+    _, notes = valid_store(store)
+    name, _ = _target(text, notes, allow_rev=False)
     rows = []
     for user in notes.dependents(name):
         rev = notes.current_rev(user)
@@ -377,20 +379,6 @@ def add_show(commands: Commands) -> None:
     sub.add_argument("id", metavar="ID[@REV]")
     catalog_option(sub, "code catalog for the method_id link")
     common(sub, "show", _cmd_show)
-
-
-def add_why(commands: Commands) -> None:
-    text = "standing with reasons and the footprint of a note"
-    sub = commands.add_parser("why", help=text, description=text)
-    sub.add_argument("id", metavar="ID[@REV]")
-    common(sub, "why", _cmd_why)
-
-
-def add_impact(commands: Commands) -> None:
-    text = "current notes resting on a note, and attempts at it"
-    sub = commands.add_parser("impact", help=text, description=text)
-    sub.add_argument("id", metavar="ID")
-    common(sub, "impact", _cmd_impact)
 
 
 def add_search(commands: Commands) -> None:
