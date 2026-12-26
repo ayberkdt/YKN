@@ -100,6 +100,7 @@ def follow(
         done = []
         for kind, language, block in STEP.findall(text):
             if kind:
+                monkeypatch.chdir(tmp_path)  # Windows removes no directory that someone is in
                 root = ROOT if kind == "clone" else _copy(kind, tmp_path)
                 monkeypatch.chdir(root)
             elif language == "diff":

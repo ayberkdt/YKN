@@ -248,9 +248,8 @@ def test_the_sign_of_a_definition_shows_in_a_root() -> None:
 def test_the_guide_explains_every_key() -> None:
     guide = (ROOT / "adoption" / "03_theories.md").read_text(encoding="utf-8")
     tables = [part.partition("\n## ")[0] for part in guide.split("| Anahtar |")[1:]]
-    for table, place in zip(
-        tables, ("quantities.x", "assumptions.one", "results.one"), strict=True
-    ):
+    places = ("quantities.x", "assumptions.one", "results.one", "code.one")
+    for table, place in zip(tables, places, strict=True):
         with pytest.raises(SchemaError) as caught:
             loads(f'schema = "ykn-theory/1"\ntitle = "t"\n[{place}]\nzzzzzz = 1\n')
         known = set(str(caught.value).partition("known: ")[2].split(", "))
