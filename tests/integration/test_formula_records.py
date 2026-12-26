@@ -11,6 +11,7 @@ import pytest
 
 from ykn._core.config import load_config
 from ykn.cli import main
+from ykn.evidence import pytest_plugin
 from ykn.evidence.attestation import ENV_KEY, ENV_KEY_ID
 from ykn.evidence.audit import run_audit
 from ykn.evidence.coverage import assurance_profile
@@ -300,3 +301,45 @@ def test_the_file_that_comes_out_runs(project: Project, monkeypatch: pytest.Monk
     claim, said = project.audit()
     assert (claim["support"], said) == ("supported", {})
     assert Path("tests/test_gap_claim.py").read_text(encoding="utf-8").count("accept") == 0
+
+
+# --- one session inside of another ---------------------------------------------------------------
+
+
+def test_a_session_leaves_nothing_behind(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The next session, or the one around it, reads its own project (CI, 26 December 2026)."""
+    monkeypatch.setattr(pytest_plugin, "_PROJECT", [])
+    claim_id = project.claim("period", EARTH)
+    around = list(pytest_plugin._RUNNING), len(pytest_plugin._READ)
+    project.run(claim_id, SHOWN).assert_outcomes(passed=1)
+    assert (list(pytest_plugin._RUNNING), len(pytest_plugin._READ)) == around
+    assert pytest_plugin._PROJECT == []
+
+
+def test_outside_of_a_session_the_source_is_read_each_time(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("_PROJECT", "_READ"):
+        monkeypatch.setattr(pytest_plugin, name, [])
+    asked = {"box": {"x": (1, 2), "y": (1, 2)}, "relative_error": 1e-15}
+    project.write("src/pkg/orbit.py", "def both(x, y):\n    return x * y\n")
+    monkeypatch.chdir(project.root)
+    pytest_plugin.prove_formula("pkg.orbit.both", "x*y", **asked)
+    project.write("src/pkg/orbit.py", "def both(x, y):\n    return x + y\n")
+    with pytest.raises(AssertionError, match=r"it is not x\*y"):
+        pytest_plugin.prove_formula("pkg.orbit.both", "x*y", **asked)
+
+
+def test_a_recorded_session_inside_of_a_recorded_test(project: Project) -> None:
+    """What the outer test observes after the inner session still belongs to the outer test."""
+    inner = project.root / "inner"
+    project.write("inner/pyproject.toml", '[tool.ykn]\nroots = ["."]\n')
+    project.write("inner/test_inner.py", "def test_inner():\n    pass\n")
+    claim_id = project.claim("period", EARTH)
+    body = (
+        f"assert pytest.main(['-q', {str(inner)!r}, '--rootdir', {str(inner)!r}, "
+        f"'--ykn-evidence', '-p', 'no:cacheprovider']) == 0\n    {SHOWN}"
+    )
+    project.run(claim_id, body).assert_outcomes(passed=2)
+    claim, said = project.audit()
+    assert (claim["support"], said) == ("supported", {})

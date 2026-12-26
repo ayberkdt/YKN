@@ -351,11 +351,19 @@ class _Test:
     records: list[dict[str, str]] | None = None
 
 
+# A session can run inside of a test of another one, so each of these is a pile: the last entry
+# counts, and a session takes its own away when it ends.
+
 #: The test being recorded, while its phases run (``observe`` writes to it).
-_RUNNING: list[_Test] = []
-#: The project that is recorded, and the sources that were read, by the root of their project.
+_RUNNING: list[_Test | None] = []
+#: The project that is recorded, for each session that records.
 _PROJECT: list[ProjectConfig] = []
-_READ: dict[Path, Sources] = {}
+#: The sources that were read, for each session, by the root of their project.
+_READ: list[dict[Path, Sources]] = []
+
+
+def _running() -> _Test | None:
+    return _RUNNING[-1] if _RUNNING else None
 
 
 def _seen(who: str, name: str, value: Any) -> str | int:
@@ -385,9 +393,9 @@ def observe(name: str, value: Any) -> None:
     if not isinstance(name, str) or not name:
         raise ValueError("observe: name must be a nonempty string")
     value = _seen("observe", name, value)
-    if not _RUNNING:
+    if (test := _running()) is None:
         return
-    seen = _RUNNING[-1].observed.setdefault(name, [])
+    seen = test.observed.setdefault(name, [])
     if value not in seen:
         seen.append(value)
 
@@ -401,9 +409,9 @@ def observe_scenario(**values: Any) -> None:
     if not values:
         raise ValueError("observe_scenario: give at least one name=value")
     values = {name: _seen("observe_scenario", name, value) for name, value in values.items()}
-    if not _RUNNING:
+    if (test := _running()) is None:
         return
-    seen = _RUNNING[-1].scenarios
+    seen = test.scenarios
     if values not in seen:
         seen.append(values)
 
@@ -419,9 +427,8 @@ def _study(study: dict[str, Any]) -> None:
 
 def _keep(study: dict[str, Any], found: Mapping[str, Any]) -> None:
     """Keep a study, and what was found for it, when it fits the claims of the running test."""
-    if not _RUNNING:
+    if (test := _running()) is None:
         return
-    test = _RUNNING[-1]
     test.shown = _shown_scope(study["kind"], found["values"])
     for mark in test.marks:
         misfit = fits(study["kind"], mark.kind, _oracle(mark, study)["kind"])
@@ -626,7 +633,8 @@ def falsify(
     search = candidates(plan.box, plan.seed, plan.trials, plan.directed)
     margins: list[float | None] = []
     point = next(search)
-    stated = {name for mark in (_RUNNING[-1].marks if _RUNNING else ()) for name in mark.scope}
+    test = _running()
+    stated = {name for mark in (test.marks if test else ()) for name in mark.scope}
     for name in sorted(stated & point.keys()):
         # the test ran drawn values, not the listed ones: the record must not claim those
         observe(name, point[name] if isinstance(point[name], int) else repr(point[name]))
@@ -771,9 +779,10 @@ def _sources() -> Sources:
 
     project = _PROJECT[-1] if _PROJECT else load_config()
     root = project.root.resolve()
-    if root not in _READ:
-        _READ[root] = Sources.of(project)
-    return _READ[root]
+    read: dict[Path, Sources] = _READ[-1] if _READ else {}  # outside of a session files change
+    if root not in read:
+        read[root] = Sources.of(project)
+    return read[root]
 
 
 def _ran(
@@ -967,6 +976,7 @@ class Recorder:
         self.deselected: dict[str, list[ClaimMark]] = {}
         self.manifest: str | None = None
         self.tests: dict[str, _Test] = {}
+        self.around = list(_RUNNING)  # the test of another session that this one runs in
         self.written: list[str] = []
         self.skipped: list[str] = []
         self.failed: list[str] = []
@@ -1061,9 +1071,7 @@ class Recorder:
 
     def pytest_runtest_setup(self, item: Any) -> None:
         test = self.tests.get(item.nodeid)
-        _RUNNING.clear()
-        if test is not None:
-            _RUNNING.append(test)
+        _RUNNING[:] = [*self.around, test]
         if test is not None and test.error is not None:  # nothing is recorded for it
             if isinstance(test.error, NotWritten):
                 self.skipped.append(f"{item.nodeid}: {test.error}")
@@ -1077,6 +1085,8 @@ class Recorder:
             test.not_shown = True
 
     def pytest_runtest_logreport(self, report: Any) -> None:
+        if report.when == "teardown":
+            _RUNNING[:] = self.around
         test = self.tests.get(report.nodeid)
         if test is None:
             return
@@ -1089,10 +1099,10 @@ class Recorder:
             phase["not_shown"] = True
         test.phases[report.when] = phase
         if report.when == "teardown":
-            _RUNNING.clear()
             self._write(report.nodeid, test)
 
     def pytest_sessionfinish(self) -> None:
+        _RUNNING[:] = self.around  # also when the run was interrupted
         rows = []
         for nodeid, test in self.tests.items():
             outcome, reason = map_outcome(test.phases), "the run ended before this test did"
@@ -1309,6 +1319,7 @@ def pytest_configure(config: Any) -> None:
         f"{MARKER}(claim_id, *, kind='code_test', scope=None, oracle=None): "
         "map this test to a claim; with --ykn-evidence its run becomes an evidence record",
     )
+    _READ.append({})
     directory = config.getoption("--ykn-evidence")
     if directory is None:
         return
@@ -1335,7 +1346,15 @@ def pytest_configure(config: Any) -> None:
     except ConfigError as exc:
         raise _usage_error(f"ykn: {exc}") from None
     config.pluginmanager.register(recorder, _PLUGIN_NAME)
-    _PROJECT[:] = [project]
+    _PROJECT.append(project)
+
+
+def pytest_unconfigure(config: Any) -> None:
+    """A session that ends leaves nothing to the one it ran in, or to the next one."""
+    if _READ:
+        _READ.pop()
+    if config.pluginmanager.get_plugin(_PLUGIN_NAME) is not None:
+        _PROJECT.pop()
 
 
 def pytest_runtest_setup(item: Any) -> None:
