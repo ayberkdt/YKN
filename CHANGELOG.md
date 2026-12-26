@@ -4,6 +4,7 @@
 
 ### Varsayımdan koda: zincirin ortası (26 Aralık 2026)
 
+- **Yuvarlama hatasının ispatlı sınırı: `ykn.rounding`** ([ADR-0049](decisions/ADR-0049-rounding-bounds.md), önerildi, V-170). Bir işlem listesi ve girdi aralıkları verilince, kayan noktalı sonucun kesin değerden en çok ne kadar şaşabileceğini bütün aralık için buluyor. Yalnızca standart kitaplıkla çalışıyor; sinüs, üstel, logaritma gibi işlevleri de tam sayılarla kendi hesaplıyor. FPBench'in yayımlanmış 19 programında bulunan sınırlar FPTaylor'ın yayımlanmış sınırlarından büyük değil. C kitaplığının doğruluğu adı olan bir varsayım.
 - **Komut satırı konu başına bir modüle bölündü: `ykn.commands`** ([ADR-0048](decisions/ADR-0048-commands-package.md), önerildi, V-169). 4.722 satırlık `cli.py` 261 satıra indi; yalnızca istenen komutun kodu yükleniyor. Komutlar, seçenekler, yardım metinleri, çıkış kodları ve JSON alanları aynı.
 
 ### ADR kabulü (25 Aralık 2026)

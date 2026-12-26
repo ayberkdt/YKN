@@ -937,6 +937,30 @@
       "read": "yazar özeti, arXiv kayıtlarını derleyen açık GitHub depolarından",
       "bytes": null,
       "sha256": null
+    },
+    {
+      "key": "magron-2017-real2float",
+      "file": "pdf/magron-2017-real2float.pdf",
+      "title": "Certified Roundoff Error Bounds Using Semidefinite Programming",
+      "authors": "V. Magron, G. Constantinides, A. Donaldson",
+      "url": "https://arxiv.org/pdf/1507.03331",
+      "id": "arXiv:1507.03331",
+      "used_in": "ADR-0049 (ykn.rounding)",
+      "read": "çizelge II ve girdi modeli, okuma aracının aktarımından; ek (programların tanımı) okunmadı",
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "key": "gladman-2026-accuracy",
+      "file": "pdf/gladman-2026-accuracy.pdf",
+      "title": "Accuracy of Mathematical Functions in Single, Double, Double Extended, and Quadruple Precision",
+      "authors": "B. Gladman, V. Innocente, J. Mather, K. Ozaki, P. Zimmermann",
+      "url": "https://members.loria.fr/PZimmermann/papers/accuracy.pdf",
+      "id": "accuracy.pdf, August 2026",
+      "used_in": "ADR-0049 (ykn.rounding)",
+      "read": "çizelge 3 (çift duyarlık) ve ulp tanımı, okuma aracının aktarımından; sekiz satırın sütunları kesin eşlenemedi",
+      "bytes": null,
+      "sha256": null
     }
   ]
 }

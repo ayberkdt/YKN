@@ -261,6 +261,17 @@ Depo sahibinin sorusu üzerine: gsn2x çizimi bir insana ne kadar şey söylüyo
 
 **Boşluk.** Taramada, adı konmuş varsayımları olan bir kuram dosyasından hem türetimi hem gerekli varsayımları, hem karşı örnekleri, hem kesin düzeltme terimini, hem de eksik varsayım önerilerini veren tek bir araç görülmedi. Bu, böyle bir araç olmadığını göstermez: arama 20 web çağrısı ve GitHub kod aramasıyla sınırlıydı. Parçaların hiçbiri YKN'nin buluşu değildir.
 
+### On üçüncü tur: kod ile formül arasında (26 Aralık)
+
+Yuvarlama sınırı için ([ADR-0049](../decisions/ADR-0049-rounding-bounds.md)). Etiketler önceki turlardaki anlamdadır; **[çizelge]**: yalnızca adı geçen çizelge okundu, okuma aracının aktarımından.
+
+**Yuvarlama hatasının sınırı.**
+
+- Magron, Constantinides ve Donaldson, "Certified Roundoff Error Bounds Using Semidefinite Programming", arXiv:1507.03331 **[çizelge]**. Real2Float, Rosa, FPTaylor, Gappa ve FLUCTUAT'ın 19 programdaki sınırları ile on milyon örnekte görülen en büyük hata. Karşılaştırmada girdiler gerçek sayıdır ve önce yuvarlanır; YKN'nin ölçümü de böyle yapıldı.
+- FPBench **[deponun dosyaları]**. Programların tanımı ve aralıkları buradan okunuyor; dosyalar depoya kopyalanmadı.
+- Satire, arXiv:2503.05924; PRECiSA 4.0, FM 2024; FPTaylor (Solovyev vd.) **[başkasının özeti]**. Büyük programlar, denetlenebilir ispat ve simgesel Taylor biçimleri için. YKN'nin birinci mertebede kaldığı ama kalanı atmadığı yol (ortalama değer teoremi, aralıklarla ters türev) bilinen parçalardan kurulu; bu birleşimin daha önce yapılıp yapılmadığı aranmadı.
+- Gladman, Innocente, Mather, Ozaki ve Zimmermann, "Accuracy of Mathematical Functions in Single, Double, Double Extended, and Quadruple Precision", Ağustos 2026 **[çizelge]**. On üç kitaplıkta bulunan en büyük hatalar. Çift duyarlık için bunların kanıtlanmış en büyükler olmadığını yazarlar da söylüyor; ADR-0049'un altıncı maddesi bu yüzden bir varsayımdır.
+
 ## Kullanıcının istediği altı geliştirme
 
 | Geliştirme | Durum | Nerede |

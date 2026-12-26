@@ -1029,6 +1029,14 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * **Başlama süresi.** Bu makinede (Linux, Python 3.13, beş koşunun en iyisi) `ykn --version` 0,23 → 0,07 s, `graph --help` 0,22 → 0,16 s, `evidence audit --help` 0,23 → 0,15 s, `method --help` 0,23 → 0,11 s, `theory check` 0,34 → 0,31 s. `ykn --help` bütün modülleri okuduğu için aynı kaldı (0,23 s).
 * **Testler.** Komutun içine uzanan sekiz test dosyası yeni modüllere bakıyor; hiçbir testin beklediği sonuç değişmedi.
 
+#### V-170 · Yuvarlama hatasının sınırı (ADR-0049) · `verified in scope`
+
+* **İşlevler.** `exp`, `log`, `sin`, `cos`, `tan`, ters ve hiperbolik işlevler, `expm1`, `log1p`, `log2`, `log10` tam sayılarla hesaplanıyor. mpmath ile 3 × 18.000 rastgele değerde (30, 66 ve 200 bit; çoğu, basamakların kaybolduğu yerlere yakın) söz verilen hata hiç aşılmadı; en az beş bit pay kaldı. Test takımındaki karşılaştırma basılı basamaklara, işlevlerin birbiriyle özdeşliklerine ve `decimal`'a karşıdır.
+* **Sınır.** Rastgele 440.000 program (1–25 işlem, 1–3 girdi) üretildi; üçte ikisinde sınır bulundu, kalanında kutuda tanımsız bir nokta vardı. 3,5 milyon noktada kayan noktalı sonuç 60 basamaklı sonuçla karşılaştırıldı: hata hiçbir noktada sınırı aşmadı, hiçbir adımın değeri kendi aralığının dışına çıkmadı. Koşu sırasında bulunan ve düzeltilen kusurlar: negatif üslerin ikinci türevi, kayan noktalı sayı olmayan üssün yuvarlanması, tek yuvarlamalı toplam, eksi sıfırın açısı. C kitaplığı için ilk seçilen 1 ulp varsayımını da bu koşu çürüttü (`tanh`).
+* **FPBench.** `python benchmarks/rounding_fpbench.py FPBench` (depo `408c85c`): 67 program, 53'ünde sınır var, 0 kusur. arXiv:1507.03331 çizelge II'deki 19 programın hepsinde sınır FPTaylor'ın yayımlanmış sınırından büyük değil. En uzun süren program 5,6 saniye.
+* **Döngü.** Kepler denkleminin yirmi Newton adımı, `M` 0–3 ve `e` 0–0,5 için: sınır 4,8 · 10⁻¹⁶, görülen en büyük hata 2,7 · 10⁻¹⁶, 221 kutu, 1,8 saniye.
+* Denenmedi: bugünkü FPTaylor, Satire ya da PRECiSA ile yan yana koşu; macOS ve Windows C kitaplıklarının doğruluğu (CI'daki test noktalarda bakar); bağımsız inceleme.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

@@ -42,6 +42,8 @@ DIRECT: dict[str, set[str]] = {
     "tracing": {"catalog"},
     "assurance": {"evidence", "tracing"},
     "adapters": {"tracing"},
+    # Arithmetic alone: a list of operations goes in, a bound comes out.
+    "rounding": {"_core"},
     # A theory is a file of its own: the layer reads it and knows no other record.
     "theory": {"_core"},
     "reporting": {"adapters", "assurance", "catalog", "memory", "theory"},
@@ -74,6 +76,7 @@ STDLIB_ONLY = {
     "experimental",
     "memory",
     "resources",
+    "rounding",
     "theory",
     "tracing",
 }
@@ -299,9 +302,7 @@ def test_memory_imports_only_core_until_the_catalog_link() -> None:
                 assert layer_of(target) in {"_core", "memory"}, f"{path.name}:{line}: {target}"
 
 
-@pytest.mark.parametrize(
-    "layer", ["memory", "citations", "contracts", "catalog", "evidence", "tracing", "experimental"]
-)
+@pytest.mark.parametrize("layer", sorted(STDLIB_ONLY - {"_core", "resources"}))
 def test_layer_has_no_path_to_code_execution_or_the_network(layer: str) -> None:
     """Note content, reference files, contracts and scanned code are data: none of
     these layers can run them or go online. ``tracing`` calls only the functions
