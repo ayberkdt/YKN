@@ -5,6 +5,8 @@
 ### Diziler ve alanlar (27 Aralık 2026)
 
 - **Düzeltme: diziler NumPy'deki gibi okunuyor** (ADR-0050, V-176). `ykn read`, `ykn theory code` ve `prove_formula` 26 Aralık'tan beri bir dizinin parçasını kopya, tam sayı dizisini kesirli sayı dizisi sanıyor, `axis=1` gibi seçenekleri sessizce geçiyordu. Bu yüzden bazı işlevlerin formülü yanlış çıkıyordu. **NumPy dizileri kullanan bir işlev için bu komutlardan yanıt aldıysanız yeniden sorun.** Yalnızca sayılarla çalışan işlevlerin yanıtı değişmedi.
+- **Düzeltme: `ykn why` ve `ykn impact`, türetilen bir sonuca artık "is not shown" demiyor** (ADR-0051, V-177). Bir büyüklüğün değişmediğini söyleyen sonuçlarda (`E' = 0` gibi) yuvarlamadan kalan 10⁻⁵⁸ fark sayılıyordu. `ykn theory` komutları doğru yanıt veriyordu. **26 Aralık'tan beri `why` ya da `impact` ile böyle bir sonuca baktıysanız yeniden sorun.**
+- **Düzeltme: `ykn impact` her çalıştırmada aynı yanıtı veriyor** (V-177). Bir işlevin düşen hangi işlevleri çağırdığı ve JSON listesinin sırası çalıştırmadan çalıştırmaya değişebiliyordu.
 - **Daha çok dizi kodu okunuyor.** Dilime ve satıra atama, `+=` ile yerinde değişiklik, `x[x > 0]`, `x[:, None]`, `axis`, `ord`, `concatenate`, `stack`, `hstack`, `vstack`, `column_stack`, `append`, `reshape`, `diag`, `trace`, `linspace`, `full` ve dizilerin karşılaştırılması.
 - **Tam sayı dizisine kesirli sayı koyan kod bildiriliyor.** `x = np.array([0, 0]); x[0] = 1.5` sonunda NumPy 1 tutar. `ykn read` böyle bir satırı artık nedeniyle gösteriyor.
 

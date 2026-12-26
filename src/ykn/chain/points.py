@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import decimal
 from collections.abc import Collection, Iterator, Mapping
+from contextlib import AbstractContextManager
 from fractions import Fraction
 from random import Random
 from typing import Final
@@ -27,8 +28,6 @@ from ykn.theory.search import needed
 __all__ = ["APART", "DIGITS", "Points", "refuted"]
 
 DIGITS: Final = 60
-#: How close two values have to be, as a part of the larger one, to count as the same.
-SAME: Final = decimal.Decimal("1e-40")
 #: Two values that are farther apart than this part of them are different values.
 APART: Final = decimal.Decimal("1e-20")
 _PLANS: Final = 24
@@ -36,6 +35,8 @@ _DRAWS: Final = 40
 _SIZES: Final = (1, 2, 3, 5, 7, 11, 13, 17)
 
 Values = dict[str, decimal.Decimal]
+#: Values that were chosen, and the steps that work out the others from them.
+_Made = tuple[Values, Mapping[str, Solving]]
 
 
 class _Unknown(ArithmeticError):
@@ -71,9 +72,32 @@ class Points:
 
     def found(self, count: int) -> Iterator[Values]:
         """At most ``count`` points; none when none was found."""
+        for values, _ in self._made(count):
+            yield values
+
+    def refute(self, zero: Polynomial, count: int) -> bool:
+        """Whether a polynomial that an equation says is 0 is something else at a point.
+
+        What rounding leaves of a sum that is 0 is something else as well. So the same point is
+        worked out in twice as many digits: a value stays what it is, and a remainder shrinks.
+        """
+        for values, made in self._made(count):
+            try:
+                with _in_digits(DIGITS):
+                    first, size = self._added(zero, values)
+                if abs(first) <= APART * size:
+                    continue
+                with _in_digits(2 * DIGITS):
+                    second, _ = self._added(zero, self._worked_out(*made))
+            except (ArithmeticError, ValueError):
+                continue
+            if abs(first - second) <= APART * abs(second):
+                return True
+        return False
+
+    def _made(self, count: int) -> Iterator[tuple[Values, _Made]]:
         functions = {n for n in self._names if n in self._reader.calls} | {"pi"}
         random = Random(60)
-        context = decimal.Context(prec=DIGITS, Emin=-999999, Emax=999999)
         for attempt in range(_PLANS):
             if not count:
                 return
@@ -94,22 +118,26 @@ class Points:
             for _ in range(_DRAWS):
                 if not count:
                     return
-                with decimal.localcontext(context):
-                    values = self._point(solved, functions, random)
+                with _in_digits(DIGITS):
+                    given = [n for n in self._names if n not in solved and n not in functions]
+                    chosen = {n: self._draw(n, random) for n in given}
+                    values = self._point(chosen, solved)
                 if values is not None:
                     count -= 1
-                    yield values
+                    yield values, (chosen, solved)
 
-    def _point(
-        self, solved: Mapping[str, Solving], functions: Collection[str], random: Random
-    ) -> Values | None:
-        values = {
-            n: self._draw(n, random) for n in self._names if n not in solved and n not in functions
-        }
+    def _worked_out(self, chosen: Values, solved: Mapping[str, Solving]) -> Values:
+        """All values that follow from those that were chosen."""
+        values = dict(chosen)
+        for own in self._names:
+            self._value(own, values, solved, set())
+        return values
+
+    def _point(self, chosen: Values, solved: Mapping[str, Solving]) -> Values | None:
+        """The values, when the assumptions hold for them."""
         try:
-            for own in self._names:
-                self._value(own, values, solved, set())
-            if not all(self._zero(e, values) for e in self._equations):
+            values = self._worked_out(chosen, solved)
+            if any(self.polynomial(e, values) for e in self._equations):
                 return None
             signs = [(self.polynomial(p, values), sign) for p, sign in self._conditions]
         except (ArithmeticError, ValueError):
@@ -144,12 +172,12 @@ class Points:
             raise _Unknown(own)
         met.add(own)
         if own == "pi":
-            values[own] = exactly(Program((Step("constant", name="pi"),), 0), {}, DIGITS)
+            values[own] = exactly(Program((Step("constant", name="pi"),), 0), {}, _digits())
         elif own in self._reader.calls:
             function, argument = self._reader.calls[own]
             for inner in argument.top.names() | argument.bottom().names():
                 self._value(inner, values, solved, met)
-            values[own] = _applied(function, self.ratio(argument, values))
+            values[own] = _applied(function, self._quotient(argument, values))
         elif own in solved:
             step = solved[own]
             for inner in step.factor.names() | step.rest.names():
@@ -177,26 +205,36 @@ class Points:
     # --- values of formulas -------------------------------------------------------------------
 
     def polynomial(self, polynomial: Polynomial, values: Values) -> decimal.Decimal:
-        """The value of a polynomial over names that have one."""
-        return sum(self._terms(polynomial, values), decimal.Decimal(0))
+        """The value of a polynomial over names that have one.
 
-    def _terms(self, polynomial: Polynomial, values: Values) -> Iterator[decimal.Decimal]:
+        Terms that cancel in two thirds of the digits cancel altogether: the value is then 0 and
+        not what rounding leaves of them.
+        """
+        value, size = self._added(polynomial, values)
+        return value if abs(value) > size.scaleb(-_digits() * 2 // 3) else decimal.Decimal(0)
+
+    def _added(
+        self, polynomial: Polynomial, values: Values
+    ) -> tuple[decimal.Decimal, decimal.Decimal]:
+        """The sum of the terms as it was reckoned, and the sum of their sizes."""
+        value = size = decimal.Decimal(0)
         for monomial, coefficient in polynomial.terms.items():
             term = _decimal(Fraction(coefficient))
             for own, power in monomial:
                 term *= self._value(own, values, {}, set()) ** power
-            yield term
+            value += term
+            size += abs(term)
+        return value, size
 
     def ratio(self, value: Ratio, values: Values) -> decimal.Decimal:
-        with decimal.localcontext(decimal.Context(prec=DIGITS, Emin=-999999, Emax=999999)):
-            bottom = self.polynomial(value.bottom(), values)
-            if not bottom:
-                raise ArithmeticError("a division by 0")
-            return self.polynomial(value.top, values) / bottom
+        with _in_digits(DIGITS):
+            return self._quotient(value, values)
 
-    def _zero(self, polynomial: Polynomial, values: Values) -> bool:
-        terms = [abs(term) for term in self._terms(polynomial, values)]
-        return abs(self.polynomial(polynomial, values)) <= SAME * sum(terms)
+    def _quotient(self, value: Ratio, values: Values) -> decimal.Decimal:
+        bottom = self.polynomial(value.bottom(), values)
+        if not bottom:
+            raise ArithmeticError("a division by 0")
+        return self.polynomial(value.top, values) / bottom
 
 
 def refuted(theory: Theory, names: Collection[str], result: Result, count: int = 6) -> bool:
@@ -207,22 +245,21 @@ def refuted(theory: Theory, names: Collection[str], result: Result, count: int =
     formula = result.formula
     if formula.relation != "=" or theory.dropping(names):
         return False
-    one, two = (theory.reader.value(side) for side in (formula.left, formula.right))
-    about = {n for part in (one, two) for n in part.top.names() | part.bottom().names()}
-    points = Points(Ground(theory, names), about - {"pi"})
-    for values in points.found(count):
-        try:
-            left, right = points.ratio(one, values), points.ratio(two, values)
-        except (ArithmeticError, ValueError):
-            continue
-        if abs(left - right) > APART * max(abs(left), abs(right)):
-            return True
-    return False
+    points = Points(Ground(theory, names), formula.zero.names() - {"pi"})
+    return points.refute(formula.zero, count)
+
+
+def _in_digits(count: int) -> AbstractContextManager[decimal.Context]:
+    return decimal.localcontext(decimal.Context(prec=count, Emin=-999999, Emax=999999))
+
+
+def _digits() -> int:
+    return decimal.getcontext().prec
 
 
 def _applied(function: str, value: decimal.Decimal) -> decimal.Decimal:
     program = Program((Step("input", name="x"), Step(function, (0,))), 1)
-    return exactly(program, {"x": Fraction(value)}, DIGITS)
+    return exactly(program, {"x": Fraction(value)}, _digits())
 
 
 def _decimal(value: Fraction) -> decimal.Decimal:

@@ -196,3 +196,18 @@ def test_a_circle_does_not_hold_itself_up() -> None:
 def test_the_same_thing_falls_under_both_names() -> None:
     ways: dict[str, tuple[set[str], ...]] = {"a": (), "b": (), "x": ({"b"},), "y": ({"x"},)}
     assert falls(ways, "a", same=[{"a", "b"}]) == "abxy"
+
+
+def misses(ways: dict[str, tuple[set[str], ...]], same: list[set[str]] = []) -> dict[str, str]:  # noqa: B006
+    gone = Drawn(ways, same).fallen([("function", "a")])
+    return {n: "".join(sorted(k for _, k in missing)) for (_, n), missing in gone.items()}
+
+
+def test_all_that_is_missing_is_named_whichever_went_first() -> None:
+    ways: dict[str, tuple[set[str], ...]] = {
+        "a": (), "f": ({"a", "g"},), "g": ({"a", "h"},), "h": ({"g"}, {"a"}),
+    }  # fmt: skip
+    assert misses(ways) == {"a": "", "f": "ag", "g": "ah", "h": "ag"}
+    # what falls because the same thing is written down elsewhere misses that
+    alike: dict[str, tuple[set[str], ...]] = {"a": (), "x": ({"a"},), "y": (set[str](),)}
+    assert misses(alike, [{"x", "y"}]) == {"a": "", "x": "a", "y": "x"}

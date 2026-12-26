@@ -20,6 +20,7 @@ from ykn.chain.points import Points, refuted
 from ykn.reading.project import Sources
 from ykn.theory.document import Theory, load, loads
 from ykn.theory.proofs import Ground
+from ykn.theory.study import Study
 
 ROOT = Path(__file__).parents[1] / "fixtures" / "linked"
 EXAMPLE = Path(__file__).parents[2] / "examples" / "orbits"
@@ -313,3 +314,39 @@ def test_numbers_refute_only_what_is_wrong(circle: Links) -> None:
     assert not refuted(theory, every, theory.results["right"])
     assert refuted(theory, every, theory.results["wrong"])
     assert refuted(theory, every - {"gravity"}, theory.results["right"])
+
+
+@pytest.mark.parametrize("path", THEORIES, ids=lambda path: path.name.partition(".")[0])
+def test_numbers_do_not_refute_what_follows(path: Path) -> None:
+    """What does not change has the rate 0, and rounding once left 1e-58 of it: not a difference."""
+    theory = load(path)
+    study, fixed = Study(theory), {a.name for a in theory.assumptions.values() if a.fixed}
+    for name, result in theory.results.items():
+        ways = study.frontier(name).ways
+        assert ways, name
+        for way in (theory.in_force(), *ways):
+            assert not refuted(theory, fixed | set(way), result), (name, way)
+
+
+HARD = """schema = "ykn-theory/1"
+title = "t"
+quantities = {{ a = {{}}, b = {{}}, z = {{}} }}
+assumptions.near = {{ basis = "condition", says = "b = a + a*1e-{digits}" }}
+assumptions.left = {{ basis = "definition", says = "z = b - a" }}
+"""
+
+
+@pytest.mark.parametrize("digits", [5, 15, 25, 35, 38, 41, 45, 55, 58, 62, 70])
+def test_digits_that_cancel_do_not_refute(digits: int) -> None:
+    """Of sixty digits few are left, or none: then numbers have nothing to say."""
+    theory = loads(HARD.format(digits=digits)).extended(
+        results=[
+            ("right", f"z = a*1e-{digits}", ()),
+            ("same", f"z*1e{digits} - a = 0", ()),
+            ("wrong", f"z = 2*a*1e-{digits}", ()),
+        ]
+    )
+    every = frozenset(theory.assumptions)
+    assert not refuted(theory, every, theory.results["right"])
+    assert not refuted(theory, every, theory.results["same"])
+    assert refuted(theory, every, theory.results["wrong"]) == (digits < 40)

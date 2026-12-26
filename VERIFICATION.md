@@ -1092,6 +1092,15 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * **Neden daha önce görülmedi.** V-171'deki karşılaştırma dış projelerde yalnızca sayı alan işlevlere bakıyordu; test takımındaki dizi örnekleri de dizinin parçasını değiştirmiyordu.
 * Denenmedi: `float32` ve karmaşık diziler (okunmuyor); üçten çok boyutlu diziler; bağımsız inceleme.
 
+#### V-177 · Türetilen sonuca "is not shown" deniyordu (ADR-0051) · `verified in scope`
+
+* **Kusur.** `ykn why`, `ykn impact` ve ajan araçları, bir sonucu aramadan önce onu altmış basamaklı sayılarla sınıyor. İki taraf bir noktada ayrılırsa sonuç türetilemez sayılıyor ve arama yapılmıyor. `E' = 0` gibi bir sonuçta sol taraf, birbirini götüren terimlerin toplamıdır. Yuvarlama bundan 10⁻⁵⁸ gibi bir şey bırakıyordu. Sağ taraf 0 olduğu için bu kalıntı da "bütünüyle farklı" sayılıyordu.
+* **Ne kadar yanlıştı.** Depodaki ve Uncertis için yazılmış kuramların türetilen 65 sonucundan 11'i "is not shown" yanıtını alıyordu. `ykn theory` komutları bu ön sınamayı kullanmıyor; onlar baştan beri doğru yanıt veriyordu. Kusur bir şeyi yalnızca eksik gösterdi: gösterilmeyen hiçbir sonuç gösterilmiş sayılmadı.
+* **Düzeltme.** Terimleri basamakların üçte ikisinde birbirini götüren toplamın değeri artık 0. Sayılar bir sonucu reddetmeden önce de aynı nokta 120 basamakla yeniden hesaplanıyor. Gerçek bir fark iki hesapta aynı kalır, yuvarlama kalıntısı küçülür. Aynı 65 sonucun hiçbiri artık reddedilmiyor.
+* **Yeni testler.** Örnek kuramlardaki her sonuç bütün varsayımlarla ve yeten her varsayım kümesiyle sınanıyor. 5 ile 70 arasında basamağın birbirini götürdüğü on bir kuramda doğru sonuç reddedilmiyor; yanlış sonuç, altmış basamağın 38'i gidince bile reddediliyor. Düzeltme geri alınınca testler üç kuramda düşüyor.
+* **İkinci kusur: `ykn impact` her çalıştırmada aynı yanıtı vermiyordu.** Bir işlevin yanındaki "calls …" notu ve JSON listesinin sırası, Python'ın kümeleri o çalıştırmada nasıl sıraladığına bağlıydı. Düşenlerin kendisi hep aynıydı. Sıra artık belli ve eksilen her şey yazılıyor. Örnek projede ve yedi örnek kuramda 60 komut üç ayrı sırayla çalıştırıldı; yanıtlar aynı çıktı.
+* **Neden daha önce görülmedi.** Zincirin testleri `why` yanıtını, değişmeyen büyüklüğü olmayan kuramlarda denetliyordu. Çıktının her çalıştırmada aynı olduğuna bakan test yoktu.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

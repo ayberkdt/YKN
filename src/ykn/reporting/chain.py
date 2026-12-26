@@ -349,11 +349,11 @@ def impact(chain: Chain, keys: Collection[Key]) -> Report:
     lines = [line for key in keys for line in _title(chain.node(key))]
     for key in keys:
         lines += _also(chain, key)
-    fallen = [nodes[k] for k in gone if k not in withdrawn]
+    fallen = [nodes[k] for k in chain.ordered(gone.keys() - withdrawn)]
     lines.append("")
     if not fallen:
         lines.append("Nothing rests on it.")
-    for title, own in _sections(chain, fallen):
+    for title, own in _sections(fallen):
         lines.append(title)
         lines += _fallen_rows(own, gone)
         lines.append("")
@@ -376,7 +376,7 @@ def impact(chain: Chain, keys: Collection[Key]) -> Report:
     return payload, lines[:-1] if lines and not lines[-1] else lines
 
 
-def _sections(chain: Chain, fallen: Sequence[Node]) -> Iterable[tuple[str, list[Node]]]:
+def _sections(fallen: Sequence[Node]) -> Iterable[tuple[str, list[Node]]]:
     titles: Mapping[tuple[str, bool], str] = {
         ("assumption", True): "Assumptions that lose their source",
         ("result", True): "Results that no longer follow",
@@ -393,8 +393,7 @@ def _sections(chain: Chain, fallen: Sequence[Node]) -> Iterable[tuple[str, list[
     for (kind, holds), title in titles.items():
         own = [n for n in fallen if n.kind == kind and (n.state in ("holds", "given")) == holds]
         if own:
-            by_key = {node.key: node for node in own}
-            yield title, [by_key[key] for key in chain.ordered(by_key)]
+            yield title, own
 
 
 def _fallen_rows(nodes: Sequence[Node], gone: Mapping[Key, frozenset[Key]]) -> list[str]:

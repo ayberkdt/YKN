@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -141,6 +144,42 @@ def test_impact_of_an_assumption(orbits: Path, capsys: pytest.CaptureFixture[str
     names = {row["name"] for row in said["falls"]}
     assert "kepler:radius" in names
     assert [row["name"] for row in said["withdrawn"]] == ["kepler:closed", "kepler:third_law"]
+
+
+def test_what_does_not_change_is_not_called_open(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``why`` once said of these that nothing shows them, and ``theory needs`` derived them."""
+    monkeypatch.chdir(tmp_path)
+    for name in ("jacobi", "spinning_body"):
+        shutil.copy(ROOT / "examples" / "theories" / f"{name}.theory.toml", tmp_path)
+    for result in ("jacobi", "spinning_body:energy", "spinning_body:momentum"):
+        code, out, _ = run(capsys, "why", result)
+        assert code == 0
+        assert "follows from the theory" in out, out
+    code, out, _ = run(capsys, "impact", "spinning_body:energy")
+    assert "Results that are open already" not in out
+
+
+def test_the_answer_does_not_depend_on_the_order_of_sets(orbits: Path) -> None:
+    """Python orders the members of a set anew in every process unless a seed is given."""
+    command = [sys.executable, "-m", "ykn", "impact", "closed", "--json"]
+    said = [
+        subprocess.run(
+            command,
+            cwd=orbits,
+            env={**os.environ, "PYTHONHASHSEED": seed},
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
+        ).stdout
+        for seed in ("0", "1")
+    ]
+    assert said[0] == said[1]
+    falls = json.loads(said[0])["falls"]
+    (speed,) = [own for own in falls if own["name"] == "orbits.ground.speed"]
+    assert {"kind": "function", "name": "orbits.kepler.position"} in speed["misses"]
 
 
 def test_notes_keep_their_answers(orbits: Path, capsys: pytest.CaptureFixture[str]) -> None:

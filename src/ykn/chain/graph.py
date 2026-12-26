@@ -355,13 +355,13 @@ class Chain:
         return {same for key in keys for same in self.same.get(key, frozenset({key}))}
 
     def fallen(self, withdrawn: Collection[Key]) -> dict[Key, frozenset[Key]]:
-        """What no longer stands when some nodes are withdrawn, each with what it misses first.
+        """What no longer stands when some nodes are withdrawn, each with what it misses.
 
         Something falls when each of its ways has lost a member. Functions that call each other
         do not hold each other up: they fall together when something else takes one of them down.
         """
         nodes = self.whole()
-        gone = {k: frozenset[Key]() for k in self.as_one(withdrawn) if k in nodes}
+        gone = {k for k in self.as_one(withdrawn) if k in nodes}
         above: dict[Key, set[Key]] = {}
         for key, node in nodes.items():
             for way in node.ways:
@@ -370,15 +370,18 @@ class Chain:
         waiting = list(gone)
         while waiting:
             for key in above.get(waiting.pop(0), ()):
-                node = nodes[key]
-                if key in gone or not all(way & gone.keys() for way in node.ways):
-                    continue
-                missing = frozenset(k for way in node.ways for k in way if k in gone)
-                for own in self.as_one([key]):
-                    if own in nodes and own not in gone:
-                        gone[own] = missing if own == key else frozenset({key})
-                        waiting.append(own)
-        return gone
+                if key not in gone and all(way & gone for way in nodes[key].ways):
+                    also = [k for k in self.as_one([key]) if k in nodes and k not in gone]
+                    gone |= set(also)
+                    waiting += also
+        first = self.as_one(withdrawn)
+        return {k: frozenset() if k in first else self._misses(nodes[k], gone) for k in gone}
+
+    def _misses(self, node: Node, gone: Collection[Key]) -> frozenset[Key]:
+        """What something that fell rested on and is gone, or else what records the same."""
+        if all(any(k in gone for k in way) for way in node.ways):
+            return frozenset(k for way in node.ways for k in way if k in gone)
+        return frozenset(k for k in self.as_one([node.key]) if k != node.key and k in gone)
 
 
 def _entries(theory: Theory) -> Iterator[tuple[str, Assumption | Result]]:
