@@ -132,6 +132,10 @@ class Program:
         tests = tuple(Test(t.relation, order[t.left], order[t.right], t.holds) for t in self.tests)
         return Program(steps, order[self.result], tests)
 
+    def at(self, step: int) -> Program:
+        """The steps of another result, without the tests."""
+        return Program(self.steps, step).needed()
+
     def gap(self, test: Test) -> Program:
         """The difference of the two sides of a test, computed as they are."""
         steps = (*self.steps, Step(GAP, (test.left, test.right)))
@@ -198,7 +202,8 @@ _FLOAT: Final[dict[str, Callable[..., float]]] = {
 def run(program: Program, values: Mapping[str, float]) -> float:
     """What the steps give in floats on this machine.
 
-    Raises what the operations raise: ``ZeroDivisionError``, ``ValueError``, ``OverflowError``.
+    Raises what the operations raise (``ZeroDivisionError``, ``ValueError``, ``OverflowError``)
+    and ``LookupError`` for a function that is not looked into.
     """
     found: list[float] = []
     for step in program.steps:
@@ -210,6 +215,8 @@ def run(program: Program, values: Mapping[str, float]) -> float:
             found.append(float(step.value))
         elif step.op == "constant":
             found.append(CONSTANTS[step.name])
+        elif step.op == "call":
+            raise LookupError(f"nothing is known about the result of {step.name}")
         elif step.op == "power":
             assert step.value is not None
             whole = step.value.denominator == 1
@@ -259,6 +266,8 @@ def _exact_step(
             return _decimal(step.value)
         case "constant":
             return _pi_decimal(digits) if step.name == "pi" else decimal.Decimal(1).exp()
+        case "call":
+            raise LookupError(f"nothing is known about the result of {step.name}")
         case "add":
             return args[0] + args[1]
         case "subtract" | "gap":

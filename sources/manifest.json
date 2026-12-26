@@ -961,6 +961,18 @@
       "read": "çizelge 3 (çift duyarlık) ve ulp tanımı, okuma aracının aktarımından; sekiz satırın sütunları kesin eşlenemedi",
       "bytes": null,
       "sha256": null
+    },
+    {
+      "key": "scicoqa-2026",
+      "file": "pdf/scicoqa-2026.pdf",
+      "title": "SciCoQA: Quality Assurance for Scientific Paper–Code Alignment",
+      "authors": "T. Baumgärtner, I. Gurevych",
+      "url": "https://arxiv.org/abs/2601.12910",
+      "id": "arXiv:2601.12910",
+      "used_in": "ADR-0050 (ykn read)",
+      "read": "yazar özeti, arama sonucundan; makale açılmadı",
+      "bytes": null,
+      "sha256": null
     }
   ]
 }

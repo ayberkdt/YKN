@@ -66,7 +66,7 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from ykn.catalog.build import SourceFile, module_of, posix_path
-from ykn.catalog.scan import ScanSettings, ast_digest
+from ykn.catalog.scan import DECORATORS, YKN_MODULES, ScanSettings, ast_digest
 
 __all__ = [
     "MAX_CANDIDATES",
@@ -74,6 +74,8 @@ __all__ = [
     "MAX_MEMBERS",
     "CallIndex",
     "Closure",
+    "Definition",
+    "Meaning",
     "Member",
     "Unresolved",
 ]
@@ -184,6 +186,31 @@ class Closure:
 # --- parsed modules -----------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class Definition:
+    """The source of a function, method, class or module-level value."""
+
+    symbol: str
+    kind: str  # "function", "method", "class" or "global"
+    module: str
+    owner: str | None  # the class of a method
+    path: str
+    nodes: tuple[ast.stmt, ...]  # one, or every statement that binds a module-level name
+
+
+@dataclass(frozen=True)
+class Meaning:
+    """What a name at the top of a module stands for.
+
+    ``kind`` is ``project`` (``name`` is the symbol of a member), ``module`` (a module of the
+    project), ``external`` (a dotted name such as ``numpy.linalg.norm``), ``builtin`` or
+    ``unknown`` (``name`` says why).
+    """
+
+    kind: str
+    name: str
+
+
 @dataclass
 class _Class:
     node: ast.ClassDef
@@ -221,6 +248,7 @@ class _Ref:
     detail: str = ""
 
 
+_BEYOND: Final = Meaning("unknown", "relative import beyond the top-level package")
 _EXTERNAL: Final = _Ref("external")
 _OBJECT: Final = _Ref("object")
 
@@ -902,6 +930,92 @@ class CallIndex:
                 return (name, f"{rest[0]}.{rest[1]}")
             return None
         return None
+
+    def definition(self, symbol: str) -> Definition | None:
+        """Where a dotted ``symbol`` is defined, with its syntax tree."""
+        key = self.locate(symbol)
+        module = self._module(key[0]) if key is not None else None
+        if key is None or module is None:
+            return None
+        kind, owner = self._kind(key), None
+        if kind == "method":
+            owner, name = key[1].split(".", 1)
+            nodes: list[ast.stmt] = [module.classes[owner].methods[name]]
+        else:
+            nodes = module.bindings[key[1]]
+        return Definition(f"{key[0]}.{key[1]}", kind, key[0], owner, module.path, tuple(nodes))
+
+    def source_line(self, module: str, line: int) -> bytes:
+        """A line of a module, counted from 1; empty when there is none."""
+        data = self._files.get(module, ("", False, None))[2] or b""
+        lines = data.removeprefix(b"\xef\xbb\xbf").splitlines()
+        return lines[line - 1] if 0 < line <= len(lines) else b""
+
+    def is_declaration(self, name: str) -> bool:
+        """A dotted external name is one of the decorators that only declare something to YKN."""
+        module, _, last = name.rpartition(".")
+        return last in DECORATORS and (module in YKN_MODULES or self._shim(module))
+
+    def meaning(self, module: str, name: str, depth: int = 0) -> Meaning:
+        """What ``name`` stands for at the top of a project module.
+
+        Unlike the closure, which only asks whether project code is reached, this says which
+        function of another library a name is.
+        """
+        found = self._module(module)
+        if found is None or found.problem is not None:
+            return Meaning("unknown", f"module {module} is not readable")
+        if depth > MAX_CHAIN:
+            return Meaning("unknown", f"the chain of imports for {name} is too long")
+        if name in found.bindings:
+            if name in found.imports:
+                return Meaning("unknown", f"{name} is both imported and assigned in {module}")
+            return Meaning("project", f"{module}.{name}")
+        if name in found.imports:
+            target = found.imports[name]
+            return self.imported(target, depth + 1) if target else _BEYOND
+        stars = [star for star in found.stars if star is not None]
+        outside = []
+        for star in stars:
+            ref = self._module_ref(star)
+            if ref.kind == "external":
+                outside.append(star)
+            elif ref.kind == "module":
+                inner = self.meaning(star, name, depth + 1)
+                if inner.kind not in ("unknown", "builtin"):
+                    return inner
+        if len(outside) == 1 and name not in _BUILTINS:
+            return Meaning("external", f"{outside[0]}.{name}")
+        if outside or len(stars) < len(found.stars):
+            return Meaning("unknown", f"{name} may come from a * import")
+        if name in _BUILTINS:
+            return Meaning("builtin", name)
+        return Meaning("unknown", f"unknown name {name} in {module}")
+
+    def imported(self, target: tuple[str, str | None], depth: int = 0) -> Meaning:
+        """What ``import base`` or ``from base import name`` binds."""
+        base, name = target
+        ref = self._module_ref(base)
+        if ref.kind == "unresolved":
+            return Meaning("unknown", ref.detail)
+        if ref.kind == "external":
+            return Meaning("external", f"{base}.{name}" if name else base)
+        if name is None:
+            return Meaning("module", base)
+        if f"{base}.{name}" in self._files:
+            return Meaning("module", f"{base}.{name}")
+        return self.meaning(base, name, depth + 1)
+
+    def member(self, symbol: str, name: str) -> Meaning:
+        """What ``symbol.name`` is for a class of the project: a method, a value of the class or
+        of a base class, or ``unknown``."""
+        key = self.locate(symbol)
+        if key is None or self._kind(key) != "class":
+            return Meaning("unknown", f"{symbol} is not a class of the project")
+        ref = self._class_attr(key, name, frozenset())
+        if ref.kind == "unit" and ref.key is not None:
+            return Meaning("project", f"{ref.key[0]}.{ref.key[1]}")
+        return Meaning("unknown", f"{name} is not defined in {symbol}")
 
     def callees(self, symbol: str) -> tuple[tuple[str, bool], ...]:
         """Direct project callees of ``symbol`` as ``(symbol, certain)``; empty when not found."""

@@ -1,0 +1,245 @@
+"""A function of a project, read: its ways, its formulas, what was taken for granted."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from fractions import Fraction
+from typing import Any, Final
+
+from ykn.catalog.calls import CallIndex
+from ykn.reading.formula import Notation, shown, written
+from ykn.reading.interpreter import Interpreter, Limits, Outcome
+from ykn.reading.values import Unreadable
+from ykn.rounding.program import Program, Step, Test
+
+__all__ = ["Condition", "Reading", "Result", "Way", "read"]
+
+_SIGNS: Final = {("<", True): "<", ("<", False): ">=", ("=", True): "=", ("=", False): "!="}
+
+
+@dataclass(frozen=True, slots=True)
+class Condition:
+    """A comparison on the way, in words of the source."""
+
+    text: str
+    test: Test
+    line: int
+
+
+@dataclass(frozen=True, slots=True)
+class Result:
+    """One number that the function returns."""
+
+    #: Where it is in what is returned: empty for a single number, else ``[0]`` or ``.mu``.
+    label: str
+    #: What it is called in a formula.
+    name: str
+    step: int
+    formula: str
+
+
+@dataclass(frozen=True, slots=True)
+class Way:
+    """One way through the function: when it is taken and what it gives."""
+
+    conditions: tuple[Condition, ...]
+    results: tuple[Result, ...]
+    #: Names that the formulas use: what each is defined as.
+    definitions: tuple[tuple[str, str], ...]
+    #: The exception that is raised instead, and its line.
+    raises: str = ""
+    line: int = 0
+    assumed: tuple[tuple[str, int], ...] = ()
+    notation: Notation | None = None
+
+    @property
+    def when(self) -> str:
+        return " and ".join(c.text for c in self.conditions)
+
+
+@dataclass(frozen=True, slots=True)
+class Reading:
+    """What was found in the source of one function; nothing of it was run."""
+
+    symbol: str
+    path: str
+    line: int
+    #: The arguments, with the text of their defaults.
+    arguments: tuple[tuple[str, str | None], ...]
+    ways: tuple[Way, ...]
+    steps: tuple[Step, ...]
+    #: The names of inputs and named constants in the formulas, with what the source calls them.
+    inputs: tuple[tuple[str, str], ...]
+    constants: tuple[tuple[str, Fraction], ...]
+    #: Arguments that were read with the value of their default.
+    defaults: tuple[tuple[str, str], ...]
+    #: Called functions that stay names, with the reason.
+    apart: tuple[tuple[str, str], ...]
+    #: Everything whose source was read, with its line.
+    read: tuple[tuple[str, str, int], ...]
+    lines: Mapping[int, int]
+
+    @property
+    def name(self) -> str:
+        return self.symbol.rpartition(".")[2]
+
+    def program(self, way: Way, step: int) -> Program:
+        """The steps of one result on one way, as :mod:`ykn.rounding` takes them."""
+        return Program(self.steps, step, tuple(c.test for c in way.conditions))
+
+    def returning(self) -> Iterator[Way]:
+        return (way for way in self.ways if not way.raises)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "symbol": self.symbol,
+            "path": self.path,
+            "line": self.line,
+            "arguments": [{"name": n, "default": d} for n, d in self.arguments],
+            "inputs": dict(self.inputs),
+            "constants": {n: str(v) for n, v in self.constants},
+            "read_with_defaults": dict(self.defaults),
+            "ways": [
+                {
+                    "when": [{"text": c.text, "line": c.line} for c in way.conditions],
+                    "raises": way.raises or None,
+                    "line": way.line or None,
+                    "definitions": [{"name": n, "formula": f} for n, f in way.definitions],
+                    "results": [
+                        {"part": r.label or None, "name": r.name, "formula": r.formula}
+                        for r in way.results
+                    ],
+                    "taken_for_granted": [{"text": t, "line": n} for t, n in way.assumed],
+                }
+                for way in self.ways
+            ],
+            "not_looked_into": dict(self.apart),
+            "read": [{"symbol": s, "path": p, "line": n} for s, p, n in self.read],
+        }
+
+
+def read(
+    index: CallIndex,
+    symbol: str,
+    *,
+    inline: bool = False,
+    known: Mapping[str, object] | None = None,
+    free: Collection[str] = (),
+    shapes: Mapping[str, Sequence[int]] | None = None,
+    apart: Collection[str] = (),
+    limits: Limits | None = None,
+) -> Reading:
+    """Read a function of a project; :class:`Unreadable` says where and why that is not possible.
+
+    ``inline`` also follows called functions with long loops, which else stay names. ``known``
+    gives arguments a value, ``free`` names arguments that are inputs although their default is no
+    number, ``shapes`` says how long an argument is that is an array, ``apart`` names functions
+    that are not to be looked into.
+    """
+    reader = Interpreter(
+        index,
+        inline=inline,
+        known=known,
+        free=free,
+        shapes=shapes,
+        apart=apart,
+        limits=limits,
+    )
+    try:
+        outcomes = reader.explore(symbol)
+    except RecursionError:
+        raise Unreadable("an expression is nested too deeply") from None
+    definition = reader.read[symbol]
+    node = definition.nodes[0]
+    steps = tuple(reader.builder.steps)
+    ways = tuple(_way(symbol, outcome, steps, reader) for outcome in outcomes)
+    symbols: dict[str, int] = {}
+    for way in ways:
+        assert way.notation is not None
+        symbols.update({name: i for i, name in way.notation.symbols.items()})
+    return Reading(
+        symbol,
+        definition.path,
+        node.lineno,
+        tuple(_arguments(node)),
+        ways,
+        steps,
+        tuple((n, steps[i].name) for n, i in symbols.items() if steps[i].op == "input"),
+        tuple((n, _value(steps[i])) for n, i in symbols.items() if steps[i].op == "number"),
+        tuple(reader.defaults.items()),
+        tuple(reader.apart.items()),
+        tuple((d.symbol, d.path, d.nodes[0].lineno) for d in reader.read.values()),
+        reader.lines,
+    )
+
+
+def _value(step: Step) -> Fraction:
+    assert step.value is not None
+    return step.value
+
+
+def _arguments(node: Any) -> Iterator[tuple[str, str | None]]:
+    import ast
+
+    spec = node.args
+    places = [*spec.posonlyargs, *spec.args]
+    without = len(places) - len(spec.defaults)
+    for k, argument in enumerate(places):
+        default = spec.defaults[k - without] if k >= without else None
+        yield argument.arg, None if default is None else ast.unparse(default)
+    for argument, default in zip(spec.kwonlyargs, spec.kw_defaults, strict=True):
+        yield argument.arg, None if default is None else ast.unparse(default)
+
+
+def _way(symbol: str, outcome: Outcome, steps: tuple[Step, ...], reader: Interpreter) -> Way:
+    notation = Notation(steps, reader.names)
+    notation.keep([step for _, step in outcome.results], outcome.tests)
+    last = symbol.rpartition(".")[2]
+    results = []
+    taken: set[str] = set(notation.symbols.values()) | set(notation.kept.values())
+    for label, step in outcome.results:
+        formula = written(shown(notation, step, top=True))
+        name = _result_name(last, label, reader.names.get(step), taken)
+        taken.add(name)
+        results.append(Result(label, name, step, formula))
+    conditions = tuple(
+        Condition(_condition(notation, test), test, line)
+        for test, line in zip(outcome.tests, outcome.lines, strict=True)
+    )
+    definitions = tuple(
+        (name, written(shown(notation, i, top=True))) for i, name in notation.kept.items()
+    )
+    return Way(
+        conditions,
+        tuple(results),
+        definitions,
+        outcome.text if outcome.kind == "raises" else "",
+        outcome.line,
+        outcome.assumed,
+        notation,
+    )
+
+
+def _result_name(function: str, label: str, own: str | None, taken: Collection[str]) -> str:
+    """What a result is called: as in the source, else after the function and its place."""
+    inside = re.sub(r"[^A-Za-z0-9]+", "_", label).strip("_")
+    wanted = own if label and own else (f"{function}_{inside}" if inside else function)
+    if inside and not inside[0].isdigit() and not own:
+        wanted = inside  # the name of a field
+    wanted = wanted.strip("_") or "result"
+    name, k = wanted, 1
+    while name in taken:
+        k += 1
+        name = f"{wanted}_{k}"
+    return name
+
+
+def _condition(notation: Notation, test: Test) -> str:
+    sign = _SIGNS[test.relation, test.holds]
+    left, right = (shown(notation, i) for i in (test.left, test.right))
+    if left.kind == "number" and right.kind != "number":  # 0 < x is read as x > 0
+        left, right = right, left
+        sign = {"<": ">", ">=": "<="}.get(sign, sign)
+    return f"{written(left)} {sign} {written(right)}"

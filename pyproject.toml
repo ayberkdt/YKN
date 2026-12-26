@@ -89,6 +89,8 @@ select = ["E", "F", "I", "UP", "B", "SIM", "PT", "RUF"]
 [tool.ruff.lint.per-file-ignores]
 # The consistency checker predates the package and keeps its long table-driven lines.
 "tools/*" = ["E501"]
+# Functions that ykn.reading has to read as people write them, also when they write them oddly.
+"tests/fixtures/reading/*" = ["B", "E731", "F841", "RUF", "SIM"]
 
 [tool.mypy]
 python_version = "3.11"

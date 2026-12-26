@@ -1032,10 +1032,18 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 #### V-170 · Yuvarlama hatasının sınırı (ADR-0049) · `verified in scope`
 
 * **İşlevler.** `exp`, `log`, `sin`, `cos`, `tan`, ters ve hiperbolik işlevler, `expm1`, `log1p`, `log2`, `log10` tam sayılarla hesaplanıyor. mpmath ile 3 × 18.000 rastgele değerde (30, 66 ve 200 bit; çoğu, basamakların kaybolduğu yerlere yakın) söz verilen hata hiç aşılmadı; en az beş bit pay kaldı. Test takımındaki karşılaştırma basılı basamaklara, işlevlerin birbiriyle özdeşliklerine ve `decimal`'a karşıdır.
-* **Sınır.** Rastgele 440.000 program (1–25 işlem, 1–3 girdi) üretildi; üçte ikisinde sınır bulundu, kalanında kutuda tanımsız bir nokta vardı. 3,5 milyon noktada kayan noktalı sonuç 60 basamaklı sonuçla karşılaştırıldı: hata hiçbir noktada sınırı aşmadı, hiçbir adımın değeri kendi aralığının dışına çıkmadı. Koşu sırasında bulunan ve düzeltilen kusurlar: negatif üslerin ikinci türevi, kayan noktalı sayı olmayan üssün yuvarlanması, tek yuvarlamalı toplam, eksi sıfırın açısı. C kitaplığı için ilk seçilen 1 ulp varsayımını da bu koşu çürüttü (`tanh`).
+* **Sınır.** Rastgele 440.000 program (1–25 işlem, 1–3 girdi) üretildi; üçte ikisinde sınır bulundu, kalanında kutuda tanımsız bir nokta vardı. 3,5 milyon noktada kayan noktalı sonuç 60 basamaklı sonuçla karşılaştırıldı: hata hiçbir noktada sınırı aşmadı, hiçbir adımın değeri kendi aralığının dışına çıkmadı. Koşu sırasında bulunan ve düzeltilen kusurlar: negatif üslerin ikinci türevi, kayan noktalı sayı olmayan üssün yuvarlanması, tek yuvarlamalı toplam, eksi sıfırın açısı. C kitaplığı için ilk seçilen 1 ulp varsayımını da bu koşu çürüttü (`tanh`). CI ise `log2` için aynı varsayımı Windows ve Python 3.11'de çürüttü (1,08 ulp); 2'ye çıkarıldı.
 * **FPBench.** `python benchmarks/rounding_fpbench.py FPBench` (depo `408c85c`): 67 program, 53'ünde sınır var, 0 kusur. arXiv:1507.03331 çizelge II'deki 19 programın hepsinde sınır FPTaylor'ın yayımlanmış sınırından büyük değil. En uzun süren program 5,6 saniye.
 * **Döngü.** Kepler denkleminin yirmi Newton adımı, `M` 0–3 ve `e` 0–0,5 için: sınır 4,8 · 10⁻¹⁶, görülen en büyük hata 2,7 · 10⁻¹⁶, 221 kutu, 1,8 saniye.
-* Denenmedi: bugünkü FPTaylor, Satire ya da PRECiSA ile yan yana koşu; macOS ve Windows C kitaplıklarının doğruluğu (CI'daki test noktalarda bakar); bağımsız inceleme.
+* Denenmedi: bugünkü FPTaylor, Satire ya da PRECiSA ile yan yana koşu; macOS ve Windows C kitaplıklarının doğruluğunun tam taraması (CI'daki test 400 noktaya bakar); bağımsız inceleme.
+
+#### V-171 · Kodu formül olarak okumak (ADR-0050) · `verified in scope`
+
+* **Okunan ile koşan aynı mı.** Okunan adımlar kayan noktalı sayılarla hesaplanıp işlevin kendi sonucuyla son bite kadar karşılaştırıldı. Test takımında 28 örnek işlev, bütün yollarıyla (dallar, döngüler, kapanışlar, veri sınıfları, anahtar sözcüklü çağrılar); NumPy'li yedi işlevde toplama sırası bilinmediği için on iki basamak. Dışarıda `fluids` 1.3.1: okunan ve yalnızca sayı alan 488 işlevin 481'i, 16.516 noktada aynı. Uncertis (`9797` işlev): karşılaştırılabilen 61 işlevin hepsi, 1.967 noktada aynı.
+* **`fluids`'teki yedi fark** tanım kümesinin dışında: `try` içindeki hatanın yakalanması (3), sonucu kullanılmayan bir işlemin hata fırlatması (2), negatif sayının kesirli kuvveti (2). İlki yanıtta "taken for granted" satırı olarak yazıyor, ikincisi yazmıyor.
+* **Kapsam.** Uncertis'in 9.384 açık işlevinden 3.882'si, hesap yapan 3.899 işlevinden 1.593'ü okunuyor. Kalanların çoğu uzunluğu bilinmeyen dizilerle çalışıyor. Bütün işlevler çökmeden geçildi.
+* **Karşılaştırma.** Örnek projenin formülleri ders kitabındaki biçimleriyle: yörünge dönemi, ortalama hareket, konum, vis-viva, `r = a(1 - e cos E)`, beşinci Legendre polinomu. Hepsi kesin cebirle türetildi. Tek işareti, katsayısı ya da üssü değişen yakın formüllerin hepsi bir nokta ile çürütüldü.
+* Denenmedi: başka birinin kodunda ve makalesinde kullanım; SciCoQA'nın uyuşmazlıkları (çoğu öğrenme kodunda ve formül değil); bağımsız inceleme.
 
 ## Doğrulanmayanlar
 

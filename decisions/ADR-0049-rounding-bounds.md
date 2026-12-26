@@ -32,7 +32,7 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On üçünc
 
 5. **Kutu, sınırın en kötü olduğu yerde bölünür.** Sonuç en çok hangi girdiyle değişiyorsa o kenar yarılanır. İş, saniyeyle değil kutu sayısıyla sınırlıdır; aynı soru her makinede aynı yanıtı alır. Daha çok iş sınırı yalnızca küçültür. Sınırın yanında `floor` da verilir: kutular sonsuza kadar bölünse bile bu yöntemin ineceği yere içeriden bakış.
 
-6. **C kitaplığının doğruluğu adı olan bir varsayımdır** (`ACCURACY`). Hiçbir standart bunu güvence altına almaz ve raporun sayıları da kanıtlanmış en büyükler değil, bulunmuş en büyüklerdir. Linux (GNU, Musl), macOS ve Windows için bulunanların en büyüğü bir sonraki yarıma yuvarlanır. Test takımı bunu her makinede noktalarda yoklar.
+6. **C kitaplığının doğruluğu adı olan bir varsayımdır** (`ACCURACY`). Hiçbir standart bunu güvence altına almaz ve raporun sayıları da kanıtlanmış en büyükler değil, bulunmuş en büyüklerdir. Linux (GNU, Musl), macOS ve Windows için bulunanların en büyüğü bir sonraki yarıma yuvarlanır. Test takımı bunu her makinede noktalarda yoklar; bir düzeltme de bu yoklamadan geldi: Python 3.11, Windows'ta `log2` için rapordaki 0,81 yerine 1,08 ulp şaşıyor.
 
 7. **Yanıt bulunamayan yer saklanmaz.** Bölen sıfır olabiliyorsa ya da bir kök negatif sayıdan alınabiliyorsa o kutu nedeni ile `open` listesinde kalır ve sınır sonsuzdur.
 

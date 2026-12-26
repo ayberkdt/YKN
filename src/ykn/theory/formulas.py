@@ -40,7 +40,9 @@ __all__ = [
 
 RELATIONS: Final = ("=", "!=", ">", ">=", "<", "<=")
 #: Functions of one argument. What is known about them is in :meth:`Reader.facts`.
-FUNCTIONS: Final = ("sqrt", "sin", "cos", "tan", "exp", "log")
+FUNCTIONS: Final = ("sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "exp", "log")
+#: What undoes which: ``asin(x)`` is the angle from -pi/2 to pi/2 whose sine is ``x``.
+_INVERSE: Final = {"asin": "sin", "acos": "cos", "atan": "tan"}
 
 MAX_LENGTH: Final = 2000
 MAX_DEPTH: Final = 40
@@ -368,6 +370,8 @@ class _Used:
 
 #: The sign that the argument of a function must have.
 _NEEDS: Final[Mapping[str, str]] = {"sqrt": "nonnegative", "log": "positive"}
+#: Functions of ``-x`` that are the same as of ``x``, or their negative.
+_MIRRORED: Final = ("sin", "cos", "tan", "asin", "atan")
 
 
 class Reader:
@@ -427,8 +431,47 @@ class Reader:
     def sign(self, quantity: str) -> str:
         """The sign that a name has by its declaration, or as a function of any argument."""
         if quantity in self.calls:
-            return {"exp": "positive", "sqrt": "nonnegative"}.get(self.calls[quantity][0], "any")
+            function, argument = self.calls[quantity]
+            inner = self._angle_of(argument) if function in ("sin", "cos") else None
+            if inner is not None:  # cos(asin(x)), sin(acos(x)) and cos(atan(x))
+                known = {("cos", "asin"), ("sin", "acos")}
+                if (function, inner[0]) in known:
+                    return "nonnegative"
+                return "positive" if (function, inner[0]) == ("cos", "atan") else "any"
+            return {"exp": "positive", "sqrt": "nonnegative", "acos": "nonnegative"}.get(
+                function, "any"
+            )
         return self.signs.get(quantity, "any")
+
+    def _angle_of(self, argument: Ratio) -> tuple[str, Ratio] | None:
+        """``("asin", x)`` when the argument of a function is ``asin(x)`` itself."""
+        if argument.below or len(argument.top.terms) != 1:
+            return None
+        names = argument.top.names()
+        if len(names) != 1:
+            return None
+        (own,) = names
+        function, inner = self.calls.get(own, ("", argument))
+        plain = argument.top == name(own) and function in _INVERSE
+        return (function, inner) if plain else None
+
+    def _inverse_fact(self, quantity: str, function: str, argument: Ratio) -> Fact | None:
+        """``sin(asin(x)) = x`` and what goes with it."""
+        found = self._angle_of(argument)
+        if found is None:
+            return None
+        inverse, x = found
+        top, bottom, own = x.top, x.bottom(), name(quantity)
+        if _INVERSE[inverse] == function:
+            return Fact(f"{quantity} = {x}", own * bottom - top)
+        if inverse == "atan":  # tan is known; cos(atan(x)) = 1/sqrt(1 + x^2) and sin = x cos
+            if function == "cos":
+                zero = own**2 * (bottom**2 + top**2) - bottom**2
+                return Fact(f"{quantity}^2 = 1/(1 + ({x})^2)", zero)
+            cosine = self._call("cos", argument)
+            return Fact(f"{quantity} = ({x})*{cosine}", own * bottom - top * cosine)
+        zero = (own**2 - ONE) * bottom**2 + top**2
+        return Fact(f"{quantity}^2 = 1 - ({x})^2", zero)
 
     def facts(self, names: Iterable[str]) -> list[Fact]:
         """What mathematics says about the functions among ``names``, and about theirs."""
@@ -451,6 +494,11 @@ class Reader:
                 out[quantity] = Fact(f"{quantity} = {sine}/{cosine}", zero, (cosine, "nonzero"))
                 waiting += sine.names() | cosine.names()
             elif function in ("sin", "cos"):
+                own = self._inverse_fact(quantity, function, argument)
+                if own is not None:
+                    out[quantity] = own
+                    waiting += [n for n in own.zero.names() if n != quantity]
+                    continue
                 pair = (f"sin({inner})", f"cos({inner})")
                 if all(p in seen or p in waiting for p in pair):
                     zero = name(pair[0]) ** 2 + name(pair[1]) ** 2 - ONE
@@ -460,6 +508,9 @@ class Reader:
     def _needs(self, quantity: str) -> Sized | None:
         """What a root or a logarithm needs of its argument, unless that has it anyway."""
         function, argument = self.calls[quantity]
+        if function in ("asin", "acos"):
+            room = argument.bottom() ** 2 - argument.top**2  # -1 <= x <= 1
+            return (room, "nonnegative") if room.constant() is None else None
         inner = argument.top * argument.bottom()
         if function not in _NEEDS or quantity in self._plain or inner.constant() is not None:
             return None
@@ -544,6 +595,14 @@ class Reader:
             return _times(Ratio(name(quantity)), inner)
         if function == "tan":
             return _times(Ratio(ONE + name(quantity) ** 2), inner)
+        if function in _INVERSE:  # asin(a)' = a'/cos(asin(a)), and atan(a)' = a' cos(atan(a))^2
+            angle = Ratio(name(quantity))
+            if function == "atan":
+                return _times(Ratio(self._call("cos", angle) ** 2), inner)
+            side = self._call("cos" if function == "asin" else "sin", angle)
+            used.divides_by.setdefault(side)
+            slope = _times(inner, ratio(ONE, {side: 1}))
+            return slope if function == "asin" else _times(Ratio(constant(-1)), slope)
         # sqrt(a)' = a'/(2 sqrt(a)) and log(a)' = a'/a
         if function == "sqrt":
             under: Mapping[Polynomial, int] = {name(quantity): 1}
@@ -604,6 +663,11 @@ class Reader:
             needs = self._needs(quantity)
             if needs is not None:
                 used.inside.setdefault(needs)
+        if node.text in ("asin", "acos"):
+            for quantity in out.names():
+                needs = self._needs(quantity)
+                if needs is not None:
+                    used.inside.setdefault(needs)
         return Ratio(out)
 
     def _over(self, value: Ratio, node: Node, used: _Used) -> Ratio:
@@ -631,7 +695,7 @@ class Reader:
             if known is not None:
                 return constant(known)
         sign = 1
-        if function in ("sin", "cos", "tan") and argument.top.primitive()[0] < 0:
+        if function in _MIRRORED and argument.top.primitive()[0] < 0:
             argument = Ratio(-argument.top, argument.below)  # sin(-a) = -sin(a)
             sign = 1 if function == "cos" else -1
         key = f"{function}({argument})"
@@ -664,6 +728,8 @@ def _at_number(function: str, value: Fraction) -> Fraction | None:
     if function == "log":
         if value <= 0:
             raise FormulaError(f"log({value}) is not a real number")
+        return Fraction(0) if value == 1 else None
+    if function == "acos":
         return Fraction(0) if value == 1 else None
     if value:
         return None

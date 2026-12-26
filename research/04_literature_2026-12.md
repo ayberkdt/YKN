@@ -272,6 +272,11 @@ Yuvarlama sınırı için ([ADR-0049](../decisions/ADR-0049-rounding-bounds.md))
 - Satire, arXiv:2503.05924; PRECiSA 4.0, FM 2024; FPTaylor (Solovyev vd.) **[başkasının özeti]**. Büyük programlar, denetlenebilir ispat ve simgesel Taylor biçimleri için. YKN'nin birinci mertebede kaldığı ama kalanı atmadığı yol (ortalama değer teoremi, aralıklarla ters türev) bilinen parçalardan kurulu; bu birleşimin daha önce yapılıp yapılmadığı aranmadı.
 - Gladman, Innocente, Mather, Ozaki ve Zimmermann, "Accuracy of Mathematical Functions in Single, Double, Double Extended, and Quadruple Precision", Ağustos 2026 **[çizelge]**. On üç kitaplıkta bulunan en büyük hatalar. Çift duyarlık için bunların kanıtlanmış en büyükler olmadığını yazarlar da söylüyor; ADR-0049'un altıncı maddesi bu yüzden bir varsayımdır.
 
+**Kod ile makale arasında.**
+
+- Baumgärtner ve Gurevych, "SciCoQA: Quality Assurance for Scientific Paper–Code Alignment", arXiv:2601.12910, ACL 2026 **[yazar özeti]**. 635 makale–kod uyuşmazlığı: 92'si GitHub kayıtlarından ve yeniden üretim çalışmalarından, 543'ü yapay. Sınadıkları dil modellerinin en iyileri gerçek uyuşmazlıkların %46,7'sini bulmuş. `ykn read --is` bunlardan yalnızca tek bir formülle yazılabilenleri sorabilir.
+- scikit-verify 0.4.1, PyPI (ilk sürüm 24 Ağustos 2026) **[paketin tanıtımı]**. Bir işlevin tek koşusunu izleyip SymPy ifadesine çeviriyor, dalları hipotez olarak yazıyor, Z3 ile denetliyor. Sayfasına göre yuvarlama kapsamı dışında. Kaynak kodu okunmadı; karşılaştırma tanıtımla sınırlı.
+
 ## Kullanıcının istediği altı geliştirme
 
 | Geliştirme | Durum | Nerede |

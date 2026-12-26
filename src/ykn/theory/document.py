@@ -126,6 +126,12 @@ class Quantity:
     between: tuple[Fraction, Fraction] | None = None
 
 
+#: The only quantity that a theory may use without declaring it. To algebra it is a positive number.
+PI: Final = Quantity(
+    "pi", "circumference of a circle divided by its diameter", unit="1", sign="positive"
+)
+
+
 @dataclass(frozen=True, slots=True)
 class Assumption:
     name: str
@@ -522,6 +528,18 @@ def _check_names(theory: Theory) -> None:
         earlier.add(result.name)
 
 
+def _mentions(table: Mapping[str, Any], name: str) -> bool:
+    """Whether a formula of the file uses a name."""
+    word = re.compile(rf"(?<![A-Za-z0-9_]){name}(?![A-Za-z0-9_])")
+    for part in ("assumptions", "results"):
+        entries = table.get(part)
+        for entry in entries.values() if isinstance(entries, dict) else ():
+            texts = [entry.get(k) for k in ("says", "because")] if isinstance(entry, dict) else []
+            if any(isinstance(text, str) and word.search(text) for text in texts):
+                return True
+    return False
+
+
 def _meant(name: str, names: Sequence[str]) -> str:
     found = alike(name, names, 1)
     return f"; did you mean {found[0]!r}?" if found else ""
@@ -541,6 +559,8 @@ def loads(text: str, where: str = "theory") -> Theory:
         name: _quantity(name, place, entry)
         for name, place, entry in _entries(where, table, "quantities", _QUANTITY)
     }
+    if "pi" not in quantities and _mentions(table, "pi"):
+        quantities["pi"] = PI
     clocks = [q.name for q in quantities.values() if q.time]
     if len(clocks) > 1:
         raise SchemaError(f"{where}: {clocks[0]} and {clocks[1]} cannot both be the time")

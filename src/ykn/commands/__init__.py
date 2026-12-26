@@ -39,5 +39,6 @@ HOLDS: Final[Mapping[str, str]] = {
     "test": "claims",
     "graph": "graph",
     "theory": "theories",
+    "read": "reading",
     "doctor": "project",
 }

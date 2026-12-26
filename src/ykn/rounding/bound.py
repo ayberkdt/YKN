@@ -59,7 +59,8 @@ Box = Mapping[str, Interval]
 #: An assumption, not a theorem: no standard fixes these errors and no proof covers them. The
 #: numbers are the largest errors that Gladman, Innocente, Mather, Ozaki and Zimmermann found in the
 #: libraries of Linux (GNU, Musl), macOS and Windows ("Accuracy of Mathematical Functions ...",
-#: August 2026, table 3), rounded up to the next half. NumPy's own tests allow no more.
+#: August 2026, table 3), rounded up to the next half; ``log2`` is off by 1.08 on Windows with
+#: Python 3.11. NumPy's own tests allow no more.
 ACCURACY: Final[dict[str, float]] = {
     "exp": 1.5,
     "log": 1.0,
@@ -74,7 +75,7 @@ ACCURACY: Final[dict[str, float]] = {
     "tanh": 3.0,
     "expm1": 3.5,
     "log1p": 1.5,
-    "log2": 1.0,
+    "log2": 2.0,
     "log10": 2.0,
     "power": 1.0,
     "raise": 1.0,
