@@ -45,7 +45,7 @@ Her varsayım `basis` ile neden yapıldığını söyler:
 | `definition` | Bir ifadeye ad verme |
 | `mathematics` | Bir matematik teoremi |
 
-Son ikisi her zaman yürürlüktedir; "bu olmasaydı" sorusu onlara sorulmaz. Matematik teoremini YKN ispatlamaz, senden doğru diye alır. Bu yüzden ona dayanan her sonucun yanında adı yazar: `with chain taken as mathematics`. Zamanla değişen büyüklük `varies = true` yazar, `x'` onun değişim hızıdır. Kök `sqrt(...)`, kuvvet `^` ile yazılır.
+Son ikisi her zaman yürürlüktedir; "bu olmasaydı" sorusu onlara sorulmaz. Matematik teoremini YKN ispatlamaz, senden doğru diye alır. Bu yüzden ona dayanan her sonucun yanında adı yazar: `with chain taken as mathematics`. Zamanla değişen büyüklük `varies = true` yazar, `x'` onun değişim hızıdır. Kök `sqrt(...)`, kuvvet `^` ile yazılır. `pi` bildirilmeden kullanılır; 3,14159… sayısıdır, başka bir büyüklüğün adı olamaz.
 
 ## Sonuç çıkıyor mu?
 

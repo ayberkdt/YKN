@@ -35,7 +35,7 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On üçünc
 
 8. **`--from a=6500..42000` yuvarlama hatasının sınırını verir.** Yanında kurayla çekilen noktalarda görülen en büyük hata durur: biri ispattır, öteki ispatın ne kadar sıkı olduğunu gösterir. Kayan noktalı sayıların karşılaştırmada başka yola sapabileceği yer varsa ne kadar yakında olduğu yazılır.
 
-9. **Kuramlar `asin`, `acos`, `atan` işlevlerini ve `pi` sayısını tanır.** `pi`, bildirilmeden kullanılabilen tek büyüklüktür; cebir için pozitif bir sayıdır.
+9. **Kuramlar `asin`, `acos`, `atan` işlevlerini ve `pi` sayısını tanır.** `pi`, bildirilmeden kullanılabilen tek büyüklüktür ve 3,14159… sayısının kendisidir: `S = pi*r^2` ise `S < 4*r^2` türetilir. İlk yazımda herhangi bir artı sayı sayılıyordu; bu, doğru sonuçların reddedilmesine yol açtı (V-174).
 
 ## Ne kadar güvenilir
 

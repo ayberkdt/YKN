@@ -22,7 +22,7 @@ product of monomials is a sum of integers, and the larger monomial is the larger
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 from heapq import heapify, heappop, heappush
@@ -30,6 +30,7 @@ from math import gcd, lcm
 from typing import Final
 
 from ykn.theory.polynomials import Monomial, Number, Polynomial, whole_root
+from ykn.theory.signs import MOST_TERMS
 
 __all__ = ["Basis", "OutOfWork", "Recipe", "Ring", "Work"]
 
@@ -147,7 +148,8 @@ class Basis:
     """A growing set of consequences of the given polynomials.
 
     ``nonzero`` names what may be divided out, ``positive`` and ``negative`` the names that have a
-    sign, and ``factors`` are other polynomials that are known not to be 0.
+    sign, and ``factors`` are other polynomials that are known not to be 0. ``never`` says of a
+    consequence whether it cannot be 0: then the given polynomials contradict what is known.
     """
 
     def __init__(
@@ -160,8 +162,10 @@ class Basis:
         positive: Iterable[str] = (),
         negative: Iterable[str] = (),
         factors: Iterable[Polynomial] = (),
+        never: Callable[[Polynomial], bool] = lambda _: False,
     ) -> None:
         self.ring = ring
+        self._never = never
         self.work = work
         self.members: list[_Member] = []
         self.live: list[int] = []
@@ -266,7 +270,10 @@ class Basis:
                 divided.append((factor, times))
         if len(terms) == 2:
             terms = self._root(terms, divided)
-        if len(terms) > 1 and self._one_sided(terms):  # it is 0 and it cannot be
+        if len(terms) > 1 and (
+            self._one_sided(terms)
+            or (len(terms) <= MOST_TERMS and self._never(self.ring.polynomial(terms)))
+        ):  # it is 0 and it cannot be
             divided.append((self.ring.polynomial(terms), 1))
             terms = {0: 1}
         return terms, content, divided

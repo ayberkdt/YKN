@@ -6,6 +6,7 @@ chain from assumptions to code) does not search twice.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
@@ -14,9 +15,10 @@ from typing import Final
 
 from ykn._core.errors import SchemaError
 from ykn._core.text import alike
+from ykn.theory.circular import OfPi
 from ykn.theory.document import Result, Theory
 from ykn.theory.formulas import Formula
-from ykn.theory.models import Model, Root, Value
+from ykn.theory.models import Model, Root, Value, plain_value
 from ykn.theory.needs import Decider, Frontier, frontier
 from ykn.theory.polynomials import Polynomial, digits
 from ykn.theory.proofs import Ground
@@ -28,6 +30,8 @@ __all__ = ["ASKED", "Study", "number", "rough", "sides", "values"]
 #: The name of a formula that was asked about and is no result of the file. A name in a file has
 #: no capitals.
 ASKED: Final = "ASKED"
+#: A quantity or a rate of change in the text of a function such as ``sqrt(L/g)``.
+_WORD: Final = re.compile(r"[A-Za-z_]\w*'*")
 
 
 @dataclass
@@ -149,7 +153,7 @@ class Study:
 
 def number(value: Value) -> str:
     """A value as it is, with its size when it is no plain number."""
-    if isinstance(value, Root):
+    if isinstance(value, Root | OfPi):
         low, _ = value.between(64)
         return f"{value} (about {float(low):.4g})"
     return value.ascending() if isinstance(value, Polynomial) else str(value)
@@ -168,8 +172,9 @@ def rough(value: Fraction, places: int = 4) -> str:
 
 def values(formula: Formula, model: Model) -> tuple[str, list[tuple[str, str]]]:
     """How the values of a model are introduced, and those that the formula is about."""
-    own = [n for n in model.values if "(" not in n]
-    asked = [n for n in own if n in formula.zero.names()] or own
+    own = [n for n in model.values if "(" not in n and n != "pi"]
+    about = {word for n in formula.zero.names() for word in _WORD.findall(n)}  # those in a root too
+    asked = [n for n in own if n in about] or own
     where = "at an instant with" if any("'" in n for n in model.values) else "with"
     return where, [(n, number(model.values[n])) for n in asked]
 
@@ -185,22 +190,25 @@ def sides(study: Study, formula: Formula, model: Model) -> tuple[str, str]:
             quotient = model.kept.over(above, below)
             out.append(str(value) if quotient is None else quotient.ascending())
             continue
-        top, bottom = (_real(p, model) for p in (value.top, value.bottom()))
-        ratio_ = top / bottom if bottom else Fraction(0)
-        out.append(digits(ratio_) if isinstance(ratio_, Fraction) else f"{ratio_:.6g}")
+        top, bottom = (plain_value(p, model.values) for p in (value.top, value.bottom()))
+        if top is not None and bottom is not None:
+            size = top / bottom if bottom else Fraction(0)
+            out.append(digits(size) if isinstance(size, Fraction) else number(size))
+            continue
+        near, under = _real(value.top, model), _real(value.bottom(), model)
+        out.append(f"{near / under if under else 0.0:.6g}")
     return out[0], out[1]
 
 
-def _real(polynomial: Polynomial, model: Model) -> Fraction | float:
-    total: Fraction | float = Fraction(0)
+def _real(polynomial: Polynomial, model: Model) -> float:
+    """About the value of a polynomial, where roots are left."""
+    total = 0.0
     for monomial, coefficient in polynomial.terms.items():
-        term: Fraction | float = Fraction(coefficient)
+        term = float(coefficient)
         for quantity, power in monomial:
             value = model.values[quantity]
-            if isinstance(value, Root):
-                low, high = value.between(96)
-                term = float(term) * float((low + high) / 2) ** power
-            elif isinstance(value, Fraction):
-                term = term * value**power
-        total = total + term
+            assert not isinstance(value, Polynomial)
+            low, high = (value, value) if isinstance(value, Fraction) else value.between(96)
+            term *= float((low + high) / 2) ** power
+        total += term
     return total

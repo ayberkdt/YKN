@@ -86,13 +86,14 @@ def _by_size(monomial: Monomial) -> tuple[int, list[tuple[str, int]]]:
 class Polynomial:
     """An immutable polynomial; build one from :func:`name`, :func:`constant`, ``+ - * **``."""
 
-    __slots__ = ("_hash", "terms")
+    __slots__ = ("_hash", "_primitive", "terms")
 
     terms: Mapping[Monomial, Number]
 
     def __init__(self, terms: Mapping[Monomial, Number] | None = None) -> None:
         self.terms = {m: c for m, c in (terms or {}).items() if c}
         self._hash: int | None = None
+        self._primitive: tuple[Fraction, Polynomial] | None = None
 
     # --- arithmetic -----------------------------------------------------------------------
 
@@ -269,13 +270,17 @@ class Polynomial:
         """
         if not self.terms:
             return Fraction(1), self
+        if self._primitive is not None:
+            return self._primitive
         coefficients = list(self.terms.values())
         below = lcm(*(c.denominator for c in coefficients))
         above = gcd(*(int(c * below) for c in coefficients))
         if self.ordered()[0][1] < 0:
             above = -above
-        whole = {m: int(c * below) // above for m, c in self.terms.items()}
-        return Fraction(above, below), Polynomial(whole)
+        whole = Polynomial({m: int(c * below) // above for m, c in self.terms.items()})
+        whole._primitive = Fraction(1), whole
+        self._primitive = Fraction(above, below), whole
+        return self._primitive
 
     def ordered(self) -> list[tuple[Monomial, Number]]:
         """The terms in the order in which they are written: high powers first, then by name."""

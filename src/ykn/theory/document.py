@@ -37,6 +37,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import Any, Final
 
+from ykn._core.config import ProjectConfig, project_path
 from ykn._core.errors import SchemaError
 from ykn._core.identifiers import FORMS, PATTERNS, IdKind, is_valid
 from ykn._core.text import alike
@@ -57,12 +58,15 @@ __all__ = [
     "Theory",
     "load",
     "loads",
+    "theory_files",
 ]
 
 SCHEMA: Final = "ykn-theory/1"
 SUFFIX: Final = ".theory.toml"
 MAX_BYTES: Final = 512 * 1024
 MAX_ENTRIES: Final = 200
+#: Most theory files of one project.
+MAX_FILES: Final = 200
 MAX_TEXT: Final = 2000
 
 #: Why an assumption is made. ``definition`` and ``mathematics`` cannot be wrong about the world,
@@ -128,7 +132,7 @@ class Quantity:
     between: tuple[Fraction, Fraction] | None = None
 
 
-#: The only quantity that a theory may use without declaring it. To algebra it is a positive number.
+#: The only quantity that a theory may use without declaring it, and it is no other than the number.
 PI: Final = Quantity(
     "pi", "circumference of a circle divided by its diameter", unit="1", sign="positive"
 )
@@ -434,6 +438,12 @@ def _quantity(name: str, where: str, entry: object) -> Quantity:
         table.flag("measured"),
         table.pair("between"),
     )
+    if name == PI.name:
+        plain = Quantity(name, out.means, "1", "positive")
+        if replace(out, unit=out.unit or "1", sign="positive") != plain:
+            said = "pi is the number 3.14159...; give this quantity another name"
+            raise SchemaError(f"{where}: {said}")
+        return replace(PI, means=out.means or PI.means)
     if out.time and out.varies:
         raise table.fail("time", "time itself is not a quantity that varies with time")
     if out.between is not None and out.sign in ("positive", "nonnegative"):
@@ -711,8 +721,8 @@ def _theory(
         name: _quantity(name, place, entry)
         for name, place, entry in _entries(where, table, "quantities", _QUANTITY)
     }
-    if "pi" not in quantities and _mentions(table, "pi"):
-        quantities["pi"] = PI
+    if PI.name not in quantities and _mentions(table, PI.name):
+        quantities[PI.name] = PI
     quantities |= {n: replace(quantities[n], sign=sign) for n, sign in signs.items()}
     quantities |= more
     clocks = [q.name for q in quantities.values() if q.time]
@@ -746,6 +756,25 @@ def _theory(
     _check_names(theory)
     _check_definitions(theory)
     return theory
+
+
+def theory_files(config: ProjectConfig) -> list[Path]:
+    """The theory files of a project: those that its settings name, else all that are there.
+
+    A directory stands for the theory files below it; what lies in a hidden directory does not
+    count. :class:`~ykn._core.config.ConfigError` for a path that leaves the project.
+    """
+    named = [project_path(config.root, name) for name in config.theories] or [config.root]
+    found: dict[Path, None] = {}
+    for path in named:
+        found.update(dict.fromkeys(sorted(_below(path)) if path.is_dir() else [path]))
+    return list(found)[:MAX_FILES]
+
+
+def _below(directory: Path) -> Iterator[Path]:
+    for path in directory.rglob(f"*{SUFFIX}"):
+        if not any(part.startswith(".") for part in path.relative_to(directory).parts):
+            yield path
 
 
 def load(path: Path, where: str | None = None) -> Theory:

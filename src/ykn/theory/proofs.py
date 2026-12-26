@@ -27,8 +27,10 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from fractions import Fraction
+from math import isqrt
 from typing import Final
 
+from ykn._core.numbers import pi
 from ykn.theory.document import Theory
 from ykn.theory.expansions import Kept
 from ykn.theory.formulas import Formula, Node, Sized, TooManyRates
@@ -38,6 +40,7 @@ from ykn.theory.signs import (
     STRICT,
     Condition,
     Signs,
+    Size,
     fits,
     power_sign,
     product_sign,
@@ -160,7 +163,7 @@ class Ground:
                 **{key: (zero, None) for key, zero in zeros.items()},
                 **{fact.says: (fact.zero, fact.where) for fact in facts},
             },
-            [n for n in names if theory.reader.calls.get(n, ("",))[0] in ("sin", "cos")],
+            {n: size for n in names if (size := _size(theory, n)) is not None},
         )
 
     def _condition(self, name: str, formula: Formula) -> None:
@@ -251,6 +254,33 @@ class Ground:
             if all(fits(sign, wanted) for sign, _ in sides):
                 return tuple(dict.fromkeys(c for _, why in sides for c in why))
         return None
+
+
+def _size(theory: Theory, quantity: str) -> Size | None:
+    """Between which numbers mathematics puts a name, whatever the theory says."""
+    if quantity == "pi":
+        low = pi(80) * 10**_PLACES >> 80
+        return _between("pi", low)
+    function, argument = theory.reader.calls.get(quantity, ("", None))
+    if function in ("sin", "cos"):
+        return Size(Fraction(-1), Fraction(1), f"{quantity}^2 <= 1", ends=True)
+    if function != "sqrt" or argument is None or argument.below:
+        return None
+    of = argument.top.constant()
+    if of is None or of <= 0:
+        return None
+    return _between(quantity, isqrt(of.numerator * 100**_PLACES // of.denominator))
+
+
+#: How many decimals are asked for of a number such as pi.
+_PLACES: Final = 14
+
+
+def _between(quantity: str, low: int) -> Size:
+    """The size of a number that is no fraction, from its first decimals."""
+    ends = [Fraction(n, 10**_PLACES) for n in (low, low + 1)]
+    said = [f"{n // 10**_PLACES}.{n % 10**_PLACES:0{_PLACES}}" for n in (low, low + 1)]
+    return Size(ends[0], ends[1], f"{said[0]} < {quantity} < {said[1]}")
 
 
 def _holds(relation: str, factor: str, rest: str) -> bool:

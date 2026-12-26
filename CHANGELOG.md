@@ -4,6 +4,9 @@
 
 ### Varsayımdan koda: zincirin ortası (26 Aralık 2026)
 
+- **Düzeltme: kuramlarda `pi` artık pi sayısı** (V-174). Herhangi bir artı sayı sayıldığı için `ykn theory`, `S = pi*r^2` varken doğru olan `S < 4*r^2` sonucunu reddediyordu. `pi` içeren bir kuramda "does NOT follow" yanıtı aldıysanız yeniden sorun. `sqrt(2)` gibi köklerin büyüklüğü de artık biliniyor.
+- **Düzeltme: kayıt eklentisi oturum bitince durumunu bırakmıyor.** Aynı süreçte arka arkaya koşan iki oturumdan ikincisi, birincinin kaynağını okuyordu.
+- **`ykn theory check` gereksiz varsayımı ancak bütün sonuçlar türetilince söylüyor.** Bir sonuç açıkken "no result needs …" yanıltıcıydı. Karşı örnek, kökün içindeki büyüklükleri de yazıyor.
 - **Bir aralığın tamamı için iddia: `prove_formula`** ([ADR-0052](decisions/ADR-0052-formula-study.md), önerildi, V-173). Test artık yalnızca koştuğu değerleri göstermek zorunda değil. İşlevin kaynağı okunuyor, verilen formülü hesapladığı kesin cebirle türetiliyor, yuvarlama hatası bütün aralık için sınırlanıyor. Denetim aynı ispatı kaynaktan yeniden yapıyor. C kitaplığının doğruluğu gibi varsayımlar adıyla kabul ediliyor ve iddianın dayandıkları arasında listeleniyor.
 - **`ykn start` aralık kabul ediyor.** `ykn start period --says "T = 2*pi*sqrt(a^3/mu)" --for a=6500..42164` doldurulacak yeri kalmayan bir test yazıyor. Kod formülden ayrılıyorsa dosya yazmıyor, ayrıldıkları sayıları gösteriyor.
 - **Gösterilemeyen, çürütülmüş sayılmıyor.** `prove_formula` karşı örnek bulursa kayıt `fail`, yalnızca ispat bulamazsa `inconclusive` oluyor. `ykn test` nedeni yazıyor.

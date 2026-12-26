@@ -28,7 +28,7 @@ from ykn.theory.basis import Basis, OutOfWork, Ring, Work
 from ykn.theory.document import Result, Theory
 from ykn.theory.formulas import Formula
 from ykn.theory.models import TRIES, Model, find
-from ykn.theory.polynomials import ONE, ZERO, Polynomial, TooLarge, name
+from ykn.theory.polynomials import ONE, ZERO, Monomial, Number, Polynomial, TooLarge, name
 from ykn.theory.proofs import (
     MAX_RATE,
     Ground,
@@ -499,6 +499,16 @@ def other_roots(ground: Ground) -> list[Polynomial]:
     return [p for p in dict.fromkeys(out) if p != zero.primitive()[1]]
 
 
+def _of_pi(zero: Polynomial) -> list[Polynomial]:
+    """The sums with nothing but pi in them that stand with a product: ``4 - pi`` with ``r^2``."""
+    groups: dict[Monomial, dict[Monomial, Number]] = {}
+    for monomial, coefficient in zero.terms.items():
+        own = tuple(part for part in monomial if part[0] == "pi")
+        rest = tuple(part for part in monomial if part[0] != "pi")
+        groups.setdefault(rest, {})[own] = coefficient
+    return [Polynomial(own).primitive()[1] for own in groups.values() if len(own) > 1]
+
+
 class Known:
     """The premises, and what may be divided by."""
 
@@ -529,6 +539,7 @@ class Known:
             for p in other_roots(ground)
             if ground.size(p)[0] in STRICT or ground.vanishing(p) is not None
         ]
+        self.factors += [p for z in zeros for p in _of_pi(z) if ground.size(p)[0] in STRICT]
         self.factors = list(dict.fromkeys(self.factors))
         self.names = names
 
@@ -594,6 +605,10 @@ class Known:
                 yield [[first], rest + hidden]
 
     def basis(self, ring: Ring, given: Sequence[Polynomial], work: Work) -> Basis:
+        def never(consequence: Polynomial) -> bool:
+            # worth its time only where a contradiction is what is looked for
+            return self.target == ONE and self.ground.size(consequence)[0] in STRICT
+
         return Basis(
             ring,
             given,
@@ -602,6 +617,7 @@ class Known:
             positive=self.positive,
             negative=self.negative,
             factors=self.factors,
+            never=never,
         )
 
 

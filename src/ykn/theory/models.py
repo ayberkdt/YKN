@@ -17,15 +17,18 @@ fails by something that is not.
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from fractions import Fraction
 from math import ceil
 from random import Random
 from typing import Final
 
+from ykn.theory.circular import PI, OfPi, Plain, of_polynomial, root_of, sign_of
 from ykn.theory.expansions import Expansion, Kept
 from ykn.theory.polynomials import (
     ZERO,
+    Number,
     Polynomial,
     TooLarge,
     constant,
@@ -37,7 +40,17 @@ from ykn.theory.polynomials import (
 from ykn.theory.proofs import OPPOSITE, Ground, Premise, target
 from ykn.theory.signs import STRICT, Condition, fits
 
-__all__ = ["TRIES", "Model", "Root", "Step", "Value", "find", "plan", "sign_at"]
+__all__ = [
+    "TRIES",
+    "Model",
+    "Root",
+    "Step",
+    "Value",
+    "find",
+    "plain_value",
+    "plan",
+    "sign_at",
+]
 
 #: How many sets of values one search tries.
 TRIES: Final = 600
@@ -53,6 +66,8 @@ _MOST_TERMS: Final = 200
 #: The precision, in bits, up to which the sign of an expression with roots is looked for.
 _BITS: Final = 512
 
+#: The names whose value nobody may choose.
+_KNOWN: Final = frozenset({"pi"})
 #: The values that are tried, the plain ones first.
 _SIZES: Final = tuple(
     Fraction(n) for n in (1, 2, 3, 4, 5, 1, 2, 3, 6, 8, 9, 10, 12, 16, 25)
@@ -66,36 +81,44 @@ _PLAIN: Final = (Fraction(1), Fraction(1), Fraction(2), Fraction(3), Fraction(4)
 class Root:
     """The positive real number whose power ``power`` is ``of``, or its negative."""
 
-    of: Fraction
+    of: Plain
     power: int
     negative: bool = False
 
     def __str__(self) -> str:
-        of = digits(self.of)
+        of = digits(self.of) if isinstance(self.of, Fraction) else str(self.of)
         inner = f"sqrt({of})" if self.power == 2 else f"({of})^(1/{self.power})"
         return f"-{inner}" if self.negative else inner
 
     def between(self, bits: int) -> tuple[Fraction, Fraction]:
-        """Two fractions, ``2^-bits`` apart, with the number between them."""
+        """Two fractions, about ``2^-bits`` apart, with the number between them."""
+        ends = (self.of, self.of) if isinstance(self.of, Fraction) else self.of.between(4 * bits)
+        low, high = self._below(ends[0], bits), self._below(ends[1], bits) + Fraction(1, 1 << bits)
+        return (-high, -low) if self.negative else (low, high)
+
+    def _below(self, of: Fraction, bits: int) -> Fraction:
+        """The largest number with so many bits whose power is at most ``of``."""
         scale = 1 << bits
-        low, high = 0, scale * (ceil(self.of) + 1)
+        low, high = 0, scale * (ceil(of) + 1)
         while high - low > 1:  # low^k <= of * scale^k < high^k
             middle = (low + high) // 2
-            if Fraction(middle, scale) ** self.power <= self.of:
+            if Fraction(middle, scale) ** self.power <= of:
                 low = middle
             else:
                 high = middle
-        ends = Fraction(low, scale), Fraction(high, scale)
-        return (-ends[1], -ends[0]) if self.negative else ends
+        return Fraction(low, scale)
 
 
 #: Where powers of small quantities are dropped, a value is a polynomial in these quantities.
-Value = Fraction | Root | Expansion
+Value = Plain | Root | Expansion
 
 
 @dataclass(frozen=True, slots=True)
 class Model:
-    """Values by name. They are fractions, or roots of fractions where nothing else will do."""
+    """Values by name. They are fractions, or roots of fractions where nothing else will do.
+
+    pi is pi. Values that are worked out with it are reckoned exactly as well.
+    """
 
     values: Mapping[str, Value]
     #: The reckoning with expansions, when the values are expansions.
@@ -113,6 +136,8 @@ class Model:
                 out.append(condition.says)
         if ground.goal is not None and not _breaks(ground, self.values):
             out.append("the goal holds")
+        if self.values.get("pi", PI) != PI:
+            out.append("pi")
         return out
 
 
@@ -121,9 +146,12 @@ def sign_at(polynomial: Polynomial, values: Mapping[str, Value]) -> str:
 
     Powers of a root are taken out first, so an equation that holds gives 0 exactly.
     """
-    parts: dict[tuple[tuple[str, int], ...], Fraction] = {}
+    if (ratio := _ratio(polynomial, values)) is not None:
+        return "zero" if not ratio[0] else "positive" if ratio[0] > 0 else "negative"
+    parts: dict[tuple[tuple[str, int], ...], Plain] = {}
     for monomial, coefficient in polynomial.terms.items():
-        number, left = Fraction(coefficient), []
+        number: Plain = Fraction(coefficient)
+        left = []
         for quantity, power in monomial:
             value = values[quantity]
             if not isinstance(value, Root):
@@ -139,30 +167,31 @@ def sign_at(polynomial: Polynomial, values: Mapping[str, Value]) -> str:
     if not parts:
         return "zero"
     if set(parts) == {()}:
-        return "positive" if parts[()] > 0 else "negative"
+        return sign_of(parts[()])
     bits = 32
-    while bits <= _BITS:
-        low, high = _enclosed(parts, values, bits)
-        if low > 0:
-            return "positive"
-        if high < 0:
-            return "negative"
-        bits *= 2
+    with suppress(ArithmeticError):
+        while bits <= _BITS:
+            low, high = _enclosed(parts, values, bits)
+            if low > 0:
+                return "positive"
+            if high < 0:
+                return "negative"
+            bits *= 2
     return "any"
 
 
-def _plain_number(value: Value) -> Fraction:
-    assert isinstance(value, Fraction)
+def _plain_number(value: Value) -> Plain:
+    assert isinstance(value, Fraction | OfPi)
     return value
 
 
 def _enclosed(
-    parts: Mapping[tuple[tuple[str, int], ...], Fraction], values: Mapping[str, Value], bits: int
+    parts: Mapping[tuple[tuple[str, int], ...], Plain], values: Mapping[str, Value], bits: int
 ) -> tuple[Fraction, Fraction]:
     """Two fractions with the sum between them."""
     low = high = Fraction(0)
     for key, number in parts.items():
-        ends = (number, number)
+        ends = (number, number) if isinstance(number, Fraction) else number.between(bits)
         for quantity, power in key:
             value = values[quantity]
             assert isinstance(value, Root)
@@ -210,6 +239,10 @@ class Step:
     rest: Polynomial
 
 
+#: What an equation gives for a name, ``None`` when it gives nothing.
+Known = dict[tuple[Polynomial, str], Step | None]
+
+
 def find(
     ground: Ground, premises: Sequence[Premise], tries: int = TRIES, zero: Collection[str] = ()
 ) -> Model | None:
@@ -229,17 +262,30 @@ def find(
     order = sorted(_about(ground, equations))
     signs = {n: ground.sign(name(n))[0] for n in order}
     checks = _conditions(ground, order)
+    circle: dict[str, Value] = {n: PI for n in _KNOWN if n in order}
     apart = {c.polynomial.primitive()[1] for c in ground.conditions if c.sign in STRICT}
     found: list[Model] = []
+    known: Known = {}
     for attempt in range(2 * _PLANS):
         roots = attempt >= _PLANS  # fractions first, then roots of them as well
+        turn = attempt % _PLANS
         try:
-            steps = plan(equations, signs, random, attempt % _PLANS, roots=roots, apart=apart)
+            steps = plan(
+                equations,
+                signs,
+                random,
+                turn,
+                roots=roots,
+                given=_KNOWN,
+                apart=apart,
+                known=known,
+            )
         except TooLarge:
             steps = None
         if steps is None:
             continue
-        given = [n for n in order if n not in {s.name for s in steps}]
+        solved = {s.name for s in steps}
+        given = [n for n in order if n not in solved and n not in _KNOWN]
         sizes = _PLAIN if attempt < _PLANS // 2 else _SIZES
         left = every = tries // _PLANS
         for drawn in range(_DRAWS * every):
@@ -248,6 +294,7 @@ def find(
             # in every other attempt some quantities are 0: that makes roots of sums come out
             none = attempt % 2 == 1
             values: dict[str, Value] = {n: _draw(signs[n], random, none, sizes) for n in given}
+            values |= circle
             if not _solve(steps, values, signs, random, roots=roots):
                 continue
             left -= 1
@@ -294,7 +341,11 @@ def _shortest(models: Iterable[Model], ground: Ground) -> Model | None:
 def _readable(model: Model) -> bool:
     for value in model.values.values():
         inner = value.of if isinstance(value, Root) else value
-        parts = inner.terms.values() if isinstance(inner, Polynomial) else (inner,)
+        parts: Iterable[Number] = (inner,) if isinstance(inner, Fraction) else ()
+        if isinstance(inner, Polynomial):
+            parts = inner.terms.values()
+        elif isinstance(inner, OfPi):
+            parts = (*inner.top, *inner.below)
         if any(map(lengthy, parts)):
             return False
     return True
@@ -320,6 +371,7 @@ def plan(
     roots: bool = False,
     given: Collection[str] = (),
     apart: Collection[Polynomial] | None = None,
+    known: Known | None = None,
 ) -> list[Step] | None:
     """An order in which the equations give the values of some names from those of the others.
 
@@ -329,7 +381,10 @@ def plan(
 
     ``(a - b)*x = (a - b)*c`` gives ``x = c`` by dividing, and that leaves out ``a = b``. When it
     is said what is not 0 (``apart``), later attempts look at such a case now and then.
+
+    What an equation gives for a name is kept in ``known``: every attempt asks for it again.
     """
+    known = {} if known is None else known
     left = [_plain(e, signs) for e in equations]
     steps: list[Step] = []
     while left:
@@ -341,7 +396,9 @@ def plan(
                     where.setdefault(quantity, []).append(i)
         for quantity, places in where.items():
             for i in places:
-                step = _solved(left[i], quantity)
+                if (asked := (left[i], quantity)) not in known:
+                    known[asked] = _solved(*asked)
+                step = known[asked]
                 if step is None:
                     continue
                 if step.power > 1 and any(
@@ -432,7 +489,7 @@ def _solve(
     With ``roots`` a value may be a root that is no fraction, if no later step needs it.
     """
     for step in reversed(steps):
-        factor, rest = _number(step.factor, values), _number(step.rest, values)
+        factor, rest = plain_value(step.factor, values), plain_value(step.rest, values)
         if factor is None or rest is None or (rest and not factor):
             return False
         if not factor:  # 0*x = 0 holds for every x: the case that dividing would leave out
@@ -445,39 +502,76 @@ def _solve(
     return True
 
 
-def _number(polynomial: Polynomial, values: Mapping[str, Value]) -> Fraction | None:
-    """The value of a polynomial, if it is a fraction that needs no root."""
-    total = Fraction(0)
+def plain_value(polynomial: Polynomial, values: Mapping[str, Value]) -> Plain | None:
+    """The value of a polynomial, if it is a number that needs no root."""
+    if (ratio := _ratio(polynomial, values)) is not None:
+        return Fraction(*ratio)
+    total: Plain = Fraction(0)
     for monomial, coefficient in polynomial.terms.items():
-        term = Fraction(coefficient)
+        term: Plain = Fraction(coefficient)
         for quantity, power in monomial:
             value = values[quantity]
             if isinstance(value, Root):
-                if power % value.power:
+                whole, rest = divmod(power, value.power)
+                if rest:
                     return None
-                term *= value.of ** (power // value.power)
-                term *= -1 if value.negative and power % 2 else 1
+                term = term * value.of**whole * (-1 if value.negative and power % 2 else 1)
             else:
-                term *= _plain_number(value) ** power
-        total += term
+                term = term * _plain_number(value) ** power
+        total = total + term
     return total
 
 
-def _root(number: Fraction, power: int, sign: str | None) -> Fraction | Root | None:
-    """The real number whose power is ``number``: a fraction, or with a ``sign`` a root."""
+def _ratio(polynomial: Polynomial, values: Mapping[str, Value]) -> tuple[int, int] | None:
+    """The value as a numerator and a positive denominator, which may share factors.
+
+    The search asks for more values than for anything else, and most of them are thrown away:
+    in whole numbers they take a quarter of the time that sums of fractions do. ``None`` when a
+    root is left, or when a value has pi in it.
+    """
+    above, below = 0, 1
+    for monomial, coefficient in polynomial.terms.items():
+        up, down = coefficient.numerator, coefficient.denominator
+        for quantity, power in monomial:
+            value = values[quantity]
+            if isinstance(value, Root):
+                whole, rest = divmod(power, value.power)
+                if rest:
+                    return None
+                if value.negative and power % 2:
+                    up = -up
+                value, power = value.of, whole
+            if not isinstance(value, Fraction):
+                return None
+            up *= value.numerator**power
+            down *= value.denominator**power
+        above, below = above * down + up * below, below * down
+    return above, below
+
+
+def _root(number: Plain, power: int, sign: str | None) -> Plain | Root | None:
+    """The real number whose power is ``number``: a plain one, or with a ``sign`` a root."""
     if power == 1:
         return number
-    if number < 0:
+    if (own := sign_of(number)) == "any":
+        return None
+    if own == "negative":
         if power % 2 == 0:
             return None
         inner = _root(-number, power, sign)
         if isinstance(inner, Root):
             return Root(inner.of, inner.power, negative=True)
         return None if inner is None else -inner
-    above, below = whole_root(number.numerator, power), whole_root(number.denominator, power)
     down = sign in ("negative", "nonpositive") and power % 2 == 0
-    if above is not None and below is not None:
-        return Fraction(-above if down else above, below)
+    found: Plain | None = None
+    if isinstance(number, OfPi):
+        found = root_of(number, power)
+    else:
+        above, below = whole_root(number.numerator, power), whole_root(number.denominator, power)
+        if above is not None and below is not None:
+            found = Fraction(above, below)
+    if found is not None:
+        return -found if down else found
     return None if sign is None else Root(number, power, negative=down)
 
 
@@ -487,7 +581,7 @@ def _root(number: Fraction, power: int, sign: str | None) -> Fraction | Root | N
 def _expansions(values: Mapping[str, Value]) -> dict[str, Expansion]:
     out = {}
     for quantity, value in values.items():
-        assert not isinstance(value, Root)
+        assert not isinstance(value, Root | OfPi)
         out[quantity] = constant(value) if isinstance(value, Fraction) else value
     return out
 
@@ -502,12 +596,13 @@ def _find_to_order(ground: Ground, premises: Sequence[Premise], tries: int) -> M
     equations = [_without_small(p.zero, kept) for p in _exact(ground, premises) if p.zero]
     if goal is not None and goal.relation == "!=":
         equations.append(goal.zero)
-    order = sorted(_about(ground, equations) - kept.small)
+    order = sorted(_about(ground, equations) - kept.small - _KNOWN)
     signs = {n: ground.sign(name(n))[0] for n in order} | dict.fromkeys(kept.small, "any")
+    signs |= dict.fromkeys(_KNOWN, "positive")
     best: list[Model] = []  # the shortest one of an order of solving can still be long to read
     for attempt in range(2 * _PLANS):
         try:
-            steps = plan(equations, signs, random, attempt // 2, given=kept.small)
+            steps = plan(equations, signs, random, attempt // 2, given=kept.small | _KNOWN)
         except TooLarge:
             continue
         if steps is None:
@@ -582,7 +677,7 @@ def _fits_to_order(ground: Ground, own: Condition, values: Mapping[str, Expansio
     what speaks of small quantities alone, such as ``e > 0``, can have a sign and be small.
     """
     value = ground.kept.value(own.polynomial, values)
-    first = value.terms.get((), 0)
+    first = of_polynomial(ground.kept.leading(value))  # pi may still be in it
     if first or not value:
-        return fits(("positive" if first > 0 else "negative") if first else "zero", own.sign)
+        return fits(sign_of(first), own.sign)
     return not ground.kept.leading(own.polynomial)

@@ -1,8 +1,8 @@
 """Elementary functions in whole-number arithmetic, with an error that is known.
 
 The bounds of this package may not rest on the C library of the machine that computes them, so the
-functions are computed here from integers: a constant from Machin's formula, a reduction of the
-argument, a power series. A value is a pair ``(n, s)`` that stands for ``n / 2**s``.
+functions are computed here from integers: a reduction of the argument, then a power series. A
+value is a pair ``(n, s)`` that stands for ``n / 2**s``.
 
 :func:`near` promises ``|f(x) - n / 2**s| <= |n / 2**s| / 2**bits``. The comments count the errors
 in units of the last bit; the count leaves at least four bits to spare. ``tests/unit/
@@ -16,6 +16,8 @@ from collections.abc import Callable
 from fractions import Fraction
 from functools import cache, lru_cache
 from typing import Final
+
+from ykn._core.numbers import pi
 
 __all__ = [
     "FUNCTIONS",
@@ -37,26 +39,6 @@ _BITS: Final = 66
 
 
 # --- constants ----------------------------------------------------------------------------------
-
-
-@cache
-def pi(bits: int) -> int:
-    """``pi * 2**bits``, off by less than 2."""
-    one = 1 << (bits + 32)
-
-    def arctan_of_inverse(k: int) -> int:
-        # The terms are the floors of their exact values, so each is off by less than 1; there are
-        # fewer than ``bits`` of them, and 32 bits are dropped below.
-        total = term = one // k
-        n, sign = 1, -1
-        while term:
-            term //= k * k
-            n += 2
-            total += sign * (term // n)
-            sign = -sign
-        return total
-
-    return (16 * arctan_of_inverse(5) - 4 * arctan_of_inverse(239)) >> 32
 
 
 @cache

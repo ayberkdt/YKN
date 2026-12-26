@@ -39,7 +39,7 @@ from ykn.reporting.theory import (
     what_it_needs,
 )
 from ykn.reporting.theory_page import theory_page
-from ykn.theory.document import STARTER, SUFFIX, load
+from ykn.theory.document import STARTER, SUFFIX, load, theory_files
 from ykn.theory.polynomials import TooLarge
 from ykn.theory.study import Study
 
@@ -71,15 +71,8 @@ def found_theories(config: ProjectConfig) -> list[Path]:
     if config.theories:
         return project_theories(config)
     here = Path.cwd()
-    root = config.root.relative_to(here) if config.root.is_relative_to(here) else config.root
-    return sorted(_below(root))[:_MOST_THEORIES]
-
-
-def _below(directory: Path) -> Iterator[Path]:
-    """The theory files below a directory, without those of hidden directories."""
-    for path in directory.rglob(f"*{SUFFIX}"):
-        if not any(part.startswith(".") for part in path.relative_to(directory).parts):
-            yield path
+    paths = theory_files(config)
+    return [path.relative_to(here) if path.is_relative_to(here) else path for path in paths]
 
 
 def project_notes(config: ProjectConfig) -> str | None:

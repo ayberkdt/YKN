@@ -192,16 +192,15 @@ def check_theory(study: Study) -> Report:
         for a in theory.assumptions.values()
         if a.name in theory.in_force() and not a.fixed and a.name not in used
     ]
-    if idle and theory.results:
+    derived = all(row["verdict"] == "derived" for row in rows)
+    if idle and rows and derived:  # a result without a derivation may need them
         lines += _fold(f"no result needs {', '.join(idle)}", "  ", "    ")
     # where they contradict each other, everything follows and nothing is to be learned from it
     known = {} if together.ways else implied(theory, theory.in_force())
     for name, way in known.items():
         text = f"{name} is no assumption, it follows from {', '.join(way) or 'the definitions'}"
         lines += _fold(text, "  ", "    ")
-    fine = (
-        not wrong_units and not together.ways and all(row["verdict"] == "derived" for row in rows)
-    )
+    fine = not wrong_units and not together.ways and derived
     payload = {
         "theory": theory.where,
         "title": theory.title,

@@ -27,7 +27,7 @@ from ykn.theory.polynomials import ONE, ZERO, Monomial, Polynomial, constant, na
 
 __all__ = ["Expansion", "Kept"]
 
-#: A value: a polynomial in small quantities.
+#: A value: a polynomial in small quantities. pi stands in it as pi.
 Expansion = Polynomial
 
 
@@ -67,10 +67,11 @@ class Kept:
         return total
 
     def over(self, above: Expansion, below: Expansion) -> Expansion | None:
-        """The quotient, or ``None`` when ``below`` is small itself."""
-        first = Fraction(below.terms.get((), 0))
-        if not first or not self.finite:
+        """The quotient, or ``None`` when ``below`` is small itself or has pi in front."""
+        lead = self.leading(below).constant()
+        if not lead or not self.finite:
             return None
+        first = Fraction(lead)
         rest = ONE - below * (1 / first)  # 1/(1 - r) = 1 + r + r^2 + ...
         total = term = ONE
         while term := self.cut(term * rest):
@@ -81,7 +82,10 @@ class Kept:
         """The expansion whose power this is, if it begins with a fraction that is not 0."""
         if power == 1 or not value:
             return value
-        first = Fraction(value.terms.get((), 0))
+        lead = self.leading(value).constant()
+        if not lead:
+            return None
+        first = Fraction(lead)
         size = abs(first)
         above, below = whole_root(size.numerator, power), whole_root(size.denominator, power)
         if not above or not below or (first < 0 and power % 2 == 0) or not self.finite:

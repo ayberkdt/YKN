@@ -1064,6 +1064,15 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * **Süre.** Tek bir formülün yeniden ispatı bu makinede 0,05–1,2 saniye.
 * Denenmedi: yazarından başka biri; yüzlerce böyle iddiası olan bir projede denetim süresi; bağımsız inceleme.
 
+#### V-174 · Kuramlarda `pi` herhangi bir sayı sayılıyordu (ADR-0050) · `verified in scope`
+
+* **Kusur.** `pi` bildirilmeden kullanılabilir olduğundan beri (V-171) cebir onu herhangi bir artı sayı sanıyordu. `S = pi*r^2` varken `S < 4*r^2` için `ykn theory` "does NOT follow" diyor, karşı örnek olarak da `pi` yerine 4 alıyordu. Türetilenler doğruydu; yanlış olan, `pi`'nin büyüklüğüne bağlı doğru sonuçların reddedilmesiydi.
+* **Düzeltme.** `pi` artık sayının kendisi. Örnekler `pi`'nin kesirleriyle kesin hesaplanıyor: `pi` tam katsayılı hiçbir polinomun kökü olmadığı için (Lindemann, 1882) böyle bir ifadenin sıfır olup olmadığı kesin bilinir, işareti de yeterince basamakla çıkar. Türetim `3.14159265358979 < pi < 3.14159265358980` bilgisini kullanıyor ve kullandığını yazıyor. `sqrt(2)` gibi köklerin büyüklüğü de böyle biliniyor. `pi` adını başka bir büyüklüğe vermek artık hata.
+* **Rastgele sınama.** Daire ve küre hakkında 600 rastgele ifade, mpmath ile altmış basamakta hesaplanan doğrularıyla karşılaştırıldı. Eski sürüm 188 doğru ifadeyi reddediyordu; yenisi 600'ünün hepsinde doğru yanıtı verdi.
+* **Başka yanıt değişmedi.** Depodaki 20 kuram dosyasının yanıtları düzeltmeden önceki ile harfi harfine aynı.
+* **Süre.** Karşı örnek araması tam sayılarla hesaplıyor ve denklemlerden çıkanı saklıyor. Örnek projenin kuramı 8,3–8,4 yerine 5,4–6,1 saniye işlemci süresi alıyor (yük altında, sırayla ikişer koşu); öteki kuramlarda belirgin bir fark yok.
+* Bilinmeyen: `exp(1)` ve `sin(1)` gibi değerlerin büyüklüğü. Onlara bağlı sonuçlar "open" kalır, reddedilmez.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

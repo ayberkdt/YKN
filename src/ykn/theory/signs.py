@@ -14,7 +14,7 @@ because no cosine is larger than 1. ``a^2 - 2*a*b + b^2`` has no sign here.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import Final
@@ -22,10 +22,12 @@ from typing import Final
 from ykn.theory.polynomials import Monomial, Number, Polynomial, name
 
 __all__ = [
+    "MOST_TERMS",
     "STRICT",
     "Condition",
     "Equation",
     "Signs",
+    "Size",
     "evident_sign",
     "fits",
     "power_sign",
@@ -143,14 +145,26 @@ class Condition:
     #: ``declared`` for a quantity, ``stated`` as an assumption, the ``meaning`` of a formula that
     #: divides by it, it ``follows`` from an equation, or it is ``mathematics``.
     kind: str
-    #: The quantity, the assumption or the result; empty for the formula that is derived.
+    #: The quantity, the assumption or the result; empty for the formula that is derived. For
+    #: mathematics what it says.
     origin: str
 
     @property
     def says(self) -> str:
-        if self.kind == "mathematics":  # of a sine or a cosine
-            return f"{self.origin}^2 <= 1"
+        if self.kind == "mathematics":
+            return self.origin
         return f"{self.polynomial} {_WORDS[self.sign]}"
+
+
+@dataclass(frozen=True, slots=True)
+class Size:
+    """The two numbers between which mathematics puts a name, and how that is said."""
+
+    low: Fraction
+    high: Fraction
+    says: str
+    #: Whether it can be as large as the numbers themselves.
+    ends: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,10 +246,8 @@ _OF_SIGN: Final[Mapping[str, _Range]] = {
     "negative": _Range(high=Fraction(0)),
     "nonpositive": _Range(high=Fraction(0), with_high=True),
 }
-#: A sine or a cosine.
-_WAVE: Final = _Range(Fraction(-1), Fraction(1), True, True)
 #: Longer sums are not looked at for the numbers between which they lie.
-_MOST_TERMS: Final = 14
+MOST_TERMS: Final = 14
 
 #: A polynomial that is 0, and what has to have which sign for that; ``None`` when nothing has.
 Equation = tuple[Polynomial, tuple[Polynomial, str] | None]
@@ -254,7 +266,8 @@ class Signs:
     ``declared`` gives the sign of a name. ``equations`` are polynomials that are 0, by where they
     come from; what they say about signs is worked out once, until nothing new follows. That
     ``sqrt(a)^2 = a`` says something about ``a`` only once it is known that ``a`` has a root.
-    ``waves`` are the names that stand for a sine or a cosine.
+    ``sizes`` has the names that mathematics puts between two numbers: pi, a root of a number, a
+    sine or a cosine.
     """
 
     def __init__(
@@ -263,9 +276,9 @@ class Signs:
         declared: Callable[[str], str],
         conditions: Sequence[Condition],
         equations: Mapping[str, Equation],
-        waves: Collection[str] = (),
+        sizes: Mapping[str, Size] | None = None,
     ) -> None:
-        self._waves = frozenset(waves)
+        self._sizes = sizes or {}
         self._ranges: dict[str, tuple[_Range, tuple[Condition, ...]]] = {}
         self._known: dict[str, _Known] = {}
         self._conditions: dict[Polynomial, _Known] = {}
@@ -387,7 +400,7 @@ class Signs:
         ``-a + a*e*cos(E)`` shows none as it stands. Taken together by ``a`` it is
         ``a*(-1 + e*cos(E))``, and that does.
         """
-        if not 1 < len(polynomial.terms) <= _MOST_TERMS:
+        if not 1 < len(polynomial.terms) <= MOST_TERMS:
             return _UNKNOWN
         total, why = _Range(Fraction(0), Fraction(0), True, True), list[Condition]()
         for monomial, coefficient in polynomial.terms.items():
@@ -454,20 +467,17 @@ class Signs:
         if quantity not in self._ranges:
             sign, why = self._known.get(quantity, _UNKNOWN)
             out = _OF_SIGN.get(sign, _Range())
-            if quantity in self._waves:
-                own = Condition(
-                    Polynomial({(): 1, ((quantity, 2),): -1}),
-                    "nonnegative",
-                    "mathematics",
-                    quantity,
-                )
-                out, why = out.both(_WAVE), _joined(why, (own,))
+            if (size := self._sizes.get(quantity)) is not None:
+                own = Condition(name(quantity), "any", "mathematics", size.says)
+                inside = _Range(size.low, size.high, size.ends, size.ends)
+                out = out.both(inside)  # what the sign says is often said by the size as well
+                why = (own,) if out == inside else _joined(why, (own,))
             for plain, (sign, reasons) in self._conditions.items():
-                size = plain.terms.get(((quantity, 1),))
-                if size is None or len(plain.terms) != 2 or () not in plain.terms:
+                times = plain.terms.get(((quantity, 1),))
+                if times is None or len(plain.terms) != 2 or () not in plain.terms:
                     continue
-                end = -Fraction(plain.terms[()]) / Fraction(size)
-                if size < 0:
+                end = -Fraction(plain.terms[()]) / Fraction(times)
+                if times < 0:
                     sign = _OPPOSITE.get(sign, sign)
                 if sign in ("positive", "nonnegative"):
                     side = _Range(low=end, with_low=sign == "nonnegative")
