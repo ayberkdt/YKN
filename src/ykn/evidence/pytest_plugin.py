@@ -126,6 +126,10 @@ and the audit recomputes the verdict from them
     cover(lambda altitude: 1e-9 - error(altitude), statement="the error stays below 1e-9",
           box={"altitude": [100, 900]}, slopes={"altitude": 4e-12},
           slope_basis="notes, eq. 7", evaluation_error=1e-15)
+    # show it in the whole box from the source: the function computes this formula, and the
+    # rounding of floats stays below the error (ADR-0052); the function is read, not run
+    prove_formula(period, "2*pi*sqrt(a^3/mu)", box={"a": [6500, 42000], "mu": 398600.4418},
+                  relative_error=1e-14)
 
 At the end of the run the recorder writes one manifest (ADR-0037, :mod:`ykn.evidence.manifests`):
 every marked test that was collected and what became of it, the tests that ``-k`` or ``-m`` left
@@ -154,7 +158,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path, PurePosixPath
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from ykn._core.canonical import canonical_bytes
 from ykn._core.config import ConfigError, ProjectConfig, load_config
@@ -167,7 +171,7 @@ from ykn.evidence.falsification import candidates, read_search
 from ykn.evidence.loaded import Loaded
 from ykn.evidence.manifests import NO_SELECTION, write_run
 from ykn.evidence.marks import MARKER
-from ykn.evidence.order import check_study, encode, fits, scope_misfit
+from ykn.evidence.order import check_study, encode, fits, other_function, scope_misfit
 from ykn.evidence.records import (
     ORACLE_KINDS,
     TESTED_KINDS,
@@ -182,14 +186,19 @@ from ykn.evidence.subject import (
     Digests,
     code_of,
     file_digests,
+    implementations,
     static_index,
     subject_revision,
 )
 from ykn.evidence.worktree import work_tree_state
 
+if TYPE_CHECKING:
+    from ykn.reading.project import Sources
+
 __all__ = [
     "MARKER",
     "MarkerError",
+    "NotShown",
     "NotWritten",
     "Recorder",
     "cover",
@@ -206,6 +215,7 @@ __all__ = [
     "observe_study",
     "observe_validation",
     "parse_marker",
+    "prove_formula",
 ]
 
 #: Options under which pytest passes over a file, or its marks, without a word.
@@ -217,6 +227,10 @@ _PLUGIN_NAME: Final = "ykn-evidence-recorder"
 
 class MarkerError(ValueError):
     """A ``ykn_claim`` marker that cannot be turned into a record."""
+
+
+class NotShown(AssertionError):
+    """A test could not show its claim, and found nothing against it either."""
 
 
 class NotWritten(MarkerError):
@@ -327,12 +341,21 @@ class _Test:
     observed: dict[str, list[Any]] = field(default_factory=dict)
     scenarios: list[dict[str, Any]] = field(default_factory=list)
     study: dict[str, Any] | None = None
+    #: The test ended with :class:`NotShown`.
+    not_shown: bool = False
+    #: The scope that the study showed, for a marker without one.
+    shown: dict[str, Any] = field(default_factory=dict)
+    #: For each claim, the functions that it is about.
+    code: dict[str, list[str]] = field(default_factory=dict)
     #: For each mark, its records and their artifacts; ``None`` until the test has ended.
     records: list[dict[str, str]] | None = None
 
 
 #: The test being recorded, while its phases run (``observe`` writes to it).
 _RUNNING: list[_Test] = []
+#: The project that is recorded, and the sources that were read, by the root of their project.
+_PROJECT: list[ProjectConfig] = []
+_READ: dict[Path, Sources] = {}
 
 
 def _seen(who: str, name: str, value: Any) -> str | int:
@@ -388,21 +411,45 @@ def observe_scenario(**values: Any) -> None:
 def _study(study: dict[str, Any]) -> None:
     """Check a study as the audit will read it and keep it for the running test's artifact."""
     encoded = encode(study)
-    found = check_study(encoded)
+    found = check_study(encoded, _sources)
     if found["verdict"] == "invalid":
         raise ValueError(f"{study['kind']} study: {'; '.join(found['reasons'])}")
+    _keep(encoded, found)
+
+
+def _keep(study: dict[str, Any], found: Mapping[str, Any]) -> None:
+    """Keep a study, and what was found for it, when it fits the claims of the running test."""
     if not _RUNNING:
         return
     test = _RUNNING[-1]
+    test.shown = _shown_scope(study["kind"], found["values"])
     for mark in test.marks:
-        misfit = fits(study["kind"], mark.kind, mark.oracle.get("kind"))
+        misfit = fits(study["kind"], mark.kind, _oracle(mark, study)["kind"])
+        if misfit is None and mark.scope:
+            misfit = scope_misfit(found, mark.scope)
         if misfit is None:
-            misfit = scope_misfit(encoded, mark.scope)
+            misfit = other_function(found, test.code.get(mark.claim_id, ()))
         if misfit is not None:
             raise ValueError(f"{study['kind']} study in a test tagged {mark.kind}: {misfit}")
     if test.study is not None:
         raise ValueError("a test reports one verification study")
-    test.study = encoded
+    test.study = study
+
+
+def _shown_scope(kind: str, values: Mapping[str, Any]) -> dict[str, Any]:
+    """What a formula study was shown for, as the scope of a record (ADR-0052)."""
+    if kind != "formula":
+        return {}
+    from ykn.evidence.formula import shown_scope  # loaded already, by the study
+
+    return shown_scope(values)
+
+
+def _oracle(mark: ClaimMark, study: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The oracle of a record. A formula study compares with no other source: it is a proof."""
+    if study is None or study["kind"] != "formula" or mark.oracle["kind"] != "none":
+        return dict(mark.oracle)
+    return {**mark.oracle, "kind": "certified_bound", "revision": "ykn formula study"}
 
 
 def observe_order(
@@ -563,6 +610,7 @@ def falsify(
     one the computed values are returned. A margin that is not finite is a failure, plus
     infinity excepted.
     """
+    __tracebackhide__ = True
     study: dict[str, Any] = {
         "kind": "falsification",
         "statement": statement,
@@ -623,6 +671,7 @@ def cover(
     not true and the audit does not count the record: that is no failure of the property, so do
     not assert it.
     """
+    __tracebackhide__ = True
     if not 1 <= max_points <= MAX_POINTS:
         raise ValueError(f"max_points must be 1 to {MAX_POINTS}")
     study: dict[str, Any] = {
@@ -653,6 +702,78 @@ def cover(
     if values["counterexamples"]:
         raise AssertionError(judged["reasons"][0])
     return values
+
+
+def prove_formula(
+    function: Callable[..., Any] | str,
+    formula: str,
+    *,
+    box: Mapping[str, Any],
+    relative_error: float | None = None,
+    absolute_error: float | None = None,
+    where: Sequence[str] = (),
+    part: str | None = None,
+    given: Mapping[str, Any] | None = None,
+    accept: Sequence[str] = (),
+) -> dict[str, Any]:
+    """Show from its source that ``function`` computes ``formula`` in all of ``box`` (ADR-0052).
+
+    ``box`` gives every input a number or ``[low, high]``. The function is not run: its source is
+    read as a formula, compared with the one given in exact algebra, and the rounding of floats
+    is bounded. ``accept`` names what is taken for granted: ``c_library`` for the accuracy of
+    functions like ``sin``, ``reading`` for what the reader could not check, ``where`` for facts
+    that the box does not imply: they are part of what the claim says. Returns the computed
+    values. An input at which the formula is wrong raises :class:`AssertionError`, and
+    :class:`NotShown` says why the statement is not shown otherwise. The audit proves it again.
+    """
+    __tracebackhide__ = True  # pytest shows the line of the test and the reason
+    name = function if isinstance(function, str) else _import_name(function)
+    study: dict[str, Any] = {
+        "kind": "formula",
+        "function": name,
+        "formula": formula,
+        "box": {n: list(v) if isinstance(v, list | tuple) else v for n, v in box.items()},
+    }
+    for key, value in (
+        ("relative_error", relative_error),
+        ("absolute_error", absolute_error),
+        ("where", list(where)),
+        ("part", part),
+        ("given", dict(given or {})),
+        ("accept", list(accept)),
+    ):
+        if value not in (None, [], {}):
+            study[key] = value
+    encoded = encode(study)
+    judged = check_study(encoded, _sources)
+    if judged["verdict"] == "invalid":
+        raise ValueError(f"formula study: {'; '.join(judged['reasons'])}")
+    _keep(encoded, judged)
+    values: dict[str, Any] = judged["values"]
+    if judged["verdict"] != "verified":
+        refuted = bool(values.get("counterexamples"))
+        error = AssertionError if refuted else NotShown
+        raise error(f"{name}: {'; '.join(judged['reasons'])}")
+    return values
+
+
+def _import_name(function: Callable[..., Any]) -> str:
+    whole = getattr(function, "__wrapped__", function)
+    names = getattr(whole, "__module__", None), getattr(whole, "__qualname__", None)
+    if None in names:
+        raise ValueError("prove_formula takes a function of the project, or its import name")
+    return ".".join(map(str, names))
+
+
+def _sources() -> Sources:
+    """The source of the project that is recorded, or of the one that the tests run in."""
+    from ykn.reading.project import Sources  # a session without such a study does not need it
+
+    project = _PROJECT[-1] if _PROJECT else load_config()
+    root = project.root.resolve()
+    if root not in _READ:
+        _READ[root] = Sources.of(project)
+    return _READ[root]
 
 
 def _ran(
@@ -863,6 +984,7 @@ class Recorder:
             self.attestation_note = f"records are ci_attested and signed with HMAC-SHA256{shown}"
         self.producer = "ykn.evidence.pytest_plugin"
         self.revisions: dict[str, str | None] = {}
+        self.functions: dict[str, list[str]] = {}
         self.catalog_problem: str | None = None
         inputs = collect_inputs(project)
         self.loaded = Loaded(project.root, inputs.sources)
@@ -872,6 +994,7 @@ class Recorder:
         else:
             calls = static_index(project, inputs)
             methods = {entry["method_id"]: entry for entry in built.catalog["methods"]}
+            self.functions = {name: implementations(entry) for name, entry in methods.items()}
             self.code_of: Callable[[str], tuple[str, ...]] = cache(
                 lambda method_id: code_of(methods[method_id], calls)
             )
@@ -897,6 +1020,9 @@ class Recorder:
                     test = _Test(_marks(item))
                 except MarkerError as exc:
                     test = _Test([], exc)
+                for mark in test.marks:
+                    method_id = mark.claim_id.partition("#")[0]
+                    test.code[mark.claim_id] = self.functions.get(method_id, [])
                 test.test_file, test.test_file_problem = _test_file(
                     self.project.root, item, self.read
                 )
@@ -943,6 +1069,13 @@ class Recorder:
                 self.skipped.append(f"{item.nodeid}: {test.error}")
             _refuse(test.error)
 
+    def pytest_runtest_makereport(self, item: Any, call: Any) -> None:
+        """Remember that a test ended without a verdict; pytest makes its report as ever."""
+        test = self.tests.get(item.nodeid)
+        error = None if call.excinfo is None else call.excinfo.value
+        if test is not None and call.when == "call" and isinstance(error, NotShown):
+            test.not_shown = True
+
     def pytest_runtest_logreport(self, report: Any) -> None:
         test = self.tests.get(report.nodeid)
         if test is None:
@@ -952,6 +1085,8 @@ class Recorder:
             phase["reason"] = reason
         if getattr(report, "wasxfail", None) is not None and report.when == "call":
             phase["xfailed" if report.outcome == "skipped" else "xpassed"] = True
+        if test.not_shown and report.when == "call":
+            phase["not_shown"] = True
         test.phases[report.when] = phase
         if report.when == "teardown":
             _RUNNING.clear()
@@ -1057,10 +1192,11 @@ class Recorder:
                     "'ykn test', or install the project with 'pip install -e .'"
                 )
                 continue
-            scopes = [dict(mark.scope)]
+            scopes = [dict(mark.scope or test.shown)]
+            oracle = _oracle(mark, test.study)
             check: dict[str, Any] | None = None
             if test.observed or test.scenarios:
-                declared = mark.scope or _ran(test.observed, test.scenarios)
+                declared = mark.scope or test.shown or _ran(test.observed, test.scenarios)
                 scopes, check = narrow_scopes(declared, test.observed, test.scenarios)
                 if mark.scope and scopes != [dict(mark.scope)]:
                     many = f" ({len(scopes)} records, one per scenario)" if len(scopes) > 1 else ""
@@ -1074,7 +1210,7 @@ class Recorder:
                     "claim_id": mark.claim_id,
                     "kind": mark.kind,
                     "scope": scope,
-                    "oracle": dict(mark.oracle),
+                    "oracle": oracle,
                     "phases": test.phases,
                     "outcome": outcome,
                     "subject_revision": revision,
@@ -1104,7 +1240,7 @@ class Recorder:
                         "outcome": outcome,
                         "subject_revision": revision,
                         "scope": scope,
-                        "oracle": dict(mark.oracle),
+                        "oracle": oracle,
                         "artifact_uri": uri,
                         "artifact_digest": digest,
                         "trust": self.trust,
@@ -1199,6 +1335,7 @@ def pytest_configure(config: Any) -> None:
     except ConfigError as exc:
         raise _usage_error(f"ykn: {exc}") from None
     config.pluginmanager.register(recorder, _PLUGIN_NAME)
+    _PROJECT[:] = [project]
 
 
 def pytest_runtest_setup(item: Any) -> None:

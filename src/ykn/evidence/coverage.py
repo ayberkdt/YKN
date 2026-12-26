@@ -370,7 +370,7 @@ _DIMENSION_STUDIES: Final = {
         {"grid", "lsq_grid", "gauss_richardson", "effectivity", "goal"}
     ),
     "numerical_reliability": frozenset({"precision", "mca"}),
-    "formal_assurance": frozenset({"enclosure", "certificate", "cover"}),
+    "formal_assurance": frozenset({"enclosure", "certificate", "cover", "formula"}),
     "uncertainty_calibration": frozenset(
         {"coverage", "sbc", "nees", "online_coverage", "crps", "energy_score"}
     ),
@@ -407,7 +407,12 @@ def unexamined(claim: Mapping[str, Any]) -> list[str]:
 
 
 def _rechecked(record: Mapping[str, Any]) -> bool:
-    """Whether the audit itself proved the record's statement in exact arithmetic (ADR-0025)."""
+    """Whether the audit itself proved the record's statement (ADR-0025, ADR-0052).
+
+    A formula that was proved from the source counts when the proof took nothing for granted.
+    """
+    if _verified(record, "formula"):
+        return not record["study"]["values"].get("granted")
     return _verified(record, "certificate")
 
 
@@ -418,8 +423,9 @@ def assurance_profile(claim: Mapping[str, Any]) -> dict[str, str]:
     ``met``: a counted, current, undisputed passing record whose study (or, for formal
     assurance, a ``formal_proof`` record) was verified, and no failing record of the
     dimension. Formal assurance is ``met`` only through an independently reviewed record
-    (``effective_trust``) or a certificate the audit rechecked in exact arithmetic
-    (ADR-0025), and ``claimed`` through any other: YKN cannot recheck the rigor of a tool.
+    (``effective_trust``), a certificate the audit rechecked in exact arithmetic (ADR-0025) or
+    a formula that it proved from the source without taking anything for granted (ADR-0052), and
+    ``claimed`` through any other: YKN cannot recheck the rigor of a tool.
     ``failing``: a failing record of the dimension; for physical validation any
     failing measured record, as on the ``validated`` rung. Applicability is met when a
     passing record applies to the whole claim scope; current validation is met when
@@ -522,7 +528,7 @@ _DIMENSION_HINT: Final = {
     "solution_verification": "a grid, lsq_grid, gauss_richardson, effectivity or goal study",
     "numerical_reliability": "a precision sweep or mca study",
     "formal_assurance": "a certificate study at each case, or an independently reviewed "
-    "formal_proof, enclosure or cover record",
+    "formal_proof, enclosure, cover or formula record",
     "uncertainty_calibration": "a coverage, sbc, nees, online_coverage, crps or energy_score study",
     "physical_validation": "a measured comparison (observe_validation, observe_area, "
     "validation_set, or a monitor study in use)",

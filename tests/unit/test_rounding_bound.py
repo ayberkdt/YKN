@@ -23,6 +23,7 @@ from ykn.rounding import (
     exactly,
     prove,
     run,
+    unreachable,
 )
 from ykn.rounding.bound import Elsewhere
 from ykn.rounding.intervals import Interval
@@ -236,6 +237,54 @@ def newton(mean: Term, e: Term) -> Term:
     return angle
 
 
+@pytest.mark.parametrize(
+    ("write", "roundings"),
+    [
+        (lambda a, b, c, d: 0.5 * a * (b * b) * c * d, 4),  # a half moves the exponent only
+        (lambda a, b, c, d: a * b / (c * d), 3),
+        (lambda a, b, c, d: (a / b + c * d).do("sqrt"), 2),  # a root halves what it is given
+        (lambda a, b, c, d: a * b - c * (0 - d), 2),  # a sum of numbers with one sign
+        (lambda a, b, c, d: (a * b).do("atan") * c / d, 5),  # the library is allowed two
+        (lambda a, b, c, d: (a * b).do("log1p") / (c * d), 6),  # and here three
+    ],
+)
+def test_the_proportions_in_a_product_do_not_depend_on_the_box(
+    write: Callable[..., Term], roundings: float
+) -> None:
+    """Each factor runs over nine powers of ten, and one box is enough."""
+    builder = Builder()
+    whole = write(*(Term(builder, builder.input(n)) for n in "abcd"))
+    todo = Program(tuple(builder.steps), whole.step)
+    box = dict.fromkeys("abcd", (1e-4, 1e5))
+    found = Bounder(todo).on(box)
+    assert 2**-53 <= found.relative <= roundings * 2**-53 * (1 + 1e-12)
+    pick = random.Random(3)
+    for _ in range(3000):
+        at = {n: 10 ** pick.uniform(-4, 5) for n in "abcd"}
+        exact = exactly(todo, at)
+        assert abs(Decimal(run(todo, at)) - exact) <= Decimal(found.relative) * abs(exact)
+
+
+def test_what_cancels_makes_the_proportions_larger() -> None:
+    builder = Builder()
+    x, y = (Term(builder, builder.input(n)) for n in "xy")
+    less = x * x * 1.1 - y * y
+    todo = Program(tuple(builder.steps), less.step)
+    near = Bounder(todo).on({"x": (3.0, 3.1), "y": (2.9, 3.0)})
+    far = Bounder(todo).on({"x": (30.0, 31.0), "y": (2.9, 3.0)})
+    assert far.relative < 5e-16 < 2e-15 < near.relative < 1e-14
+    assert Bounder(todo).on({"x": (3.0, 3.1), "y": (2.9, 3.4)}).relative == math.inf
+
+
+def test_a_product_next_to_the_smallest_floats_has_no_proportion() -> None:
+    builder = Builder()
+    x = Term(builder, builder.input("x"))
+    square = x * x
+    todo = Program(tuple(builder.steps), square.step)
+    assert Bounder(todo).on({"x": (1e-150, 1.0)}).relative <= 2**-53
+    assert Bounder(todo).on({"x": (1e-160, 1.0)}).relative > 1e-10  # it may be rounded to 49 bits
+
+
 def test_an_iteration_that_converges_forgets_its_errors() -> None:
     """Twenty Newton steps for Kepler's equation; interval arithmetic alone loses every digit."""
     box = {"mean": (1.0, 1.5), "e": (0.1, 0.3)}
@@ -394,6 +443,50 @@ def test_only_the_points_that_go_this_way_count() -> None:
     same = Program(tuple(builder.steps), x.step, (Test("=", x.step, half.step, True),))
     assert prove(same, {"x": (0.0, 4.0)}).value == (0.5, 0.5)
     assert prove(same, {"x": (1.0, 4.0)}).empty
+
+
+def _way(*tests: tuple[str, Term, Term, bool]) -> Program:
+    first = tests[0][1]
+    said = tuple(Test(relation, a.step, b.step, holds) for relation, a, b, holds in tests)
+    return Program(tuple(first.builder.steps), first.step, said)
+
+
+def test_a_way_that_no_input_takes() -> None:
+    builder = Builder()
+    x, y = (Term(builder, builder.input(n)) for n in "xy")
+    zero, one = (Term(builder, builder.number(n)) for n in (0, 1))
+    product, square = x * y, x * x
+    box = {"x": (0.5, 2.0), "y": (0.5, 2.0)}
+    below = _way(("<", product, one, True))
+    assert not unreachable(below, box)
+    assert unreachable(below, {"x": (1.5, 2.0), "y": (0.7, 2.0)})
+    # in one box this looks possible: the box has to be divided
+    apart = _way(("<", product, one, True), ("<", x, y, False), ("<", x + y, 3 * one, False))
+    assert not unreachable(apart, {"x": (0.1, 3.0), "y": (0.1, 3.0)})
+    assert unreachable(apart, {"x": (0.6, 2.0), "y": (0.6, 2.0)})
+    # what is a square is not below 0, though its rounding error could reach there
+    assert unreachable(_way(("<", square, zero, True)), {"x": (0.0, 2.0), "y": (0.5, 2.0)})
+
+
+def test_a_way_that_contradicts_itself() -> None:
+    builder = Builder()
+    x, y = (Term(builder, builder.input(n)) for n in "xy")
+    tenth = Term(builder, builder.number(Fraction(1, 10)))
+    half = Term(builder, builder.number(Fraction(1, 2)))
+    box = {"x": (0.0, 1.0), "y": (0.0, 1.0)}
+    for others in (
+        [("<", x, y, True), ("<", y, x, True)],
+        [("<", x, y, True), ("=", x, y, True)],
+        [("<", x, y, False), ("<", y, x, False), ("=", x, y, False)],
+        [("<", x, half, True), ("<", x, half, False)],
+    ):
+        assert unreachable(_way(*others), box, boxes=1)
+    assert not unreachable(_way(("<", x, y, False), ("<", y, x, False)), box)  # they are equal
+    # 0.1 is no float: what holds for the number need not hold for the float next to it
+    assert not unreachable(_way(("<", x, tenth, True), ("<", x, tenth, False)), box)
+    # and what is computed may go one way in floats and the other as it is meant
+    computed = [("<", x * 0.1, y, True), ("<", x * 0.1, y, False)]
+    assert not unreachable(_way(*computed), box)
 
 
 def test_a_test_of_computed_values_says_how_near_it_can_go_wrong() -> None:

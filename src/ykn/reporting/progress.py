@@ -8,7 +8,7 @@ decided here.
 from __future__ import annotations
 
 import textwrap
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any, Final
 
 from ykn.evidence.coverage import coverage, plan
@@ -56,6 +56,8 @@ def _next(step: Mapping[str, Any], claim: Mapping[str, Any]) -> str:
     cases = step.get("scenarios")
     at = places(cases) if isinstance(cases, list) else ""
     if action == "investigate_failure":
+        if refuted := _formula_study(claim, "fail", step["evidence"]):
+            return f"{refuted[1][0]}: find out whether the code or the formula is wrong"
         old = [
             e for e in claim["evidence"] if e["evidence_id"] in step["evidence"] and e["outdated"]
         ]
@@ -90,6 +92,8 @@ def _next(step: Mapping[str, Any], claim: Mapping[str, Any]) -> str:
             "observe_scenario(...) in the test"
         )
     if action == "new_evidence":
+        if unsettled := _formula_study(claim, "inconclusive"):
+            return f"{unsettled[0]} could not show it: {'; '.join(unsettled[1])}"
         kinds = asked({"all_of": [{"kind": kind} for kind in step["kinds"]]})
         return f"it needs {kinds} for {where(step['scope'])}"
     if action == "separate_oracle":
@@ -97,6 +101,24 @@ def _next(step: Mapping[str, Any], claim: Mapping[str, Any]) -> str:
     if action == "review":
         return f"it needs {asked({'all_of': [{'kind': kind} for kind in step['kinds']]})}"
     return str(step.get("hint", action))
+
+
+def _formula_study(
+    claim: Mapping[str, Any], outcome: str, ids: Collection[str] | None = None
+) -> tuple[str, list[str]] | None:
+    """The test and the reasons of a formula study on the current code that ended like this."""
+    for record in claim["evidence"]:
+        study = record.get("study") or {}
+        if (
+            record["outcome"] == outcome
+            and study.get("kind") == "formula"
+            and study["reasons"]
+            and record["applicability"] != "stale"
+            and not record["outdated"]
+            and (ids is None or record["evidence_id"] in ids)
+        ):
+            return str(record["test"]).partition("::")[0], list(study["reasons"])
+    return None
 
 
 def _instruction(claim: Mapping[str, Any], mark: str, step: Mapping[str, Any] | None) -> str | None:

@@ -5,7 +5,9 @@ of its result, for which inputs that is to be shown and how close the result has
 (:func:`converse`), and turns the answers into two files (:func:`draft`):
 
 * the claim, in a file beside the code, which declares the function as well unless that is done;
-* a test that runs every case, with ``...`` where the expected values go.
+* a test that runs every case, with ``...`` where the expected values go. When what is said is a
+  formula and an input has a range, the test reads the function instead, and is complete
+  (:mod:`ykn.evidence.formula_claim`).
 
 The code itself is not changed and nothing is guessed: an expected value taken from the code
 would show nothing, so it is left to the person, and the test is skipped until it is there.
@@ -23,7 +25,7 @@ import tomllib
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from ykn._core.config import CONFIG_FILE, ProjectConfig, with_settings
 from ykn._core.identifiers import IdKind, is_valid
@@ -34,6 +36,9 @@ from ykn.catalog.survey import Project, SurveyedFunction, read_project
 from ykn.contracts.spec import SCOPE_SCHEMA_VERSION
 from ykn.evidence.audit import known_claims
 from ykn.evidence.skeletons import comment, literal
+
+if TYPE_CHECKING:
+    from ykn.evidence.formula_claim import Shown
 
 __all__ = [
     "MAX_CASES",
@@ -74,6 +79,7 @@ class Value:
     code: str  # how the test writes it: 7000, math.pi / 4, "lu", True
     kept: int | float | str  # what the scope says of it
     named: bool = False  # ``kept`` is only a name: of a function, an array, a constant
+    upto: int | float | None = None  # the other end of a range that starts at ``kept``
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +91,11 @@ class Answers:
     kept: Mapping[str, Value] = field(default_factory=dict)  # the ones left at their defaults
     within: str = WITHIN
 
+    @property
+    def ranged(self) -> bool:
+        """Whether an input has a range, so that the source has to show the claim (ADR-0052)."""
+        return _ranged(self.values)
+
 
 @dataclass(frozen=True, slots=True)
 class Draft:
@@ -95,7 +106,7 @@ class Draft:
     claim_text: str
     test_path: str
     test_text: str
-    cases: int
+    cases: int  # 0: the test reads the function and runs no case
     settings: str | None  # the new text of pyproject.toml, or None when it has all that is needed
     added: tuple[str, ...]  # the keys that this adds to [tool.ykn]
 
@@ -250,12 +261,33 @@ def _value(node: ast.expr, text: str) -> Value:
     return Value(code, number)
 
 
+def _range(text: str) -> Value:
+    """``6500..42000``: every number between two."""
+    ends = [end.strip() for end in text.strip().strip("[]").split("..", 1)]
+    try:
+        low, high = (_number(ast.parse(end, mode="eval").body) for end in ends)
+    except (SyntaxError, ValueError):
+        raise ValueError(
+            f"{text.strip()!r} is no range between two numbers, such as 6500..42000"
+        ) from None
+    if not low < high:
+        raise ValueError(f"{text.strip()!r} is no range: {ends[0]} is not below {ends[1]}")
+    return Value(repr(low), low, upto=high)
+
+
+def _ranged(values: Mapping[str, Sequence[Value]]) -> bool:
+    return any(value.upto is not None for listed in values.values() for value in listed)
+
+
 def read_values(text: str) -> list[Value]:
     """The values of one input from what a person typed; :class:`ValueError` says what to type.
 
     ``7000, 42164.5, pi/4`` are numbers, ``"lu"`` is a text and ``sin`` the name of something
-    that the test has to make, such as a function or an array.
+    that the test has to make, such as a function or an array. ``6500..42000`` is a range: only
+    a formula can be shown for it.
     """
+    if ".." in text and not re.search("[\"']", text):
+        return [_range(text)]
     source = f"[{text}\n]"
     try:
         listed = ast.parse(source, mode="eval").body
@@ -264,7 +296,7 @@ def read_values(text: str) -> list[Value]:
     if not isinstance(listed, ast.List):
         raise ValueError(
             f"{text.strip()!r} is not a list of values. A test shows only the values that it "
-            f"runs, so a range cannot be given: {_SEPARATE}"
+            f"runs, so {_SEPARATE}"
         )
     given = listed.elts
     if len(given) == 1 and isinstance(given[0], ast.List | ast.Tuple | ast.Set):
@@ -343,6 +375,8 @@ def converse(
     def of(name: str) -> Callable[[str], list[Value]]:
         def read(text: str) -> list[Value]:
             found = read_values(text)
+            if _ranged({**given, name: found}):
+                _one_side_each(says or "", {**given, name: found})
             _counted({**given, name: found})
             return found
 
@@ -361,6 +395,8 @@ def converse(
     if asked:
         tell("\nFor which inputs will you show it? Values separated by commas, such as 0, 0.5, 1.")
         tell("Every combination is one case, and each needs a result to compare with.")
+        if _is_formula(says, function):
+            tell("What you said is a formula, so a range such as 0..1 can be shown as well.")
     for parameter in asked:
         if parameter.default is None:
             given[parameter.name] = answer(f"{parameter.name}> ", of(parameter.name))
@@ -375,6 +411,12 @@ def converse(
         tell("\nHow close does the result have to come, relative to the expected one?")
         within = answer(f"[{WITHIN}]> ", lambda text: read_closeness(text or WITHIN))
     return answered(function, says, given, within)
+
+
+def _is_formula(says: str, function: Function) -> bool:
+    from ykn.evidence.formula_claim import no_formula
+
+    return not function.bound and not no_formula(says, [p.name for p in function.parameters])
 
 
 def split_input(function: Function, text: str) -> tuple[str, str]:
@@ -407,8 +449,26 @@ def answered(
         kept = {name: value for name, value in kept.items() if value.named}
     if not given:
         raise ValueError("a claim says for which inputs it holds: give at least one of them values")
+    if _ranged(given):
+        _one_side_each(says, given)
     _counted(given)
     return Answers(_sentence(says), given, kept, read_closeness(within))
+
+
+def _one_side_each(says: str, values: Mapping[str, Sequence[Value]]) -> None:
+    """What a claim about a range needs; :class:`ValueError` names what is missing."""
+    from ykn.evidence.formula_claim import no_formula  # only a claim about a range needs it
+
+    name = next(n for n, listed in values.items() if _ranged({n: listed}))
+    if (why := no_formula(says, list(values))) is not None:
+        raise ValueError(
+            f"a test shows only the values that it runs, so {name} needs a list of them. For a "
+            "range the source is read instead, and for that the claim has to be a formula, "
+            f"such as T = 2*pi*sqrt(a^3/mu); this is none: {why}"
+        )
+    several = [n for n, listed in values.items() if len(listed) > 1 or listed[0].named]
+    if several:
+        raise ValueError(f"{name} has a range, so {several[0]} needs a range or one number as well")
 
 
 def _counted(values: Mapping[str, Sequence[Value]]) -> int:
@@ -453,33 +513,34 @@ def _statement(answers: Answers) -> str:
     return f"{answers.says.rstrip('. ')}, within {answers.within} (relative)"
 
 
-def _claim(answers: Answers, claim_id: str) -> dict[str, Any]:
+def _claim(answers: Answers, claim_id: str, shown: Shown | None) -> dict[str, Any]:
+    kind = "code_test" if shown is None else "certified_numeric_bound"
     return {
         "claim_id": claim_id,
         "proposition": _statement(answers),
-        "scope": _scope(answers),
-        "requirement": {"kind": "code_test"},
+        "scope": _scope(answers) if shown is None else shown.scope,
+        "requirement": {"kind": kind},
     }
 
 
-def _side_file(function: Function, answers: Answers, claim_id: str) -> dict[str, Any]:
+def _side_file(function: Function, claim: Mapping[str, Any]) -> dict[str, Any]:
     """The declaration of ``function`` with its first claim."""
     summary = function.summary
     return {
         "schema_version": SCOPE_SCHEMA_VERSION,
-        "method_id": claim_id.partition("#")[0],
+        "method_id": claim["claim_id"].partition("#")[0],
         **({"summary": summary} if summary and len(summary) <= 200 else {}),
         "implementations": [{"symbol": function.symbol}],
         "citations": [],
-        "required_claims": [_claim(answers, claim_id)],
+        "required_claims": [claim],
     }
 
 
-def _claim_file(answers: Answers, claim_id: str) -> dict[str, Any]:
+def _claim_file(claim: Mapping[str, Any]) -> dict[str, Any]:
     """A claim about a method that is declared already."""
-    stated = _claim(answers, claim_id)
+    claim_id = claim["claim_id"]
     subject = {"kind": "method", "id": claim_id.partition("#")[0]}
-    return {"schema_version": "1.0", "claim_id": claim_id, "subject": subject, **stated}
+    return {"schema_version": "1.0", "claim_id": claim_id, "subject": subject, **claim}
 
 
 def _json(document: Any, indent: str = "") -> str:
@@ -593,6 +654,35 @@ def _test(function: Function, answers: Answers, claim_id: str) -> str:
     )
 
 
+def _box(answers: Answers) -> dict[str, Any]:
+    """The numbers and the ranges that were given, as the texts of a study."""
+    return {
+        name: value.code if value.upto is None else [value.code, repr(value.upto)]
+        for name, (value,) in answers.values.items()
+    }
+
+
+def _shown(config: ProjectConfig, function: Function, answers: Answers) -> Shown:
+    from ykn.evidence.formula_claim import from_source
+
+    return from_source(config, function, answers.says, _box(answers), answers.within)
+
+
+def _ranged_test(function: Function, answers: Answers, claim_id: str, shown: Shown) -> str:
+    from ykn.evidence.formula_claim import test_source
+
+    return test_source(
+        function,
+        claim_id,
+        _statement(answers),
+        answers.says,
+        _box(answers),
+        answers.within,
+        shown,
+        _test_name(function, claim_id),
+    )
+
+
 def _passed(given: str, values: Sequence[Value]) -> str:
     """An input as the call takes it: a name stands for what NAMED holds."""
     if all(value.named for value in values):
@@ -662,13 +752,15 @@ def draft(opening: Opening, function: Function, answers: Answers, claim_id: str)
     if not config.declared:
         # it is off by default only because turning it on makes earlier evidence stale
         wanted["static-dependencies"] = True
+    shown = _shown(config, function, answers) if answers.ranged else None
+    claim = _claim(answers, claim_id, shown)
     if function.symbol not in opening.methods:
         claim_path = _place(config.sidecars, _SIDE_FILES, stem, "sidecars")
-        document = _side_file(function, answers, claim_id)
+        document = _side_file(function, claim)
         wanted["sidecars"] = [_SIDE_FILES]
     else:
         claim_path = _place(config.claims, _CLAIM_FILES, f"{stem}.{name}", "claims")
-        document = _claim_file(answers, claim_id)
+        document = _claim_file(claim)
         wanted["claims"] = [_CLAIM_FILES]
     settings, added = with_settings(text, wanted)
     directory = _test_directory(root, tomllib.loads(text))
@@ -685,8 +777,12 @@ def draft(opening: Opening, function: Function, answers: Answers, claim_id: str)
         claim_path=claim_path,
         claim_text=_json(document) + "\n",
         test_path=test_path,
-        test_text=_test(function, answers, claim_id),
-        cases=_counted(answers.values),
+        test_text=(
+            _test(function, answers, claim_id)
+            if shown is None
+            else _ranged_test(function, answers, claim_id, shown)
+        ),
+        cases=_counted(answers.values) if shown is None else 0,
         settings=settings if added else None,
         added=tuple(added),
     )

@@ -98,6 +98,9 @@ quantity, not how small it must be, unless noted. Sources and how far each was r
                   (:mod:`ykn.evidence.certificates`, ADR-0025).
 ``cover``         a property at points and a declared bound on how fast it changes, which
                   together show it in a whole box (:mod:`ykn.evidence.cover`, ADR-0035).
+``formula``       that a function computes a formula in a whole box, up to a stated error: the
+                  audit reads the source, derives the formula and bounds the rounding
+                  (:mod:`ykn.evidence.formula`, ADR-0052).
 ``adjoint``, ``taylor``, ``goal``  derivatives and error estimates of a quantity of interest
                   (:mod:`ykn.evidence.goals`, ADR-0026).
 ``monitor``       residuals of a model in use, with a change detector and an interval that hold
@@ -876,6 +879,13 @@ def _judge_effectivity(study: Mapping[str, Any]) -> tuple[list[str], dict[str, A
     return reasons, values
 
 
+def _judge_formula(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
+    """Without the source of the function, which :func:`ykn.evidence.order.check_study` gives."""
+    from ykn.evidence.formula import judge_formula
+
+    return judge_formula(study, None)
+
+
 def _judge_enclosure(study: Mapping[str, Any]) -> tuple[list[str], dict[str, Any]]:
     tool = _text(study, "tool")
     certificate = study.get("certificate")
@@ -991,6 +1001,7 @@ JUDGES: Final[dict[str, Judge]] = {
     "falsification": judge_falsification,
     "certificate": judge_certificate,
     "cover": judge_cover,
+    "formula": _judge_formula,
     "adjoint": judge_adjoint,
     "taylor": judge_taylor,
     "goal": judge_goal,
@@ -1033,6 +1044,7 @@ FITS: Final[dict[str, tuple[tuple[frozenset[str], frozenset[str] | None], ...]]]
         (_NUMERIC, _ANY),
     ),
     "cover": ((frozenset({"certified_numeric_bound"}), frozenset({"certified_bound"})),),
+    "formula": ((frozenset({"certified_numeric_bound"}), frozenset({"certified_bound"})),),
     "adjoint": ((_NUMERIC, _ANY),),
     "taylor": ((_NUMERIC, _ANY),),
     "goal": ((frozenset({"convergence_study"}), _ANY),),

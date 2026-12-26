@@ -1055,6 +1055,15 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * **Zincir.** Düşme hesabı elle çözülen küçük çizgelerde sınandı: iki yollu sonuç, birbirini çağıran işlevler, iki adla kaydedilen aynı varsayım.
 * Denenmedi: başka birinin projesinde; yüzlerce kaydı olan bir kuramda süre; bağımsız inceleme.
 
+#### V-173 · Bir aralığın tamamı için iddia (ADR-0052) · `verified in scope`
+
+* **Sınır tutuyor mu.** Dört işlev, ispatlanan kutunun 2.000 rastgele noktasında kayan noktalı sayılarla koşuldu ve otuz iki basamaktan uzun hesapla karşılaştırıldı: hata hiçbir noktada sınırı aşmadı. Göreli hataları izleyen yeni kuralla 20.000 rastgele program ve 160.728 nokta denendi; ne mutlak ne göreli sınır aşıldı. FPBench'in 67 programında sonuç V-170'teki gibi: 53'ünde sınır var, 0 kusur.
+* **Küçük değişiklikler.** On ders kitabı formülünün kodu 60 yerinden tek tek değiştirildi. 55'inde bir karşı örnek bulundu, ikisi "gösterilemedi" yanıtını aldı. Kalan üçü kutunun dışında kalan bir eşiği değiştiriyor ve kutuda aynı değeri hesaplıyor. Aynı 57 değişikliği iki rastgele noktada koşan sıradan bir test de gördü; bu deney aralık ispatının hata yakalamada üstün olduğunu göstermez.
+* **Gerçek kod.** Uncertis'in geçici bir kopyasında üç iddia gösterildi: özgül enerji, Tsiolkovsky denklemi ve dikey yükselişte hız. Tsiolkovsky işlevi yakın kütlelerde `log1p`, ötekilerde `log` kullanıyor; iki yol da türetildi ve göreli hata 7,3 · 10⁻¹⁶'nın altında çıktı (kütle oranı 1,0005 ile 5 arasında). İki kütlenin eşit olabildiği bir kutuda sonuç sıfıra indiği için göreli sınır bulunamıyor.
+* **Kayıt fazlasını söyleyemiyor.** Testler şunları deniyor: kutudan geniş kapsam, adı yazılmayan varsayılan değer, başka bir işlev hakkında çalışma, sabiti başka dosyada değişen kod, sonradan bozulan ve başka biçimde yeniden yazılan kod, hata fırlatan girdi, formülün tanımsız olduğu nokta, dalın kenarı.
+* **Süre.** Tek bir formülün yeniden ispatı bu makinede 0,05–1,2 saniye.
+* Denenmedi: yazarından başka biri; yüzlerce böyle iddiası olan bir projede denetim süresi; bağımsız inceleme.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

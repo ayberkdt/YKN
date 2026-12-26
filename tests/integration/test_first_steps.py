@@ -126,7 +126,7 @@ def follow(
 
 def test_the_guide_for_the_first_steps(follow: Callable[[str], list[str]]) -> None:
     done = follow((ROOT / "adoption/00_first_steps.md").read_text(encoding="utf-8"))
-    assert done.count("ykn test") == 6
+    assert done.count("ykn test") == 7
     assert "ykn start" in done
     assert "ykn graph" in done
 
@@ -139,7 +139,14 @@ def test_the_guide_for_theories(follow: Callable[[str], list[str]]) -> None:
 
 def test_the_readme_of_the_example(follow: Callable[[str], list[str]]) -> None:
     done = follow((EXAMPLE / "README.md").read_text(encoding="utf-8"))
-    assert done == [*["ykn test"] * 3, "ykn theory code", "ykn impact kepler:closed"]
+    ranged = "ykn start period --says T = 2*pi*sqrt(a^3/mu) --for a=6500..42164 --within 1e-14"
+    assert done == [
+        *["ykn test"] * 3,
+        f"{ranged} --name every_orbit",
+        "ykn test",
+        "ykn theory code",
+        "ykn impact kepler:closed",
+    ]
 
 
 def test_the_readme(follow: Callable[[str], list[str]]) -> None:

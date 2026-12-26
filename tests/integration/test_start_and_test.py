@@ -180,7 +180,8 @@ def test_the_questions_are_answered_one_by_one(
         "     Orbital period of an ellipse with semi-major axis a.",
         "  no public function '9' in src",
         "What should be true of its result?",
-        "a range cannot be given",
+        "so a needs a list of them",
+        "this is none: expected '*' before 'pi' in 'T = 2 pi sqrt(a^3 / mu)'",
         f"wrote {CLAIM}",
     ):
         assert part in said
@@ -295,7 +296,7 @@ def test_a_file_that_is_there_is_not_written_over(
     [
         (("start", "perod"), "no public function 'perod' in src; did you mean "),
         (("start", "period", "--says", "x", "--for", "b=1"), "write NAME=VALUES"),
-        (("start", "period", "--says", "x", "--for", "a=0..1"), "a range cannot be given"),
+        (("start", "period", "--says", "x", "--for", "a=0..1"), "so a needs a list of them"),
         (("start", "period", "--says", "x", "--for", "a=1", "--within", "2"), "relative tolerance"),
         (("start", "period", "--says", "x"), "no values are given for a"),
     ],

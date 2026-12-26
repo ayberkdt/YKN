@@ -11,7 +11,7 @@ Needs only the standard library and runs nothing of the project.
 from ykn.rounding.bound import ACCURACY, Bounder, Local
 from ykn.rounding.intervals import Interval, Undecided
 from ykn.rounding.program import Builder, Program, Step, Test, exactly, run
-from ykn.rounding.search import BOXES, Bound, Open, prove
+from ykn.rounding.search import BOXES, Bound, Open, prove, unreachable
 
 __all__ = [
     "ACCURACY",
@@ -29,4 +29,5 @@ __all__ = [
     "exactly",
     "prove",
     "run",
+    "unreachable",
 ]

@@ -79,6 +79,21 @@ ykn graph    draws what rests on what
 
 **Make a claim of your own.** `ykn start mean_motion` asks what should be true of the mean motion. Its value is easy to know without the code: one turn of 2 pi in each period, so 1 at `a = 1`, `mu = 1` and 1/8 at `a = 4`.
 
+**Show it for every orbit.** A test shows the values that it runs. What is said of the period is a formula, so YKN can read its source instead, for a whole range at once:
+
+<!-- follow: example -->
+```console
+$ ykn start period --says "T = 2*pi*sqrt(a^3/mu)" --for a=6500..42164 --within 1e-14 --name every_orbit
+...
+$ ykn test
+...
+  T = 2*pi*sqrt(a^3/mu), within 1e-14 (relative)
+    Shown for a from 6500 to 42164, mu = 398600.4418.  [orbits.kepler.period#every_orbit]
+...
+```
+
+Nothing is left to fill in. The source was compared with the formula in exact algebra, and the rounding of floats was bounded for every `a` between the two ends. Type `a^2` instead, and `ykn start` names an orbit for which the code says something else.
+
 **See what rests on what.** `ykn graph --output graph.html` writes a page to open in a browser.
 
 ## Which laws the code rests on

@@ -106,7 +106,7 @@ next:
 Sorulan üç şey var:
 
 1. **Sonuç hakkında ne doğru olmalı?** Bir cümle. Formül, sınır ya da bilinen bir özellik olabilir.
-2. **Hangi girdiler için göstereceksin?** Test yalnızca koştuğu değerleri gösterir, bu yüzden aralık değil değer istenir.
+2. **Hangi girdiler için göstereceksin?** Test yalnızca koştuğu değerleri gösterir, bu yüzden değer istenir. Söylediğin şey bir formülse [aralık da verebilirsin](#bütün-bir-aralık-için-göster).
 3. **Ne kadar yakın olmalı?** Beklenen değere göre bağıl fark.
 
 Kodun değişmez. İddia ve test ayrı dosyalara yazılır; var olan bir dosyanın üzerine yazılmaz. Önce bakmak istersen `--dry-run` ekle. Soruları yanıtlamak yerine seçenek de verebilirsin: `ykn start period --says "T = 2 pi sqrt(a^3 / mu)" --for a=1,4 --for mu=1`.
@@ -180,6 +180,34 @@ Shown (1)
 ```
 
 Kod ya da bir test değişince eski sonuç artık sayılmaz; iddia, testi yeniden koşana kadar "henüz gösterilmedi" olur. Başarısız bir koşu da silinmez: aynı test geçene ya da biri gerekçesiyle geri çekene kadar iddianın karşısında durur.
+
+### Bütün bir aralık için göster
+
+İki değer iki yörüngeyi gösterir. Periyot hakkında söylediğin şey bir formül olduğu için YKN işlevi çalıştırmak yerine kaynağını da okuyabilir. O zaman değer yerine iki noktayla ayrılmış bir aralık verirsin:
+
+```console
+$ ykn start period --says "T = 2*pi*sqrt(a^3/mu)" --for a=6500..42164 --within 1e-14 --name every_orbit
+wrote claims/orbits.kepler.period.every_orbit.claim.json   the claim
+wrote tests/test_period_every_orbit_claim.py   its test, which reads the source for the whole range
+wrote claims in [tool.ykn] of pyproject.toml
+
+next:
+  1. say in tests/test_period_every_orbit_claim.py which paper or book the formula is from
+  2. ykn test
+$ ykn test
+...                                                                      [100%]
+3 passed in 0.03s
+
+Shown (2)
+...
+  T = 2*pi*sqrt(a^3/mu), within 1e-14 (relative)
+    Shown for a from 6500 to 42164, mu = 398600.4418.  [orbits.kepler.period#every_orbit]
+...
+```
+
+Doldurulacak `...` kalmaz. Kaynağın bu formülü hesapladığı kesin cebirle türetildi, kayan noktalı sayıların yuvarlama hatası da iki uç arasındaki her `a` için sınırlandı. Kod başka bir şey hesaplıyorsa `ykn start` dosya yazmaz, ayrıldıkları bir yörüngeyi sayılarıyla gösterir.
+
+Formülde çarpma işareti yazılır (`2*pi`), üs için `^` ya da `**` kullanılır. Formülü koddan değil, bir kitaptan ya da makaleden al. Yinelemeli bir çözücü gibi formülü olmayan işlevlerde değer listesi tek yoldur.
 
 ## Neyin neye dayandığını gör
 

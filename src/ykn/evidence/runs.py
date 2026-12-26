@@ -135,7 +135,7 @@ def map_outcome(phases: Mapping[str, Mapping[str, Any]]) -> str:
     if setup == "failed":
         return "inconclusive"
     if call.get("outcome") == "failed":
-        return "fail"
+        return "inconclusive" if call.get("not_shown") else "fail"
     if teardown == "failed":
         return "inconclusive"
     if setup == "passed" and call.get("outcome") == "passed" and teardown in ("passed", None):

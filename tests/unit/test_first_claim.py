@@ -76,10 +76,9 @@ def test_values_are_read_as_they_are_written(text: str, kept: list[Any], code: l
     [
         ("", "give at least one value"),
         ("[]", "give at least one value"),
-        ("0..1", "a range cannot be given"),
-        ("0 to 1", "a range cannot be given"),
+        ("0 to 1", "'0 to 1' is not a list of values"),
         ("7000-8000", "7000-8000 reads like a range"),
-        ("] + [", "a range cannot be given"),
+        ("] + [", "is not a list of values"),
         ("x := 1", "(x := 1) is not a value"),
         ("1, None", "None is not a value"),
         ("1j", "1j is not a value"),
@@ -98,6 +97,49 @@ def test_what_is_no_list_of_values_is_explained(text: str, says: str) -> None:
         read_values(text)
     if "mixed" not in says:
         assert "such as 0, 0.5, 1" in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("text", "low", "high"),
+    [
+        ("6500..42000", 6500, 42000),
+        (" [0.5 .. 1.5] ", 0.5, 1.5),
+        ("0..pi/4", 0, math.pi / 4),
+        ("-1e-3..1", -0.001, 1),
+        ("0...5", 0, 0.5),
+    ],
+)
+def test_two_dots_are_a_range(text: str, low: float, high: float) -> None:
+    (value,) = read_values(text)
+    assert (value.kept, value.upto) == (low, high)
+
+
+@pytest.mark.parametrize(
+    ("text", "says"),
+    [
+        ("1..", "'1..' is no range between two numbers, such as 6500..42000"),
+        ("a..b", "is no range between two numbers"),
+        ("0..1, 2", "is no range between two numbers"),
+        ("2..1", "2 is not below 1"),
+        ("1..1", "1 is not below 1"),
+    ],
+)
+def test_what_is_no_range_is_explained(text: str, says: str) -> None:
+    with pytest.raises(ValueError, match=re.escape(says)):
+        read_values(text)
+
+
+def test_a_range_needs_a_formula_and_one_side_for_every_input() -> None:
+    ranged = {"a": read_values("1..4")}
+    assert answered(PERIOD, "T = 2*pi*sqrt(a^3/mu)", ranged).ranged
+    assert not answered(PERIOD, "T = 2*pi*sqrt(a^3/mu)", {"a": read_values("1, 4")}).ranged
+    for says in ("T is right", "T = 2*pi*sqrt(b^3)", "T > a", "T = 2 pi sqrt(a^3 / mu)"):
+        with pytest.raises(ValueError, match=r"so a needs a list of them\. For a range the source"):
+            answered(PERIOD, says, ranged)
+    with pytest.raises(ValueError, match="a has a range, so mu needs a range or one number"):
+        answered(PERIOD, "T = a*mu", {**ranged, "mu": read_values("1, 2")})
+    with pytest.raises(ValueError, match="a has a range, so mu needs a range or one number"):
+        answered(PERIOD, "T = a*mu", {**ranged, "mu": read_values("MU")})
 
 
 @pytest.mark.parametrize("text", ["1e-6", "0", " 0.01 ", "1E-3"])
@@ -169,7 +211,7 @@ def test_an_answer_that_cannot_be_used_is_explained_and_asked_again() -> None:
     said = "\n".join(told)
     for part in (
         "  one sentence is needed",
-        "  '0..1' is not a list of values",
+        "  a test shows only the values that it runs, so a needs a list of them",
         "  write NAME=VALUES, where NAME is a or mu or method or steps or plot, such as a=0, 0.5",
         "  'often' is not a relative tolerance",
         "These keep their defaults: mu=MU_EARTH, method='exact', steps=20, plot=None",
@@ -179,6 +221,14 @@ def test_an_answer_that_cannot_be_used_is_explained_and_asked_again() -> None:
     ):
         assert part in said
     assert told.count("a> ") == 2
+
+
+def test_who_says_a_formula_hears_that_a_range_can_be_shown() -> None:
+    answers, told = _talk(PERIOD, "T = 2*pi*sqrt(a^3/mu)", "1, 4..5", "1..4", "", "1e-14")
+    assert "What you said is a formula, so a range such as 0..1 can be shown as well." in told
+    assert (answers.ranged, answers.values["a"][0].upto) == (True, 4)
+    _, told = _talk(PERIOD, "T = 1", "1, 4", "", "")
+    assert not any("range" in line for line in told)
 
 
 def test_what_was_given_is_not_asked() -> None:

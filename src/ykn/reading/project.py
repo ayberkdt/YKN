@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 
 from ykn._core.config import ProjectConfig
 from ykn._core.text import alike
-from ykn.catalog.build import collect_inputs, guess_roots
+from ykn.catalog.build import Inputs, collect_inputs, guess_roots
 from ykn.catalog.calls import CallIndex
 from ykn.catalog.signatures import Function, functions, matching
 
@@ -23,9 +23,10 @@ class Sources:
     functions: tuple[Function, ...]
 
     @classmethod
-    def of(cls, config: ProjectConfig) -> Sources:
+    def of(cls, config: ProjectConfig, inputs: Inputs | None = None) -> Sources:
+        """``inputs``: what :func:`~ykn.catalog.build.collect_inputs` found, when it ran before."""
         config = config if config.roots else replace(config, roots=(*guess_roots(config.root),))
-        inputs = collect_inputs(config)
+        inputs = inputs or collect_inputs(config)
         index = CallIndex(inputs.sources, decorator_modules=inputs.settings["decorator_modules"])
         return cls(config, index, tuple(functions(inputs.sources)))
 

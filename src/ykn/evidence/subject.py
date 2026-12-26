@@ -57,6 +57,7 @@ __all__ = [
     "closure_notes",
     "code_of",
     "file_digests",
+    "implementations",
     "static_index",
     "subject_revision",
 ]
@@ -125,7 +126,8 @@ def static_index(config: ProjectConfig, inputs: Inputs) -> CallIndex | None:
     return CallIndex(inputs.sources, decorator_modules=inputs.settings["decorator_modules"])
 
 
-def _symbols(entry: Mapping[str, Any]) -> list[str]:
+def implementations(entry: Mapping[str, Any]) -> list[str]:
+    """The import names of the functions and classes that a method is."""
     spec = entry.get("spec")
     items = spec.get("implementations") if isinstance(spec, Mapping) else None
     if not isinstance(items, list):
@@ -136,7 +138,7 @@ def _symbols(entry: Mapping[str, Any]) -> list[str]:
 
 def code_of(entry: Mapping[str, Any], calls: CallIndex | None = None) -> tuple[str, ...]:
     """The import names of the code that the revision of a method covers."""
-    symbols = _symbols(entry)
+    symbols = implementations(entry)
     reached = [m.symbol for s in symbols for m in calls.closure(s).members] if calls else []
     return tuple(dict.fromkeys([*symbols, *reached]))
 
@@ -144,7 +146,7 @@ def code_of(entry: Mapping[str, Any], calls: CallIndex | None = None) -> tuple[s
 def closure_notes(entry: Mapping[str, Any], calls: CallIndex) -> list[str]:
     """One line per implementation whose static closure is incomplete (none when complete)."""
     out = []
-    for symbol in _symbols(entry):
+    for symbol in implementations(entry):
         closure = calls.closure(symbol)
         if closure.complete:
             continue

@@ -40,7 +40,8 @@ DIRECT: dict[str, set[str]] = {
     # The source of a function as a formula (theory) and as operations (rounding).
     "reading": {"catalog", "theory", "rounding"},
     "memory": {"_core", "catalog"},
-    "evidence": {"catalog"},
+    # A formula study is about the source of a function (ADR-0052).
+    "evidence": {"catalog", "reading"},
     "tracing": {"catalog"},
     "assurance": {"evidence", "tracing"},
     "adapters": {"tracing"},

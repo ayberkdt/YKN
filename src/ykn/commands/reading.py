@@ -12,7 +12,13 @@ from typing import TYPE_CHECKING, Any, Final
 
 from ykn._core.config import ConfigError, load_config
 from ykn.commands.shell import CommandError, ExitCode, Reply, plain, some_count
-from ykn.reading.accuracy import Accuracy, accuracy, box_of, library_functions
+from ykn.reading.accuracy import (
+    Accuracy,
+    accuracy,
+    box_of,
+    default_points,
+    library_functions,
+)
 from ykn.reading.compare import Comparison, Mismatch, compare
 from ykn.reading.formula import number_text
 from ykn.reading.function import Reading, Way, read
@@ -277,7 +283,7 @@ def _rounded(
 ) -> list[tuple[Reading, Accuracy, Mapping[str, tuple[Fraction, Fraction]]]]:
     try:
         whole = read(sources.index, symbol, inline=True, **options)
-        given = {**_default_points(whole, sources), **ranges}
+        given = {**default_points(whole, sources.index), **ranges}
         found = accuracy(whole, box_of(whole, given), boxes=boxes)
     except Unreadable as exc:
         raise CommandError(
@@ -286,18 +292,6 @@ def _rounded(
     except LookupError as exc:
         raise CommandError(str(exc.args[0]), kind="bad_usage") from None
     return [(whole, one, given) for one in found]
-
-
-def _default_points(reading: Reading, sources: Sources) -> dict[str, tuple[Fraction, Fraction]]:
-    """An input that is left out has the value of its default, where that is a number."""
-    from ykn.reading.interpreter import Interpreter
-
-    names = {name for name, _ in reading.inputs}
-    out = {}
-    for name, value in Interpreter(sources.index).default_numbers(reading.symbol).items():
-        if name in names:
-            out[name] = (value, value)
-    return out
 
 
 def _bounded(

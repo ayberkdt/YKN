@@ -272,6 +272,17 @@ def test_a_formula_says_what_it_divides_by() -> None:
     assert reader.read("x*b = a").divides_by == ()
 
 
+def test_the_logarithm_of_an_inverse_whichever_is_met_first() -> None:
+    for one, other in (
+        ("log(m/(m - q*t))", "-log(1 - q*t/m)"),
+        ("log((q*t - m)/(2*m))", "-log(2*m/(q*t - m))"),
+        ("log(1/m)", "-log(m)"),
+    ):
+        for first, second in ((one, other), (other, one)):
+            reader = Reader(dict.fromkeys(("m", "q", "t"), "positive"))
+            assert reader.expression(first) == reader.expression(second), (first, second)
+
+
 def test_a_formula_says_what_its_roots_and_logarithms_need() -> None:
     reader = Reader({"a": "any", "b": "any", "p": "positive", "q": "nonnegative"})
     a, b, p = name("a"), name("b"), name("p")

@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from ykn._core.config import ProjectConfig
-from ykn.reading.compare import Comparison, Mismatch, compare
+from ykn.reading.compare import Comparison, Mismatch, compare, limited, not_shown
 from ykn.reading.formula import number_text, written
 from ykn.reading.function import read
 from ykn.reading.project import Sources
@@ -52,6 +52,13 @@ def ask(
         ("samples.plain.horner", "3*x^3 - 2.5*x^2 + 1", ""),
         ("samples.plain.guarded", "sqrt((1 - e)*(1 + e))", ""),
         ("samples.plain.Orbit.speed", "sqrt(MU/a*(1 + 2*e*cos(angle) + e^2)/(1 - e^2))", "a > 0"),
+        # the constants of the source by their numbers instead of their names
+        ("orbits.ground.altitude", "a*(1 - e*cos(angle)) - 6378.137", "a > 0, 0 <= e < 1"),
+        (
+            "samples.plain.Orbit.speed",
+            "sqrt(398600.4418/a*(1 + 2*e*cos(angle) + e^2)/(1 - e^2))",
+            "a > 0",
+        ),
     ],
 )
 def test_the_same_formula_written_otherwise(
@@ -105,6 +112,35 @@ def test_signs_that_are_needed_and_not_said(projects: dict[str, Sources]) -> Non
     # where a < 0 the two differ, and that comes first
     assert found.verdict == "differs"
     assert float(dict(found.at)["a"]) < 0
+
+
+def test_a_name_that_the_function_works_out_is_told(projects: dict[str, Sources]) -> None:
+    (inside,) = ask(projects, "orbits.ground.speed", "sqrt(mu*(2/distance - 1/a))")
+    assert (inside.verdict, inside.inside) == ("same", ("distance",))
+    (inputs,) = ask(projects, "orbits.kepler.period", "2*pi*sqrt(a^3/mu)")
+    assert inputs.inside == ()
+
+
+def test_facts_on_a_box(projects: dict[str, Sources]) -> None:
+    reading = read(projects["samples"].index, "samples.plain.guarded")
+    (way,) = reading.returning()
+    box = {"e": (0.0, 0.9)}
+    # e = 0.5 is another way: the function raises an error there
+    facts = ["e >= 0", "e < 1", "e < 0.9", "1 - e^2 > 0.1", "1 - e^2 > 0.2", "e != 1, e != 0.5"]
+    assert not_shown(reading, way, facts, box) == ["e < 0.9", "1 - e^2 > 0.2"]
+    with pytest.raises(Mismatch, match="r is no name of the function; it has e"):
+        not_shown(reading, way, ["r > 0"], box)
+
+
+def test_a_function_for_some_of_its_inputs(projects: dict[str, Sources]) -> None:
+    whole = read(projects["samples"].index, "samples.plain.guarded")
+    assert limited(whole, []) is whole
+    some = limited(whole, ["0 <= e < 0.5"])
+    (way,) = some.returning()
+    assert way.when.endswith("0 <= e and e < 0.5")
+    assert [c.line for c in way.conditions][-2:] == [0, 0]
+    (found,) = compare(some, "sqrt(1 - e^2)")
+    assert found.verdict == "same"
 
 
 def test_every_way_is_asked(projects: dict[str, Sources]) -> None:

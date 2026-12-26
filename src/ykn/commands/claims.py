@@ -168,14 +168,17 @@ def _cmd_start(args: argparse.Namespace) -> Reply:
                 kind="unwritable",
                 code=ExitCode.INCOMPLETE,
             ) from None
-    after = [
-        f"write the expected values in {made.test_path}, where it says ...",
-        "ykn test",
-    ]
+    after = ["ykn test"]
+    if made.cases:
+        after.insert(0, f"write the expected values in {made.test_path}, where it says ...")
+        about = f"{made.cases} case{'s'[: made.cases != 1]}"
+    else:
+        after.insert(0, f"say in {made.test_path} which paper or book the formula is from")
+        about = "which reads the source for the whole range"
     would = "would write" if args.dry_run else "wrote"
     lines = [
         f"{would} {made.claim_path}   the claim",
-        f"{would} {made.test_path}   its test, {made.cases} case{'s'[: made.cases != 1]}",
+        f"{would} {made.test_path}   its test, {about}",
     ]
     if made.added:
         lines.append(f"{would} {', '.join(made.added)} in [tool.ykn] of {CONFIG_FILE}")
@@ -275,7 +278,8 @@ def add_start(commands: Commands) -> None:
         action="append",
         dest="values",
         metavar="INPUT=VALUES",
-        help="the values to show it for, such as a=7000,42164 (once for each input)",
+        help="the values to show it for, such as a=7000,42164, or for a formula a range, "
+        "a=6500..42000 (once for each input)",
     )
     sub.add_argument(
         "--within", default=None, metavar="TOLERANCE", help=f"relative (default: {WITHIN})"

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import heapq
 import math
+from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final
@@ -19,7 +20,7 @@ from ykn.rounding.bound import ACCURACY, Bounder, Box, Elsewhere, Local
 from ykn.rounding.intervals import ZERO, Interval, Undecided, absolute, hull
 from ykn.rounding.program import Program
 
-__all__ = ["BOXES", "Bound", "Open", "prove"]
+__all__ = ["BOXES", "Bound", "Open", "prove", "unreachable"]
 
 #: How many boxes are looked at when nothing else is asked for.
 BOXES: Final = 2000
@@ -117,6 +118,64 @@ def prove(
     return _together(done, count, floor, relative)
 
 
+def unreachable(program: Program, box: Box, *, boxes: int = 256) -> bool:
+    """Whether no point of the box goes the way that the tests of the program describe.
+
+    ``True`` is certain, for floats and for what the steps mean. ``False`` says that a point goes
+    this way, or that so many boxes did not settle it.
+    """
+    bounder = Bounder(program)
+    whole = {name: box[name] for name in bounder.program.inputs}
+    size = {name: high - low for name, (low, high) in whole.items()}
+    parts, count = deque([whole]), 1
+    while parts:
+        part = parts.popleft()
+        pulls = bounder.reaches(part)
+        if pulls is None:
+            continue
+        side = _strongest(part, size, pulls)
+        if side is None or count + 2 > boxes or bounder.reaches(_point(part)) is not None:
+            return False
+        low, high = part[side]
+        middle = low + (high - low) / 2
+        parts += [{**part, side: (low, middle)}, {**part, side: (middle, high)}]
+        count += 2
+    return True
+
+
+def _strongest(
+    part: dict[str, Interval], size: Mapping[str, float], effects: Mapping[str, float]
+) -> str | None:
+    """The side with the largest effect, or ``None`` for a point.
+
+    The length of a side in proportion to the whole box counts a little too, so that no side stays
+    long for ever because the result does not follow it.
+    """
+    lengths = {
+        name: (high - low) / size[name]
+        for name, (low, high) in part.items()
+        if low < low + (high - low) / 2 < high
+    }
+    if not lengths:
+        return None
+    length, effect = sum(lengths.values()), sum(effects.get(name, 0.0) for name in lengths)
+    if not 0.0 < effect < math.inf:
+        effect = math.inf
+    return max(
+        lengths,
+        key=lambda name: effects.get(name, 0.0) / effect + 0.1 * lengths[name] / length,
+    )
+
+
+def _point(part: dict[str, Interval]) -> dict[str, Interval]:
+    """A point near the middle, not on it: a middle is often a short number."""
+    out = {}
+    for name, (low, high) in part.items():
+        middle = min(low + (high - low) * _NEAR_THE_MIDDLE, high)
+        out[name] = (middle, middle)
+    return out
+
+
 def _rank(found: Local, relative: bool) -> float:
     return found.relative if relative else found.error
 
@@ -127,12 +186,8 @@ def _inside(bounder: Bounder, part: dict[str, Interval], relative: bool) -> floa
     The point lies near the middle, not on it: a middle is often a short number, with which floats
     make no errors at all.
     """
-    point = {}
-    for name, (low, high) in part.items():
-        middle = min(low + (high - low) * _NEAR_THE_MIDDLE, high)
-        point[name] = (middle, middle)
     try:
-        return _rank(bounder.on(point), relative)
+        return _rank(bounder.on(_point(part)), relative)
     except (Undecided, Elsewhere):
         return 0.0
 
@@ -140,24 +195,12 @@ def _inside(bounder: Bounder, part: dict[str, Interval], relative: bool) -> floa
 def _side_to_halve(
     part: dict[str, Interval], size: Mapping[str, float], found: Local | str
 ) -> str | None:
-    """The side along which the result changes most, as far as that is known.
-
-    The length of a side in proportion to the whole box counts a little too, so that no side stays
-    long for ever because the result does not follow it.
-    """
-    lengths, effects = {}, {}
-    for name, (low, high) in part.items():
-        if low < low + (high - low) / 2 < high:
-            lengths[name] = (high - low) / size[name]
-            effects[name] = 0.0
-            if not isinstance(found, str):
-                effects[name] = found.follows.get(name, 0.0) * (high - low)
-    if not lengths:
-        return None
-    length, effect = sum(lengths.values()), sum(effects.values())
-    if not 0.0 < effect < math.inf:
-        effect = math.inf
-    return max(lengths, key=lambda name: effects[name] / effect + 0.1 * lengths[name] / length)
+    """The side along which the result changes most, as far as that is known."""
+    effects = {}
+    if not isinstance(found, str):
+        for name, (low, high) in part.items():
+            effects[name] = found.follows.get(name, 0.0) * (high - low)
+    return _strongest(part, size, effects)
 
 
 def _together(
@@ -177,7 +220,9 @@ def _together(
     error = max(found.error for _, found in solved)
     ratio = max(found.relative for _, found in solved)
     least = absolute(value)[0]
-    if least > 0.0:
+    if error == 0.0:
+        ratio = 0.0
+    elif least > 0.0:
         ratio = min(ratio, math.nextafter(error / least, math.inf))
     return Bound(
         math.inf if unsolved else error,

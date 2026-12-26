@@ -28,8 +28,10 @@ from ykn.reading.formula import (
     number_text,
     written,
 )
-from ykn.reading.function import Reading, Result, Way
-from ykn.rounding.program import Builder, Program, Step, exactly
+from ykn.reading.function import Condition, Reading, Result, Way
+from ykn.rounding.intervals import Interval
+from ykn.rounding.program import Builder, Program, Step, Test, exactly
+from ykn.rounding.search import unreachable
 from ykn.theory.document import Theory, loads
 from ykn.theory.formulas import (
     FUNCTIONS,
@@ -51,6 +53,8 @@ __all__ = [
     "compare",
     "facts_of",
     "familiar",
+    "limited",
+    "not_shown",
     "replaced",
     "theory_text",
 ]
@@ -94,6 +98,8 @@ class Comparison:
     conditions: tuple[str, ...] = ()
     #: Signs of the inputs that it needs and that nobody has said yet.
     provided: tuple[str, ...] = ()
+    #: Names in the formula that are neither inputs nor constants: the function works them out.
+    inside: tuple[str, ...] = ()
     note: str = ""
 
 
@@ -297,6 +303,12 @@ def _compare(
     mentioned = left.names() | right.names()
     mentioned |= {n for fact in known for n in fact.left.names() | fact.right.names()}
     notation, names = algebraic(way, mentioned)
+    # a constant that the formula does not name is there with its number
+    notation.symbols = {
+        i: name
+        for i, name in notation.symbols.items()
+        if notation.steps[i].op == "input" or name in mentioned
+    }
     results = {r.name for r in way.results}
     new = sorted((left.names() | right.names()) - {"", "pi", *names, *results})
     if len(new) > 1 or (new and "" in left.names()):
@@ -319,7 +331,10 @@ def _compare(
     sides = compiler.step(left), compiler.step(right)
     limits = [(compiler.step(f.left), f.relation, compiler.step(f.right)) for f in known]
     seen = _at_points(reading, way, notation, tuple(builder.steps), sides, limits, known)
-    base = Comparison("undecided", result.name, text, way.when, points=seen.points)
+    used = sorted((left.names() | right.names()) & set(notation.kept.values()) - {label})
+    base = Comparison(
+        "undecided", result.name, text, way.when, points=seen.points, inside=tuple(used)
+    )
     if seen.differs is not None:
         return _different(base, seen, notation)
     try:
@@ -336,6 +351,63 @@ def _compare(
     if found is not None:
         return _with(base, verdict="same", **found)
     return _with(base, verdict="agrees" if seen.points else "undecided")
+
+
+def limited(reading: Reading, facts: Sequence[str]) -> Reading:
+    """The function for those inputs only that have ``facts``: a condition more on every way.
+
+    Such a condition has the line 0. It speaks of the inputs as they are, not of computed values.
+    """
+    if not facts:
+        return reading
+    builder = Builder(list(reading.steps), {s: i for i, s in enumerate(reading.steps)})
+    ways = []
+    for way in reading.ways:
+        tests = _tests(builder, reading, way, facts_of(facts))
+        said = tuple(Condition(text, test, 0) for text, test in tests)
+        ways.append(replace(way, conditions=(*way.conditions, *said)))
+    steps = tuple(builder.steps)
+    for k, way in enumerate(ways):
+        assert way.notation is not None
+        ways[k] = replace(way, notation=replace(way.notation, steps=steps))
+    return replace(reading, steps=steps, ways=tuple(ways))
+
+
+def _tests(
+    builder: Builder, reading: Reading, way: Way, facts: Sequence[Fact]
+) -> list[tuple[str, Test]]:
+    """Facts in the names of :func:`compare`, as comparisons of steps."""
+    _, names = algebraic(way, {n for f in facts for n in f.left.names() | f.right.names()})
+    # a way that ends early in an exception may not have come across every input
+    names = {**{short: builder.input(own) for short, own in reading.inputs}, **names}
+    compiler = _Compiler(builder, names)
+    out = []
+    for fact in facts:
+        _check_names(fact.left.names() | fact.right.names(), {*names, "pi"}, names)
+        left, right = compiler.step(fact.left), compiler.step(fact.right)
+        if fact.relation in (">", "<="):
+            left, right = right, left
+        relation = "=" if fact.relation in ("=", "!=") else "<"
+        out.append((fact.text, Test(relation, left, right, fact.relation in ("<", ">", "="))))
+    return out
+
+
+def not_shown(
+    reading: Reading, way: Way, facts: Sequence[str], box: Mapping[str, Interval]
+) -> list[str]:
+    """Those of ``facts`` that some input of the box on this way may violate.
+
+    A fact speaks of the names of :func:`compare`. It is shown when no point of the box goes the
+    way on which it does not hold.
+    """
+    builder = Builder(list(reading.steps), {s: i for i, s in enumerate(reading.steps)})
+    tests = tuple(c.test for c in way.conditions)
+    out = []
+    for text, test in _tests(builder, reading, way, facts_of(facts)):
+        against = replace(test, holds=not test.holds)
+        if not unreachable(Program(tuple(builder.steps), test.left, (*tests, against)), box):
+            out.append(text)
+    return out
 
 
 def _with(base: Comparison, **changes: object) -> Comparison:
@@ -405,8 +477,11 @@ class _Exact:
 
     def shown_with_signs(self, inputs: Sequence[str]) -> dict[str, object] | None:
         """The same when more inputs are positive; then as few of them and as little as it takes."""
-        open_ones = {n: "positive" for n in inputs if self.said.signs.get(n) in ("any", "nonzero")}
-        open_ones |= {n: "positive" for n in inputs if self.said.signs.get(n) == "nonnegative"}
+        weak = ("any", "nonzero", "nonnegative")
+        open_ones = {n: "positive" for n in inputs if self.said.signs.get(n) in weak}
+        for name, (_, high) in self.bounds.items():
+            if high is not None and high <= 0:  # it is known not to be positive
+                open_ones.pop(name, None)
         found = self.shown(open_ones) if open_ones else None
         if found is None:
             return None

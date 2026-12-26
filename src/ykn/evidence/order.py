@@ -82,14 +82,14 @@ import bisect
 import itertools
 import math
 import numbers
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from decimal import Decimal
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from ykn.evidence import reliability
 from ykn.evidence.expanded import expand
 from ykn.evidence.records import ranged_dimensions
-from ykn.evidence.scope import contains, written
+from ykn.evidence.scope import contains, scenario_text, written
 from ykn.evidence.studybase import ASSUMPTIONS as _ASSUMPTIONS
 from ykn.evidence.studybase import BISECTIONS as _BISECTIONS
 from ykn.evidence.studybase import MAX_TRIALS as _MAX_TRIALS
@@ -100,6 +100,9 @@ from ykn.evidence.studybase import number as _number
 from ykn.evidence.studybase import order_of_three
 from ykn.evidence.studybase import solve as _solve
 from ykn.evidence.studybase import validation_uncertainty as _validation_uncertainty
+
+if TYPE_CHECKING:
+    from ykn.reading.project import Sources
 
 __all__ = [
     "FACTOR_OF_SAFETY",
@@ -112,6 +115,8 @@ __all__ = [
     "fits",
     "least_squares_order",
     "observed_orders",
+    "other_function",
+    "scope_misfit",
     "three_grids",
 ]
 
@@ -608,7 +613,8 @@ def scope_misfit(study: Mapping[str, Any], scope: Mapping[str, Any]) -> str | No
     ``study`` is a study as reported, or what :func:`check_study` found for it. A
     ``certificate`` is a theorem about the numbers it holds (ADR-0025): a record that states a
     range would claim it for inputs the certificate never saw. A ``cover`` study shows its
-    property in its box and nowhere else (ADR-0035).
+    property in its box and nowhere else (ADR-0035). So does a ``formula`` study, and its record
+    has to name every input that was limited, those with a default among them (ADR-0052).
     """
     ranged = ranged_dimensions(scope)
     if study.get("kind") == "certificate" and ranged:
@@ -616,25 +622,52 @@ def scope_misfit(study: Mapping[str, Any], scope: Mapping[str, Any]) -> str | No
             f"a certificate shows the claim for its own numbers, not over the range the record "
             f"states for {', '.join(ranged)}"
         )
-    box = (study.get("values") or study).get("box") if study.get("kind") == "cover" else None
+    kind = study.get("kind")
+    values = study.get("values") or study
+    box = values.get("box") if kind in ("cover", "formula") else None
     if not box:  # another study, or a cover study whose own verdict says what is wrong with it
         return None
-    beyond = [
-        name
-        for name in sorted(scope)
-        if (not _inside(scope[name], box[name]) if name in box else name in ranged)
-    ]
-    if not beyond:
+    shown: dict[str, Any] = {}
+    if kind == "formula" and values is not study:
+        from ykn.evidence.formula import shown_scope  # loaded already: it made the values
+
+        shown = shown_scope(values)
+
+    def inside(name: str) -> bool:
+        if name in box:
+            return _inside(scope[name], box[name])
+        if name in shown:
+            return contains({"it": shown[name]}, {"it": scope[name]}) == "true"
+        return name not in ranged
+
+    if beyond := [name for name in sorted(scope) if not inside(name)]:
+        return (
+            f"a {kind} study shows the claim inside its box, and the record states more than that "
+            f"for {', '.join(beyond)}"
+        )
+    if silent := {name: shown[name] for name in sorted(set(shown) - set(scope))}:
+        return f"it is shown for {scenario_text(silent)} only, and the record does not say so"
+    return None
+
+
+def other_function(study: Mapping[str, Any], code: Collection[str]) -> str | None:
+    """Why a claim about ``code`` cannot rest on ``study``, or ``None``.
+
+    ``code`` has the import names that the claim's method is implemented by. Only a ``formula``
+    study names the function that it is about (ADR-0052).
+    """
+    about = (study.get("values") or study).get("symbol") if study.get("kind") == "formula" else None
+    if about is None or any(about == name or about.startswith(f"{name}.") for name in code):
         return None
-    return (
-        f"a cover study shows the claim inside its box, and the record states more than that for "
-        f"{', '.join(beyond)}"
-    )
+    return f"the study is about {about}, and the claim is about {', '.join(sorted(code)) or '?'}"
 
 
-def check_study(study: object) -> dict[str, Any]:
+def check_study(study: object, sources: Callable[[], Sources] | None = None) -> dict[str, Any]:
     """The verdict on one study block: ``verified``, ``not_verified``, ``conditional`` or
     ``invalid``.
+
+    A ``formula`` study speaks of the source of a function (ADR-0052), so it is checked with the
+    ``sources`` of the project; without them it is not verified.
 
     ``conditional`` (ADR-0021): the numbers pass, but the verdict rests on an assumption
     they cannot show, listed in ``values["unsupported_assumptions"]`` and in ``reasons``
@@ -651,7 +684,12 @@ def check_study(study: object) -> dict[str, Any]:
             "values": {},
         }
     try:
-        reasons, values = _JUDGES[kind](study)
+        if kind == "formula" and sources is not None:
+            from ykn.evidence.formula import judge_formula  # only this study reads a source
+
+            reasons, values = judge_formula(study, sources())
+        else:
+            reasons, values = _JUDGES[kind](study)
     except (ArithmeticError, ValueError, TypeError) as problem:  # decimal errors included
         return {"kind": kind, "verdict": "invalid", "reasons": [str(problem)], "values": {}}
     assumed = list(values.get(_ASSUMPTIONS) or ())

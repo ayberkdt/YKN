@@ -11,6 +11,11 @@ that derivative anywhere between. One pass forward encloses every value and give
 backward gives ``A`` (reverse differentiation). Nothing is neglected: the enclosures hold the
 values with every smaller error too, so there is no remainder of second order.
 
+A second pass forward follows the errors in proportion to the values: the proportions of the
+factors of a product add up, whatever the factors are. For a formula of products, quotients, roots
+and sums of numbers with one sign that is sharp over any range, where the first way has to divide
+the box. Each result has the smaller of the two bounds.
+
 A box in which the enclosures are too wide is divided (:mod:`ykn.rounding.search`).
 """
 
@@ -89,6 +94,9 @@ _NORMAL: Final = 2.0**-1022
 #: The largest relative error of one rounding.
 _UNIT: Final = 2.0**-53
 _MINUS: Final[Interval] = (-1.0, -1.0)
+#: Whole powers up to this are followed as products.
+_MOST_TIMES: Final = 64
+_QUARTER_TURN: Final = 1.57
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,12 +111,14 @@ class Local:
     parts: tuple[float, ...]
     #: How strongly the result follows each input, at most: |df/dx|.
     follows: dict[str, float]
+    #: The largest error in proportion to the exact result, as the proportions give it.
+    ratio: float = math.inf
 
     @property
     def relative(self) -> float:
         """The largest error in proportion to the exact result; infinite where that may be 0."""
         least = absolute(self.value)[0]
-        return _up(self.error / least) if least > 0.0 else math.inf
+        return min(self.ratio, _up(self.error / least)) if least > 0.0 else math.inf
 
 
 class Elsewhere(Exception):
@@ -119,9 +129,38 @@ def _up(value: float) -> float:
     return math.nextafter(value, math.inf)
 
 
+def _down(value: float) -> float:
+    return math.nextafter(value, -math.inf)
+
+
 def _product(a: float, b: float) -> float:
     """The product of two sizes, rounded up."""
     return _up(a * b) if a and b else 0.0
+
+
+def _both(a: float, b: float) -> float:
+    """``(1 + a) (1 + b) - 1``: one error in proportion after the other, rounded up."""
+    return _up(_up(a + b) + _product(a, b)) if a and b else a or b
+
+
+def _repeated(a: float, times: int) -> float:
+    out = 0.0
+    for _ in range(times):
+        out = _both(out, a)
+    return out
+
+
+def _stretched(value: Interval, ratio: float) -> Interval:
+    """All that differs from a number in ``value`` by at most so much in proportion."""
+    low, high = value
+    least = _down(low - _product(ratio, abs(low)))
+    most = _up(high + _product(ratio, abs(high)))
+    return max(least, 0.0) if low >= 0.0 else least, min(most, 0.0) if high <= 0.0 else most
+
+
+def _below(a: float) -> float:
+    """``1 / (1 - a) - 1``: what an error in the denominator does to a quotient."""
+    return _up(a / math.nextafter(1.0 - a, 0.0)) if a < 0.5 else math.inf
 
 
 def _total(sizes: Iterable[float]) -> float:
@@ -144,6 +183,9 @@ class _Forward:
         rounded: bool,
     ) -> None:
         self.steps = program.steps
+        self.program_inputs, self.program_tests = program.inputs, program.tests
+        #: The share that stands for the place of each input in its interval.
+        self.own: dict[str, int] = {}
         self.accuracy = accuracy
         self.inputs = inputs
         self.rounded = rounded
@@ -159,12 +201,48 @@ class _Forward:
         #: Whether both the exact value and the one computed are at least 0. Rounding never changes
         #: a sign, but an enclosure that is widened by an error may reach below 0.
         self.above: list[bool] = []
+        #: The largest error of a value in proportion to the exact one, with all that it carries.
+        self.ratios: list[float] = []
         for i, step in enumerate(program.steps):
             self._step(step, box)
             self.above.append(self._nonnegative(step, self.exact[i]))
+            self.ratios.append(self._ratio(i, step))
+            if self.errors[i] and self.ratios[i] < math.inf:
+                # Each value is within this proportion of the exact one: over a wide range that
+                # says more about the small values than the largest error of all does.
+                near = _stretched(self.exact[i], self.ratios[i])
+                self.values[i] = meet(self.values[i], near)
             for test in self.tests.get(i, ()):
-                if not _possible(test, self.values[test.left], self.values[test.right]):
+                apart = _possible(test, self._signed(test.left), self._signed(test.right))
+                if not (apart and _possible(test, self._gap(test), ZERO)):
                     raise Elsewhere
+
+    def _between(self, test: Test) -> Linear:
+        """The left side of a test minus the right one, without what both have in common."""
+        left, right = self.linear[test.left], self.linear[test.right]
+        return linear.combine(left, 1.0, right, -1.0, self.shares)
+
+    def _gap(self, test: Test) -> Interval:
+        try:
+            return linear.interval(self._between(test))
+        except Undecided:
+            return -math.inf, math.inf
+
+    def pulls(self) -> dict[str, float]:
+        """How much each input moves the sides of the tests apart, in proportion to the rest."""
+        out = dict.fromkeys(self.program_inputs, 0.0)
+        for test in self.program_tests:
+            between = self._between(test)
+            whole = sum(map(abs, between.shares.values())) + between.rest
+            for name, share in self.own.items():
+                if whole > 0.0:
+                    out[name] += abs(between.shares.get(share, 0.0)) / whole
+        return out
+
+    def _signed(self, i: int) -> Interval:
+        """The values of a step, without those that its sign rules out."""
+        low, high = self.values[i]
+        return (max(low, 0.0), high) if self.above[i] else (low, high)
 
     def _step(self, step: Step, box: Box) -> None:
         if step.op == "input":
@@ -172,7 +250,9 @@ class _Forward:
             error = self.inputs.get(step.name, 0.0)
             if self.rounded:
                 error = _up(error + max(math.ulp(_before(magnitude(value))) / 2, _LEAST))
-            self._keep(value, linear.spread(value, self.shares), error)
+            line = linear.spread(value, self.shares)
+            self.own.update((step.name, share) for share in line.shares)
+            self._keep(value, line, error)
             return
         folded = self._folded(step)
         if folded is not None:
@@ -363,6 +443,88 @@ class _Forward:
         if op in ("multiply", "divide") and self._shifts(step):
             return 0.0 if absolute(value)[0] >= _NORMAL or value == ZERO else _LEAST
         return max(math.ulp(_before(most)) / 2, _LEAST)
+
+    def _ratio(self, i: int, step: Step) -> float:
+        """The error of a step in proportion to its exact value, by those of its operands."""
+        op, value = step.op, self.exact[i]
+        if op in ("input", "number", "constant"):
+            least = absolute(value)[0]
+            error = self.errors[i]
+            return 0.0 if not error else _up(error / least) if least > 0.0 else math.inf
+        carried = self._carried(step, [self.ratios[a] for a in step.args], value)
+        if not carried < 0.5:
+            return math.inf
+        if self.errors[i] == 0.0:
+            return carried
+        if op in ("add", "subtract", "sqrt", "fsum"):
+            own = _UNIT  # a sum below the normal floats is exact, and no root lies there
+        elif absolute(value)[0] < _NORMAL:
+            return math.inf
+        elif op in LIBRARY:
+            own = _up(self.accuracy[op] * 2 * _UNIT)
+        else:
+            own = _UNIT if op in ("multiply", "divide") else math.inf
+        return _both(carried, own)
+
+    def _carried(self, step: Step, ratios: Sequence[float], value: Interval) -> float:
+        """What the errors of the operands make of an operation without an error of its own.
+
+        A function that starts at 0 and grows ever more slowly, such as the arctangent, makes an
+        error in proportion no larger: ``f(c x)`` lies between ``f(x)`` and ``c f(x)``.
+        """
+        most = max(ratios, default=0.0)
+        if most == 0.0 or not most < 0.5:
+            return most
+        match step.op:
+            case "multiply":
+                return _both(ratios[0], ratios[1])
+            case "divide":
+                return _both(ratios[0], _below(ratios[1]))
+            case "negate" | "absolute" | "hypot":
+                return most
+            case "sqrt":
+                return _up(most / (2.0 - 2 * most))
+            case "maximum" | "minimum" if all(self.above[a] for a in step.args):
+                return most
+            case "power" if step.value is not None and step.value.denominator == 1:
+                times = abs(int(step.value))
+                if times > _MOST_TIMES:
+                    return math.inf
+                return _repeated(most if step.value > 0 else _below(most), times)
+            case "total" | "fsum" if all(self.above[a] for a in step.args):
+                return most
+            case "add" | "subtract":
+                return self._carried_by_sum(step, ratios, most)
+            case "atan" | "tanh":
+                return most
+            case "log1p" if self.above[step.args[0]]:
+                return most
+            case "sin" if magnitude(self.values[step.args[0]]) <= _QUARTER_TURN:
+                return most
+            case "exp":  # exp(d) - 1 <= d / (1 - d)
+                return _below(_product(most, magnitude(self.values[step.args[0]])))
+            case "log" if absolute(value)[0] > 0.0:  # |log(1 + d)| <= d / (1 - d)
+                return _up(_below(most) / absolute(value)[0])
+        return math.inf
+
+    def _carried_by_sum(self, step: Step, ratios: Sequence[float], most: float) -> float:
+        """In a sum of numbers with one sign the larger proportion; else what cancels adds to it."""
+        a, b = (self.values[i] for i in step.args)
+        if step.op == "add":
+            b = negate(b)
+        if a[1] <= 0.0 and b[1] <= 0.0:  # -(|a| - |b|)
+            a, b = negate(a), negate(b)
+        if (a[0] >= 0.0 and b[1] <= 0.0) or (a[1] <= 0.0 and b[0] >= 0.0):
+            return most
+        if a[0] < 0.0 or b[0] < 0.0:
+            return math.inf
+        low, high = (a, b) if a[0] > b[1] else (b, a)
+        ratio = tuple(ratios) if a[0] > b[1] else tuple(reversed(ratios))
+        # (r a + s b) / (a - b) is largest where a is smallest and b is largest.
+        left = math.nextafter(low[0] - high[1], 0.0)
+        if left <= 0.0:
+            return math.inf
+        return _up(_up(_product(ratio[0], low[0]) + _product(ratio[1], high[1])) / left)
 
     def _cancels(self, step: Step) -> bool:
         """The difference of two floats within a factor 2 of each other is a float (Sterbenz)."""
@@ -590,6 +752,41 @@ class Bounder:
         self.accuracy = accuracy
         self.errors = errors or {}
         self._ways: dict[int, tuple[_Way | None, ...]] = {}
+        self._never = self._contradicts_itself()
+
+    def _contradicts_itself(self) -> bool:
+        """Whether two tests ask opposite things of the same two numbers, as ``a < b < a`` does."""
+        left: dict[tuple[int, int], set[str]] = {}
+        for test in self.program.tests:
+            if not (self._as_given(test.left) and self._as_given(test.right)):
+                continue  # what is computed can go one way in floats and the other as it is meant
+            i, j, outcome = test.left, test.right, {"<"} if test.relation == "<" else {"="}
+            if i > j:
+                i, j, outcome = j, i, {">"} if test.relation == "<" else {"="}
+            allowed = outcome if test.holds else {"<", "=", ">"} - outcome
+            left[i, j] = left.get((i, j), {"<", "=", ">"}) & allowed
+        return not all(left.values())
+
+    def _as_given(self, i: int) -> bool:
+        """An input, or a number that is a float: the same in floats and as it is meant."""
+        step = self.program.steps[i]
+        if step.op == "input":
+            return not self.rounded and step.name not in self.errors
+        return step.op == "number" and step.value == Fraction(float(step.value or 0))
+
+    def reaches(self, box: Box) -> dict[str, float] | None:
+        """``None`` when no point of the box goes this way, which is certain.
+
+        Else how much each input has to do with the tests: dividing the box along the first of
+        them is most likely to settle it.
+        """
+        try:
+            cut = self._cut(box)
+            return _Forward(self.program, cut, self.accuracy, self.errors, self.rounded).pulls()
+        except Elsewhere:
+            return None
+        except Undecided:
+            return dict.fromkeys(self.program.inputs, 0.0)
 
     def on(self, box: Box) -> Local:
         """A bound for every point of a box that goes this way.
@@ -613,7 +810,10 @@ class Bounder:
         value = forward.values[result]
         if forward.above[result]:
             value = max(value[0], 0.0), value[1]
-        return Local(total, value, tuple(parts), follows)
+        ratio = forward.ratios[result]
+        if ratio < math.inf:
+            total = min(total, _product(ratio, magnitude(value)))
+        return Local(total, value, tuple(parts), follows, ratio)
 
     def _partials(self, forward: _Forward) -> tuple[list[list[Interval]], set[int]]:
         """The derivatives of every step by its operands, and the steps that a steep one uses.
@@ -684,6 +884,8 @@ class Bounder:
 
         Inputs are floats, so such a test goes the same way for the floats and as it is meant.
         """
+        if self._never:
+            raise Elsewhere
         steps = self.program.steps
         out = dict(box)
         for test in self.program.tests:

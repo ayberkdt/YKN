@@ -151,11 +151,12 @@ from __future__ import annotations
 import os
 import re
 from collections import Counter
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from functools import cache
 from pathlib import Path
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from ykn._core.canonical import digest, loads_strict
 from ykn._core.config import (
@@ -167,7 +168,7 @@ from ykn._core.config import (
 )
 from ykn._core.diagnostics import Diagnostic, sort_diagnostics
 from ykn._core.errors import EvidenceMismatch, SchemaError
-from ykn.catalog.build import collect_inputs
+from ykn.catalog.build import Inputs, collect_inputs
 from ykn.catalog.reasoning import declared_conditions
 from ykn.citations.check import MAX_SIDECAR_BYTES, expand_sidecars
 from ykn.citations.store import load_references, read_json_file
@@ -178,7 +179,7 @@ from ykn.evidence.composition import evaluate, joint_confidence
 from ykn.evidence.doubts import UNSETTLED, judge, read_doubts
 from ykn.evidence.manifests import TestFiles, left_out, run_notes
 from ykn.evidence.monitoring import expires
-from ykn.evidence.order import check_study, encode, fits, scope_misfit
+from ykn.evidence.order import check_study, encode, fits, other_function, scope_misfit
 from ykn.evidence.records import (
     CASE_KINDS,
     TESTED_KINDS,
@@ -213,6 +214,7 @@ from ykn.evidence.subject import (
     Digests,
     closure_notes,
     file_digests,
+    implementations,
     static_index,
     subject_revision,
 )
@@ -225,6 +227,9 @@ from ykn.evidence.support import (
     satisfied,
 )
 from ykn.evidence.worktree import WorkTreeState, work_tree_state
+
+if TYPE_CHECKING:
+    from ykn.reading.project import Sources
 
 __all__ = [
     "AUTOMATIC_KINDS",
@@ -746,7 +751,8 @@ def _unstated(
     """What the record rests on beside the shared dependencies that it states.
 
     These are references the oracle names and the method cites too, because an error there is in
-    both, and what the slopes of a ``cover`` study rest on: the audit rechecks all the rest.
+    both, what the slopes of a ``cover`` study rest on, and what a ``formula`` study took for
+    granted: the audit rechecks all the rest.
     """
     links = entry["spec"].get("citations") if entry is not None else None
     cited = {
@@ -757,6 +763,8 @@ def _unstated(
     found = set(_REFERENCE.findall(evidence.oracle.revision or "")) & cited
     if study is not None and isinstance(basis := study["values"].get("slope_basis"), str):
         found.add(basis)
+    if study is not None and study["kind"] == "formula":
+        found.update(study["values"].get("granted", ()))
     stated = {assumption_key(name) for name in _stated(evidence)}
     return tuple(sorted(name for name in found if assumption_key(name) not in stated))
 
@@ -793,13 +801,26 @@ def _undeclared(evidence: Evidence) -> str | None:
     return None
 
 
+def _sources(config: ProjectConfig, inputs: Inputs) -> Sources:
+    from ykn.reading.project import Sources  # an audit without such a study does not need it
+
+    return Sources.of(config, inputs)
+
+
 def _study_check(
-    evidence: Evidence, data: bytes | None, root: Path, read: Digests
+    evidence: Evidence,
+    data: bytes | None,
+    root: Path,
+    read: Digests,
+    sources: Callable[[], Sources],
+    code: Collection[str],
 ) -> tuple[str | None, dict[str, Any] | None]:
     """``(code, summary)``: ``SE4014``, ``SE4015`` or ``None``, and the recomputed verdict.
 
     An ``enclosure`` study names the certificate file of its tool; the audit hashes that
-    project file and compares it with the stated digest (ADR-0020, external review).
+    project file and compares it with the stated digest (ADR-0020, external review). A
+    ``formula`` study is about the source of a function: the audit reads it (ADR-0052). The
+    function has to be one that the claim is about, of those that ``code`` names.
     """
     oracle = evidence.to_dict()["oracle"]["kind"]
     # only a pass needs its numbers rechecked: a failing run counts without them (ADR-0022)
@@ -809,7 +830,7 @@ def _study_check(
     study = run_study(data) if data is not None else NOT_A_RUN
     if study is NOT_A_RUN or study is None:
         return ("SE4015" if needed else None), None
-    found = check_study(study)
+    found = check_study(study, sources)
     summary = {
         "kind": found["kind"],
         "verdict": found["verdict"],
@@ -830,6 +851,8 @@ def _study_check(
     misfit = fits(found["kind"], evidence.kind, oracle)
     if misfit is None:
         misfit = scope_misfit(found, evidence.to_dict()["scope"])
+    if misfit is None:
+        misfit = other_function(found, code)
     if misfit is not None:
         summary["reasons"] = [f"the study does not fit a {evidence.kind} record: {misfit}"]
         summary["verdict"] = "invalid"
@@ -921,6 +944,10 @@ def _blind_spots(
         )
 
 
+#: The studies that name the inputs at which their claim fails.
+_WITH_PLACES: Final = ("falsification", "cover", "formula")
+
+
 def _one_value(constraint: Mapping[str, Any] | None, value: Any) -> dict[str, Any]:
     """``value`` as a constraint, in the unit that the record states for the dimension."""
     if constraint is not None and "quantity" in constraint:
@@ -929,16 +956,19 @@ def _one_value(constraint: Mapping[str, Any] | None, value: Any) -> dict[str, An
     return {"points": [value]}
 
 
-def _failed_at(evidence: Evidence, data: bytes | None) -> list[dict[str, Any]] | None:
+def _failed_at(
+    evidence: Evidence, data: bytes | None, sources: Callable[[], Sources]
+) -> list[dict[str, Any]] | None:
     """The scopes of the inputs at which a failing study failed, when it names them.
 
-    A ``falsification`` study does (ADR-0024), and a ``cover`` study (ADR-0035).
+    A ``falsification`` study does (ADR-0024), a ``cover`` study (ADR-0035) and a ``formula``
+    study (ADR-0052).
     """
     study = run_study(data) if data is not None and evidence.outcome == "fail" else None
-    if not isinstance(study, Mapping) or study.get("kind") not in ("falsification", "cover"):
+    if not isinstance(study, Mapping) or study.get("kind") not in _WITH_PLACES:
         return None
     stated = evidence.to_dict()["scope"]
-    found = check_study(study)["values"].get("counterexamples") or ()
+    found = check_study(study, sources)["values"].get("counterexamples") or ()
     return [
         {**stated, **{n: _one_value(stated.get(n), value) for n, value in row["point"].items()}}
         for row in found
@@ -1234,6 +1264,8 @@ def run_audit(
         raise AuditIncomplete("a claim file could not be read", found)
     claims = _gather_claims(methods, files, found)
     claimed_methods = {source.claim.method_id for source in claims.values()}
+    made_by = {method_id: implementations(entry) for method_id, entry in methods.items()}
+    sources = cache(lambda: _sources(config, inputs))  # only for a study that is about source
 
     # Citation links of every method.
     for method_id, entry in sorted(methods.items()):
@@ -1331,8 +1363,11 @@ def run_audit(
                 if evidence.outcome != "fail":  # losing its raw data does not undo a failure
                     judged.exclude("artifact", f"artifact: {problem}", "SE4001")
                     continue
-        study_code, judged.study = _study_check(evidence, data, config.root, read)
-        judged.failed_at = _failed_at(evidence, data)
+        functions = made_by.get(evidence.claim_id.partition("#")[0], ())
+        study_code, judged.study = _study_check(
+            evidence, data, config.root, read, sources, functions
+        )
+        judged.failed_at = _failed_at(evidence, data, sources)
         if state.status in ("revoked", "superseded"):
             study_code = None  # withdrawn: its study no longer speaks for the claim
         if study_code is not None:

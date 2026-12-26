@@ -265,8 +265,9 @@ class Ratio:
         return f"{above}/({under})" if len(parts) > 1 else f"{above}/{under}"
 
     def inverse(self) -> Ratio:
-        """1 divided by this one."""
-        return ratio(self.bottom(), {self.top: 1})
+        """1 divided by this one, with the factors below written as they are everywhere."""
+        scale, factors = factors_of(self.top)
+        return ratio(self.bottom() * (1 / scale), factors)
 
     def bottom(self) -> Polynomial:
         out = ONE
@@ -703,7 +704,7 @@ class Reader:
             argument = Ratio(-argument.top, argument.below)  # sin(-a) = -sin(a)
             sign = 1 if function == "cos" else -1
         key = f"{function}({argument})"
-        if function == "log" and key not in self.calls and argument.below:
+        if function == "log" and key not in self.calls:
             other = f"log({argument.inverse()})"
             if other in self.calls:  # log(1/x) = -log(x), whichever was met first
                 return name(other) * -1

@@ -4,6 +4,11 @@
 
 ### Varsayımdan koda: zincirin ortası (26 Aralık 2026)
 
+- **Bir aralığın tamamı için iddia: `prove_formula`** ([ADR-0052](decisions/ADR-0052-formula-study.md), önerildi, V-173). Test artık yalnızca koştuğu değerleri göstermek zorunda değil. İşlevin kaynağı okunuyor, verilen formülü hesapladığı kesin cebirle türetiliyor, yuvarlama hatası bütün aralık için sınırlanıyor. Denetim aynı ispatı kaynaktan yeniden yapıyor. C kitaplığının doğruluğu gibi varsayımlar adıyla kabul ediliyor ve iddianın dayandıkları arasında listeleniyor.
+- **`ykn start` aralık kabul ediyor.** `ykn start period --says "T = 2*pi*sqrt(a^3/mu)" --for a=6500..42164` doldurulacak yeri kalmayan bir test yazıyor. Kod formülden ayrılıyorsa dosya yazmıyor, ayrıldıkları sayıları gösteriyor.
+- **Gösterilemeyen, çürütülmüş sayılmıyor.** `prove_formula` karşı örnek bulursa kayıt `fail`, yalnızca ispat bulamazsa `inconclusive` oluyor. `ykn test` nedeni yazıyor.
+- **Yuvarlama sınırı geniş aralıklarda daha keskin** (ADR-0052). Göreli hatalar da izleniyor; dört girdili bir çarpımın sınırı 8,7e-15 yerine 5,6e-16 çıkıyor.
+- **`ykn read --is` kodda adı olan sabiti sayısıyla tanıyor.** Formül `5.670374419e-8*T^4` derken kod `SIGMA * T**4` yazdığında karşılaştırma karara varamıyordu.
 - **Kod kuramın dediğini hesaplıyor mu: `ykn theory code`** ([ADR-0051](decisions/ADR-0051-theory-code-chain.md), önerildi, V-172). Kuram dosyasına `[code.AD]` tablosu geldi: hangi işlev, kuramdaki hangi büyüklüğü veriyor. İşlev çalıştırılmadan okunuyor ve döndürdüğü şey kuramdan türetiliyor; çıktıda gereken varsayımlar yazıyor. Yanlışsa varsayımların tuttuğu bir noktada iki değer gösteriliyor. `ykn check --offline` artık kod kuramdan ayrılınca hata veriyor.
 - **Her şeyin tek zinciri: `ykn why` ve `ykn impact`** (ADR-0051). İki komut şimdiye kadar yalnızca notlar içindi. Artık varsayım, sonuç, işlev, iddia, koşul ve kaynak adlarını da yanıtlıyor: ad neye dayanıyor, geri çekilirse ne düşüyor, ne ayakta kalıyor. İki ayrı varsayım kümesinden çıkan sonuç, ikisi de bozulmadan düşmüyor.
 - **Kuramlar aralıklardan işaret çıkarıyor** (ADR-0051). `0 <= e < 1` iken `1 - e*cos(E)` pozitif sayılıyor; `x^2 = y^2` ikisi de negatif değilken `x = y` veriyor. Kepler denkleminden vis-viva yasası böyle türetilebildi.

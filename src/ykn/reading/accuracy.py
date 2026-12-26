@@ -10,18 +10,20 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
 from typing import Final
 
+from ykn.catalog.calls import CallIndex
 from ykn.reading.function import Reading, Result, Way
+from ykn.reading.interpreter import Interpreter
 from ykn.rounding import BOXES, Bound, Program, exactly, prove, run
 from ykn.rounding.intervals import Interval, of
 from ykn.rounding.program import LIBRARY
 
-__all__ = ["Accuracy", "accuracy", "box_of", "library_functions"]
+__all__ = ["Accuracy", "accuracy", "box_of", "default_points", "library_functions"]
 
 _SAMPLES: Final = 200
 
@@ -74,22 +76,38 @@ def box_of(
     return out
 
 
+def default_points(reading: Reading, index: CallIndex) -> dict[str, tuple[Fraction, Fraction]]:
+    """The inputs whose default is a number, each as a range that is this number."""
+    names = {name for name, _ in reading.inputs}
+    found = Interpreter(index).default_numbers(reading.symbol)
+    return {name: (value, value) for name, value in found.items() if name in names}
+
+
 def accuracy(
-    reading: Reading, box: Mapping[str, Interval], *, boxes: int = BOXES
+    reading: Reading,
+    box: Mapping[str, Interval],
+    *,
+    boxes: int = BOXES,
+    only: Collection[str] | None = None,
 ) -> list[Accuracy]:
     """The bounds of every result on every way that some point of the box goes.
 
     ``reading`` has to be made with ``inline``; :class:`LookupError` names a function that is not
-    looked into.
+    looked into and that a result depends on. ``only`` has the names of the results that are
+    asked for.
     """
-    if reading.apart:
-        name, reason = reading.apart[0]
-        raise LookupError(f"nothing is known about the result of {name}: {reason}")
+    reasons = dict(reading.apart)
     out = []
     for way in reading.returning():
         turns = _turns(reading, way, box, max(boxes // 10, 20))
         for result in way.results:
+            if only is not None and result.name not in only:
+                continue
             program = reading.program(way, result.step)
+            for step in program.needed().steps:
+                if step.op == "call":
+                    why = f": {reasons[step.name]}" if step.name in reasons else ""
+                    raise LookupError(f"nothing is known about the result of {step.name}{why}")
             # Where the result may be 0, only the error itself has a bound worth looking for.
             first = prove(program, box, boxes=min(boxes, 64))
             if first.empty:
