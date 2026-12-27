@@ -1,0 +1,87 @@
+"""How many of the corrections were corrections of a wrong computation, and who saw them.
+
+    python shares.py history.json labels.json keys.json
+
+The letters come from the reader of a random sample (``packet.py --sample``). The share of ``A`` in
+the sample estimates how many real mistakes there are among all corrections, with the exact
+(Clopper-Pearson) 95% interval of a binomial share.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from collections import Counter
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+
+def _tail(count: int, of: int, share: float) -> float:
+    """The chance of at least ``count`` successes."""
+    return math.fsum(
+        math.comb(of, k) * share**k * (1 - share) ** (of - k) for k in range(count, of + 1)
+    )
+
+
+def _root(function: Callable[[float], float], goal: float) -> float:
+    """Where a rising function of a share reaches a value."""
+    low, high = 0.0, 1.0
+    for _ in range(60):
+        middle = (low + high) / 2
+        low, high = (middle, high) if function(middle) < goal else (low, middle)
+    return (low + high) / 2
+
+
+def interval(count: int, of: int) -> tuple[float, float]:
+    """The exact 95% interval of a share."""
+    low = 0.0 if count == 0 else _root(lambda p: _tail(count, of, p), 0.025)
+    high = 1.0 if count == of else _root(lambda p: _tail(count + 1, of, p), 0.975)
+    return low, high
+
+
+def said(count: int, of: int) -> str:
+    """A share with its interval, as a line of a report."""
+    low, high = interval(count, of)
+    return f"{count} of {of}, {100 * count / of:.1f}% [{100 * low:.1f}, {100 * high:.1f}]"
+
+
+def main() -> None:
+    """Print the shares."""
+    parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
+    for name in ("history", "labels", "keys"):
+        parser.add_argument(name, type=Path)
+    given = parser.parse_args()
+    rows: list[dict[str, Any]] = json.loads(given.history.read_text())
+    labels = json.loads(given.labels.read_text())
+    keys = json.loads(given.keys.read_text())
+    if labels.keys() != keys.keys() or not set(labels.values()) <= {"A", "B", "C"}:
+        raise SystemExit("every item needs one letter")
+    by = {(row["package"], row["number"]): row for row in rows}
+    real = [by[(keys[n][0], keys[n][1])] for n, letter in labels.items() if letter == "A"]
+    print("letters:", dict(sorted(Counter(labels.values()).items())))
+    print("a wrong computation was corrected:", said(len(real), len(labels)))
+    low, high = interval(len(real), len(labels))
+    share = len(real) / len(labels)
+    print(f"  of all {len(rows)}: about {share * len(rows):.0f}", end=" ")
+    print(f"[{low * len(rows):.0f}, {high * len(rows):.0f}]")
+
+    def caught(row: dict[str, Any]) -> bool:
+        return row.get("wrong") == "differs" and row.get("now") != "differs"
+
+    def formula(row: dict[str, Any]) -> bool:
+        return row.get("wrong") not in (None, "no formula")
+
+    print("caught by ykn docs, among all:", sum(map(caught, rows)))
+    print("of the real mistakes in the sample")
+    print("  caught by ykn docs:", said(sum(map(caught, real)), len(real)))
+    print("  with a formula in the docstring:", said(sum(map(formula, real)), len(real)))
+    readable = sum(bool(row.get("readable")) for row in real)
+    print("  read by ykn read:", said(readable, len(real)))
+    print("  another word of the linter:", said(sum(bool(r["linter"]) for r in real), len(real)))
+    print("  its rules:", dict(Counter(code for r in real for code in r["linter"]).most_common()))
+
+
+if __name__ == "__main__":
+    main()

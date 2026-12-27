@@ -130,3 +130,10 @@ Pilotta çerçeveye girmeyen paketlerden (fluids, filterpy, poliastro) sekiz iş
 - **Kaçı gerçekten hata:** Kurayla çekilen 200 aday ile YKN'nin yakaladıkları karıştırılıp YKN'yi bilmeyen bir ajana verilir. O, [yukarıdaki](#hatalar) harfleri verir. Hangilerini YKN'nin yakaladığı ona söylenmez.
 
 Rapor edilecekler: yakalanan ve `A` alan hataların sayısı, bunun `A` payından kestirilen gerçek hata sayısına oranı, aynı oran `ruff` için, düzeltilmiş hâldeki `differs` sayısı ve açıklamasında formül olan işlevlerin payı.
+
+**28 Aralık 2026, üçüncü ekleme; ikinci eklemenin sonucu biliniyor, bunun sonucu bilinmiyor.** İkinci eklemede ölçülen hatalar insanların bulduğu hatalardır. `ykn docs`'un asıl vaadi başka: kimsenin fark etmediği, bugün de duran ayrılıkları göstermek. Bunu ve haksız yere "farklı" deyip demediğini ölçmek için, YKN'nin hiç görmediği 268 paketin bugünkü hâli bütünüyle `ykn docs`'a sorulur ([`today.py`](../benchmarks/real_errors/today.py)). Yine hiçbir paketin kodu çalıştırılmaz.
+
+- `differs` yanıtlarından en çok altmışı, `same` yanıtlarından da altmışı kurayla çekilir (tohum 20261231) ve karıştırılır.
+- Her biri bağımsız bir okura verilir: işlev, açıklaması ve açıklamadaki eşitlik. Okura tek soru sorulur: kod bu eşitliği hesaplıyor mu? `Y` evet, `N` hayır, `U` bundan anlaşılmaz ya da eşitlik bu işlev hakkında değil. Arkada bir program olduğu ve onun ne dediği söylenmez.
+- `differs` için okurun `N`, `same` için `Y` demesi beklenir. Okurun `differs` için `Y` ya da `U` demesi haksız alarm, `same` için `N` demesi gözden kaçmış bir ayrılık sayılır.
+- Okur ile YKN'nin ayrıldığı her madde sonra tek tek hesaplanır ve kimin haklı çıktığı yazılır; ham sayılar değişmez.

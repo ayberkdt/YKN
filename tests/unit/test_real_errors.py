@@ -241,3 +241,52 @@ def test_every_slip_changes_a_few_characters_and_never_the_docstring() -> None:
     assert [slip for slip, _ in slips.draw(function, source, random.Random(1))] == [
         slip for slip, _ in found
     ]
+
+
+def test_a_mistake_against_the_docstring_counts_as_caught(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    import history
+
+    monkeypatch.setattr(history, "linted", lambda file, name: set())
+    right = (
+        '"""Pipes."""\n\nimport math\n\n\n'
+        "def area(d):\n"
+        '    """Area of a pipe.\n\n    .. math:: A = \\\\pi d^2/4\n    """\n'
+        "    return math.pi*d**2/4\n\n\n"
+        "def _speed(q, d):\n"
+        '    """Speed: v = 4*q/(pi*d^2)"""\n'
+        "    return q/area(d)\n\n\n"
+        "def plain(d):\n    return 2*d\n"
+    )
+    wrong = right.replace("d**2/4\n\n\ndef _speed", "d**2/2\n\n\ndef _speed")
+    other = right.replace("return q/area(d)", "return 2*q/area(d)")
+    third = right.replace("return 2*d", "return 3*d")
+    tree = tmp_path / "tree" / "pkg"
+    tree.mkdir(parents=True)
+    (tree / "__init__.py").write_text("", encoding="utf-8")
+    (tree / "flow.py").write_text(right, encoding="utf-8")
+    cases = []
+    for number, (name, text) in enumerate((("area", wrong), ("_speed", other), ("plain", third))):
+        (tmp_path / f"{number}.now.py").write_text(right, encoding="utf-8")
+        (tmp_path / f"{number}.wrong.py").write_text(text, encoding="utf-8")
+        cases.append({"number": number, "function": name, "today": "pkg/flow.py"})
+    (tmp_path / "cases.json").write_text(json.dumps({"cases": cases}), encoding="utf-8")
+    rows = history.package(tmp_path)
+    assert [(r["function"], r["wrong"], r["now"], r["readable"]) for r in rows] == [
+        ("area", "differs", "same", True),
+        ("_speed", "differs", "same", True),
+        ("plain", "no formula", "no formula", True),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("count", "of", "low", "high"),
+    [(0, 57, 0.0, 0.0627), (5, 50, 0.0333, 0.2181), (50, 50, 0.9289, 1.0)],
+)
+def test_the_exact_interval_of_a_share(count: int, of: int, low: float, high: float) -> None:
+    import shares
+
+    assert shares.interval(count, of) == pytest.approx((low, high), abs=1e-4)
