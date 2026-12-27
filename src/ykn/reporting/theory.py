@@ -15,7 +15,7 @@ from textwrap import wrap
 from typing import Any, Final
 
 from ykn._core.errors import SchemaError
-from ykn._core.text import alike
+from ykn._core.text import alike, in_words
 from ykn.theory.bounds import Bound, bound
 from ykn.theory.conserved import conserved
 from ykn.theory.currents import currents
@@ -184,12 +184,13 @@ def check_theory(study: Study) -> Report:
                 "ways": [list(way) for way in found.ways],
                 "mathematics": [list(taken) for taken in found.mathematics],
                 "ways_complete": found.complete,
+                "by_way_of": list(study.through.get(name, ())),
                 "model": _model_payload(found.whole.model),
             }
         )
         lines.append(f"  {_IN_FRONT[found.whole.verdict]}: {name}: {result.formula.text}")
         if found.ways:
-            lines += _fold(_ways_text(theory, found), "      ", "      ")
+            lines += _fold(_ways_text(study, name, found), "      ", "      ")
         elif found.whole.model is not None:
             text = study.example(result.formula, found.whole.model)
             lines += _fold(text, "      ", "      ")
@@ -272,10 +273,11 @@ def _together_lines(study: Study, together: Frontier) -> list[str]:
     return ["  the assumptions can hold together: there are numbers that satisfy all of them"]
 
 
-def _ways_text(theory: Theory, found: Frontier) -> str:
+def _ways_text(study: Study, name: str, found: Frontier) -> str:
     each = zip(found.ways, found.mathematics, strict=True)
-    ways = [_from(theory, way, taken) for way, taken in each]
+    ways = [_from(study.theory, way, taken) for way, taken in each]
     text = f"from {ways[0]}" + "".join(f"; or from {way}" for way in ways[1:])
+    text += f", by way of {in_words(study.through[name])}" if name in study.through else ""
     return text if found.complete else f"{text} (there may be other ways)"
 
 
@@ -284,8 +286,8 @@ def _ways_text(theory: Theory, found: Frontier) -> str:
 
 def what_it_needs(study: Study, name: str) -> Report:
     """The part that every assumption plays for a result, and what happens without it."""
-    theory, result = study.theory, study.result(name)
     found = study.frontier(name)
+    theory, result = study.theory, study.result(name)
     lines = [_title(result)]
     payload: dict[str, Any] = {
         "theory": theory.where,
@@ -295,6 +297,7 @@ def what_it_needs(study: Study, name: str) -> Report:
         "ways": [list(way) for way in found.ways],
         "mathematics": list(dict.fromkeys(n for taken in found.mathematics for n in taken)),
         "ways_complete": found.complete,
+        "by_way_of": list(study.through.get(name, ())),
         "model": _model_payload(found.whole.model),
         "contradictions": [list(way) for way in study.together().ways],
         "assumptions": [],
@@ -336,7 +339,7 @@ def what_it_needs(study: Study, name: str) -> Report:
             out.append((ground.goal, shortened(ground, own)))
         return out
 
-    lines.append(f"  {_ways_text(theory, found)}")
+    lines.append(f"  {_ways_text(study, name, found)}")
     for own in (theory.assumptions[n] for n in found.among):
         row, more = _role(study, result, found, own, shown, ends)
         payload["assumptions"].append(row)
@@ -393,7 +396,8 @@ def _role(
     elif without is not None:
         text = f"without it the result {_verdict(result, without.verdict)}"
         if without.free:
-            text += f"; {', '.join(without.free)} is known only by its identities"
+            known = "is known only by its" if len(without.free) == 1 else "are known only by their"
+            text += f"; {in_words(without.free)} {known} identities"
         lines += _fold(text, "      ", "      ")
     amount = next(n for n in ("delta", "delta_1", "delta_2") if n not in study.theory.quantities)
     dropped = own.basis == "truncation"

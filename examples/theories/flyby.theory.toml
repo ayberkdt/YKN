@@ -1,0 +1,75 @@
+schema = "ykn-theory/1"
+title = "A spacecraft that flies past a planet"
+about = "It comes from far away and leaves for good: the orbit is a hyperbola"
+
+[quantities]
+mu = { means = "gravitational parameter of the planet", unit = "km^3/s^2", sign = "positive" }
+a  = { means = "closest distance divided by e - 1", unit = "km", sign = "positive" }
+e  = { means = "eccentricity", unit = "1", sign = "positive" }
+n  = { means = "rate of the mean anomaly", unit = "rad/s", sign = "positive" }
+t  = { means = "time after the closest approach", unit = "s", time = true }
+N  = { means = "mean anomaly", unit = "rad", varies = true }
+F  = { means = "hyperbolic anomaly", unit = "rad", varies = true }
+x  = { means = "position towards the closest approach", unit = "km", varies = true }
+y  = { means = "position in the direction of flight there", unit = "km", varies = true }
+r  = { means = "distance from the centre of the planet", unit = "km", varies = true }
+v  = { means = "speed", unit = "km/s", varies = true }
+h  = { means = "angular momentum per mass", unit = "km^2/s", varies = true }
+
+[assumptions.open]
+says = "e > 1"
+basis = "condition"
+means = "the spacecraft is too fast to stay"
+
+[assumptions.third_law]
+says = "n^2*a^3 = mu"
+basis = "law"
+means = "Kepler's third law, as for an ellipse"
+
+[assumptions.even]
+says = "N = n*t"
+basis = "definition"
+
+[assumptions.kepler]
+says = "N = e*sinh(F) - F"
+basis = "law"
+means = "Kepler's equation of an orbit that does not close"
+
+[assumptions.along]
+says = "x = a*(e - cosh(F))"
+basis = "law"
+means = "the orbit is a hyperbola with the planet at a focus"
+
+[assumptions.across]
+says = "y = a*sqrt(e^2 - 1)*sinh(F)"
+basis = "law"
+means = "the same hyperbola"
+
+[assumptions.distance]
+says = "r = sqrt(x^2 + y^2)"
+basis = "definition"
+
+[assumptions.speed]
+says = "v = sqrt(x'^2 + y'^2)"
+basis = "definition"
+
+[assumptions.momentum]
+says = "h = x*y' - y*x'"
+basis = "definition"
+
+[assumptions.outside]
+says = "e*cosh(F) > 1"
+basis = "mathematics"
+means = "cosh(F) is never below 1, and e is above it"
+
+[results.radius]
+says = "r = a*(e*cosh(F) - 1)"
+means = "how far away the spacecraft is, without a root"
+
+[results.energy]
+says = "v^2 = mu*(2/r + 1/a)"
+means = "the vis-viva law of an open orbit: far away it still has the speed sqrt(mu/a)"
+
+[results.areas]
+says = "h^2 = mu*a*(e^2 - 1)"
+means = "the line to the planet sweeps equal areas in equal times"

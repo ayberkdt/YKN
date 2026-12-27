@@ -35,7 +35,7 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On ikinci t
 
 3. **Türetimin kullandığı her şey adıyla yazılır:** çarpanı olan varsayımlar, sıfır olmaması ya da artı olması gereken ifadeler ve bunu kimin söylediği, sabit tutulan büyüklükler, işlevler hakkında kullanılan matematik. Formülün söylemeden söylediği de sayılır: içinde `1/b` geçen formül `b ≠ 0`, `sqrt(a)` geçen `a ≥ 0` der. Bu bilgi ancak o formül kullanılıyorsa vardır ve onun adıyla yazılır. Yazılmış bir eşitsizlik de işaret söyler: `b < p` ve `b ≥ 0` birlikte `p > 0` verir. İkinci derece bir denklemin kökü ancak öteki kökün olamayacağı böyle görülüyorsa türetilir. `mathematics` türündeki varsayım bir yolun parçası sayılmaz, çünkü hep yürürlüktedir; ama onu yalnızca yazarı bilir, YKN denetlemez. Bu yüzden kullanan her sonucun, çelişkinin ve bulunan yasanın yanında adı durur.
 
-4. **Dört yanıt vardır.** `derived`: denetlenmiş bir türetim var. `fails`: bütün varsayımları sağlayan ve sonucu bozan sayılar var; her biri kesin aritmetikle yeniden hesaplanır. `not derivable`: bu türden bir özdeşliğin olmadığı kesin, sonuç yine de doğru olabilir. `unknown`: arama sınırında durdu ya da bir işaret görünmedi.
+4. **Dört yanıt vardır.** `derived`: denetlenmiş bir türetim var. `fails`: bütün varsayımları sağlayan ve sonucu bozan sayılar var; her biri kesin aritmetikle yeniden hesaplanır. `not derivable`: bu türden bir özdeşliğin olmadığı kesin, sonuç yine de doğru olabilir. `unknown`: arama sınırında durdu ya da bir işaret görünmedi. (`not derivable` ancak rastgele bir noktada koşulların ve köklerin bilinen işaretleri de tutuyorsa denir. İlk yazımda buna bakılmıyordu; önceki bir sonuç üzerinden türetilebilen bir formül için "türetim yok" denebiliyordu, V-181.)
 
 5. **Her varsayımın bir rolü vardır.** `needed`: onsuz hiçbir yol yok. `one way`: bazı yollar onu kullanıyor. `not needed`: hiçbir yol kullanmıyor, sonuç yazıldığından daha geniş geçerli. Roller, sonucu veren en küçük varsayım kümelerinden okunur; liste tam değilse bu yazılır. Gerekli varsayımın yanında, o olmayınca sonucu bozan sayılar durur. Başka varsayımlardan çıkan bir varsayım da söylenir.
 
@@ -55,6 +55,10 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On ikinci t
 
 13. **Her iş sayılan bir sınırda durur.** Sınır saniye değil, çokterimli çarpımı sayısıdır; aynı dosya her makinede aynı yanıtı verir. Formüldeki bir sayı en çok 1000 basamaklıdır; daha uzunu dosyanın kusuru olarak söylenir. Dış program ve bağımlılık yoktur.
 
+14. **Sonuçlar birbirinin üstüne kurulur** (2026-12-27, V-181). Bir sonuç yalnızca varsayımlardan türetilemezse, ondan önce türetilmiş sonuçlar da denenir. Böyle bir türetimin yanında `by way of` ile önceki sonucun adı durur. Dayandığı varsayımlar yine sonuna kadar yazılır: önceki sonucun varsayımları da bunun varsayımlarıdır. Yazar `using` ile önceki bir sonucu kendisi adlandırdıysa YKN başka bir sonuç denemez.
+
+15. **Açıların ve üstellerin toplama ve kat kuralları bilinir** (V-181). `sin(2*a)`, `cos(a - b)`, `exp(a + b)`, `log(exp(x))` ve `exp(a*log(x))` öteki yazımlarıyla aynı büyüklüktür. Katlar en çok sekize kadar açılır. `sinh`, `cosh`, `tanh`, bunların tersleri, `log2`, `log10` ve `abs` birer kısaltmadır: `sinh(F)`, `(exp(F) - exp(-F))/2` diye okunur. Böylece bir işlevin türevi, tersi ve işareti için ayrı bir kural yazılmaz.
+
 ## Reddedilen seçenekler
 
 - **Bir cebir sistemine bağlanmak** (SymPy, Singular, Macaulay2). Bağımlılıksız paketi bozardı ([ADR-0001](ADR-0001-name-and-license.md)). Yanıtı yine de burada denetlemek gerekirdi; denetim zaten işin küçük parçası.
@@ -66,10 +70,10 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On ikinci t
 
 ## Kapsam dışı ve açık kalanlar (`pending`)
 
-- **Yalnızca cebir.** Kesirli ifadeler ve `sqrt`, `sin`, `cos`, `tan`, `exp`, `log` okunur. Bu işlevler hakkında yalnızca birkaç özdeşlik bilinir (`sin² + cos² = 1` gibi). `sin(2a) = 2·sin(a)·cos(a)` bilinmez; `mathematics` türünde bir varsayım olarak yazılabilir. İntegral, kısmi türev, vektör ve "her … için" yoktur.
+- **Yalnızca cebir.** Kesirli ifadeler ve 15. maddedeki işlevler okunur. Orada sayılmayan bir özellik `mathematics` türünde bir varsayım olarak yazılabilir; `asinh(sinh(x)) = x` örneğin türetilmez. İntegral ve "her … için" yoktur. Vektörler ve kısmi türevler [ADR-0054](ADR-0054-vectors-and-fields.md) ile geldi.
 - **Diferansiyel denklem çözülmez.** `x'' = -k*x` yazan bir kuramdan `x = cos(…)` çıkmaz. Korunan büyüklük ve bir andaki ilişkiler çıkar.
 - **Karşı örnek bir andır.** Zamanla değişen kuramda örnek, büyüklüklerin ve en çok ikinci hızlarının bir andaki değerleridir. O andan geçen bir hareketin varlığı ayrıca gösterilmez.
-- **`not derivable` "yanlış" demek değildir.** Sinüs gibi bir işlevin değeri kesir olmadığı için böyle kuramlarda karşı örnek de verilmez.
+- **`not derivable` "yanlış" demek değildir.** Sinüs gibi bir işlevin değeri kesir olmadığı için böyle kuramlarda karşı örnek de verilmez. Bir kesir ile bir kökün çarpımı da örneğe yazılamaz.
 - Varsayımın doğada tutup tutmadığı burada karara bağlanmaz.
 - Bir kuram dosyası başkasını içe almaz.
 - Bağımsız inceleme yapılmadı. Kodu, testleri ve bu kararı aynı ajan yazdı. Denetleyicinin kendisi ispatlanmış değildir; eşitlikler için ikinci bir göz [ADR-0046](ADR-0046-lean-export.md)'dır.

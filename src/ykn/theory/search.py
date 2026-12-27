@@ -30,7 +30,7 @@ from ykn.theory.basis import Basis, OutOfWork, Ring, Work
 from ykn.theory.document import Result, Theory
 from ykn.theory.formulas import Formula, Reader
 from ykn.theory.jets import find, jets
-from ykn.theory.models import TRIES, Model
+from ykn.theory.models import TRIES, Model, names_about
 from ykn.theory.polynomials import ONE, ZERO, Monomial, Number, Polynomial, TooLarge, name
 from ykn.theory.proofs import (
     MAX_RATE,
@@ -156,6 +156,16 @@ def _decided(ground: Ground, limit: int, examples: bool) -> Answer:
     levels = _levels(ground)
     samples = _at_random(ground, levels[-1])
     refuted = samples is not None and samples.refutes(target(ground.goal))
+    # with such a name no numbers can be an example, so what is certain is not looked for again
+    free = _free(ground, names_about(ground, [p.zero for p in levels[-1]]))
+    signs = _in_order(ground, samples) if samples is not None else []
+
+    def certainly() -> bool:
+        """Whether the goal fails at a random point that has every sign that is known."""
+        assert samples is not None
+        return samples.refutes_in_order(target(ground.goal), signs)
+
+    settled = refuted and bool(free) and certainly()
     if ground.small:  # no random point refutes it here, but an example is soon found
         model = find(ground, levels[-1], TRIES // 8)
         if model is not None:
@@ -166,15 +176,19 @@ def _decided(ground: Ground, limit: int, examples: bool) -> Answer:
         if answer:
             return answer
         zero = samples.special(target(ground.goal)) if samples is not None else None
-        if zero is not None:
+        if zero is not None and free and samples is not None and samples.signed:
+            settled = samples.special(target(ground.goal), signs=signs) is not None
+        if zero is not None and not settled:
             refuted, model = True, find(ground, levels[-1], zero=zero) if examples else None
             if model is not None:
                 return _broken(ground, model)
+    if settled:
+        return Answer("not derivable", free=free)
     if not refuted:
         answer = _found(ground, levels, limit // 8, smallest=False)
         if answer:
             return answer
-    certain = refuted and samples is not None and samples.signed
+    certain = refuted and certainly()
     look = examples or not certain
     model = find(ground, levels[-1]) if look else None
     if look and model is None and samples is not None:
@@ -225,11 +239,28 @@ def derive_result(
     return replace(answer, used=used)
 
 
+def _in_order(ground: Ground, samples: Samples) -> list[tuple[Polynomial, str]]:
+    """What has a sign besides the names that the points give one: ``1 - e``, or a root."""
+    names = set(samples.names)
+    out = [
+        (c.polynomial, c.sign)
+        for c in ground.conditions
+        if c.sign != "nonzero" and c.polynomial.names() <= names
+    ]
+    own = ((name(n), ground.sign(name(n))[0]) for n in sorted(names))
+    return out + [(n, sign) for n, sign in own if sign in ("nonnegative", "nonpositive")]
+
+
 def _broken(ground: Ground, model: Model) -> Answer:
     """What a model says. A root is what its square says; other functions have true values."""
-    calls = ground.theory.reader.calls
-    free = tuple(sorted(n for n in model.values if n in calls and calls[n][0] != "sqrt"))
+    free = _free(ground, model.values)
     return Answer("not derivable", free=free) if free else Answer("fails", model=model)
+
+
+def _free(ground: Ground, names: Iterable[str]) -> tuple[str, ...]:
+    """Those that are values of functions which algebra knows by their identities only."""
+    calls = ground.theory.reader.calls
+    return tuple(sorted(n for n in names if n in calls and calls[n][0] != "sqrt"))
 
 
 def _at_random(ground: Ground, premises: Sequence[Premise]) -> Samples | None:
@@ -244,8 +275,10 @@ def _at_random(ground: Ground, premises: Sequence[Premise]) -> Samples | None:
         return None
     signs = dict.fromkeys(known.nonzero, "nonzero")
     signs |= dict.fromkeys(known.positive, "positive") | dict.fromkeys(known.negative, "negative")
-    equations = [p.zero for p in premises]
-    return Samples(equations, known.names, signs, known.factors, jets(ground, premises))
+    # an earlier result follows from the others: a point is found without it and has to keep it
+    lemmas = [p.zero for p in premises if p.origin in ground.theory.results]
+    own = [p.zero for p in premises if p.origin not in ground.theory.results]
+    return Samples(own, known.names, signs, known.factors, jets(ground, premises), implied=lemmas)
 
 
 def prove(

@@ -445,3 +445,14 @@ def test_digits_that_cancel_do_not_refute(digits: int) -> None:
     assert not refuted(theory, every, theory.results["right"])
     assert not refuted(theory, every, theory.results["same"])
     assert refuted(theory, every, theory.results["wrong"]) == (digits < 40)
+
+
+def test_functions_that_are_asked_together_get_the_answers_that_each_gets_alone() -> None:
+    """The points at which a theory holds are drawn once for all of its functions."""
+    together = linked(EXAMPLE / "theories" / "kepler.theory.toml")
+    every = together.every()
+    assert len(every) == 5
+    assert len(together._drawn) == 1
+    for own in every:
+        alone = linked(EXAMPLE / "theories" / "kepler.theory.toml")
+        assert alone.computed(own.link.name) == own

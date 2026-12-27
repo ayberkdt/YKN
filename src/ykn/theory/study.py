@@ -11,6 +11,7 @@ from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from fractions import Fraction
+from itertools import takewhile
 from typing import Final
 
 from ykn._core.errors import SchemaError
@@ -22,7 +23,7 @@ from ykn.theory.models import Model, Root, Value, plain_value
 from ykn.theory.needs import Decider, Frontier, frontier
 from ykn.theory.polynomials import Polynomial, digits
 from ykn.theory.proofs import Ground, Used
-from ykn.theory.search import Answer, joined, prove
+from ykn.theory.search import LIMIT, Answer, joined, prove
 
 __all__ = ["ASKED", "Study", "number", "rough", "sides", "values"]
 
@@ -30,6 +31,8 @@ __all__ = ["ASKED", "Study", "number", "rough", "sides", "values"]
 #: The name of a formula that was asked about and is no result of the file. A name in a file has
 #: no capitals.
 ASKED: Final = "ASKED"
+#: The work of a search that may use the results before the one that is asked about.
+_WITH_OTHERS: Final = LIMIT // 16
 #: A quantity or a rate of change in the text of a function such as ``sqrt(L/g)``.
 _WORD: Final = re.compile(r"[A-Za-z_][\w.]*'*")
 
@@ -42,6 +45,8 @@ class Study:
     #: A quick way to see that something does not follow (:attr:`Decider.refuted`). Whoever wants
     #: to show the numbers for which it fails does without.
     refuted: Callable[[Theory, frozenset[str], Result], bool] | None = None
+    #: The earlier results on which a result was found to rest, where its file does not say so.
+    through: dict[str, tuple[str, ...]] = field(default_factory=dict)
     _frontiers: dict[str, Frontier] = field(default_factory=dict)
     _together: Frontier | None = None
 
@@ -75,7 +80,7 @@ class Study:
                 raise SchemaError(f"{self.theory.where}: no assumption is called {name!r}{hint}")
         return tuple(names)
 
-    def decider(self, name: str) -> Decider:
+    def decider(self, name: str, limit: int = LIMIT) -> Decider:
         """What answers questions about a result, with the earlier results it may use."""
         result = self.result(name)
         lemmas = {}
@@ -83,7 +88,7 @@ class Study:
             found = self.frontier(n)
             each = zip(found.ways, found.mathematics, strict=True)
             lemmas[n] = {frozenset(way): frozenset(taken) for way, taken in each}
-        return Decider(self.theory, result, lemmas, refuted=self.refuted)
+        return Decider(self.theory, result, lemmas, limit, self.refuted)
 
     def among(self, name: str) -> tuple[str, ...]:
         """The assumptions that a result may rest on."""
@@ -98,12 +103,44 @@ class Study:
 
     def also(self, theory: Theory) -> Study:
         """What is known here, for a theory that has more in it than this one."""
-        return Study(theory, self.refuted, dict(self._frontiers))
+        own = {name: self.theory.results[name] for name in self.through if name in theory.results}
+        theory = replace(theory, results={**theory.results, **own}) if own else theory
+        return Study(theory, self.refuted, dict(self.through), dict(self._frontiers))
 
     def frontier(self, name: str) -> Frontier:
         if name not in self._frontiers:
-            self._frontiers[name] = frontier(self.decider(name), self.among(name))
+            found = frontier(self.decider(name), self.among(name))
+            if not found.ways and found.whole.verdict == "unknown":
+                found = self._through_others(name) or found
+            self._frontiers[name] = found
         return self._frontiers[name]
+
+    def _through_others(self, name: str) -> Frontier | None:
+        """The ways to a result by way of the results before it, as a paper builds on what it has.
+
+        Only where the search came to no end without them: what certainly has no derivation from
+        the assumptions has none from what follows from them either.
+        """
+        theory, result = self.theory, self.result(name)
+        if any(n in theory.results for n in result.using) or "." in name:
+            return None  # its author said what it uses; the chain to code asks in its own order
+        before = takewhile(lambda n: n != name, theory.results)
+        lemmas = tuple(n for n in before if self.frontier(n).ways)
+        base, theory = result.using or self.theory.in_force(), self.theory
+        while lemmas:
+            asked = replace(result, using=(*base, *lemmas))
+            self.theory = replace(theory, results={**theory.results, name: asked})
+            found = frontier(self.decider(name, _WITH_OTHERS), self.among(name))
+            used = found.whole.used
+            if not found.ways or used is None:
+                break
+            needed = tuple(n for n in lemmas if n in used.results)
+            if needed in (lemmas, ()):
+                self.through[name] = lemmas
+                return found
+            lemmas = needed
+        self.theory = theory
+        return None
 
     def together(self) -> Frontier:
         """Whether the assumptions in force can all hold; its ways are the contradictions."""

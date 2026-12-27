@@ -11,9 +11,10 @@ component (:mod:`ykn.theory.vectors`).
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
+from itertools import combinations
 from math import comb, isqrt
 from typing import Final
 
@@ -21,6 +22,7 @@ from ykn.theory.notation import (
     AXES,
     FUNCTIONS,
     MAX_PLACES,
+    MAX_POWER,
     MAX_RATES,
     RELATIONS,
     FormulaError,
@@ -56,6 +58,10 @@ _INVERSE: Final = {"asin": "sin", "acos": "cos", "atan": "tan"}
 #: The highest degree of a formula once its products are multiplied out, and its most terms.
 MAX_DEGREE: Final = 200
 MAX_TERMS: Final = 2000
+#: So many exponentials, and so many angles, are compared with each other.
+_MOST_TOGETHER: Final = 12
+#: The largest multiple of an angle whose sine is written with the sine of the angle.
+_MOST_TURNS: Final = 8
 
 
 # --- values --------------------------------------------------------------------------------
@@ -113,6 +119,42 @@ def _add(one: Ratio, two: Ratio) -> Ratio:
         first = first * factor ** (power - a.get(factor, 0))
         second = second * factor ** (power - b.get(factor, 0))
     return ratio(first + second, both)
+
+
+def _negative(value: Ratio) -> Ratio:
+    return Ratio(-value.top, value.below)
+
+
+def _share(one: Ratio, two: Ratio) -> Fraction | None:
+    """The fraction that one is of the other, when it is the same one for all values."""
+    if one.below != two.below or one.top.terms.keys() != two.top.terms.keys():
+        return None
+    shares = {Fraction(size) / Fraction(two.top.terms[m]) for m, size in one.top.terms.items()}
+    return shares.pop() if len(shares) == 1 else None
+
+
+def _sums(values: Sequence[Ratio]) -> Iterator[tuple[Ratio, Ratio, Ratio]]:
+    """``(a, b, a + b)`` for all of these that are related so."""
+    for a, b in combinations(values, 2):
+        total = _add(a, b)
+        for own in values:
+            if own not in (a, b) and _add(total, _negative(own)).top == ZERO:
+                yield a, b, own
+
+
+def _turned(sine: Polynomial, cosine: Polynomial, times: int) -> tuple[Polynomial, Polynomial]:
+    """The sine and the cosine of a multiple of an angle, turned by the angle again and again.
+
+    ``sin^2 = 1 - cos^2`` is put in, so that each is written with one power of the sine at most.
+    """
+    if times == 1:
+        return sine, cosine
+    # cos((k + 1) a) = 2 cos(a) cos(k a) - cos((k - 1) a), and the same for sin(k a)/sin(a)
+    before, now, less, more = ONE, cosine, ZERO, ONE
+    for _ in range(times - 1):
+        before, now = now, cosine * now * 2 - before
+        less, more = more, cosine * more * 2 - less
+    return sine * more, now
 
 
 def _times(one: Ratio, two: Ratio) -> Ratio:
@@ -265,6 +307,8 @@ class Reader:
         #: ``sqrt((x - 1)^2 + y^2)``, and the quantities whose declared signs that takes. They
         #: have a meaning wherever these quantities have their signs.
         self._plain: dict[str, tuple[str, ...]] = {}
+        #: What some exponentials or angles have to do with each other, by the set of them.
+        self._together: dict[tuple[str, ...], list[Fact]] = {}
 
     def read(self, text: str) -> Formula:
         left, relation, right = parse(text)
@@ -482,7 +526,80 @@ class Reader:
                 if all(p in seen or p in waiting for p in pair):
                     zero = name(pair[0]) ** 2 + name(pair[1]) ** 2 - ONE
                     out[inner] = Fact(f"{pair[0]}^2 + {pair[1]}^2 = 1", zero)
+            elif function in ("exp", "log"):
+                own = self._undone(quantity, function, argument)
+                if own is not None:
+                    out[quantity] = own
+        inside: dict[str, dict[str, Ratio]] = {"exp": {}, "sin": {}}
+        for function, argument in (self.calls[q] for q in seen if q in self.calls):
+            if function in ("exp", "sin", "cos"):
+                inside["exp" if function == "exp" else "sin"][str(argument)] = argument
+        for kind, those in (("exp", self._of_exponentials), ("sin", self._of_angles)):
+            if len(inside[kind]) < 2:
+                continue
+            asked = (kind, *sorted(inside[kind])[:_MOST_TOGETHER])
+            if asked not in self._together:
+                self._together[asked] = list(those([inside[kind][text] for text in asked[1:]]))
+            for own in self._together[asked]:
+                out[own.says] = own
+                more = {n for n in own.zero.names() if n in self.calls} - seen
+                if more:  # the cosine that belongs to a sine, with what is known of the two
+                    return self.facts({*names, *seen, *more})
         return [out[key] for key in sorted(out)]
+
+    def _undone(self, quantity: str, function: str, argument: Ratio) -> Fact | None:
+        """``log(exp(x)) = x``, and ``exp(a*log(x)) = x^a`` for a fraction ``a``."""
+        if argument.below or len(argument.top.terms) != 1:
+            return None
+        ((monomial, size),) = argument.top.terms.items()
+        if len(monomial) != 1 or monomial[0][1] != 1:
+            return None
+        inner, x = self.calls.get(monomial[0][0], ("", argument))
+        share = Fraction(size)
+        if function == "log":
+            if inner != "exp" or share != 1:
+                return None
+            return Fact(f"{quantity} = {x}", name(quantity) * x.bottom() - x.top)
+        if inner != "log" or max(abs(share.numerator), share.denominator) > MAX_POWER:
+            return None
+        up, down = (x.top, x.bottom()) if share > 0 else (x.bottom(), x.top)
+        times, root = abs(share.numerator), share.denominator
+        zero = name(quantity) ** root * down**times - up**times
+        power = f"({x})^{share}" if share.denominator == 1 else f"({x})^({share})"
+        return Fact(f"{quantity} = {power}", zero, self._needs(monomial[0][0]))
+
+    def _of_exponentials(self, inside: Sequence[Ratio]) -> Iterator[Fact]:
+        """``exp(a + b) = exp(a)*exp(b)`` for the exponentials that a formula mentions."""
+        for a, b in combinations(inside, 2):
+            share = _share(a, b)
+            if share is None or max(abs(share.numerator), share.denominator) > MAX_POWER:
+                continue
+            one, two = self._call("exp", a), self._call("exp", b)
+            up, down = one**share.denominator, two ** abs(share.numerator)
+            yield Fact(f"{one} = {two}^({share})", up - down if share > 0 else up * down - ONE)
+        for a, b, total in _sums(inside):
+            one, two, both = (self._call("exp", x) for x in (a, b, total))
+            yield Fact(f"{both} = {one}*{two}", both - one * two)
+
+    def _of_angles(self, inside: Sequence[Ratio]) -> Iterator[Fact]:
+        """The sine and the cosine of ``2*a`` and of ``a + b`` by those of ``a`` and ``b``."""
+
+        def pair(angle: Ratio) -> tuple[Polynomial, Polynomial]:
+            return self._call("sin", angle), self._call("cos", angle)
+
+        for a, b in combinations(inside, 2):
+            share = _share(a, b)
+            if share is None or max(abs(share.numerator), share.denominator) > _MOST_TURNS:
+                continue
+            # with a = p/q*b the angles q*a and p*b are one
+            sides = [_turned(*pair(a), share.denominator), _turned(*pair(b), abs(share.numerator))]
+            (sine, cosine), (other, beside) = sides
+            yield Fact(f"sin({a}) by sin({b})", sine - other * (1 if share > 0 else -1))
+            yield Fact(f"cos({a}) by cos({b})", cosine - beside)
+        for a, b, total in _sums(inside):
+            (s, c), (t, d), (sine, cosine) = pair(a), pair(b), pair(total)
+            yield Fact(f"sin({total}) by {a} and {b}", sine - s * d - c * t)
+            yield Fact(f"cos({total}) by {a} and {b}", cosine - c * d + s * t)
 
     def _needs(self, quantity: str) -> Sized | None:
         """What a root or a logarithm needs of its argument, unless that has it anyway."""

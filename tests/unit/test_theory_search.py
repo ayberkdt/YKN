@@ -751,3 +751,21 @@ def test_the_same_question_gets_the_same_answer() -> None:
     assert first.verdict == "fails"
     ground = Ground(theory, ["one", "two"], theory.read("b = 2*d"))
     assert find(ground, needed(ground, 0)) is None
+
+
+def test_numbers_that_could_be_no_example_are_not_looked_for(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``sin(t)`` is a number of its own for algebra, so what it is given is no value of it."""
+    theory = theory_of(plain("t a x"), {"law": "x = a*sin(t)"}, {"r": "x = a"})
+    goal = theory.results["r"].formula
+    ground = Ground(theory, ["law"], goal)
+    model = find(ground, needed(ground, 0))
+    assert model is not None
+    assert "sin(t)" in model.values
+    monkeypatch.setattr("ykn.theory.search.find", lambda *_, **__: pytest.fail("looked for"))
+    assert derive(theory, ["law"], goal) == Answer("not derivable", free=("sin(t)",))
+    # a root is known by its square, so there an example says something and is looked for
+    rooted = theory_of(plain("a x", "positive"), {"law": "x = sqrt(a)"}, {"r": "x = a"})
+    with pytest.raises(pytest.fail.Exception, match="looked for"):
+        derive(rooted, ["law"], rooted.results["r"].formula)

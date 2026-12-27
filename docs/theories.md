@@ -47,6 +47,8 @@ Every assumption says with `basis` why it is made:
 
 The last two are always in force, so nobody asks what happens without them. YKN does not prove a theorem of mathematics; it takes your word for it. That is why every result that uses one says so: `with chain taken as mathematics`. A quantity that changes with time says `varies = true`, and `x'` is its rate of change. A root is written `sqrt(...)` and a power with `^`. `pi` can be used without declaring it. It is the number 3.14159…, and nothing else can have that name.
 
+The functions are `sqrt`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `exp` and `log`. You can also write `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `log2`, `log10` and `abs`: each is read as what it is short for, `sinh(F)` as `(exp(F) - exp(-F))/2`. YKN knows how their values change, which function undoes which, that `sin² + cos² = 1`, and the rules for sums and multiples such as `sin(2*a) = 2*sin(a)*cos(a)` and `exp(a + b) = exp(a)*exp(b)`. Any other property is an assumption with the basis `mathematics`.
+
 ## Does the result follow?
 
 <!-- follow: clone -->
@@ -75,6 +77,23 @@ Next: ykn theory missing examples/theories/two_bodies.theory.toml "w^2*a^3 = G*m
 ```
 
 These numbers satisfy every assumption. The mass of the second body was forgotten.
+
+Results can build on each other, as they do in a paper. The speed of [a spacecraft that flies past a planet](../examples/theories/flyby.theory.toml) is derived with the distance that was derived before it:
+
+```console
+$ ykn theory check examples/theories/flyby.theory.toml
+examples/theories/flyby.theory.toml: A spacecraft that flies past a planet
+  no contradiction, as far as algebra knows exp(-F), exp(F)
+  follows: radius: r = a*(e*cosh(F) - 1)
+      from along, across, with outside taken as mathematics
+  follows: energy: v^2 = mu*(2/r + 1/a)
+      from third_law, kepler, along, across, with outside taken as mathematics, by way of radius
+  follows: areas: h^2 = mu*a*(e^2 - 1)
+      from third_law, kepler, along, across
+  no result needs open
+```
+
+`by way of` names the earlier result. YKN looks for such a step when it finds no derivation from the assumptions alone; with `using` you say yourself what a result rests on. `outside` is a theorem that the author states: `e*cosh(F) > 1`.
 
 ## What if an assumption does not hold?
 
@@ -422,7 +441,7 @@ Result (`[results.name]`):
 |---|---|
 | `says` | The formula that should follow |
 | `means` | What it means |
-| `using` | The assumptions and earlier results to derive it from. Without it, all assumptions in force |
+| `using` | The assumptions and earlier results to derive it from. Without it, all assumptions in force, and results before it where that is needed |
 | `because` | For an inequality only: an expression that is the difference of its two sides and shows its sign, such as `"-(a - b)^2"` |
 | `source`, `note` | As for an assumption |
 
@@ -450,7 +469,7 @@ Function (`[code.name]`):
 | `open` | The search reached its limit |
 
 - **It does not say whether an assumption is true.** *Follows* means: true if the assumptions are.
-- **It knows algebra only.** Fractions, roots, a few functions, vectors and the changes of fields are read. There is no integral, and boundary conditions and tensors cannot be written. Directions are straight and at right angles; an equation in spherical coordinates has to be written with `x`, `y` and `z`. Of a sine it knows identities such as `sin² + cos² = 1` and that it is at most 1. This is what "no contradiction, as far as algebra knows sin(theta)" in the example of the pendulum means.
+- **It knows algebra only.** Fractions, roots, a few functions, vectors and the changes of fields are read. There is no integral, and boundary conditions and tensors cannot be written. Directions are straight and at right angles; an equation in spherical coordinates has to be written with `x`, `y` and `z`. Of a sine it knows identities such as those above and that it is at most 1. This is what "no contradiction, as far as algebra knows sin(theta)" in the example of the pendulum means.
 - **With time in a theory, a counterexample is an instant.** It gives the values of the quantities and of their rates at that instant.
 - **With fields, a counterexample is a point.** Its values satisfy the equations and their changes up to the second. That a solution exists around this point is not shown.
 - **It never says *new*.** Whether a law that it finds is known is yours to look up.

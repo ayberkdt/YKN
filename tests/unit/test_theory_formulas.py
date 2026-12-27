@@ -435,7 +435,7 @@ def test_signs_that_fit() -> None:
         "x = a^0.5",
         "x = a^2^3",
         "x = a^99",
-        "x = sinh(a)",
+        "x = sech(a)",
         "x = sqrt()",
         "x = q",
         "x = 1/0",

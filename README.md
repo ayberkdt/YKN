@@ -157,11 +157,11 @@ kepler: w^2*a^3 = G*(m1 + m2)
 
 Nothing here is estimated. The derivation is an identity that is multiplied out, the numbers satisfy every other assumption and break the result, and the correction holds whatever `delta` is. From the same file, `ykn theory laws` lists what else follows between chosen quantities, `missing` what would close the gap when a result does not follow, and `constant` what stays constant in time. `page` draws a theory for people, and `lean` writes its derivations as theorems for a second program to check.
 
-Vectors and fields are written as in a book: `r'' = -mu*r/norm(r)^3`, `div(E) = rho/eps`, `curl(B) = mu*(J + eps*E')`. There are examples for [a satellite](examples/theories/satellite.theory.toml), [Maxwell's equations](examples/theories/maxwell.theory.toml), [a fluid](examples/theories/ideal_fluid.theory.toml), [a solitary wave](examples/theories/solitary_wave.theory.toml) and [a quantum particle](examples/theories/quantum_wave.theory.toml).
+Vectors and fields are written as in a book: `r'' = -mu*r/norm(r)^3`, `div(E) = rho/eps`, `curl(B) = mu*(J + eps*E')`. There are examples for [a satellite](examples/theories/satellite.theory.toml), [a flyby](examples/theories/flyby.theory.toml), [Maxwell's equations](examples/theories/maxwell.theory.toml), [a fluid](examples/theories/ideal_fluid.theory.toml), [a solitary wave](examples/theories/solitary_wave.theory.toml) and [a quantum particle](examples/theories/quantum_wave.theory.toml).
 
 A theory can also name the functions that compute its quantities. Then `ykn theory code` derives what they return, `ykn why speed` goes back from a function to the laws behind it, and `ykn impact` lists the results, functions and claims that fall with an assumption, as in [the example](examples/orbits/README.md).
 
-It knows algebra and a few facts about roots, angles and exponentials. It does not say whether an assumption is true of nature, or whether a law that it finds is new. This part is experimental; the [guide](docs/theories.md) says more ([Türkçe](adoption/03_theories.md)). The first theories of a real project are [forty-nine theorems of Uncertis](adoption/uncertis_theories.md), proved there in Lean before.
+It knows algebra, and of roots, angles and exponentials how sums and multiples behave. It does not say whether an assumption is true of nature, or whether a law that it finds is new. This part is experimental; the [guide](docs/theories.md) says more ([Türkçe](adoption/03_theories.md)). The first theories of a real project are [forty-nine theorems of Uncertis](adoption/uncertis_theories.md), proved there in Lean before.
 
 ## Research notes
 

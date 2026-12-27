@@ -170,6 +170,9 @@ class Links:
     theory: Theory
     _symbols: dict[str, str | None] = field(default_factory=dict)
     _done: dict[str, Computed] = field(default_factory=dict)
+    _drawn: dict[tuple[frozenset[str], frozenset[str]], tuple[Points, list[Values]]] = field(
+        default_factory=dict
+    )
 
     @cached_property
     def known(self) -> Study:
@@ -179,6 +182,14 @@ class Links:
 
     def every(self) -> list[Computed]:
         return [self.computed(name) for name in self.theory.code]
+
+    def points(self, names: Collection[str], about: Collection[str]) -> tuple[Points, list[Values]]:
+        """Points at which these assumptions hold, drawn once for every function that asks."""
+        key = frozenset(names), frozenset(about) - {"pi"}
+        if key not in self._drawn:
+            sampler = Points(Ground(self.theory, key[0]), key[1])
+            self._drawn[key] = sampler, list(sampler.found(_DRAWN))
+        return self._drawn[key]
 
     def computed(self, name: str) -> Computed:
         if name not in self._done:
@@ -536,19 +547,24 @@ class _Judge:
         return sampler, sampler.found(_DRAWN)
 
     @cached_property
-    def _sampler(self) -> Points | None:
-        """What draws points at which the theory holds; ``None`` where powers are dropped."""
+    def _whole(self) -> tuple[Points | None, list[Values]]:
+        """What draws points at which the theory holds, and such points; none where powers are
+        dropped."""
         theory = self.theory
         if theory.dropping(self.names):
-            return None
-        ground = Ground(theory, {*(self.names - theory.momentary), *self.fixed})
+            return None, []
+        names = {*(self.names - theory.momentary), *self.fixed}
         # with every quantity a step of the function can be recognized; it can be too much to ask
-        whole = Points(ground, {*self._about, *theory.quantities} - {"pi"})
-        return whole if any(True for _ in whole.found(1)) else Points(ground, self._about)
+        whole = self.links.points(names, {*self._about, *theory.quantities})
+        return whole if whole[1] else self.links.points(names, self._about)
 
-    @cached_property
+    @property
+    def _sampler(self) -> Points | None:
+        return self._whole[0]
+
+    @property
     def _points(self) -> list[Values]:
-        return [] if self._sampler is None else list(self._sampler.found(_DRAWN))
+        return self._whole[1]
 
     def refuses(self) -> Iterator[tuple[str, str]]:
         """The ways that end in an exception and that values of the theory can take."""

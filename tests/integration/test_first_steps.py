@@ -156,7 +156,7 @@ def test_the_guide_for_the_first_steps(follow: Callable[[str], list[str]], guide
 def test_the_guide_for_theories(follow: Callable[[str], list[str]], guide: str) -> None:
     done = follow((ROOT / guide).read_text(encoding="utf-8"))
     asked = " ".join(command.split()[2] for command in done)
-    first = "check needs needs needs laws constant constant missing needs"
+    first = "check needs check needs needs laws constant constant missing needs"
     assert asked == f"{first} needs needs constant code code"
 
 

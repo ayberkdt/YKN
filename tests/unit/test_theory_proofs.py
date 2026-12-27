@@ -21,6 +21,7 @@ from ykn.theory.document import Theory, load, loads
 from ykn.theory.polynomials import ONE, ZERO, Polynomial, name
 from ykn.theory.proofs import OPPOSITE, Ground, Proof, check, shown_sign
 from ykn.theory.search import derive
+from ykn.theory.study import Study
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "theories"
 
@@ -49,7 +50,15 @@ def _derivations() -> list[tuple[str, Ground, Proof]]:
             for end, own in goal.each:  # one about vectors has a derivation for each component
                 title = f"{path.stem}:{result.name}{end}"
                 answer = derive(theory, theory.in_force(), own)
-                assert answer.proof is not None, title
+                if answer.proof is None:  # it is derived by way of a result before it
+                    study = Study(theory)
+                    ((_, ground, answer),) = study.derivations(
+                        result.name, study.frontier(result.name).ways[0]
+                    )
+                    assert answer.proof is not None, title
+                    assert study.through[result.name], title
+                    out.append((title, ground, answer.proof))
+                    continue
                 names = theory.in_force()
                 if answer.used is not None and not dropping & set(answer.used.assumptions):
                     names = tuple(n for n in names if n not in dropping)

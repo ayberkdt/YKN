@@ -44,7 +44,7 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On ikinci t
 
 - **Eşitsizlikler, `≠` sonuçları ve çelişkiler yazılmaz.** `ykn theory lean` bunları "left out" satırında sayar.
 - **Çeviri ispatlanmaz.** Lean, teoremin dosyadaki formülü söyleyip söylemediğini bilemez. Refuto ve Navier–Stokes yazıları bu açığın gerçek olduğunu gösteriyor, bu depoda da çıktı: `1/(a*b)^2` bir süre `a⁻¹ * b⁻¹^2` diye, `product` ve `product_` adlı iki büyüklük tek adla yazıldı. İkisini de Lean metnini kendi kurallarıyla okuyan ayrı bir okuyucu buldu. Bu okuyucu artık binlerce rastgele formülde çeviriyi sınıyor (V-165). Formüller ayrıca dosyadaki biçimleriyle yazılır ki okuyan da karşılaştırabilsin.
-- **`grind` bazen pes eder.** İç içe kesirleri olan rastgele teoremlerin küçük bir bölümünde adım sınırına takılıyor. O teorem kabul edilmemiş olur; yanlış bir onay doğmaz.
+- **`grind` bazen pes eder.** İç içe kesirleri olan rastgele teoremlerin küçük bir bölümünde adım sınırına takılıyor. O teorem kabul edilmemiş olur; yanlış bir onay doğmaz. Yazılan dosya Lean'in olağan sınırını yirmi katına çıkarır (`maxHeartbeats 4000000`): yakın geçiş örneğindeki yüz terimli bir özdeşlik öteki sınıra takılıyordu (V-181).
 - **Lean, kullanılmayan bir koşul için uyarı verebilir.** Bir formülün böldüğü ifadenin sıfır olmadığı, ispat ona gerek duymasa da yazılır. Lean'de `1/0 = 0` olduğundan orada koşulsuz tutan bir eşitlik, fizikte koşulsuz anlamlı değildir.
 - Lean'in kabul etmesi, varsayımın doğada tuttuğunu göstermez.
 

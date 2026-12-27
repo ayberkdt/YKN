@@ -47,6 +47,8 @@ Her varsayım `basis` ile neden yapıldığını söyler:
 
 Son ikisi her zaman yürürlüktedir; "bu olmasaydı" sorusu onlara sorulmaz. Matematik teoremini YKN ispatlamaz, senden doğru diye alır. Bu yüzden ona dayanan her sonucun yanında adı yazar: `with chain taken as mathematics`. Zamanla değişen büyüklük `varies = true` yazar, `x'` onun değişim hızıdır. Kök `sqrt(...)`, kuvvet `^` ile yazılır. `pi` bildirilmeden kullanılır; 3,14159… sayısıdır, başka bir büyüklüğün adı olamaz.
 
+İşlevler `sqrt`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `exp` ve `log`. `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `log2`, `log10` ve `abs` da yazılabilir; her biri karşılığıyla okunur, `sinh(F)` örneğin `(exp(F) - exp(-F))/2` olarak. YKN bunların nasıl değiştiğini, hangisinin hangisini geri aldığını, `sin² + cos² = 1` özdeşliğini ve toplam ile kat kurallarını bilir: `sin(2*a) = 2*sin(a)*cos(a)`, `exp(a + b) = exp(a)*exp(b)`. Başka bir özellik gerekiyorsa `mathematics` türünde bir varsayım olarak yazarsın.
+
 ## Sonuç çıkıyor mu?
 
 <!-- follow: clone -->
@@ -75,6 +77,23 @@ Next: ykn theory missing examples/theories/two_bodies.theory.toml "w^2*a^3 = G*m
 ```
 
 Bu sayılar bütün varsayımları sağlar ve formülü bozar. İkinci cismin kütlesi unutulmuş.
+
+Sonuçlar bir makaledeki gibi birbirinin üstüne kurulabilir. [Gezegenin yanından geçen bir uzay aracının](../examples/theories/flyby.theory.toml) hızı, ondan önce türetilen uzaklıkla türetiliyor:
+
+```console
+$ ykn theory check examples/theories/flyby.theory.toml
+examples/theories/flyby.theory.toml: A spacecraft that flies past a planet
+  no contradiction, as far as algebra knows exp(-F), exp(F)
+  follows: radius: r = a*(e*cosh(F) - 1)
+      from along, across, with outside taken as mathematics
+  follows: energy: v^2 = mu*(2/r + 1/a)
+      from third_law, kepler, along, across, with outside taken as mathematics, by way of radius
+  follows: areas: h^2 = mu*a*(e^2 - 1)
+      from third_law, kepler, along, across
+  no result needs open
+```
+
+`by way of` önceki sonucun adını verir. YKN yalnızca varsayımlardan bir türetim bulamadığında böyle bir adım arar; bir sonucun neye dayanacağını `using` ile kendin de yazabilirsin. `outside`, yazarın bildirdiği bir teorem: `e*cosh(F) > 1`.
 
 ## Bir varsayım tutmazsa ne olur?
 
@@ -422,7 +441,7 @@ Sonuç (`[results.ad]`):
 |---|---|
 | `says` | Çıkması beklenen formül |
 | `means` | Anlamı |
-| `using` | Hangi varsayımlardan ve önceki sonuçlardan çıkacağı. Yazılmazsa yürürlükteki bütün varsayımlar |
+| `using` | Hangi varsayımlardan ve önceki sonuçlardan çıkacağı. Yazılmazsa yürürlükteki bütün varsayımlar, gerekirse önceki sonuçlar |
 | `because` | Yalnızca eşitsizlikte: iki yanın farkı olan ve işareti görünen ifade, örneğin `"-(a - b)^2"` |
 | `source`, `note` | Varsayımdaki gibi |
 
@@ -450,7 +469,7 @@ Bir eşitsizlik kendiliğinden gösterilemediğinde `because` işe yarar. Farkı
 | `open` | Arama sınırında durdu |
 
 - **Varsayımın doğru olup olmadığını söylemez.** "Çıkıyor" demek "varsayımlar tutuyorsa doğru" demektir.
-- **Yalnızca cebir bilir.** Kesirler, kökler, birkaç işlev, vektörler ve alanların değişimi okunur. İntegral yoktur, sınır koşulu ve tensör de yazılamaz. Yönler birbirine dik ve sabittir; küresel koordinatlardaki bir denklemi `x`, `y`, `z` ile yazarsın. Sinüs hakkında yalnızca `sin² + cos² = 1` gibi özdeşlikler ve 1'i aşmadığı bilinir; sarkaç örneğindeki "no contradiction, as far as algebra knows sin(theta)" bunu anlatır.
+- **Yalnızca cebir bilir.** Kesirler, kökler, birkaç işlev, vektörler ve alanların değişimi okunur. İntegral yoktur, sınır koşulu ve tensör de yazılamaz. Yönler birbirine dik ve sabittir; küresel koordinatlardaki bir denklemi `x`, `y`, `z` ile yazarsın. Sinüs hakkında yalnızca yukarıdaki özdeşlikler ve 1'i aşmadığı bilinir; sarkaç örneğindeki "no contradiction, as far as algebra knows sin(theta)" bunu anlatır.
 - **Zamanla değişen bir kuramda karşı örnek bir andır.** Büyüklüklerin ve hızlarının o andaki değerleri verilir.
 - **Alanlarda karşı örnek bir noktadır.** Oradaki değerler denklemleri ve denklemlerin iki kez alınan değişimini sağlar. Bu noktanın çevresinde bir çözümün varlığı gösterilmez.
 - **"Yeni" demez.** Bulduğu yasanın bilinip bilinmediğini sen ararsın.

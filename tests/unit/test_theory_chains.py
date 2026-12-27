@@ -147,15 +147,15 @@ def test_a_step_between_counts_with_a_way_that_is_at_hand() -> None:
 
 
 def test_a_theorem_of_the_author_is_named() -> None:
-    """``sin(2*a) = 2*sin(a)`` is wrong, and only a reader who sees it can say so."""
+    """``log(2*a) = 2*log(a)`` is wrong, and only a reader who sees it can say so."""
     theory = theory_of(
-        ["a = {}", "c = { measured = true }", "s = { measured = true }"],
-        {"math_wrong": "sin(2*a) = 2*sin(a)", "k": "c = sin(2*a)", "m": "s = sin(a)"},
+        ['a = { sign = "positive" }', "c = { measured = true }", "s = { measured = true }"],
+        {"math_wrong": "log(2*a) = 2*log(a)", "k": "c = log(2*a)", "m": "s = log(a)"},
         {
-            "r": "c = 2*sin(a)",
-            "alone": "sin(2*a) = 2*sin(a)",
-            "next": ("c + 1 = 2*sin(a) + 1", "r"),
-            "without": ("s + 1 = sin(a) + 1", "m"),
+            "r": "c = 2*log(a)",
+            "alone": "log(2*a) = 2*log(a)",
+            "next": ("c + 1 = 2*log(a) + 1", "r"),
+            "without": ("s + 1 = log(a) + 1", "m"),
             "nothing": "a = a",
         },
     )
@@ -176,7 +176,7 @@ def test_a_theorem_of_the_author_is_named() -> None:
     }
     needs, lines = what_it_needs(study, "next")
     assert needs["mathematics"] == ["math_wrong"]
-    assert "  taken as mathematics: math_wrong: sin(2*a) = 2*sin(a)" in lines
+    assert "  taken as mathematics: math_wrong: log(2*a) = 2*log(a)" in lines
     found, lines = find_laws(study)
     assert [law["mathematics"] for law in found["laws"]] == [["math_wrong"]]
     assert any(line.endswith("with math_wrong taken as mathematics") for line in lines)

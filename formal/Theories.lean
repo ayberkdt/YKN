@@ -9,6 +9,8 @@ open Lean.Grind
 set_option linter.unusedSectionVars false
 -- what a result divides by is said to be not 0, also where 1/0 = 0 would do for the proof
 set_option linter.unusedVariables false
+-- an identity with a hundred terms takes more than a tactic is given
+set_option maxHeartbeats 4000000
 
 namespace Theories
 
@@ -150,6 +152,132 @@ theorem how_hard
   exact same apart done
 
 end capsule
+
+/-! ## A spacecraft that flies past a planet -/
+
+namespace flyby
+
+/-- how far away the spacecraft is, without a root -/
+theorem radius
+    (a e exp_1 exp_2 r sqrt_3 sqrt_4 x y : Number)
+    -- the orbit is a hyperbola with the planet at a focus
+    (along : x = a * (e - (exp_2 + exp_1) * 2⁻¹))
+    -- the same hyperbola
+    (across : y = a * sqrt_3 * ((exp_2 - exp_1) * 2⁻¹))
+    (distance : r = sqrt_4)
+    -- exp(-F) = exp(F)^(-1)
+    (fact_4 : exp_1 * exp_2 - 1 = 0)
+    -- sqrt(e^2 - 1)^2 = e^2 - 1
+    (fact_5 : -e^2 + sqrt_3^2 + 1 = 0)
+    -- sqrt(x^2 + y^2)^2 = x^2 + y^2
+    (fact_6 : sqrt_4^2 - x^2 - y^2 = 0)
+    -- because a > 0, sqrt(x^2 + y^2) >= 0, r >= 0, 1/2*e*exp(-F) + 1/2*e*exp(F) - 1 > 0
+    (nonzero_1 : a * e * exp_1 + a * e * exp_2 - 2 * a + 2 * r ≠ 0)
+    : r = a * (e * ((exp_2 + exp_1) * 2⁻¹) - 1) := by
+  have zero_1 : (-a * e + (1 * 2⁻¹) * a * exp_1 + (1 * 2⁻¹) * a * exp_2 + x : Number) = 0 := by clear across distance fact_4 fact_5 fact_6; grind
+  have zero_2 : ((1 * 2⁻¹) * a * exp_1 * sqrt_3 - (1 * 2⁻¹) * a * exp_2 * sqrt_3 + y : Number) = 0 := by clear along distance fact_4 fact_5 fact_6 zero_1; grind
+  have zero_3 : (r - sqrt_4 : Number) = 0 := by clear along across fact_4 fact_5 fact_6 zero_1 zero_2; grind
+  have zero_4 := fact_4
+  have zero_5 := fact_5
+  have zero_6 := fact_6
+  have product : ((a * e * exp_1 + a * e * exp_2 - 2 * a + 2 * r) * ((-(1 * 2⁻¹) * a * e * exp_1 - (1 * 2⁻¹) * a * e * exp_2 + a + r)) : Number) = 0 := by
+    have identity : ((a * e * exp_1 + a * e * exp_2 - 2 * a + 2 * r) * ((-(1 * 2⁻¹) * a * e * exp_1 - (1 * 2⁻¹) * a * e * exp_2 + a + r)) : Number) = (2 * a * e - a * exp_1 - a * exp_2 + 2 * x) * (-a * e + (1 * 2⁻¹) * a * exp_1 + (1 * 2⁻¹) * a * exp_2 + x) + (-a * exp_1 * sqrt_3 + a * exp_2 * sqrt_3 + 2 * y) * ((1 * 2⁻¹) * a * exp_1 * sqrt_3 - (1 * 2⁻¹) * a * exp_2 * sqrt_3 + y) + (2 * r + 2 * sqrt_4) * (r - sqrt_4) + (-2 * a^2 * e^2 + 2 * a^2) * (exp_1 * exp_2 - 1) + ((1 * 2⁻¹) * a^2 * exp_1^2 - a^2 * exp_1 * exp_2 + (1 * 2⁻¹) * a^2 * exp_2^2) * (-e^2 + sqrt_3^2 + 1) + (2) * (sqrt_4^2 - x^2 - y^2) := by clear along across distance fact_4 fact_5 fact_6 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6; grind
+    rw [identity, zero_2, zero_1, zero_6, zero_5, zero_4, zero_3]
+    clear along across distance fact_4 fact_5 fact_6 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6; grind
+  have done : (-(1 * 2⁻¹) * a * e * exp_1 - (1 * 2⁻¹) * a * e * exp_2 + a + r : Number) = 0 := cancel (product) nonzero_1
+  clear product along across distance fact_4 fact_5 fact_6 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6
+  have apart : (r : Number) = (-(1 * 2⁻¹) * a * e * exp_1 - (1 * 2⁻¹) * a * e * exp_2 + a + r) * (1) + a * (e * ((exp_2 + exp_1) * 2⁻¹) - 1) := by clear done nonzero_1; grind
+  exact same apart done
+
+/-- the vis-viva law of an open orbit: far away it still has the speed sqrt(mu/a) -/
+theorem energy
+    (F' N' a e exp_1 exp_2 mu n r sqrt_3 sqrt_4 v x' y' : Number)
+    -- Kepler's third law, as for an ellipse
+    (third_law : n^2 * a^3 = mu)
+    -- the rate of change of even, worked out by YKN
+    (even_rate : N' - n = 0)
+    -- the rate of change of kepler, worked out by YKN
+    (kepler_rate : -(1 * 2⁻¹) * F' * e * exp_1 - (1 * 2⁻¹) * F' * e * exp_2 + F' + N' = 0)
+    -- the rate of change of along, worked out by YKN
+    (along_rate : -(1 * 2⁻¹) * F' * a * exp_1 + (1 * 2⁻¹) * F' * a * exp_2 + x' = 0)
+    -- the rate of change of across, worked out by YKN
+    (across_rate : -(1 * 2⁻¹) * F' * a * exp_1 * sqrt_3 - (1 * 2⁻¹) * F' * a * exp_2 * sqrt_3 + y' = 0)
+    (speed : v = sqrt_4)
+    -- how far away the spacecraft is, without a root
+    (radius : r = a * (e * ((exp_2 + exp_1) * 2⁻¹) - 1))
+    -- exp(-F) = exp(F)^(-1)
+    (fact_8 : exp_1 * exp_2 - 1 = 0)
+    -- sqrt(e^2 - 1)^2 = e^2 - 1
+    (fact_9 : -e^2 + sqrt_3^2 + 1 = 0)
+    -- sqrt(x'^2 + y'^2)^2 = x'^2 + y'^2
+    (fact_10 : sqrt_4^2 - x'^2 - y'^2 = 0)
+    -- the result divides by it
+    (nonzero_1 : r ≠ 0)
+    -- the result divides by it
+    (nonzero_2 : a ≠ 0)
+    : v^2 = mu * (2 * r⁻¹ + 1 * a⁻¹) := by
+  have zero_1 : (a^3 * n^2 - mu : Number) = 0 := by clear even_rate kepler_rate along_rate across_rate speed radius fact_8 fact_9 fact_10; grind
+  have zero_2 := even_rate
+  have zero_3 := kepler_rate
+  have zero_4 := along_rate
+  have zero_5 := across_rate
+  have zero_6 : (-sqrt_4 + v : Number) = 0 := by clear third_law even_rate kepler_rate along_rate across_rate radius fact_8 fact_9 fact_10 zero_1 zero_2 zero_3 zero_4 zero_5; grind
+  have zero_7 : (-(1 * 2⁻¹) * a * e * exp_1 - (1 * 2⁻¹) * a * e * exp_2 + a + r : Number) = 0 := by clear third_law even_rate kepler_rate along_rate across_rate speed fact_8 fact_9 fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6; grind
+  have zero_8 := fact_8
+  have zero_9 := fact_9
+  have zero_10 := fact_10
+  have product : ((a * r * v^2 - 2 * a * mu - mu * r) : Number) = 0 := by
+    have identity : ((a * r * v^2 - 2 * a * mu - mu * r) : Number) = (2 * a + r) * (a^3 * n^2 - mu) + (F' * a^4 * e * exp_1 + F' * a^4 * e * exp_2 + (1 * 2⁻¹) * F' * a^3 * e * exp_1 * r + (1 * 2⁻¹) * F' * a^3 * e * exp_2 * r - 2 * F' * a^4 - F' * a^3 * r + 2 * a^4 * n + a^3 * n * r) * (N' - n) + (-F' * a^4 * e * exp_1 - F' * a^4 * e * exp_2 - (1 * 2⁻¹) * F' * a^3 * e * exp_1 * r - (1 * 2⁻¹) * F' * a^3 * e * exp_2 * r + 2 * F' * a^4 + F' * a^3 * r - 2 * a^4 * n - a^3 * n * r) * (-(1 * 2⁻¹) * F' * e * exp_1 - (1 * 2⁻¹) * F' * e * exp_2 + F' + N') + ((1 * 4⁻¹) * F' * a^3 * e * exp_1^2 - (1 * 4⁻¹) * F' * a^3 * e * exp_2^2 - (1 * 2⁻¹) * F' * a^3 * exp_1 + (1 * 2⁻¹) * F' * a^3 * exp_2 + (1 * 2⁻¹) * a^2 * e * exp_1 * x' + (1 * 2⁻¹) * a^2 * e * exp_2 * x' - a^2 * x') * (-(1 * 2⁻¹) * F' * a * exp_1 + (1 * 2⁻¹) * F' * a * exp_2 + x') + ((1 * 4⁻¹) * F' * a^3 * e * exp_1^2 * sqrt_3 + (1 * 2⁻¹) * F' * a^3 * e * exp_1 * exp_2 * sqrt_3 + (1 * 4⁻¹) * F' * a^3 * e * exp_2^2 * sqrt_3 - (1 * 2⁻¹) * F' * a^3 * exp_1 * sqrt_3 - (1 * 2⁻¹) * F' * a^3 * exp_2 * sqrt_3 + (1 * 2⁻¹) * a^2 * e * exp_1 * y' + (1 * 2⁻¹) * a^2 * e * exp_2 * y' - a^2 * y') * (-(1 * 2⁻¹) * F' * a * exp_1 * sqrt_3 - (1 * 2⁻¹) * F' * a * exp_2 * sqrt_3 + y') + ((1 * 2⁻¹) * a^2 * e * exp_1 * sqrt_4 + (1 * 2⁻¹) * a^2 * e * exp_1 * v + (1 * 2⁻¹) * a^2 * e * exp_2 * sqrt_4 + (1 * 2⁻¹) * a^2 * e * exp_2 * v - a^2 * sqrt_4 - a^2 * v) * (-sqrt_4 + v) + (-(1 * 4⁻¹) * F'^2 * a^3 * e^2 * exp_1^2 - (1 * 4⁻¹) * F'^2 * a^3 * e^2 * exp_2^2 - (1 * 2⁻¹) * F'^2 * a^3 * e^2 + F'^2 * a^3 * e * exp_1 + F'^2 * a^3 * e * exp_2 - F'^2 * a^3 + a * v^2) * (-(1 * 2⁻¹) * a * e * exp_1 - (1 * 2⁻¹) * a * e * exp_2 + a + r) + ((1 * 4⁻¹) * F'^2 * a^4 * e * exp_1 * sqrt_3^2 + (1 * 4⁻¹) * F'^2 * a^4 * e * exp_2 * sqrt_3^2 - (1 * 4⁻¹) * F'^2 * a^4 * e * exp_1 - (1 * 4⁻¹) * F'^2 * a^4 * e * exp_2 - (1 * 2⁻¹) * F'^2 * a^4 * sqrt_3^2 - (1 * 2⁻¹) * F'^2 * a^3 * e^2 * r + (1 * 2⁻¹) * F'^2 * a^4) * (exp_1 * exp_2 - 1) + ((1 * 8⁻¹) * F'^2 * a^4 * e * exp_1^3 + (1 * 8⁻¹) * F'^2 * a^4 * e * exp_1^2 * exp_2 + (1 * 8⁻¹) * F'^2 * a^4 * e * exp_1 * exp_2^2 + (1 * 8⁻¹) * F'^2 * a^4 * e * exp_2^3 + (1 * 4⁻¹) * F'^2 * a^4 * e * exp_1 + (1 * 4⁻¹) * F'^2 * a^4 * e * exp_2 - (1 * 4⁻¹) * F'^2 * a^4 * exp_1^2 - (1 * 4⁻¹) * F'^2 * a^4 * exp_2^2 - (1 * 2⁻¹) * F'^2 * a^4) * (-e^2 + sqrt_3^2 + 1) + ((1 * 2⁻¹) * a^2 * e * exp_1 + (1 * 2⁻¹) * a^2 * e * exp_2 - a^2) * (sqrt_4^2 - x'^2 - y'^2) := by clear third_law even_rate kepler_rate along_rate across_rate speed radius fact_8 fact_9 fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10; grind
+    rw [identity, zero_5, zero_3, zero_7, zero_4, zero_10, zero_9, zero_8, zero_1, zero_6, zero_2]
+    clear third_law even_rate kepler_rate along_rate across_rate speed radius fact_8 fact_9 fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10; grind
+  have done : (a * r * v^2 - 2 * a * mu - mu * r : Number) = 0 := product
+  clear product third_law even_rate kepler_rate along_rate across_rate speed radius fact_8 fact_9 fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10
+  have apart : (v^2 : Number) = (a * r * v^2 - 2 * a * mu - mu * r) * (a⁻¹ * r⁻¹) + mu * (2 * r⁻¹ + 1 * a⁻¹) := by clear done; grind
+  exact same apart done
+
+/-- the line to the planet sweeps equal areas in equal times -/
+theorem areas
+    (F' N' a e exp_1 exp_2 h mu n sqrt_3 x x' y y' : Number)
+    -- Kepler's third law, as for an ellipse
+    (third_law : n^2 * a^3 = mu)
+    -- the rate of change of even, worked out by YKN
+    (even_rate : N' - n = 0)
+    -- the rate of change of kepler, worked out by YKN
+    (kepler_rate : -(1 * 2⁻¹) * F' * e * exp_1 - (1 * 2⁻¹) * F' * e * exp_2 + F' + N' = 0)
+    -- the orbit is a hyperbola with the planet at a focus
+    (along : x = a * (e - (exp_2 + exp_1) * 2⁻¹))
+    -- the rate of change of along, worked out by YKN
+    (along_rate : -(1 * 2⁻¹) * F' * a * exp_1 + (1 * 2⁻¹) * F' * a * exp_2 + x' = 0)
+    -- the same hyperbola
+    (across : y = a * sqrt_3 * ((exp_2 - exp_1) * 2⁻¹))
+    -- the rate of change of across, worked out by YKN
+    (across_rate : -(1 * 2⁻¹) * F' * a * exp_1 * sqrt_3 - (1 * 2⁻¹) * F' * a * exp_2 * sqrt_3 + y' = 0)
+    (momentum : h = x * y' - y * x')
+    -- exp(-F) = exp(F)^(-1)
+    (fact_9 : exp_1 * exp_2 - 1 = 0)
+    -- sqrt(e^2 - 1)^2 = e^2 - 1
+    (fact_10 : -e^2 + sqrt_3^2 + 1 = 0)
+    : h^2 = mu * a * (e^2 - 1) := by
+  have zero_1 : (a^3 * n^2 - mu : Number) = 0 := by clear even_rate kepler_rate along along_rate across across_rate momentum fact_9 fact_10; grind
+  have zero_2 := even_rate
+  have zero_3 := kepler_rate
+  have zero_4 : (-a * e + (1 * 2⁻¹) * a * exp_1 + (1 * 2⁻¹) * a * exp_2 + x : Number) = 0 := by clear third_law even_rate kepler_rate along_rate across across_rate momentum fact_9 fact_10 zero_1 zero_2 zero_3; grind
+  have zero_5 := along_rate
+  have zero_6 : ((1 * 2⁻¹) * a * exp_1 * sqrt_3 - (1 * 2⁻¹) * a * exp_2 * sqrt_3 + y : Number) = 0 := by clear third_law even_rate kepler_rate along along_rate across_rate momentum fact_9 fact_10 zero_1 zero_2 zero_3 zero_4 zero_5; grind
+  have zero_7 := across_rate
+  have zero_8 : (-x * y' + x' * y + h : Number) = 0 := by clear third_law even_rate kepler_rate along along_rate across across_rate fact_9 fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7; grind
+  have zero_9 := fact_9
+  have zero_10 := fact_10
+  have product : ((-a * e^2 * mu + a * mu + h^2) : Number) = 0 := by
+    have identity : ((-a * e^2 * mu + a * mu + h^2) : Number) = (a * sqrt_3^2) * (a^3 * n^2 - mu) + (a^4 * n * sqrt_3^2 + a^2 * h * sqrt_3) * (N' - n) + (-a^4 * n * sqrt_3^2 - a^2 * h * sqrt_3) * (-(1 * 2⁻¹) * F' * e * exp_1 - (1 * 2⁻¹) * F' * e * exp_2 + F' + N') + ((1 * 2⁻¹) * F' * a^3 * exp_1 * n * sqrt_3^2 + (1 * 2⁻¹) * F' * a^3 * exp_2 * n * sqrt_3^2 + (1 * 2⁻¹) * F' * a * exp_1 * h * sqrt_3 + (1 * 2⁻¹) * F' * a * exp_2 * h * sqrt_3) * (-a * e + (1 * 2⁻¹) * a * exp_1 + (1 * 2⁻¹) * a * exp_2 + x) + ((1 * 2⁻¹) * a^3 * exp_1 * n * sqrt_3^2 - (1 * 2⁻¹) * a^3 * exp_2 * n * sqrt_3^2 + (1 * 2⁻¹) * a * exp_1 * h * sqrt_3 - (1 * 2⁻¹) * a * exp_2 * h * sqrt_3) * (-(1 * 2⁻¹) * F' * a * exp_1 + (1 * 2⁻¹) * F' * a * exp_2 + x') + (-a^2 * n * sqrt_3 * x' - h * x') * ((1 * 2⁻¹) * a * exp_1 * sqrt_3 - (1 * 2⁻¹) * a * exp_2 * sqrt_3 + y) + (a^2 * n * sqrt_3 * x + h * x) * (-(1 * 2⁻¹) * F' * a * exp_1 * sqrt_3 - (1 * 2⁻¹) * F' * a * exp_2 * sqrt_3 + y') + (a^2 * n * sqrt_3 + h) * (-x * y' + x' * y + h) + (-F' * a^4 * n * sqrt_3^2 - F' * a^2 * h * sqrt_3) * (exp_1 * exp_2 - 1) + (a * mu) * (-e^2 + sqrt_3^2 + 1) := by clear third_law even_rate kepler_rate along along_rate across across_rate momentum fact_9 fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10; grind
+    rw [identity, zero_7, zero_6, zero_3, zero_5, zero_4, zero_8, zero_10, zero_9, zero_1, zero_2]
+    clear third_law even_rate kepler_rate along along_rate across across_rate momentum fact_9 fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10; grind
+  have done : (-a * e^2 * mu + a * mu + h^2 : Number) = 0 := product
+  clear product third_law even_rate kepler_rate along along_rate across across_rate momentum fact_9 fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10
+  have apart : (h^2 : Number) = (-a * e^2 * mu + a * mu + h^2) * (1) + mu * a * (e^2 - 1) := by clear done; grind
+  exact same apart done
+
+end flyby
 
 /-! ## A fluid without friction -/
 

@@ -63,6 +63,8 @@ _SURE: Final = 16
 _LOOKED: Final = 6
 #: How many points with zeros are tried for each order of solving.
 _SPECIAL: Final = 60
+#: How many points are looked at for one where every condition has its sign.
+_IN_ORDER: Final = 48
 
 Row = list[int]
 
@@ -82,8 +84,11 @@ class Samples:
         nonzero: Sequence[Polynomial] = (),
         jets: Jets | None = None,
         given: Mapping[str, int] | None = None,
+        implied: Sequence[Polynomial] = (),
     ) -> None:
         self.equations = [e for e in equations if e]
+        #: Equations that follow from the others, up to a sign that a point can have wrong.
+        self._implied = [e for e in implied if e]
         self._jets = jets
         #: Values that are the same at every point, for a theory about fields.
         self._given = dict(given or {})
@@ -169,9 +174,7 @@ class Samples:
         sign = self._signs.get(quantity, "any")
         if sign in STRICT and not value:
             return False
-        if not value or not self.signed or sign in ("any", "nonzero"):
-            return True
-        return (pow(value, (PRIME - 1) // 2, PRIME) == 1) == (sign in ("positive", "nonnegative"))
+        return not self.signed or _signed(value, sign)
 
     def _drawn(self, quantity: str) -> int:
         value = self._random.randrange(1, PRIME)
@@ -221,12 +224,44 @@ class Samples:
         self.more(count)
         return any(value_at(polynomial, point) for point in self.points)
 
-    def special(self, polynomial: Polynomial, plans: int = _PLANS) -> frozenset[str] | None:
+    def refutes_in_order(
+        self, polynomial: Polynomial, signs: Sequence[tuple[Polynomial, str]]
+    ) -> bool:
+        """The same at a point where each of these polynomials has its sign as well.
+
+        A point where ``a*(1 - e)`` is no square although it is positive takes ``-a*(1 - e)`` for
+        the root of its square. So it says nothing about a derivation that uses the sign.
+        """
+        if not self.signed:
+            return False
+        for k in range(_IN_ORDER):
+            if not self.more(k + 1):
+                return False
+            point = self.points[k]
+            if value_at(polynomial, point) and all(
+                _signed(value_at(own, point), sign) for own, sign in signs
+            ):
+                return True
+        return False
+
+    def special(
+        self,
+        polynomial: Polynomial,
+        plans: int = _PLANS,
+        signs: Sequence[tuple[Polynomial, str]] = (),
+    ) -> frozenset[str] | None:
         """What is 0 at a special point where the equations hold and the polynomial is not 0.
 
         ``x*z = x*y`` gives ``z = y`` but where ``x`` is 0. Points of this kind are found by
-        letting some of the quantities be 0. ``None`` when no such point was found.
+        letting some of the quantities be 0. ``None`` when no such point was found. ``signs`` are
+        those that the point has to have, as in :meth:`refutes_in_order`.
         """
+
+        def refutes(point: Mapping[str, int]) -> bool:
+            return bool(value_at(polynomial, point)) and all(
+                _signed(value_at(own, point), sign) for own, sign in signs
+            )
+
         for attempt in range(plans if self._jets is None else 0):
             try:
                 steps = plan(self.equations, self._signs, self._random, attempt)
@@ -246,19 +281,19 @@ class Samples:
                 if (
                     self._filled(steps, values, special=True)
                     and self._holds(values)
-                    and value_at(polynomial, values)
+                    and refutes(values)
                 ):
                     return frozenset(n for n, v in values.items() if not v)
         for attempt in range(plans if self._jets is not None else 0):
             assert self._jets is not None
             point = self._along(self._jets, attempt, zeros=True)
-            if point is not None and value_at(polynomial, point):
+            if point is not None and refutes(point):
                 return frozenset(n for n, v in point.items() if not v)
         return None
 
     def _holds(self, values: Mapping[str, int]) -> bool:
         return all(value_at(p, values) for p in self._nonzero) and not any(
-            value_at(e, values) for e in self.equations
+            value_at(e, values) for e in (*self.equations, *self._implied)
         )
 
     # --- groups ---------------------------------------------------------------------------
@@ -445,6 +480,15 @@ def _residue(value: Number) -> int:
 _MODULAR: Final[Reckoning[int]] = Reckoning(
     _residue, lambda value: value % PRIME, lambda value: pow(value, -1, PRIME)
 )
+
+
+def _signed(value: int, sign: str) -> bool:
+    """Whether a number behaves as one of this sign does: like a square, or like its opposite."""
+    if not value:
+        return sign not in STRICT
+    if sign in ("any", "nonzero"):
+        return True
+    return (pow(value, (PRIME - 1) // 2, PRIME) == 1) == (sign in ("positive", "nonnegative"))
 
 
 def value_at(polynomial: Polynomial, values: Mapping[str, int]) -> int:

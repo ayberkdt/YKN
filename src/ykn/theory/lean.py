@@ -42,6 +42,8 @@ open Lean.Grind
 set_option linter.unusedSectionVars false
 -- what a result divides by is said to be not 0, also where 1/0 = 0 would do for the proof
 set_option linter.unusedVariables false
+-- an identity with a hundred terms takes more than a tactic is given
+set_option maxHeartbeats 4000000
 
 namespace Theories
 

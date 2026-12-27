@@ -1,8 +1,9 @@
 """Formulas as text and as trees (ADR-0045, ADR-0054).
 
 The language is small. Names, numbers (``0.1`` is one tenth), ``+ - * / ^ ( )``, the functions of
-:data:`FUNCTIONS`, one relation, and ``'`` for the rate of change: ``x'`` is the rate of ``x`` and
-``(v^2/2 - mu/r)'`` the rate of the whole expression.
+:data:`FUNCTIONS` and what is short for them (:data:`SHORT`: ``sinh(x)`` is read as
+``(exp(x) - exp(-x))/2``), one relation, and ``'`` for the rate of change: ``x'`` is the rate of
+``x`` and ``(v^2/2 - mu/r)'`` the rate of the whole expression.
 
 For vectors there are ``dot(a, b)``, ``cross(a, b)``, ``norm(a)``, ``vec(a, b, c)`` and the
 components ``r.x``, ``r.y``, ``r.z``. For what depends on the place there are ``grad(f)``,
@@ -23,18 +24,22 @@ __all__ = [
     "FUNCTIONS",
     "OPERATORS",
     "RELATIONS",
+    "SHORT",
     "FormulaError",
     "NoVector",
     "Node",
     "TooManyRates",
     "parse",
     "parse_expression",
+    "spelled_out",
     "written",
 ]
 
 RELATIONS: Final = ("=", "!=", ">", ">=", "<", "<=")
 #: Functions of one argument. What is known about them is in :meth:`Reader.facts`.
 FUNCTIONS: Final = ("sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "exp", "log")
+#: Functions that the others say as well; a formula with one of them is read as if it did.
+SHORT: Final = ("sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "log2", "log10", "abs")
 #: What takes or gives a vector, or asks how something changes with the place, with the number of
 #: its arguments.
 OPERATORS: Final = {
@@ -212,8 +217,8 @@ def _atom(text: _Text) -> Node:
 
 def _called(text: _Text, function: str) -> Node:
     """A function of what stands in the brackets that were just opened."""
-    if function not in (*FUNCTIONS, *OPERATORS, "d"):
-        known = ", ".join((*FUNCTIONS, *OPERATORS, "d"))
+    if function not in (*FUNCTIONS, *SHORT, *OPERATORS, "d"):
+        known = ", ".join((*FUNCTIONS, *SHORT, *OPERATORS, "d"))
         raise FormulaError(
             f"{function!r} is no function here ({known}); write a product with '*' in {text.text!r}"
         )
@@ -237,7 +242,39 @@ def _called(text: _Text, function: str) -> Node:
     if len(parts) not in wanted:
         takes = " or ".join(map(str, wanted))
         raise FormulaError(f"{function}() takes {takes}, not {len(parts)}, in {text.text!r}")
+    if function in SHORT:
+        return spelled_out(function, parts[0])
     return Node("operator" if function in OPERATORS else "call", tuple(parts), text=function)
+
+
+def spelled_out(function: str, x: Node) -> Node:
+    """What a function of :data:`SHORT` is, in terms of :data:`FUNCTIONS`."""
+
+    def number(n: int) -> Node:
+        return Node("number", text=str(n))
+
+    def call(name: str, inner: Node) -> Node:
+        return Node("call", (inner,), text=name)
+
+    square = Node("power", (x,), power=2)
+    match function:
+        case "abs":
+            return call("sqrt", square)
+        case "log2" | "log10":
+            return Node("over", (call("log", x), call("log", number(int(function[3:])))))
+        case "asinh":
+            return call("log", Node("add", (x, call("sqrt", Node("add", (square, number(1)))))))
+        case "acosh":
+            root = call("sqrt", Node("subtract", (square, number(1))))
+            return call("log", Node("add", (x, root)))
+        case "atanh":
+            share = Node("over", (Node("add", (number(1), x)), Node("subtract", (number(1), x))))
+            return Node("over", (call("log", share), number(2)))
+    up, down = call("exp", x), call("exp", Node("negate", (x,)))
+    difference, total = Node("subtract", (up, down)), Node("add", (up, down))
+    if function == "tanh":
+        return Node("over", (difference, total))
+    return Node("over", (difference if function == "sinh" else total, number(2)))
 
 
 def parse(text: str) -> tuple[Node, str, Node]:
