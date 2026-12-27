@@ -309,13 +309,13 @@ def _exact_step(
             assert step.value is not None
             if step.value == 0:
                 return decimal.Decimal(1)  # also of 0, as in floats
-            if step.value.denominator == 1:
-                return args[0] ** int(step.value)
-            return (args[0].ln() * _decimal(step.value)).exp()
+            return _raised(args[0], _decimal(step.value))
         case "raise":
-            return (args[0].ln() * args[1]).exp() if args[0] else args[0]
+            return _raised(args[0], args[1])
         case "exp":
             return args[0].exp()
+        case "log" | "log10" | "log2" if not args[0]:  # minus infinity is no value here
+            raise ValueError("the logarithm of 0")
         case "log":
             return args[0].ln()
         case "log10":
@@ -328,6 +328,8 @@ def _exact_step(
         # The series starts with x, with 1, or (arccosine) with pi / 2.
         if step.op in ("cos", "cosh"):
             return decimal.Decimal(1)
+        if step.op == "acosh":
+            raise ValueError("acosh of a number below 1")
         return _pi_decimal(digits) / 2 if step.op == "acos" else +args[0]
     if abs(args[0]) > 5 * digits and step.op in ("sinh", "cosh", "expm1"):
         # exp(-|x|) is far below the last digit of 1, and more so of exp(|x|)
@@ -339,6 +341,17 @@ def _exact_step(
     if s < 0:
         return decimal.Decimal(n << -s)
     return decimal.Decimal(n) / decimal.Decimal(1 << s)
+
+
+def _raised(base: decimal.Decimal, power: decimal.Decimal) -> decimal.Decimal:
+    """``base ** power`` for any number as the power, as floats have it."""
+    if not base:
+        if power < 0:
+            raise ZeroDivisionError("0 to a negative power")
+        return decimal.Decimal(0 if power else 1)
+    if power == power.to_integral_value() and abs(power) < 10**6:
+        return base ** int(power)
+    return (base.ln() * power).exp()
 
 
 def _angle(y: decimal.Decimal, x: decimal.Decimal, digits: int) -> decimal.Decimal:

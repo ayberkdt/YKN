@@ -81,6 +81,9 @@ def test_the_same_formula_written_otherwise(
         ("orbits.kepler.mean_motion", "sqrt(mu/a^2)", None),
         ("samples.plain.horner", "3*x^3 - 2.5*x^2 + x + 1", None),
         ("samples.plain.legendre", "(63*x^5 - 70*x^3 + 15.0001*x)/8", None),
+        # some of the points lie where the logarithm does not exist (V-182)
+        ("samples.plain.softened", "log(1 + x)", None),
+        ("samples.plain.softened", "log(2 + x) + 1", None),
     ],
 )
 def test_a_near_miss_is_shown_with_numbers(

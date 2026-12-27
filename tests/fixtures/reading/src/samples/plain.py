@@ -250,3 +250,7 @@ def shared(x):
 
 def thousands_of_terms(x):
     return sum(math.sin(x) for _ in range(3000))
+
+
+def softened(x):
+    return math.log1p(x) + 1

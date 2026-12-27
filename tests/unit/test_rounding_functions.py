@@ -20,7 +20,7 @@ from ykn.rounding.functions import (
     to_float_down,
     to_float_up,
 )
-from ykn.rounding.program import Program, Step
+from ykn.rounding.program import Program, Step, exactly
 
 INF = math.inf
 
@@ -211,6 +211,33 @@ def test_exact_values_and_the_ends_of_the_floats() -> None:
     assert value(near("tanh", Fraction(10**9), 60)) == 1
     with pytest.raises(OverflowError):
         near("exp", Fraction(10**9), 60)
+
+
+@pytest.mark.parametrize("x", [-1.0, -3.0, -1e30])
+def test_a_logarithm_that_does_not_exist_is_refused(x: float) -> None:
+    """Until 27 December 2026 the series for ``log1p(-3)`` went on for ever (V-182)."""
+    with pytest.raises(ValueError, match="the logarithm of a number that is not positive"):
+        near("log1p", x, 60)
+
+
+def test_where_a_function_has_no_value_neither_has_the_exact_program() -> None:
+    def of(step: Step, *args: float) -> Decimal:
+        inputs = tuple(Step("input", name=f"x{k}") for k in range(len(args)))
+        given = {f"x{k}": x for k, x in enumerate(args)}
+        return exactly(Program((*inputs, step), len(args)), given, 40)
+
+    for name, x in (("log", 0.0), ("log2", 0.0), ("log10", 0.0), ("log1p", -1.0), ("acosh", 1e-60)):
+        with pytest.raises(ValueError, match=r"logarithm|acosh"):
+            of(Step(name, (0,)), x)
+        with pytest.raises(ValueError, match=r"domain|expected"):
+            getattr(math, name)(x)
+    for below in (Fraction(-1), Fraction(-1, 2)):
+        with pytest.raises(ZeroDivisionError):
+            of(Step("power", (0,), value=below), 0.0)
+        with pytest.raises(ZeroDivisionError):
+            of(Step("raise", (0, 1)), 0.0, float(below))
+    for base, by in ((0.0, 0.0), (0.0, 0.5), (0.0, 3.0), (-2.0, 3.0), (-2.0, -4.0), (4.0, 0.5)):
+        assert float(of(Step("raise", (0, 1)), base, by)) == base**by
 
 
 def test_floats_below_and_above() -> None:

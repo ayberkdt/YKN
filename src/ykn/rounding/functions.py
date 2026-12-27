@@ -117,6 +117,8 @@ def _exp(num: int, den: int, bits: int) -> Scaled:
 
 
 def _log(num: int, den: int, bits: int) -> Scaled:
+    if num <= 0:
+        raise ValueError("the logarithm of a number that is not positive")
     if num == den:
         return 0, 0
     e = num.bit_length() - den.bit_length()

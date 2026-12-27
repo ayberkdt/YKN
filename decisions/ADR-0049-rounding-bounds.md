@@ -36,6 +36,8 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On üçünc
 
     **Düzeltme (2026-12-27, V-180): bu sayılar her sürüm için doğru değildi.** Aynı rapor, GNU C kitaplığı 2.44'teki `sinh`'in tek bir girdide (`0x1.2b705c15abeb9p+5`) 10¹⁹ ulp'ten fazla şaştığını yazıyor. Böyle bir kitaplık varsa sınır verilmez. YKN bunu sürüm numarasından değil, o girdiyi hesaplayıp sonuca bakarak anlar (`wrong_here`). `asinh`, `acosh` ve `atanh` aynı gün eklendi; kabul edilen doğrulukları 2,5, 3,5 ve 3 ulp.
 
+    **Düzeltme (2026-12-27, V-182).** Kesin değer hesabı, işlevin tanımlı olmadığı yerde bir şey döndürmez: `log1p(-3)` için seri bitmiyordu, `log(0)` ile `0`'ın eksi üssü sonsuz bir sayı veriyordu. Üçü de artık Python'daki gibi hata.
+
 7. **Yanıt bulunamayan yer saklanmaz.** Bölen sıfır olabiliyorsa ya da bir kök negatif sayıdan alınabiliyorsa o kutu nedeni ile `open` listesinde kalır ve sınır sonsuzdur.
 
 8. **Bir yol yalnızca kendi noktalarında sayılır.** Dallanan işlevde her yol, geçtiği karşılaştırmalarla birlikte ayrı bir programdır. Yalnızca girdilere bakan karşılaştırma, kayan noktalı sayılarla da aynı sonucu verir. Hesaplanmış bir değere bakan karşılaştırma için sınırın ne kadar yakınında yolun değişebileceği ayrıca bulunur.

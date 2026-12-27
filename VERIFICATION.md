@@ -1157,6 +1157,13 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * **Lean.** `formal/Theories.lean` 43 teorem oldu (önce 40); Lean 4.33.1 hepsini uyarısız kabul etti. Yüz terimli bir özdeşlik için adım sınırı yirmi katına çıkarıldı.
 * Denenmedi: başka birinin kuramı; `asinh(sinh(x)) = x` gibi türetilmeyen özdeşliklerin listesi çıkarılmadı; bağımsız inceleme.
 
+#### V-182 · `log1p` ile bitmeyen komut (ADR-0049) · `implemented`
+
+* **Kusur.** `ykn.rounding.functions` logaritmayı bir seriyle hesaplıyor ve sayının sıfırdan büyük olduğuna bakmıyordu. `log1p(-3)` için seri ıraksıyor, döngü hiç bitmiyordu. 26 Aralık'ta yazıldı (V-170); hiçbir kullanıcı bildirmedi. `chemicals` paketinin `COSTALD_compressed` işlevi okunurken görüldü.
+* **Etkisi.** `math.log1p(x)` döndüren bir işlevde `ykn read f --is "f = log(1+x) + 1"` yirmi saniyede bitmedi ve durduruldu; düzeltmeden sonra 0,2 saniyede ayrıldıkları noktayı yazıyor. Verilmiş yanlış bir yanıt yok: komut ya doğru yanıtı veriyordu ya da hiç bitmiyordu.
+* **Aynı yerde bulunan üç şey.** `log(0)` eksi sonsuz, `0`'ın eksi üssü artı sonsuz ya da 0, çok küçük bir sayının `acosh`'u sayının kendisi çıkıyordu. Python bu üçünde hata verir; artık burada da değer yok. Negatif bir sayının tam sayı olan ama girdiden gelen üssü (`(-2.0)**3.0`) de artık hesaplanıyor.
+* **Testler.** `test_rounding_functions.py` ve `test_reading_compare.py`: tanımsız her nokta için aynı işlevin Python'da da hata verdiği denetleniyor. On sekiz işlev ±10⁻³⁹⁰ ile ±10³⁹⁰ arasındaki yirmi beş sayıda ayrıca denendi; bitmeyen kalmadı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
