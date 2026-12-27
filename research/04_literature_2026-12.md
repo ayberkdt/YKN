@@ -277,6 +277,15 @@ Yuvarlama sınırı için ([ADR-0049](../decisions/ADR-0049-rounding-bounds.md))
 - Baumgärtner ve Gurevych, "SciCoQA: Quality Assurance for Scientific Paper–Code Alignment", arXiv:2601.12910, ACL 2026 **[yazar özeti]**. 635 makale–kod uyuşmazlığı: 92'si GitHub kayıtlarından ve yeniden üretim çalışmalarından, 543'ü yapay. Sınadıkları dil modellerinin en iyileri gerçek uyuşmazlıkların %46,7'sini bulmuş. `ykn read --is` bunlardan yalnızca tek bir formülle yazılabilenleri sorabilir.
 - scikit-verify 0.4.1, PyPI (ilk sürüm 24 Ağustos 2026) **[paketin tanıtımı]**. Bir işlevin tek koşusunu izleyip SymPy ifadesine çeviriyor, dalları hipotez olarak yazıyor, Z3 ile denetliyor. Sayfasına göre yuvarlama kapsamı dışında. Kaynak kodu okunmadı; karşılaştırma tanıtımla sınırlı.
 
+### On dördüncü tur: bir aracın işe yarayıp yaramadığını ölçmek (28 Aralık)
+
+[Gerçek hatalarla karşılaştırmanın](07_real_errors_protocol.md) tasarımı için. Yalnızca özetler okundu, sayfa okuma aracının aktarımından.
+
+- Han ve ark., "SWE-Skills-Bench: Do Agent Skills Actually Help in Real-World Software Engineering?", [arXiv 2603.15401](https://arxiv.org/abs/2603.15401) **[açıldı]**: 98 ajan becerisinin 92'si anlamlı bir fark yaratmamış; başarı ortalama %76,6'dan %76,9'a çıkmış. Tek tek becerilerde fark +17,7 ile −17,0 puan arasında. Ders: bir beceri zarar da verebilir, bu yüzden bozulan doğru işlevler de sayılıyor.
+- Li ve ark., "SkillsBench: Benchmarking How Well Agent Skills Work Across Diverse Tasks", [arXiv 2602.12670](https://arxiv.org/abs/2602.12670), dördüncü sürüm **[açıldı]**: 87 görevde, elle seçilmiş becerilerle başarı %33,9'dan %50,5'e çıkmış; en çok üç bölümlü, tek işe odaklı beceriler kapsamlı paketlerden iyi. Ders: eşleştirilmiş koşu ve programla puanlama burada da kullanılıyor. YKN'nin ajan rehberi tek dosyada her komutu anlatıyor; bu bulguya göre bu bir zayıflık olabilir.
+- Hazimeh, Herrera ve Payer, "Magma: A Ground-Truth Fuzzing Benchmark", [arXiv 2009.01120](https://arxiv.org/abs/2009.01120) **[özet]**: bulunup düzeltilmiş gerçek hatalar programın yeni sürümüne geri konuyor (*forward-porting*); böylece doğru yanıt elde oluyor.
+- Di Franco, Guo ve Rubio-González, "A comprehensive study of real-world numerical bug characteristics", ASE 2017, [DOI 10.1109/ASE.2017.8115662](https://doi.org/10.1109/ASE.2017.8115662) **[özet]**: NumPy, SciPy, LAPACK, GSL ve Elemental'dan 269 sayısal hata. İlk ikisi YKN yapılırken kullanıldı, ötekiler Python değil; bu yüzden hazır küme olarak alınamadı ve hatalar paketlerin geçmişinden toplanıyor.
+
 ## Kullanıcının istediği altı geliştirme
 
 | Geliştirme | Durum | Nerede |
