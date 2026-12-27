@@ -160,7 +160,7 @@ def g(a, b, solve):
     (tmp_path / "src" / "m.py").write_text(source, encoding="utf-8")
     index = Sources.of(ProjectConfig(root=tmp_path)).index
     (way,) = read(index, "m.g").ways
-    assert ("solve does not change what it is given", 13) in way.assumed
+    assert ("solve does not change what it is given", 13, "src/m.py") in way.assumed
 
 
 # --- programs that nobody wrote ---------------------------------------------------------------

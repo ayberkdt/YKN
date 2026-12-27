@@ -147,8 +147,8 @@ def test_every_way_is_asked(projects: dict[str, Sources]) -> None:
     found = ask(projects, "samples.plain.branches", "x^2")
     assert [(c.when, c.verdict) for c in found] == [
         ("x < 0", "differs"),
-        ("x >= 0 and x < 1", "same"),
-        ("x >= 0 and x >= 1", "differs"),
+        ("0 <= x < 1", "same"),
+        ("x >= 1", "differs"),
     ]
 
 

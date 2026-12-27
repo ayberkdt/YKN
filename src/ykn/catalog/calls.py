@@ -66,6 +66,7 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from ykn.catalog.build import SourceFile, module_of, posix_path
+from ykn.catalog.changes import changes
 from ykn.catalog.scan import DECORATORS, YKN_MODULES, ScanSettings, ast_digest
 
 __all__ = [
@@ -230,6 +231,8 @@ class _Module:
     stars: list[str | None] = field(default_factory=list)
     classes: dict[str, _Class] = field(default_factory=dict)
     dynamic: bool = False  # defines a module-level __getattr__
+    #: Module-level names that a function declares ``global``, with the names of such functions.
+    rebound: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -407,6 +410,11 @@ def _parse_module(name: str, path: str, package: bool, data: bytes | None) -> _M
     for bound, stmts in module.bindings.items():
         if len(stmts) == 1 and isinstance(stmts[0], ast.ClassDef):
             module.classes[bound] = _parse_class(stmts[0])
+    if "global " in text:
+        for function in (n for n in ast.walk(tree) if isinstance(n, _FUNCTIONS)):
+            declared = [n for n in ast.walk(function) if isinstance(n, ast.Global)]
+            for bound in dict.fromkeys(name for node in declared for name in node.names):
+                module.rebound.setdefault(bound, []).append(function.name)
     return module
 
 
@@ -545,6 +553,7 @@ class CallIndex:
         self._names: dict[tuple[str, str], _Ref] = {}
         self._units: dict[_Key, _Unit] = {}
         self._closures: dict[str, Closure] = {}
+        self._changes: dict[str, dict[str, int]] = {}
         self._method_names: dict[str, list[str]] | None = None
 
     # --- modules and names ------------------------------------------------------------
@@ -944,6 +953,22 @@ class CallIndex:
         else:
             nodes = module.bindings[key[1]]
         return Definition(f"{key[0]}.{key[1]}", kind, key[0], owner, module.path, tuple(nodes))
+
+    def changed_by(self, symbol: str) -> list[str]:
+        """The functions of its module that can give a module-level value another one."""
+        key = self.locate(symbol)
+        module = self._module(key[0]) if key is not None else None
+        return [] if key is None or module is None else module.rebound.get(key[1], [])
+
+    def changed_in_place(self, module: str, name: str) -> int:
+        """The first line that changes a list, a table or an object of a module, or 0 for none.
+
+        ``name`` is a name at its top, or ``.name`` for an attribute of a class or an object.
+        """
+        if module not in self._changes:
+            data = self._files.get(module, ("", False, None))[2] or b""
+            self._changes[module] = changes(ast.parse(data.removeprefix(b"\xef\xbb\xbf")))
+        return self._changes[module].get(name, 0)
 
     def source_line(self, module: str, line: int) -> bytes:
         """A line of a module, counted from 1; empty when there is none."""

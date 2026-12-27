@@ -20,6 +20,7 @@ from ykn.catalog.calls import CallIndex
 from ykn.reading.function import Reading, Result, Way
 from ykn.reading.interpreter import Interpreter
 from ykn.rounding import BOXES, Bound, Program, exactly, prove, run
+from ykn.rounding.bound import wrong_here
 from ykn.rounding.intervals import Interval, of
 from ykn.rounding.program import LIBRARY
 
@@ -108,6 +109,8 @@ def accuracy(
                 if step.op == "call":
                     why = f": {reasons[step.name]}" if step.name in reasons else ""
                     raise LookupError(f"nothing is known about the result of {step.name}{why}")
+                if wrong := wrong_here(step.op):
+                    raise LookupError(wrong)
             # Where the result may be 0, only the error itself has a bound worth looking for.
             first = prove(program, box, boxes=min(boxes, 64))
             if first.empty:

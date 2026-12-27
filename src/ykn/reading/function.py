@@ -10,13 +10,15 @@ from typing import Any, Final
 
 from ykn.catalog.calls import CallIndex
 from ykn.reading.formula import Notation, short_name, shown, written
-from ykn.reading.interpreter import Called, Interpreter, Limits, Outcome
+from ykn.reading.interpreter import Called, Guesses, Interpreter, Limits, Outcome
 from ykn.reading.values import Unreadable
+from ykn.reading.when import Bound, in_few_words
 from ykn.rounding.program import Program, Step, Test
-from ykn.theory.notation import Node
 
 __all__ = ["Called", "Condition", "Reading", "Result", "Way", "read"]
 
+#: How often another guess about the inputs is tried.
+_MOST_GUESSES: Final = 12
 _SIGNS: Final = {("<", True): "<", ("<", False): ">=", ("=", True): "=", ("=", False): "!="}
 
 
@@ -27,6 +29,8 @@ class Condition:
     text: str
     test: Test
     line: int
+    #: When it is a comparison with a number: what is compared, how, and with which.
+    bound: Bound | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,14 +56,16 @@ class Way:
     #: The exception that is raised instead, and its line.
     raises: str = ""
     line: int = 0
-    assumed: tuple[tuple[str, int], ...] = ()
+    path: str = ""
+    #: What was taken for granted, with its line and file.
+    assumed: tuple[tuple[str, int, str], ...] = ()
     notation: Notation | None = None
     #: Parts of what is returned that are no number, and what they are: ``(".bound", "True")``.
     others: tuple[tuple[str, str], ...] = ()
 
     @property
     def when(self) -> str:
-        return " and ".join(c.text for c in self.conditions)
+        return in_few_words((c.text, c.bound) for c in self.conditions)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +84,8 @@ class Reading:
     constants: tuple[tuple[str, Fraction], ...]
     #: Arguments that were read with the value of their default.
     defaults: tuple[tuple[str, str], ...]
+    #: Arguments that were read with a value that somebody gave them.
+    given: tuple[tuple[str, str], ...]
     #: Called functions that stay names, with the reason.
     apart: tuple[tuple[str, str], ...]
     #: Everything whose source was read, with its line.
@@ -108,18 +116,22 @@ class Reading:
             "inputs": dict(self.inputs),
             "constants": {n: str(v) for n, v in self.constants},
             "read_with_defaults": dict(self.defaults),
+            "read_with": dict(self.given),
             "ways": [
                 {
                     "when": [{"text": c.text, "line": c.line} for c in way.conditions],
                     "raises": way.raises or None,
                     "line": way.line or None,
+                    "path": way.path or None,
                     "definitions": [{"name": n, "formula": f} for n, f in way.definitions],
                     "results": [
                         {"part": r.label or None, "name": r.name, "formula": r.formula}
                         for r in way.results
                     ],
                     "no_number": [{"part": p, "is": t} for p, t in way.others],
-                    "taken_for_granted": [{"text": t, "line": n} for t, n in way.assumed],
+                    "taken_for_granted": [
+                        {"text": t, "line": n, "path": p} for t, n, p in way.assumed
+                    ],
                 }
                 for way in self.ways
             ],
@@ -146,19 +158,43 @@ def read(
     number, ``shapes`` says how long an argument is that is an array, ``apart`` names functions
     that are not to be looked into.
     """
-    reader = Interpreter(
-        index,
-        inline=inline,
-        known=known,
-        free=free,
-        shapes=shapes,
-        apart=apart,
-        limits=limits,
-    )
-    try:
-        outcomes = reader.explore(symbol)
-    except RecursionError:
-        raise Unreadable("an expression is nested too deeply") from None
+
+    def explored(guesses: Guesses) -> _Tried:
+        reader = Interpreter(
+            index,
+            inline=inline,
+            known=known,
+            free=free,
+            shapes=shapes,
+            apart=apart,
+            guesses=guesses,
+            limits=limits,
+        )
+        try:
+            return _Tried(reader, reader.explore(symbol))
+        except RecursionError:
+            raise Unreadable("an expression is nested too deeply") from None
+
+    best = tried = explored(Guesses())
+    for _ in range(_MOST_GUESSES):
+        guesses = tried.another()
+        if guesses is None:
+            break
+        try:
+            tried = explored(guesses)
+        except Unreadable:
+            if not best.returned:
+                raise
+            break
+        if not best.returned or tried.better_than(best):
+            best = tried
+    reader, outcomes = best.reader, best.outcomes
+    if not best.returned:
+        best.refuse()
+    for name in (*(known or ()), *(shapes or ())):
+        if name not in reader.asked:
+            asked = "is not looked at" if "." in name or "[" in name else "is no argument of it"
+            raise Unreadable(f"{name} {asked}")
     definition = reader.read[symbol]
     node = definition.nodes[0]
     steps = tuple(reader.builder.steps)
@@ -177,12 +213,43 @@ def read(
         tuple((n, steps[i].name) for n, i in symbols.items() if steps[i].op == "input"),
         tuple((n, _value(steps[i])) for n, i in symbols.items() if steps[i].op == "number"),
         tuple(reader.defaults.items()),
+        tuple(reader.given.items()),
         tuple(reader.apart.items()),
         tuple((d.symbol, d.path, d.nodes[0].lineno) for d in reader.read.values()),
         reader.lines,
         reader.called,
         reader.lengths,
     )
+
+
+class _Tried:
+    """What came out with some guesses about the inputs."""
+
+    def __init__(self, reader: Interpreter, outcomes: Sequence[Outcome]) -> None:
+        self.reader, self.outcomes = reader, outcomes
+        self.returned = sum(o.kind == "returns" for o in outcomes)
+        #: The ways on which the source refuses what was guessed of an input.
+        self.refused = [(o, *o.refused) for o in outcomes if o.refused is not None]
+
+    def another(self) -> Guesses | None:
+        """What to try next: something else for what was refused."""
+        guesses = self.reader.guesses
+        refused = [(name, kind) for _, name, kind in self.refused]
+        if refused or self.returned:
+            return guesses.better(refused, all_kinds=not self.returned)
+        return guesses.better(guesses.every(), all_kinds=True)
+
+    def better_than(self, other: _Tried) -> bool:
+        """Whether fewer ways are refused, and none is lost that returns something."""
+        return self.returned >= other.returned and len(self.refused) < len(other.refused)
+
+    def refuse(self) -> None:
+        """Say what nobody knows of an input when that is why nothing is returned."""
+        if (missing := self.reader.guesses.missing()) is not None:
+            raise missing
+        for outcome, name, kind in self.refused:
+            said = f"it raises {outcome.text} if {name} is {kind}, and what else it can be is not"
+            raise Unreadable(f"{said} known", outcome.line, outcome.path)
 
 
 def _value(step: Step) -> Fraction:
@@ -216,7 +283,7 @@ def _way(symbol: str, outcome: Outcome, steps: tuple[Step, ...], reader: Interpr
         taken.add(name)
         results.append(Result(label, name, step, formula))
     conditions = tuple(
-        Condition(_condition(notation, test), test, line)
+        _condition(notation, test, line)
         for test, line in zip(outcome.tests, outcome.lines, strict=True)
     )
     definitions = tuple((name, _text(notation, i)) for i, name in notation.kept.items())
@@ -226,6 +293,7 @@ def _way(symbol: str, outcome: Outcome, steps: tuple[Step, ...], reader: Interpr
         definitions,
         outcome.text if outcome.kind == "raises" else "",
         outcome.line,
+        outcome.path,
         outcome.assumed,
         notation,
         outcome.others,
@@ -254,18 +322,18 @@ def _result_name(function: str, label: str, own: str | None, taken: Collection[s
     return name
 
 
-def _condition(notation: Notation, test: Test) -> str:
+def _condition(notation: Notation, test: Test, line: int) -> Condition:
     sign = _SIGNS[test.relation, test.holds]
+    ends = test.left, test.right
     try:
-        left, right = (shown(notation, i) for i in (test.left, test.right))
-        return _compared(left, sign, right)
+        left, right = (shown(notation, i) for i in ends)
+        if left.kind == "number" and right.kind != "number":  # 0 < x is read as x > 0
+            left, right, ends = right, left, (test.right, test.left)
+            sign = {"<": ">", ">=": "<="}.get(sign, sign)
+        inside, other = written(left), written(right)
     except RecursionError:
-        sides = (_text(notation, i) for i in (test.left, test.right))
-        return f" {sign} ".join(sides)
-
-
-def _compared(left: Node, sign: str, right: Node) -> str:
-    if left.kind == "number" and right.kind != "number":  # 0 < x is read as x > 0
-        left, right = right, left
-        sign = {"<": ">", ">=": "<="}.get(sign, sign)
-    return f"{written(left)} {sign} {written(right)}"
+        inside, other = (_text(notation, i) for i in ends)
+        return Condition(f"{inside} {sign} {other}", test, line)
+    number = notation.steps[ends[1]].value if right.kind == "number" else None
+    bound = None if number is None else Bound(inside, sign, number, other)
+    return Condition(f"{inside} {sign} {other}", test, line, bound)

@@ -66,6 +66,35 @@ SOURCE = textwrap.dedent(
         return x * 1000 if units == "m" else x
 
 
+    TENTH = "10th"
+
+
+    def by_edition(x, edition=TENTH):
+        if edition == "7th":
+            return x
+        return 2 * x
+
+
+    def turned(x, turn=math.sin):
+        return 2 * turn(x)
+
+
+    def triangle(n):
+        if not isinstance(n, int):
+            raise TypeError("a whole number is needed")
+        return n * (n + 1) / 2
+
+
+    def without_none(x, note):
+        if x is None or note is None:
+            return 0.0
+        return 2 * x
+
+
+    def in_unit(x, unit):
+        return 1000 * x if unit == "m" else x
+
+
     def degree(x, n):
         total = 0.0
         for k in range(n):
@@ -275,6 +304,48 @@ def test_arguments_with_a_value(judged: Any) -> None:
         "twice": {"set": ["false"]},
         "units": {"set": ["m"]},
     }
+
+
+def test_defaults_that_are_names(judged: Any) -> None:
+    """The way through the function is the one that Python takes, not the last one."""
+    found = judged("by_edition", "2*x", box={"x": [1, 2]})
+    assert found["verdict"] == "verified"
+    assert found["values"]["read_for"] == {"edition": "10th"}
+    assert judged("by_edition", "x", box={"x": [1, 2]})["verdict"] == "not_verified"
+    found = judged("by_edition", "x", box={"x": [1, 2]}, given={"edition": "7th"})
+    assert found["verdict"] == "verified"
+    found = judged("turned", "2*sin(x)", box={"x": [1, 2]}, accept=["c_library"])
+    assert found["verdict"] == "verified"
+    assert shown_scope(found["values"])["turn"] == {"set": ["math.sin"]}
+
+
+def test_a_text_that_nobody_said(judged: Any) -> None:
+    found = judged("in_unit", "x", box={"x": [1, 2]})
+    assert found["verdict"] == "not_verified"
+    assert "say which one with --with unit=m" in found["reasons"][0]
+    assert judged("in_unit", "1000*x", box={"x": [1, 2]}, given={"unit": "m"})["verdict"] == (
+        "verified"
+    )
+
+
+def test_an_input_that_has_to_be_an_int(judged: Any) -> None:
+    """That it is one is taken for granted, and the study says so."""
+    found = judged("triangle", "n*(n + 1)/2", box={"n": [1, 1000]})
+    assert found["verdict"] == "conditional"
+    assert "n is an int" in " ".join(found["reasons"])
+    found = judged("triangle", "n*(n + 1)/2", box={"n": [1, 1000]}, accept=["reading"])
+    assert found["verdict"] == "verified"
+
+
+def test_an_input_that_could_be_none(judged: Any) -> None:
+    """The box says that ``x`` is a number, and nobody says anything of ``note``."""
+    found = judged("without_none", "2*x", box={"x": [1, 2]})
+    assert found["verdict"] == "conditional"
+    assert "note is not None" in found["reasons"][0]
+    assert "x is not None" not in found["reasons"][0]
+    assert judged("without_none", "2*x", box={"x": [1, 2], "note": 1})["verdict"] == "verified"
+    given = {"note": "none"}
+    assert judged("without_none", "2*x", box={"x": [1, 2]}, given=given)["verdict"] == "verified"
 
 
 def test_one_of_several_results(judged: Any) -> None:

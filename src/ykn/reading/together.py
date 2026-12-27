@@ -12,12 +12,13 @@ algebra makes the same three formulas of it.
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 
 from ykn.reading.formula import shown, written
 from ykn.reading.function import Reading, Way
 from ykn.reading.vectors import names_of
+from ykn.reading.when import in_few_words
 from ykn.theory.formulas import Reader
 from ykn.theory.notation import FormulaError, Node, parse
 from ykn.theory.polynomials import TooLarge
@@ -59,7 +60,10 @@ class Together:
         self._laid = _Laid({n: numbers for n, numbers in (*arrays, *self._groups)})
         self._lines: list[Line] | None = None
         #: When the function goes this way.
-        self.when = " and ".join(self.short(c.text) for c in way.conditions)
+        self.when = in_few_words(
+            (self.short(c.text), c.bound and replace(c.bound, inside=self.short(c.bound.inside)))
+            for c in way.conditions
+        )
 
     def lines(self) -> list[Line]:
         """The definitions and then the results that are none of them."""

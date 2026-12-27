@@ -52,6 +52,39 @@ There is a third answer. When the two agree at 24 points in sixty digits and no 
 
 Write a product with its sign (`2*pi`) and a power with `^` or `**`. What is known of the inputs goes into `--where "0 <= e < 1"`. When a function returns several numbers, `--part` says which one is meant: `ykn read position --is "x = a*(cos(angle) - e)" --part 0`.
 
+## A function with a choice
+
+Often a word picks the formula. Put such a function into `src/orbits/rate.py`:
+
+```diff
+--- src/orbits/rate.py
++import math
++
++
++def rate(a, mu, per="second"):
++    turn = math.sqrt(mu / a**3)
++    return 86400 * turn if per == "day" else turn
+```
+
+`ykn` reads the way that the default takes, says so, and takes another one when you ask:
+
+```console
+$ ykn read rate
+...
+  rate = sqrt(mu/a^3)
+
+  read for per='second', the default (--with and --free change that)
+...
+$ ykn read rate --with per=day --is "n = 86400*sqrt(mu/a^3)"
+...
+  read for per='day', as --with says
+
+  the same as n = 86400*sqrt(mu/a^3), by exact algebra
+...
+```
+
+Without a default there is nothing to go by. Then the answer is no formula but a request: *per is compared with a text (say which one with --with per=day)*. A choice can also be a function, a type or a member of an enumeration, under the name that the module has for it: `--with frame=Frame.ECI`.
+
 ## How far do floats stray?
 
 ```console
@@ -135,13 +168,14 @@ When the formula has a theory behind it, name the function in the theory file. Y
 | Read | How |
 |---|---|
 | Arithmetic, powers, `math` | As a formula. `0.1` is one tenth; that no float is exactly that counts as rounding |
-| `if`, conditional expressions, `raise` | Every way is a formula of its own, with the comparison that leads there |
+| `if`, `match`, conditional expressions, `raise` | Every way is a formula of its own, with the comparison that leads there |
 | Loops | Turned as often as the source says, if that does not depend on an input |
-| Functions, methods and data classes of the project | Their source is read too |
+| Questions about an argument | An input is a number. Where the source insists on an `int` or on a class of the project (`isinstance`, an annotation), it is one, and the answer says so. What is no number, and the length of an array, has to be told |
+| Functions, methods, data classes and enumerations of the project | Their source is read too. `a + b` of two objects is what `__add__` says |
 | NumPy arrays of a known length | Element by element, as NumPy does it: a slice is a view, lengths are matched, `axis` and `ord` count. `--shape r=3` says how long an argument is |
 
-Not read are arrays of unknown length, `float32`, complex numbers, `einsum`, `linalg.solve`, `cumsum`, `floor`, `round`, `%` and the solvers of SciPy.
+Not read are arrays of unknown length, `float32`, complex numbers, `einsum`, `linalg.solve`, `cumsum`, `floor`, `round`, `%`, loops that turn until something is small enough, and the solvers of SciPy.
 
 Nothing is guessed. If the result depends on something that is not read, the answer is the reason and the line, and no formula. When something had to be taken for granted, such as that a call does not change its argument, it is listed.
 
-The reader itself is not proved. It was compared with running code: on 488 functions of the package `fluids` that could be compared, on sixty-one functions of Uncertis and on thousands of random array programs ([V-171, V-176](../VERIFICATION.md)).
+The reader itself is not proved. It was compared with running code: on 1,360 functions of six published packages, called with the arguments of their own documentation and with random ones, on sixty-one functions of Uncertis and on thousands of random array programs ([V-171, V-176, V-180](../VERIFICATION.md)). `benchmarks/reading_packages.py` repeats the comparison for any package that is installed.

@@ -34,6 +34,8 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On üçünc
 
 6. **C kitaplığının doğruluğu adı olan bir varsayımdır** (`ACCURACY`). Hiçbir standart bunu güvence altına almaz ve raporun sayıları da kanıtlanmış en büyükler değil, bulunmuş en büyüklerdir. Linux (GNU, Musl), macOS ve Windows için bulunanların en büyüğü bir sonraki yarıma yuvarlanır. Test takımı bunu her makinede noktalarda yoklar; bir düzeltme de bu yoklamadan geldi: Python 3.11, Windows'ta `log2` için rapordaki 0,81 yerine 1,08 ulp şaşıyor.
 
+    **Düzeltme (2026-12-27, V-180): bu sayılar her sürüm için doğru değildi.** Aynı rapor, GNU C kitaplığı 2.44'teki `sinh`'in tek bir girdide (`0x1.2b705c15abeb9p+5`) 10¹⁹ ulp'ten fazla şaştığını yazıyor. Böyle bir kitaplık varsa sınır verilmez. YKN bunu sürüm numarasından değil, o girdiyi hesaplayıp sonuca bakarak anlar (`wrong_here`). `asinh`, `acosh` ve `atanh` aynı gün eklendi; kabul edilen doğrulukları 2,5, 3,5 ve 3 ulp.
+
 7. **Yanıt bulunamayan yer saklanmaz.** Bölen sıfır olabiliyorsa ya da bir kök negatif sayıdan alınabiliyorsa o kutu nedeni ile `open` listesinde kalır ve sınır sonsuzdur.
 
 8. **Bir yol yalnızca kendi noktalarında sayılır.** Dallanan işlevde her yol, geçtiği karşılaştırmalarla birlikte ayrı bir programdır. Yalnızca girdilere bakan karşılaştırma, kayan noktalı sayılarla da aynı sonucu verir. Hesaplanmış bir değere bakan karşılaştırma için sınırın ne kadar yakınında yolun değişebileceği ayrıca bulunur.

@@ -167,6 +167,8 @@ def test_the_guide_for_reading_code(follow: Callable[[str], list[str]], guide: s
         "ykn read speed",
         "ykn read mean_motion --is n = sqrt(mu/a^3)",
         "ykn read period --is T = 2*pi*sqrt(a^2/mu)",
+        "ykn read rate",
+        "ykn read rate --with per=day --is n = 86400*sqrt(mu/a^3)",
         "ykn read period --from a=6500..42164",
         "ykn read gravity --shape r=3",
         "ykn read gravity --shape r=3 --is a = mu*r/norm(r)^3",

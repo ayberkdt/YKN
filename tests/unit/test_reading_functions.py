@@ -241,14 +241,14 @@ def test_formulas(sources: Sources) -> None:
     ]
     assert formulas(sources, "plain.branches") == [
         ("x < 0", "branches = -x"),
-        ("x >= 0 and x < 1", "branches = x^2"),
-        ("x >= 0 and x >= 1", "branches = 2*x - 1"),
+        ("0 <= x < 1", "branches = x^2"),
+        ("x >= 1", "branches = 2*x - 1"),
     ]
     assert formulas(sources, "plain.guarded") == [
         ("e < 0", "ValueError"),
-        ("e >= 0 and e < 1 and e = 0.5", "AssertionError"),
-        ("e >= 0 and e < 1 and e != 0.5", "guarded = sqrt(1 - e^2)"),
-        ("e >= 0 and e >= 1", "ValueError"),
+        ("e = 0.5", "AssertionError"),
+        ("0 <= e < 1 and e != 0.5", "guarded = sqrt(1 - e^2)"),
+        ("e >= 1", "ValueError"),
     ]
     assert formulas(sources, "plain.literals") == [("", "literals = 1000.5*x + 0.001/x - 16 + 0.5")]
     assert formulas(sources, "refused.callback") == [("", "callback = f(x) - f(2*x)")]
@@ -289,9 +289,8 @@ def test_a_called_function_stays_a_name_when_its_loop_is_long() -> None:
         "a*(cos(angle) - e)",
         "a*sqrt(1 - e^2)*sin(angle)",
     ]
-    assert way.assumed == (
-        ("orbits.kepler.eccentric_anomaly returns the same for the same arguments", 28),
-    )
+    same = "orbits.kepler.eccentric_anomaly returns the same for the same arguments"
+    assert way.assumed == ((same, 28, "src/orbits/kepler.py"),)
     whole = read(orbits.index, "orbits.kepler.position", inline=True)
     assert not whole.apart
     assert len(whole.steps) > 200

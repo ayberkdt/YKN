@@ -49,9 +49,27 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On üçünc
     - *Yazarken.* Üç sayının formülü üst üste konur. Aynı oldukları yerde bir sayı, bir dizinin birinci, ikinci ve üçüncü sayısının durduğu yerde o dizi, sayıların döndüğü yerde vektörel çarpım vardır. Bulunan satır yalnızca bir tahmindir: sayılara geri açılır ve ancak kesin cebir aynı üç formülü veriyorsa yazılır. Vermiyorsa her sayının kendi satırı kalır.
     - *Düzenleyicide.* İmlecin altında, uzunluğu bilinmeyen dizi üç sayıyla okunur ve bu, formülün üstünde söylenir.
 
+12. **Bir girdi, aksi söylenmedikçe sayıdır** (`ykn.reading.same`, `ykn.reading.enums`, 2026-12-27). Kaynak onu sayı olmayan bir şeyle karşılaştırıyorsa kimse hangisi olduğunu söylememiş demektir. Seçim sessizce yapılmaz:
+    - *Varsayılan değer varsa* onun gittiği yol okunur ve yanıtta yazar. Varsayılan değer bir sabitin, bir işlevin, bir türün ya da bir numaralandırma üyesinin adı olabilir (`edition=TENTH`, `mode=Mode.FAST`).
+    - *Yoksa* YKN sorar: "say which one with --with mode=Mode.FAST". Metin, işlev, tür, üye, `is True` ve bir sözlüğün anahtarı için de böyledir.
+    - *Kaynak bir tür şart koşuyorsa* (`isinstance(n, int)`, `callable(f)`, `mask is not None`, tür notu) önce sayı denenir. Reddedilirse kaynağın istediği denenir: `n` bir `int`, `f` bir işlev, `orbit` o sınıfın bir nesnesi, `mask` `None`. Neyin kabul edildiği yanıtta "taken for granted" satırında yazar; `prove_formula` da onu bir varsayım sayar.
+    - *O da reddedilirse* yanıt "raises TypeError" değil, neyin bilinmediğidir: "it raises TypeError if table is a number, and what else it can be is not known". Yalnızca hata veren bir işlev ancak gerçekten öyleyse böyle okunur; örneğin varsayılan değerleri birbirini tutmuyorsa.
+    - *Gövdesi olmayan bir yöntem* (`Protocol`, `abstractmethod`, `raise NotImplementedError`) `None` döndürüyor sayılmaz. Gerçeğini alttaki sınıf yazar; burada adıyla kalır.
+    - `--with`, `--shape` ya da `--free` ile verilen ad işlevin girdisi değilse yanıt verilmez. Kod okunmayan bir işlevin ne döndürdüğünü soruyorsa (`isinstance(solve(x), int)`) bunun yanıtı da tahmin edilmez.
+
+13. **İşleç, nesnenin sınıfında ne yazıyorsa onu yapar** (`ykn.reading.objects`). Projenin bir sınıfından nesneler için `a + b` `a.__add__(b)` olarak, `a[0]` `a.__getitem__(0)` olarak okunur; toplama olması gerekmez. Sınıfın tanımlamadığı işleç okunmaz: "p is an object of Plain and used as a number". Veri sınıflarının eşitliği alan alan, `NamedTuple` sırasıyla okunur.
+
+14. **Çalışırken değişen, değişmiyor sayılmaz.** Bir modülün listesi, sözlüğü ya da nesnesi yapıldıktan sonra aynı dosyada değiştiriliyorsa okunmaz (`ykn.catalog.changes`). İşlevin kendisi modülün listesini değiştiriyorsa bir sonraki çağrı başka bir şey verir; bu da söylenir. `global` ile değiştirilebilen bir sabitin değeri modülün verdiği değerdir ve kabul edilenler arasında yazar. `zip`, `map` ya da üreteç bir kez dolaşılır; ikinci kez dolaşan kod okunmaz, çünkü Python orada boş bir dizi bulur.
+
+15. **Bir yolun koşulları birkaç sözcükle yazılır** (`ykn.reading.when`). Çizelgede satır satır ilerleyen kod, yirmi karşılaştırma yerine `0.875 < Do/inch < 1` diye okunur. Kısaltma yalnızca aynı şeyin sayılarla karşılaştırılmasında yapılır; koşulun kendisi JSON yanıtında bütünüyle durur.
+
 ## Ne kadar güvenilir
 
-Okuyucunun kendisi ispatlanmadı. Yerine şu yapıldı (V-171, diziler için V-176, vektörler için V-179): işlevler gerçekten çalıştırılıp okunan adımların verdiği kayan noktalı sayıyla karşılaştırıldı; karşılaştırma son bite kadardır. Test takımındaki 28 örnek işlevin bütün yollarında, `fluids` 1.3.1'in karşılaştırılabilen 488 işlevinin 481'inde ve Uncertis'in 61 işlevinin hepsinde sonuçlar aynı. `fluids`'teki yedi farkın hepsi tanım kümesinin dışında: `try` içinde hata oluşması, kullanılmayan bir ara değerin taşması ve negatif sayının kesirli kuvveti.
+Okuyucunun kendisi ispatlanmadı. Yerine şu yapıldı (V-171, diziler için V-176, vektörler için V-179, girdinin ne olduğu için V-180): işlevler gerçekten çalıştırılıp okunan adımların verdiği kayan noktalı sayıyla karşılaştırıldı; karşılaştırma son bite kadardır. Test takımındaki örnek işlevlerin bütün yollarında, `fluids` 1.3.1'in karşılaştırılabilen 488 işlevinin 481'inde ve Uncertis'in 61 işlevinin hepsinde sonuçlar aynı. `fluids`'teki yedi farkın hepsi tanım kümesinin dışında: `try` içinde hata oluşması, kullanılmayan bir ara değerin taşması ve negatif sayının kesirli kuvveti.
+
+Yayımlanmış altı pakette de denendi ([`benchmarks/reading_packages.py`](../benchmarks/reading_packages.py), V-180): `fluids` 1.3.1, `ht` 1.2.0, `chemicals` 1.5.2, `hapsira` 0.18.0, `skyfield` 1.55, `filterpy` 2.0.0. 1.360 işlev, kendi belgelerindeki örneklerin girdileriyle ve rastgele girdilerle 39.383 noktada okunan formülle aynı sayıyı verdi (10⁻⁹ göreli fark içinde). Üç işlev 33 noktada ayrıldı; hepsinde fark kayan noktalı hesaptandır. 700 işlev okunmadı ve nedeni yazıldı.
+
+**26 Aralık'tan 27 Aralık'a kadar verilen yanıtların bir bölümü yanlıştı** (V-180). O karşılaştırmalar yalnızca sayı alan işlevlere bakıyordu. `isinstance` soran, metin alan, varsayılan değeri bir sabitin adı olan ya da projenin sınıflarıyla çalışan işlevler hiç sınanmamıştı.
 
 ## Reddedilen seçenekler
 
@@ -63,7 +81,9 @@ Okuyucunun kendisi ispatlanmadı. Yerine şu yapıldı (V-171, diziler için V-1
 
 - Uzunluğu bilinmeyen diziler. `--shape r=3` belli bir uzunluk için okur; toplam işareti (Σ) yoktur. Vektör iki ya da üç sayıdır; matrisler sayı sayı sorulur.
 - `float32` ve karmaşık diziler; `einsum`, `linalg.solve`, `linalg.inv`, `cumsum`.
-- `floor`, `round`, `%` ve sayısal çözücüler (`scipy.optimize`, `scipy.integrate`).
+- `floor`, `round`, `%` ve sayısal çözücüler (`scipy.optimize`, `scipy.integrate`). Yakınsayana kadar dönen döngüler de (Newton yinelemesi gibi) okunmaz.
+- Altmış dörtten çok yolu olan işlevler ve bir yolunda `nan` döndürenler.
+- Yuvarlama hatasını bilerek hesaplayan kod (iki parçalı aritmetik). Okuyucu gerçel sayılarla çalışır; orada o hata sıfırdır.
 - Karmaşık sayılar.
 - `max` ve `min` formülde kalır, ama cebir onları tanımaz.
 

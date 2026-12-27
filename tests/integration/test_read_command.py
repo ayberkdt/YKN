@@ -243,4 +243,8 @@ def test_a_function_that_is_not_read(orbits: Path, capsys: pytest.CaptureFixture
     said = ykn(capsys, "whole")
     assert "whole = x + x/2" in said
     assert "read for kind=None, n=3, the default (--with and --free change that)" in said
-    assert "whole = x + x/2 + x/3" in ykn(capsys, "whole", "--with", "n=4")
+    said = ykn(capsys, "whole", "--with", "n=4")
+    assert "whole = x + x/2 + x/3" in said
+    assert "read for kind=None, the default (--with and --free change that)" in said
+    assert "read for n=4, as --with says" in said
+    assert data(capsys, "whole", "--with", "n=4")["read_with"] == {"n": "4"}

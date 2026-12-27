@@ -25,10 +25,11 @@ import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import cache
 from typing import Final
 
 from ykn.rounding import linear
-from ykn.rounding.functions import near, pi
+from ykn.rounding.functions import enclose, near, pi
 from ykn.rounding.intervals import (
     ONE,
     ZERO,
@@ -65,7 +66,8 @@ Box = Mapping[str, Interval]
 #: numbers are the largest errors that Gladman, Innocente, Mather, Ozaki and Zimmermann found in the
 #: libraries of Linux (GNU, Musl), macOS and Windows ("Accuracy of Mathematical Functions ...",
 #: August 2026, table 3), rounded up to the next half; ``log2`` is off by 1.08 on Windows with
-#: Python 3.11. NumPy's own tests allow no more.
+#: Python 3.11. NumPy's own tests allow no more. For ``asinh``, ``acosh`` and ``atanh`` the largest
+#: number of any library in the table is taken. What the table calls a bug is in :data:`BROKEN`.
 ACCURACY: Final[dict[str, float]] = {
     "exp": 1.5,
     "log": 1.0,
@@ -78,6 +80,9 @@ ACCURACY: Final[dict[str, float]] = {
     "sinh": 3.0,
     "cosh": 3.0,
     "tanh": 3.0,
+    "asinh": 2.5,
+    "acosh": 3.5,
+    "atanh": 3.0,
     "expm1": 3.5,
     "log1p": 1.5,
     "log2": 2.0,
@@ -87,6 +92,30 @@ ACCURACY: Final[dict[str, float]] = {
     "hypot": 1.5,
     "atan2": 2.0,
 }
+
+#: Inputs at which a library that was released gives a wrong number, and which library that was. The
+#: same authors found that the ``sinh`` of GNU libc 2.44 is off by more than 1e19 units there.
+BROKEN: Final[dict[str, tuple[float, str]]] = {
+    "sinh": (float.fromhex("0x1.2b705c15abeb9p+5"), "GNU libc 2.44"),
+}
+
+
+@cache
+def wrong_here(function: str) -> str:
+    """Why no bound holds for a function on this machine; empty when nothing is known against it."""
+    if function not in BROKEN:
+        return ""
+    x, library = BROKEN[function]
+    low, high = enclose(function, x)
+    value = getattr(math, function)(x)
+    slack = ACCURACY[function] * math.ulp(high)
+    if low - slack <= value <= high + slack:
+        return ""
+    return (
+        f"{function}({x:.6g}) is {low:.6g}, and the C library of this machine gives {value:.6g}: "
+        f"the error of {library}, for which no bound holds"
+    )
+
 
 #: Half the distance between two floats next to 0: the largest rounding error below normal floats.
 _LEAST: Final = 5e-324
@@ -495,7 +524,7 @@ class _Forward:
                 return most
             case "add" | "subtract":
                 return self._carried_by_sum(step, ratios, most)
-            case "atan" | "tanh":
+            case "atan" | "tanh" | "asinh":
                 return most
             case "log1p" if self.above[step.args[0]]:
                 return most
@@ -749,6 +778,8 @@ class Bounder:
         for step in self.program.steps:
             if step.op == "call":
                 raise ValueError(f"nothing is known about the result of {step.name}")
+            if why := wrong_here(step.op):
+                raise ValueError(why)
         self.accuracy = accuracy
         self.errors = errors or {}
         self._ways: dict[int, tuple[_Way | None, ...]] = {}

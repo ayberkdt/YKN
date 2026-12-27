@@ -14,7 +14,7 @@ from typing import Final
 
 from ykn.rounding.program import Step, Test
 from ykn.theory.formulas import FUNCTIONS, Node
-from ykn.theory.notation import written
+from ykn.theory.notation import SHORT, spelled_out, written
 
 __all__ = [
     "FOREIGN",
@@ -345,23 +345,13 @@ def _known(node: Node) -> Node:
     if node.text in _KNOWN:
         return Node("call", parts, node.text)
     x = parts[0] if parts else None
+    if node.text in SHORT and x is not None:
+        return spelled_out(node.text, x)
     match node.text:
-        case "abs" if x is not None:
-            return _call("sqrt", Node("power", (x,), power=2))
         case "log1p" if x is not None:
             return _call("log", Node("add", (_number(1), x)))
         case "expm1" if x is not None:
             return Node("subtract", (_call("exp", x), _number(1)))
-        case "log2" | "log10" if x is not None:
-            base = _call("log", _number(2 if node.text == "log2" else 10))
-            return Node("over", (_call("log", x), base))
-        case "sinh" | "cosh" | "tanh" if x is not None:
-            up, down = _call("exp", x), _call("exp", Node("negate", (x,)))
-            difference, total = Node("subtract", (up, down)), Node("add", (up, down))
-            if node.text == "tanh":
-                return Node("over", (difference, total))
-            top = difference if node.text == "sinh" else total
-            return Node("over", (top, _number(2)))
         case "^" if len(parts) == 2:
             return _call("exp", Node("times", (parts[1], _call("log", parts[0]))))
     raise NoFormula(f"{node.text} has no formula in a theory")

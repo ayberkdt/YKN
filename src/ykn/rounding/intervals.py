@@ -212,6 +212,14 @@ _RISING: Final = {
     "atan": (-_INF, _INF),
     "sinh": (-_INF, _INF),
     "tanh": (-_INF, _INF),
+    "asinh": (-_INF, _INF),
+    "acosh": (1.0, _INF),
+    "atanh": (math.nextafter(-1.0, 0.0), math.nextafter(1.0, 0.0)),
+}
+_BEYOND: Final = {
+    "asin": "an arcsine may be of a number beyond 1",
+    "acosh": "acosh may be of a number below 1",
+    "atanh": "atanh may be of a number that is not between -1 and 1",
 }
 
 
@@ -224,7 +232,7 @@ def apply(name: str, a: Interval) -> Interval:
             if low <= left:
                 raise Undecided("a logarithm may be of zero or of a negative number")
         elif low < left or high > right:
-            raise Undecided("an arcsine may be of a number beyond 1")
+            raise Undecided(_BEYOND[name])
         return _finite(enclose(name, low)[0], enclose(name, high)[1])
     if name == "acos":
         if low < -1.0 or high > 1.0:
@@ -358,6 +366,12 @@ def slope(name: str, a: Interval, value: Interval) -> Interval:
         return apply("sinh", a)
     if name == "tanh":
         return subtract(ONE, square(value))
+    if name == "asinh":
+        return divide(ONE, square_root(add(ONE, square(a))))
+    if name == "acosh":
+        return divide(ONE, square_root(multiply(subtract(a, ONE), add(a, ONE))))
+    if name == "atanh":
+        return divide(ONE, multiply(subtract(ONE, a), add(ONE, a)))
     if name == "expm1":
         return add(value, ONE)
     if name == "log1p":

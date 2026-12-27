@@ -9,7 +9,7 @@ from fractions import Fraction
 
 import pytest
 
-from ykn.rounding.bound import ACCURACY
+from ykn.rounding.bound import ACCURACY, Bounder, wrong_here
 from ykn.rounding.functions import (
     FUNCTIONS,
     enclose,
@@ -20,6 +20,7 @@ from ykn.rounding.functions import (
     to_float_down,
     to_float_up,
 )
+from ykn.rounding.program import Program, Step
 
 INF = math.inf
 
@@ -59,6 +60,11 @@ def arguments(name: str, count: int, seed: int = 7) -> list[float]:
         x = x if pick.random() < 0.5 else -x
         if name in ("asin", "acos"):
             x = pick.uniform(-1, 1) if k % 2 else math.copysign(1 - abs(x) % 1e-6, x)
+        elif name == "atanh":
+            x = pick.uniform(-1, 1) if k % 2 else math.copysign(1 - abs(x) % 1e-6, x)
+            x = math.nextafter(x, 0.0) if abs(x) == 1 else x
+        elif name == "acosh":
+            x = 1 + abs(x) * (1 if k % 2 else 2.0**-40)
         elif name in ("log", "log2", "log10"):
             x = abs(x) if k % 2 else 1 + x * 2.0**-11
             x = abs(x) or 1.5
@@ -87,9 +93,8 @@ def test_the_functions_agree_with_each_other(name: str) -> None:
             pairs = [(found**2, 1 - other**2)]
         elif name == "tan":
             pairs = [(found * at("cos", x), at("sin", x))]
-        elif name in ("asin", "acos", "atan"):
-            back = {"asin": "sin", "acos": "cos", "atan": "tan"}[name]
-            pairs = [(at(back, found), x)]
+        elif name in ("asin", "acos", "atan", "asinh", "acosh", "atanh"):
+            pairs = [(at(name.removeprefix("a"), found), x)]
         elif name in ("sinh", "cosh", "tanh", "expm1"):
             up = at("exp", x)
             down = 1 / up
@@ -154,6 +159,37 @@ def test_two_floats_hold_the_value_and_the_c_library_is_as_exact_as_assumed(name
         error = abs(Fraction(getattr(math, name)(x)) - exact)
         ulp = Fraction(math.ulp(max(abs(low), abs(high))))
         assert error <= Fraction(ACCURACY[name]) * ulp, (name, x, float(error / ulp))
+
+
+def test_inverse_hyperbolic_functions_near_their_ends() -> None:
+    """Their series there, worked out by hand: ``atanh(x) = x + x^3/3 + ...`` and so on."""
+    small = Fraction(1, 1 << 60)
+    for name, sign in (("asinh", Fraction(-1, 6)), ("atanh", Fraction(1, 3))):
+        assert off(near(name, small, 200), small + sign * small**3) < Fraction(1, 1 << 200)
+        assert near(name, -small, 90) == tuple(
+            sign * n for sign, n in zip((-1, 1), near(name, small, 90), strict=True)
+        )
+    # acosh(1 + d)^2 = 2 d - d^2 / 3 + 4 d^3 / 45 - ...
+    square = value(near("acosh", 1 + small, 200)) ** 2
+    assert abs(square / (2 * small - small**2 / 3) - 1) < Fraction(1, 1 << 119)
+    for name, x in (("acosh", 0.5), ("acosh", -3.0), ("atanh", 1.0), ("atanh", -2.0)):
+        with pytest.raises(ValueError, match=name):
+            near(name, x, 60)
+    assert enclose("asinh", 1e308)[0] == pytest.approx(math.log(2) + math.log(1e308))
+
+
+def test_a_library_that_is_known_to_be_wrong_gets_no_bound(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The ``sinh`` of GNU libc 2.44 is off by more than its own value at one known input."""
+    assert wrong_here("exp") == wrong_here("sinh") == ""
+    wrong_here.cache_clear()
+    right = math.sinh
+    monkeypatch.setattr(math, "sinh", lambda x: right(x) * (1 + 2e3))
+    program = Program((Step("input", name="x"), Step("sinh", (0,))), 1)
+    with pytest.raises(ValueError, match=r"the error of GNU libc 2\.44, for which no bound holds"):
+        Bounder(program)
+    monkeypatch.undo()
+    wrong_here.cache_clear()
+    assert Bounder(program).program == program
 
 
 def test_exact_values_and_the_ends_of_the_floats() -> None:

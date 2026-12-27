@@ -52,6 +52,39 @@ $ ykn read period --is "T = 2*pi*sqrt(a^2/mu)"
 
 Çarpma işareti yazılır (`2*pi`), üs için `^` ya da `**` kullanılır. Girdiler hakkında bildiğini `--where "0 <= e < 1"` ile verirsin. İşlev birden çok sayı döndürüyorsa hangisini sorduğunu `--part` söyler: `ykn read position --is "x = a*(cos(angle) - e)" --part 0`.
 
+## Seçenekli işlevler
+
+Çoğu zaman formülü bir sözcük seçer. Böyle bir işlevi `src/orbits/rate.py` dosyasına koy:
+
+```diff
+--- src/orbits/rate.py
++import math
++
++
++def rate(a, mu, per="second"):
++    turn = math.sqrt(mu / a**3)
++    return 86400 * turn if per == "day" else turn
+```
+
+`ykn` varsayılan değerin gittiği yolu okur ve bunu söyler; başka bir yolu sen istersin:
+
+```console
+$ ykn read rate
+...
+  rate = sqrt(mu/a^3)
+
+  read for per='second', the default (--with and --free change that)
+...
+$ ykn read rate --with per=day --is "n = 86400*sqrt(mu/a^3)"
+...
+  read for per='day', as --with says
+
+  the same as n = 86400*sqrt(mu/a^3), by exact algebra
+...
+```
+
+Varsayılan değer yoksa dayanacak bir şey de yoktur. O zaman yanıt bir formül değil, bir istektir: *per is compared with a text (say which one with --with per=day)*. Seçenek bir işlev, bir tür ya da bir numaralandırmanın üyesi de olabilir; modüldeki adıyla yazılır: `--with frame=Frame.ECI`.
+
 ## Yuvarlama ne kadar şaşırtıyor?
 
 ```console
@@ -135,13 +168,14 @@ Formülün arkasında bir kuram varsa işlevi kuram dosyasında adlandır. O zam
 | Okunan | Nasıl |
 |---|---|
 | Dört işlem, üs, `math` | Formül olarak. `0.1` onda birdir; hiçbir kayan noktalı sayının tam öyle olmaması yuvarlamaya girer |
-| `if`, koşullu ifade, `raise` | Her yol ayrı bir formüldür ve onu seçen karşılaştırmayla yazılır |
+| `if`, `match`, koşullu ifade, `raise` | Her yol ayrı bir formüldür ve onu seçen karşılaştırmayla yazılır |
 | Döngüler | Kaç kez döneceği girdiye bağlı değilse o kadar döndürülür |
-| Projenin işlevleri, yöntemleri ve veri sınıfları | Onların kaynağı da okunur |
+| Girdinin ne olduğunu soran satırlar | Girdi bir sayıdır. Kaynak onun `int` ya da projenin bir sınıfından olmasını şart koşuyorsa (`isinstance`, tür notu) öyle sayılır ve yanıtta yazar. Sayı olmayanı ve dizinin uzunluğunu sen söylersin |
+| Projenin işlevleri, yöntemleri, veri sınıfları ve numaralandırmaları | Onların kaynağı da okunur. İki nesnenin `a + b`'si `__add__` ne diyorsa odur |
 | Uzunluğu bilinen NumPy dizileri | NumPy'deki gibi eleman eleman: dilim bir görünümdür, uzunluklar birbirine uydurulur, `axis` ve `ord` sayılır. Bir girdinin uzunluğunu `--shape r=3` söyler |
 
-Uzunluğu bilinmeyen diziler, `float32`, karmaşık sayılar, `einsum`, `linalg.solve`, `cumsum`, `floor`, `round`, `%` ve SciPy'nin çözücüleri okunmaz.
+Uzunluğu bilinmeyen diziler, `float32`, karmaşık sayılar, `einsum`, `linalg.solve`, `cumsum`, `floor`, `round`, `%`, bir şey yeterince küçülene kadar dönen döngüler ve SciPy'nin çözücüleri okunmaz.
 
 Hiçbir şey tahmin edilmez. Sonuç okunmayan bir şeye bağlıysa yanıt formül değil, neden ve satırdır. Kabul edilen bir şey varsa, örneğin bir çağrının girdisini değiştirmediği, o da yazar.
 
-Okuyucunun kendisi ispatlanmadı. Çalışan kodla karşılaştırıldı: `fluids` paketinin karşılaştırılabilen 488 işlevinde, Uncertis'in 61 işlevinde ve binlerce rastgele dizi programında ([V-171, V-176](../VERIFICATION.md)).
+Okuyucunun kendisi ispatlanmadı. Çalışan kodla karşılaştırıldı: yayımlanmış altı paketin 1.360 işlevinde (kendi belgelerindeki örneklerin girdileriyle ve rastgele girdilerle), Uncertis'in 61 işlevinde ve binlerce rastgele dizi programında ([V-171, V-176, V-180](../VERIFICATION.md)). `benchmarks/reading_packages.py` aynı karşılaştırmayı kurulu olan her paket için yapar.

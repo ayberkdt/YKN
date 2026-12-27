@@ -113,6 +113,9 @@ def _cmd_read(args: argparse.Namespace) -> Reply:
             kind="unreadable",
             code=ExitCode.INCOMPLETE,
         ) from None
+    arguments = {name for name, _ in reading.arguments}
+    if strange := [name for name in args.free if name not in arguments]:
+        raise CommandError(f"--free: {symbol} has no argument {strange[0]}", kind="bad_usage")
     payload: dict[str, Any] = {"command": "read", **reading.to_dict()}
     for way, row in zip(reading.ways, payload["ways"], strict=True):
         if not way.raises and (whole := Together(reading, way)).shorter:
@@ -170,7 +173,8 @@ def _way(reading: Reading, way: Way) -> list[str]:
         lines.append(f"  when {whole.when}:" if way.conditions else "  always:")
         indent = "    "
     if way.raises:
-        return [*lines, f"{indent}raises {way.raises} (line {way.line})"]
+        where = f"line {way.line}" if way.path == reading.path else f"{way.path}:{way.line}"
+        return [*lines, f"{indent}raises {way.raises} ({where})"]
     said = whole.lines()
     last = next((k for k in range(len(said), 0, -1) if not said[k - 1].returned), 0)
     first = [f"{line.name} = {line.formula}" for line in said[:last]]
@@ -197,15 +201,22 @@ def _granted(reading: Reading) -> list[str]:
     if reading.defaults:
         said = (f"{name}={value}" for name, value in reading.defaults)
         lines.append(f"  read for {', '.join(said)}, the default (--with and --free change that)")
+    if reading.given:
+        said = (f"{name}={value}" for name, value in reading.given)
+        lines.append(f"  read for {', '.join(said)}, as --with says")
     for name, reason in reading.apart:
         lines.append(f"  {name} stays a name: {reason}")
-    granted = dict.fromkeys(
-        (text, line)
-        for way in reading.ways
-        for text, line in way.assumed
-        if not text.endswith("returns the same for the same arguments")
-    )
-    lines += [f"  taken for granted at line {line}: {text}" for text, line in granted]
+    granted: dict[tuple[str, str], dict[str, None]] = {}
+    for text, line, path in (each for way in reading.ways for each in way.assumed):
+        if not text.endswith("returns the same for the same arguments"):
+            granted.setdefault((text, path), {})[str(line)] = None
+    for (text, path), places in granted.items():
+        where = in_words(list(places))
+        if path not in ("", reading.path):
+            where = f"{path}:{where}"
+        else:
+            where = f"line{'s' if len(places) > 1 else ''} {where}"
+        lines.append(f"  taken for granted at {where}: {text}")
     return ["", *lines] if lines else []
 
 

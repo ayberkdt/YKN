@@ -1128,6 +1128,35 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
     - *Hata dökümü, vektör işlemlerinde* (V-178'in gönderildiği birkaç saat). `--is "T = norm(a)"` ve `d(a, x)` `KeyError` ile bitiyordu.
 * Denenmedi: başka birinin kodunda ve makalesinde kullanım; matrisler; üçten uzun vektörler; bağımsız inceleme.
 
+#### V-180 · Okuyucu yayımlanmış altı pakette ve bulunan kusurlar (ADR-0050, ADR-0049) · `verified in scope`
+
+* **Nasıl sınandı.** [`benchmarks/reading_packages.py`](benchmarks/reading_packages.py) altı paketin her modülündeki dışarıya açık işlevleri okuyor: `fluids` 1.3.1, `ht` 1.2.0, `chemicals` 1.5.2, `hapsira` 0.18.0 (yalnızca `core`), `skyfield` 1.55, `filterpy` 2.0.0. Sonra her birini kendi belgesindeki ilk örneğin girdileriyle ve bunların 29 değişiğiyle, örneği yoksa otuz rastgele girdiyle çalıştırıyor. Okunan formül aynı girdiler için altmış basamakla hesaplanıyor. İki sayı büyüğünün 10⁻⁹'undan az ayrılıyorsa aynı sayılıyor.
+* **Sonuç.** 1.360 işlev 39.383 noktada aynı sayıyı verdi. 700 işlev okunmadı, 189'u okundu ama karşılaştırılacak bir sayı çıkmadı, biri yirmi saniyede bitmedi. 500 işlevin modülü bu ortamda içe aktarılamadı.
+* **Ayrı çıkan üç işlev.** `time_v_terminal_Stokes` ile `Zabransky_quasi_polynomial` için okunan adımlar kayan noktalı sayılarla yürütülünce işlevin verdiği sayının aynısı çıkıyor; basamakları birbirini götüren terimler kaybettiriyor. `iapws95_d2Ar_ddelta2_delta_1` taşan üsteli kırpıyor. Okuyucu bunu "nothing is raised in the try at line 132" diye yazıyor.
+* **Bulunan ve düzeltilen kusurlar.** Hepsi 26 Aralık'tan beri vardı (V-171), hiçbirini bir kullanıcı bildirmedi.
+    - *Her girdiyi reddediyor sanılan işlevler.* Girdi kayan noktalı sayı sayıldığı için `if not isinstance(n, int): raise TypeError` satırında okuma bitiyor, yanıt "raises TypeError" oluyordu. Uncertis'in 9.797 işlevinden 2.263'ü yalnızca hata veriyor görünüyordu. Bunların şimdi 69'u öyle; çoğunun varsayılan değerleri birbirini tutmuyor (`lower=None, upper=None` gibi). 530'unda formül, 1.664'ünde okunmama nedeni yazıyor.
+    - *Sessizce seçilen yollar.* Girdi bir metne, işleve, türe, `True`'ya, numaralandırma üyesine ya da sözlük anahtarına eşit mi diye sorulunca yanıt hep "hayır" idi. Uncertis'te 71 işlevin formülü böyle, kimsenin seçmediği bir yoldan geliyordu. Varsayılan değeri bir sabitin adı olan işlevler de (`edition=TENTH`) yanlış yoldan okunuyordu; bu, `fluids`'in kendi örnekleriyle ayrı düşünce görüldü.
+    - *Nesneler.* `a + b`, sınıf `__add__` tanımlasa da sayı toplamı gibi okunuyordu. Veri sınıfının `len` ve `a[0]` yanıtı alan sırasından geliyordu.
+    - *Değişen ve tükenen şeyler.* Modülün sonradan doldurulan listesi boş, ikinci kez dolaşılan `zip` dolu, liste ile demet eşit sayılıyordu.
+    - *Söylenmeyenler.* `--with foo=3` işlevin öyle bir girdisi olmasa da kabul ediliyordu. Okuyucunun önerdiği `--with self.kind=uniform` işe yaramıyordu. Hata satırı başka bir dosyadaysa dosyanın adı yazmıyordu. Gövdesiz bir yöntem (`Protocol`) `None` döndürüyor sayılıyordu.
+* **Uncertis.** Son sürümle 9.797 işlevin 2.995'inde formül, 6.731'inde okunmama nedeni, 71'inde yalnızca hata var. İki sürümün de formül verdiği işlevlerin 2.439'u, girdilere adlarına bağlı sayılar verilerek karşılaştırıldı: 2.435'inin sonuçları aynı, dördünde yeni sürüm bir çağrının daha içine giriyor ya da onu adıyla bırakıyor. Depoya yazılmadı.
+* **Testler.** `test_reading_kinds.py`, `test_reading_choices.py`, `test_reading_objects.py` ve `test_changes.py`: her seçenek, her işleç ve her tür sorusu Python'da da çalıştırılıyor, okunan yolun sayısı son bitine kadar aynı çıkıyor.
+* **Yuvarlama.** `asinh`, `acosh` ve `atanh` eklendi. Tam sayılarla hesaplanan 12.000 değer `mpmath` ile karşılaştırıldı; en büyük hata söz verilenin 0,00064'ü. Bu makinenin kitaplığı (GNU 2.39) 60.000 noktada en çok 1,97 ulp şaştı; kabul edilen sınırlar 2,5 ile 3,5 arasında.
+* **`sinh` ve GNU 2.44.** Doğruluk raporuna göre bu sürümde `sinh` tek bir girdide 10¹⁹ ulp'ten fazla şaşıyor. ADR-0049'daki kabul orada tutmuyordu. YKN artık o girdiyi hesaplayıp bakıyor ve yanlış çıkarsa sınır vermiyor. 2.44'lü bir makinede denenmedi; test, bozuk bir kitaplığı taklit ediyor.
+* **Neden daha önce görülmedi.** Eski karşılaştırmalar sayı alan işlevleri seçiyordu. Yalnızca hata verdiği okunan işlev de "karşılaştırılamadı" diye sayılıyordu; oysa 2.263 tanesi sorulmaya değerdi.
+* Denenmedi: başka bir modülün değiştirdiği listeler; `__iadd__` ve üstsınıf (`metaclass`) kullanan sınıflar; bağımsız inceleme.
+
+#### V-181 · Toplam ve kat kuralları, birbirinin üstüne kurulan sonuçlar (ADR-0045, ADR-0046) · `verified in scope`
+
+* **Kurallar doğru mu.** Okuyucunun `exp`, `sin` ve `cos` için kullandığı her olgu rastgele kurulan açılarla sayılara konup denetlendi. Dokuz kısaltmanın (`sinh`, `log2`, `abs` …) değeri Python'daki işlevle aynı çıktı.
+* **Özdeşlikler.** Kitaplardaki 26 özdeşlik türetildi: `cosh(asinh(x)) = sqrt(1 + x^2)`, `tan(x/2) = sin(x)/(1 + cos(x))`, `atanh(z)' = z'/(1 - z^2)` gibi. Bir yeri bozulmuş 11 özdeşlikten türeyen olmadı.
+* **Yeni örnek.** [Gezegenin yanından geçen uzay aracı](examples/theories/flyby.theory.toml): hiperbolün denkleminden ve Kepler denkleminden uzaklık, vis-viva yasası ve alanlar yasası çıkıyor. İkincisi yalnızca varsayımlardan türetilemiyor; önce türetilen uzaklık üzerinden (`by way of radius`) çıkıyor.
+* **Kusur: "there is no derivation" fazla kesin söyleniyordu** (25 Aralık'tan beri). Bu yanıt, varsayımların tuttuğu rastgele bir noktada sonuç bozuluyorsa veriliyor. Noktanın, bilinen işaretleri (`1 - e > 0`, bir kökün artı olması) tuttuğuna bakılmıyordu. Yakın geçişin hız yasası için araç "türetim yok" diyordu. Artık işaretler de denetleniyor; emin olunmayan yerde yanıt "open".
+* **Eski kuramlar.** On iki örnek, bağlı örnek proje ve Uncertis için yazılmış on iki kuramda 132 soru eski ve yeni sürüme soruldu. İkisinin yazımı değişti, yanıtların hepsi aynı.
+* **Hız.** Aynı 132 soru 106 saniye yerine 98 saniye sürdü. Örnek projenin `ykn theory check` yanıtı 9,2 saniyeden 5,6 saniyeye indi: örneğin olamayacağı yerde artık örnek sayı aranmıyor.
+* **Lean.** `formal/Theories.lean` 43 teorem oldu (önce 40); Lean 4.33.1 hepsini uyarısız kabul etti. Yüz terimli bir özdeşlik için adım sınırı yirmi katına çıkarıldı.
+* Denenmedi: başka birinin kuramı; `asinh(sinh(x)) = x` gibi türetilmeyen özdeşliklerin listesi çıkarılmadı; bağımsız inceleme.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

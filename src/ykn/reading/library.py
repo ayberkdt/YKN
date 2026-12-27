@@ -8,9 +8,11 @@ documented; where the order of a sum is up to the library, the step says so (``t
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from fractions import Fraction
 from typing import TYPE_CHECKING, Final
 
+from ykn.reading import enums, objects
 from ykn.reading.arrays import (
     along,
     array_of,
@@ -23,12 +25,15 @@ from ykn.reading.arrays import (
     squeezed,
     transposed,
 )
+from ykn.reading.same import entry
 from ykn.reading.values import (
+    TEXT_METHODS,
     Closure,
     Infinite,
     Known,
     Method,
     Named,
+    NumberMember,
     Opaque,
     Param,
     Real,
@@ -36,6 +41,8 @@ from ykn.reading.values import (
     Seq,
     Unreadable,
     Value,
+    Word,
+    member_behind,
 )
 
 if TYPE_CHECKING:
@@ -46,15 +53,18 @@ __all__ = ["call", "constant", "method", "product"]
 #: Modules that offer the functions of another under the same names.
 _ALIASES: Final = {"jax.numpy": "numpy", "autograd.numpy": "numpy", "numpy.core": "numpy"}
 
+#: Functions that ask an object of a class for what they give.
+_OF_OBJECTS: Final = {"abs": "__abs__", "float": "__float__", "int": "__int__", "iter": "__iter__"}
+
 #: Functions of one number that are one step.
 _ONE: Final[dict[str, str]] = {
     **{f"math.{n}": n for n in ("sqrt", "exp", "log2", "log10", "log1p", "expm1")},
     **{f"math.{n}": n for n in ("sin", "cos", "tan", "asin", "acos", "atan")},
-    **{f"math.{n}": n for n in ("sinh", "cosh", "tanh")},
+    **{f"math.{n}": n for n in ("sinh", "cosh", "tanh", "asinh", "acosh", "atanh")},
     **{f"numpy.{n}": n for n in ("sqrt", "exp", "log", "log2", "log10", "log1p", "expm1")},
     **{f"numpy.{n}": n for n in ("sin", "cos", "tan", "sinh", "cosh", "tanh")},
-    **{f"numpy.arc{n}": f"a{n}" for n in ("sin", "cos", "tan")},
-    **{f"numpy.a{n}": f"a{n}" for n in ("sin", "cos", "tan")},
+    **{f"numpy.arc{n}": f"a{n}" for n in ("sin", "cos", "tan", "sinh", "cosh", "tanh")},
+    **{f"numpy.a{n}": f"a{n}" for n in ("sin", "cos", "tan", "sinh", "cosh", "tanh")},
     "math.fabs": "absolute",
     "numpy.fabs": "absolute",
     "numpy.absolute": "absolute",
@@ -168,6 +178,11 @@ def call(
     for value in (*args, *keywords.values()):
         if isinstance(value, Opaque) and name not in ("isinstance", "len", "type", "hasattr"):
             return value
+    if name.startswith("numpy.") and any(map(_is_iterator, args)):
+        raise Unreadable(f"{name} takes an iterator for one thing", reader._line)
+    of_an_object = _of_object(reader, name, args)
+    if of_an_object is not None:
+        return of_an_object
     left = set(keywords) - _UNDERSTOOD.get(name, frozenset())
     if left and name not in ("dict", "dataclasses.replace"):
         # what an argument with a name changes is not guessed at
@@ -185,6 +200,13 @@ def call(
         exact = [reader.exact(value) for value in args]
         if name == "int" and exact and exact[0] is not None:
             return Known(int(exact[0]))
+        if (
+            name == "int"
+            and args
+            and isinstance(args[0], Param)
+            and args[0].name in reader.guesses.counts
+        ):
+            return args[0]
         raise Unreadable(f"{name} jumps from one value to another", reader._line)
     if name in _SAME and len(args) == 1:
         return _same(reader, name, args[0])
@@ -200,6 +222,24 @@ def call(
     if name in _ARITHMETIC and len(args) == 2:
         return reader.arithmetic(_ARITHMETIC[name], args[0], args[1])
     return Opaque(f"{function.name} is called, which is not read", reader._line)
+
+
+def _is_iterator(value: Value) -> bool:
+    return isinstance(value, Seq) and value.kind in ("iterator", "used")
+
+
+def _of_object(reader: Interpreter, name: str, args: list[Value]) -> Value | None:
+    """What a function gives for an object of a class of the project that has a method for it."""
+    given = [value for value in args if objects.class_of(reader, value) is not None]
+    if not given:
+        return None
+    if name in _OF_OBJECTS and len(args) == 1:
+        return objects.turned(reader, _OF_OBJECTS[name], args[0])
+    if name == "len" and isinstance(args[0], Param | Record):
+        return objects.counted(reader, args[0])
+    if name.startswith("numpy.") or (name in ("max", "min") and len(args) > 1):
+        raise objects.refuse(reader, given[0])
+    return None  # it goes through the object, or asks for its float
 
 
 def method(value: Seq, name: str) -> Value | None:
@@ -257,6 +297,8 @@ def _made(copies: bool) -> Callable[..., Value]:
             value = Seq(reader.items(value), "list")
         if whole and not is_whole(value):
             raise Unreadable("numbers are cut to whole ones with dtype", reader._line)
+        if isinstance(value, Param) and value.kind is None:
+            return replace(value, converted=True)
         if not isinstance(value, Seq):
             return value if whole is None or whole else _same(reader, "numpy.float64", value)
         if value.kind == "array" and not copies and whole in (None, value.whole):
@@ -298,9 +340,11 @@ def _largest(op: str) -> Callable[[Interpreter, list[Value]], Value]:
         if all(n is not None for n in known):
             numbers = [n for n in known if n is not None]
             return Known(max(numbers) if op == "maximum" else min(numbers))
-        out: Value = Real(reader.real(items[0]))
+        for item in items:
+            reader.real(item)  # refuses what is no number
+        out = items[0]
         for item in items[1:]:
-            out = reader.step(op, reader.real(out), reader.real(item))
+            out = reader.each(op, out, item)
         return out
 
     return run
@@ -844,6 +888,8 @@ def _evenly(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value
 
 
 def _length(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
+    if _is_iterator(args[0]):
+        raise Unreadable("an iterator has no length: Python raises an error here", reader._line)
     if isinstance(args[0], Known) and isinstance(args[0].value, str):
         return Known(len(args[0].value))
     return Known(len(reader.items(args[0])))
@@ -867,7 +913,7 @@ def _arange(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value
 def _enumerate(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
     start = reader.whole(keywords.get("start", args[1] if len(args) > 1 else Known(0))) or 0
     items = reader.items(args[0])
-    return Seq([Seq([Known(start + i), v], "tuple") for i, v in enumerate(items)], "list")
+    return Seq([Seq([Known(start + i), v], "tuple") for i, v in enumerate(items)], "iterator")
 
 
 def _zip(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
@@ -875,11 +921,11 @@ def _zip(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) 
     strict = keywords.get("strict")
     if strict == Known(True) and len({len(row) for row in rows}) > 1:
         raise Unreadable("sequences of different lengths are zipped", reader._line)
-    return Seq([Seq(list(row), "tuple") for row in zip(*rows, strict=False)], "list")
+    return Seq([Seq(list(row), "tuple") for row in zip(*rows, strict=False)], "iterator")
 
 
 def _reversed(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
-    return Seq(reader.items(args[0])[::-1], "list")
+    return Seq(reader.items(args[0])[::-1], "iterator")
 
 
 def _as_sequence(kind: str) -> Callable[..., Value]:
@@ -891,7 +937,20 @@ def _as_sequence(kind: str) -> Callable[..., Value]:
 
 def _map(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
     rows = zip(*(reader.items(arg) for arg in args[1:]), strict=False)
-    return Seq([reader.call(args[0], list(row), {}) for row in rows], "list")
+    return Seq([reader.call(args[0], list(row), {}) for row in rows], "iterator")
+
+
+def _next(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
+    """``next(it)`` and ``next(it, default)``."""
+    held = args[0]
+    if not isinstance(held, Seq) or held.kind != "iterator":
+        raise Unreadable("the next element of something that is not read", reader._line)
+    if held.parts:
+        first: Value = held.parts.pop(0)
+        return first
+    if len(args) > 1:
+        return args[1]
+    raise Unreadable("there is no next element", reader._line)
 
 
 def _every(wanted: bool) -> Callable[..., Value]:
@@ -923,8 +982,11 @@ def _is_nan(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value
 
 
 def _type(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
-    """An input is taken for a float, as everywhere else."""
+    """An input is taken for a float unless it is known to be an int."""
     value = args[0]
+    member = member_behind(value)
+    if member is not None:
+        return Named("project", member.name.rpartition(".")[0])
     if len(args) != 1 or isinstance(value, Opaque | Method | Closure | Named):
         return Opaque("a type that is not read is asked for", reader._line)
     if isinstance(value, Seq):
@@ -933,46 +995,140 @@ def _type(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value])
     if isinstance(value, Record):
         return Named("project", value.kind) if value.kind else Named("builtin", "dict")
     if isinstance(value, Known):
-        return Named("builtin", type(value.value).__name__)
+        return Named("builtin", _type_of(value.value))
     if isinstance(value, Param) and value.kind is not None:
         return Named("project", value.kind)
-    if isinstance(value, Param):
-        reader.assume(f"{value.name} is a float")
-    return Named("builtin", "float")
+    return Named("builtin", "int" if reader.is_count(value) else "float")
 
 
-_NUMBERS: Final = frozenset(
-    {
-        "int",
-        "float",
-        "complex",
-        "numbers.Number",
-        "numbers.Real",
-        "numpy.floating",
-        "numpy.number",
-        "numpy.float64",
-    }
+_ANY_NUMBER: Final = frozenset(
+    {"numbers.Number", "numbers.Complex", "numbers.Real", "numpy.number"}
 )
-_KINDS: Final = {"tuple": "tuple", "list": "list", "numpy.ndarray": "array"}
+_OF_FLOAT: Final = _ANY_NUMBER | {"float", "numpy.floating", "numpy.float64"}
+_OF_INT: Final = _ANY_NUMBER | {"int", "numbers.Integral", "numbers.Rational", "numpy.integer"}
+_REAL: Final = frozenset({"numbers.Number", "numbers.Complex", "numbers.Real"})
+_ITERABLE: Final = frozenset(
+    f"{module}.{name}"
+    for module in ("typing", "collections.abc")
+    for name in ("Iterable", "Collection", "Container", "Sized", "Reversible")
+)
+_SEQUENCE: Final = _ITERABLE | {"typing.Sequence", "collections.abc.Sequence"}
+_MAPPING: Final = _ITERABLE | {
+    f"{module}.{name}"
+    for module in ("typing", "collections.abc")
+    for name in ("Mapping", "MutableMapping")
+}
+#: The types that a value is an instance of, by the type that made it.
+_INSTANCE_OF: Final[dict[str, frozenset[str]]] = {
+    "int": _REAL | {"int", "numbers.Rational", "numbers.Integral"},
+    "bool": _REAL | {"bool", "int", "numbers.Rational", "numbers.Integral"},
+    "float": _REAL | {"float"},
+    "str": _SEQUENCE | {"str"},
+    "range": _SEQUENCE | {"range"},
+    "tuple": _SEQUENCE | {"tuple"},
+    "list": _SEQUENCE | {"list"},
+    "array": _ITERABLE | {"numpy.ndarray"},
+    "dict": _MAPPING | {"dict"},
+    "iterator": frozenset(
+        f"{module}.{name}"
+        for module in ("typing", "collections.abc")
+        for name in ("Iterable", "Iterator")
+    ),
+}
+
+
+#: Classes that ask what something can do. Whether a value does is not known for the others.
+_ABSTRACT: Final = ("typing.", "collections.abc.", "numbers.")
+_ANSWERED: Final = _OF_FLOAT | _OF_INT | frozenset().union(*_INSTANCE_OF.values())
+_CALLABLE: Final = frozenset({"typing.Callable", "collections.abc.Callable"})
+#: A class below one of these can count objects of others as its own.
+_BY_WHAT_IT_DOES: Final = frozenset({"typing.Protocol", "typing_extensions.Protocol", "abc.ABC"})
+
+
+def _type_of(value: object) -> str:
+    if isinstance(value, str):
+        return "str"
+    return "int" if isinstance(value, NumberMember) else type(value).__name__
 
 
 def _is_instance(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
-    """An input is taken for a number, as everywhere else."""
+    """An input is taken for a number, as everywhere else. What kind of number is said."""
     value, kinds = args[0], args[1]
     asked = kinds.items if isinstance(kinds, Seq) else [kinds]
-    names = {kind.name for kind in asked if isinstance(kind, Named)}
-    if len(names) != len(asked) or isinstance(value, Opaque):
+    named = [kind for kind in asked if isinstance(kind, Named)]
+    names = {kind.name for kind in named}
+    abstract = {name for name in names - _ANSWERED - _CALLABLE if name.startswith(_ABSTRACT)}
+    if len(named) != len(asked) or isinstance(value, Opaque) or abstract:
         raise Unreadable("a type that is not read is asked for", reader._line)
+    if names & _CALLABLE and isinstance(value, Known) and isinstance(value.value, Word):
+        value = value.value.meaning or value
+    project = [kind.name for kind in named if kind.kind == "project"]
+    by_what_it_does = any(enums.bases_of(reader, name) & _BY_WHAT_IT_DOES for name in project)
+    own = value.kind if isinstance(value, Param | Record) else None
+    member = member_behind(value)
+    if member is not None:
+        own = member.name.rpartition(".")[0]
+        if isinstance(value, Known) and names & _INSTANCE_OF[_type_of(value.value)]:
+            return Known(True)  # it is a text or a number as well
+    if own is not None:  # an object of a class of the project, which can have others above it
+        if isinstance(value, Param) and value.name in reader.guesses.objects:
+            reader.guess(value.name, f"an object of {own.rpartition('.')[2]}")
+        classes = {own, *enums.bases_of(reader, own)}
+        below = isinstance(value, Param) and bool(project)  # it can be of a class below its own
+        if not names & classes and (below or enums.UNKNOWN in classes or by_what_it_does):
+            raise Unreadable("which classes an object has is not read", reader._line)
+        return Known(bool(names & classes))
+    if by_what_it_does:
+        raise Unreadable("a type that is not read is asked for", reader._line)
+    if isinstance(value, Named | Method | Closure):
+        if names & _CALLABLE or names <= _ANSWERED:
+            return Known(bool(names & _CALLABLE))
+        raise Unreadable("a type that is not read is asked for", reader._line)
+    made = ""
     if isinstance(value, Seq):
-        return Known(any(_KINDS.get(name) == value.kind for name in names))
-    if isinstance(value, Known):
-        types = {"int": int, "float": float, "str": str, "bool": bool}
-        return Known(any(name in types and isinstance(value.value, types[name]) for name in names))
-    if isinstance(value, Param) and value.kind is not None:
-        return Known(value.kind in names)
-    if isinstance(value, Record):
-        return Known(value.kind in names)
-    return Known(bool(names & (_NUMBERS - {"int", "complex"})))  # infinity is a float too
+        made = value.kind
+    elif isinstance(value, Known):
+        made = _type_of(value.value)
+    elif isinstance(value, Record):
+        made = "dict"
+    if made:
+        return Known(bool(names & _INSTANCE_OF.get(made, frozenset())))
+    if isinstance(value, Param) and names & _CALLABLE:
+        return Known(reader.is_function(value) or bool(names & (_OF_FLOAT | _OF_INT)))
+    if isinstance(value, Param) and not names & (_OF_FLOAT | _OF_INT):
+        if project:
+            reader.guesses.classes.setdefault(value.name, project[0])
+        elif names & (_SEQUENCE | {"tuple", "list", "numpy.ndarray"}):
+            reader.guesses.scalars.setdefault(value.name, reader._line)
+        elif "str" in names:
+            reader.guesses.texts.setdefault(value.name, reader._line)
+        reader.guess(value.name, reader.guesses.NUMBER)
+    if not names & (_OF_FLOAT | _OF_INT | {"bool"}):
+        reader.has_type(value)
+    of_float, of_int = bool(names & _OF_FLOAT), bool(names & _OF_INT)  # infinity is a float too
+    return Known(of_int if of_float != of_int and reader.is_count(value) else of_float)
+
+
+def _of_text(name: str) -> Callable[..., Value]:
+    """A method of a text, of which every argument is known."""
+
+    def run(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
+        known = [value.value for value in args if isinstance(value, Known)]
+        if len(known) != len(args) or not all(isinstance(text, str) for text in known):
+            return Opaque(f"{name} of a text that is not known", reader._line)
+        return Known(getattr(str, name)(*known))
+
+    return run
+
+
+def _callable(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
+    value = args[0]
+    if isinstance(value, Param):
+        return Known(reader.is_function(value))
+    if isinstance(value, Named) and value.kind in ("member", "module"):
+        raise Unreadable("whether it can be called is not known", reader._line)
+    word = isinstance(value, Known) and isinstance(value.value, Word) and value.value.meaning
+    return Known(bool(word) or isinstance(value, Named | Method | Closure))
 
 
 def _truth(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
@@ -990,17 +1146,49 @@ def _cast(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value])
 
 
 def _dictionary(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
-    if args:
-        return Opaque("a dictionary is made from another", reader._line)
-    return Record(dict(keywords))
+    if not args:
+        return Record(dict(keywords))
+    if len(args) == 1 and isinstance(args[0], Record) and args[0].kind is None:
+        return Record({**args[0].fields, **keywords})
+    return Opaque("a dictionary is made from another", reader._line)
+
+
+def _entries(which: str) -> Callable[..., Value]:
+    """``items``, ``keys`` and ``values`` of a dictionary, as they are now."""
+
+    def run(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
+        table = args[0]
+        assert isinstance(table, Record)
+        keys, values = reader.items(table), list(table.fields.values())
+        if which == "items":
+            keys = [Seq(pair, "tuple") for pair in zip(keys, values, strict=True)]
+        return Seq(values if which == "values" else keys, "list")
+
+    return run
+
+
+def _entry(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
+    """``table.get(key, default)``."""
+    table = args[0]
+    assert isinstance(table, Record)
+    for value in entry(reader, table, args[1]):
+        return value
+    return args[2] if len(args) > 2 else Known(None)
 
 
 def _scalar(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
+    reader.is_number(args[0])
     return Known(not isinstance(args[0], Seq | Record))
 
 
 def _dimensions(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
+    reader.is_number(args[0])
     return Known(len(shape_of(args[0], reader._line)))
+
+
+def _shape(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
+    reader.is_number(args[0])
+    return Seq([Known(n) for n in shape_of(args[0], reader._line)], "tuple")
 
 
 def _at_least_1d(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
@@ -1033,6 +1221,10 @@ _UNDERSTOOD: Final[Mapping[str, frozenset[str]]] = {
     **{f"numpy.{n}": _AXIS for n in ("any", "all", "concatenate", "stack", "append")},
 }
 _SPECIAL: Final[dict[str, Callable[..., Value]]] = {
+    **{f"str.{name}": _of_text(name) for name in TEXT_METHODS},
+    **{f"dict.{which}": _entries(which) for which in ("items", "keys", "values")},
+    "dict.get": _entry,
+    "dict.copy": _copied,
     "max": _extreme("maximum"),
     "min": _extreme("minimum"),
     "numpy.max": _over(_largest("maximum")),
@@ -1112,6 +1304,8 @@ _SPECIAL: Final[dict[str, Callable[..., Value]]] = {
     "enumerate": _enumerate,
     "zip": _zip,
     "reversed": _reversed,
+    "iter": _as_sequence("iterator"),
+    "next": _next,
     "list": _as_sequence("list"),
     "tuple": _as_sequence("tuple"),
     "numpy.stack": _stacked,
@@ -1129,11 +1323,13 @@ _SPECIAL: Final[dict[str, Callable[..., Value]]] = {
     "isinstance": _is_instance,
     "type": _type,
     "bool": _truth,
+    "callable": _callable,
     "dict": _dictionary,
     "dataclasses.replace": _replaced,
     "typing.cast": _cast,
     "numpy.isscalar": _scalar,
     "numpy.ndim": _dimensions,
+    "numpy.shape": _shape,
     "numpy.atleast_1d": _at_least_1d,
 }
 

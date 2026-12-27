@@ -261,6 +261,32 @@ def _tanh(num: int, den: int, bits: int) -> Scaled:
     return _quotient((up - down, 0), (up + down, 0), bits + 4)
 
 
+def _arsinh(num: int, den: int, bits: int) -> Scaled:
+    """``log(x + sqrt(x^2 + 1))`` of ``|x|``, where nothing cancels."""
+    more, size = bits + 12, abs(num)
+    root = math.isqrt((num * num + den * den) << (2 * more))
+    n, s = _log((size << more) + root, den << more, bits + 4)
+    return (n if num > 0 else -n), s
+
+
+def _arcosh(num: int, den: int, bits: int) -> Scaled:
+    """``log(x + sqrt((x - 1)(x + 1)))`` for ``x >= 1``."""
+    if num < den:
+        raise ValueError("acosh of a number below 1")
+    more = bits + 12
+    root = math.isqrt((num - den) * (num + den) << (2 * more))
+    return _log((num << more) + root, den << more, bits + 4)
+
+
+def _artanh(num: int, den: int, bits: int) -> Scaled:
+    """Half of ``log((1 + x) / (1 - x))``, the logarithm of a fraction."""
+    size = abs(num)
+    if size >= den:
+        raise ValueError("atanh of a number that is not between -1 and 1")
+    n, s = _log(den + size, den - size, bits)
+    return (n if num > 0 else -n), s + 1
+
+
 def _expm1(num: int, den: int, bits: int) -> Scaled:
     n, s = _exp(num, den, bits + _lead(num, den) + 8)
     return (n - (1 << s), s) if s >= 0 else ((n << -s) - 1, 0)
@@ -291,6 +317,9 @@ FUNCTIONS: Final[dict[str, Callable[[int, int, int], Scaled]]] = {
     "sinh": _sinh,
     "cosh": _cosh,
     "tanh": _tanh,
+    "asinh": _arsinh,
+    "acosh": _arcosh,
+    "atanh": _artanh,
     "expm1": _expm1,
     "log1p": _log1p,
     "log2": _log2,
@@ -309,6 +338,9 @@ _EXACT: Final = {
     ("sinh", 0): 0,
     ("cosh", 0): 1,
     ("tanh", 0): 0,
+    ("asinh", 0): 0,
+    ("acosh", 1): 0,
+    ("atanh", 0): 0,
     ("expm1", 0): 0,
     ("log1p", 0): 0,
     ("log", 1): 0,

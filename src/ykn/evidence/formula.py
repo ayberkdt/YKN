@@ -67,8 +67,9 @@ _MOST_BOXES: Final = 200_000
 _MOST_TEXT: Final = 2000
 _DIGITS: Final = 100
 _RELATION: Final = re.compile(r"(<=|>=|!=|<|>|=)")
-#: What the reader says of inputs that are floats anyway: the box has no others.
-_SAID_BY_THE_BOX: Final = (" is a float", "every number is finite")
+#: What the reader takes an input for, which the box says of its inputs anyway.
+_SAID_BY_THE_BOX: Final = ("is a float", "is a number", "is not None")
+_FINITE: Final = "every number is finite"
 #: Said of a called function that was not read; a result that needs one has no bound, so what is
 #: said here belongs to a result that was not asked for.
 _OF_ANOTHER_RESULT: Final = " returns the same for the same arguments"
@@ -295,7 +296,7 @@ def _looked_at(
         c_library=library,
         accept=list(accept),
     )
-    read_so = _taken_for_granted([way for way, _ in met])
+    read_so = _taken_for_granted([way for way, _ in met], ranges)
     values["granted"], values[ASSUMPTIONS] = _rests_on(library, read_so, values["limits"], accept)
     return reasons, values
 
@@ -324,7 +325,7 @@ def shown_scope(values: Mapping[str, Any]) -> dict[str, Any]:
 
 def _read_for(reading: Reading, given: Mapping[str, object]) -> dict[str, Any]:
     """The arguments that the source was read with a value for, as a record writes them."""
-    said: dict[str, object] = {name: ast.literal_eval(text) for name, text in reading.defaults}
+    said: dict[str, object] = {name: _default(text) for name, text in reading.defaults}
     said |= given
     return {
         name: str(value).lower()
@@ -334,6 +335,14 @@ def _read_for(reading: Reading, given: Mapping[str, object]) -> dict[str, Any]:
         else written(value)
         for name, value in said.items()
     }
+
+
+def _default(text: str) -> object:
+    """The value of a default; a function or a type as the source calls it, ``math.sin``."""
+    try:
+        return ast.literal_eval(text)
+    except ValueError:
+        return text
 
 
 def _shown_box(ranges: Ranges) -> dict[str, list[Any]]:
@@ -458,10 +467,12 @@ def _finite(value: float) -> float | None:
     return value if math.isfinite(value) else None
 
 
-def _taken_for_granted(ways: Sequence[Way]) -> list[str]:
+def _taken_for_granted(ways: Sequence[Way], ranges: Ranges) -> list[str]:
     """What the reader could not check on the ways that inputs of the box take."""
-    ignored = (*_SAID_BY_THE_BOX, _OF_ANOTHER_RESULT)
-    return sorted({said for way in ways for said, _ in way.assumed if not said.endswith(ignored)})
+    said = {
+        text for way in ways for text, *_ in way.assumed if not text.endswith(_OF_ANOTHER_RESULT)
+    }
+    return sorted(said - {_FINITE, *(f"{n} {what}" for n in ranges for what in _SAID_BY_THE_BOX)})
 
 
 def _rests_on(
