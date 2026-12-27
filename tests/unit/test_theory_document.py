@@ -245,9 +245,12 @@ def test_the_sign_of_a_definition_shows_in_a_root() -> None:
         loads(text.format("nonnegative"))
 
 
-def test_the_guide_explains_every_key() -> None:
-    guide = (ROOT / "adoption" / "03_theories.md").read_text(encoding="utf-8")
-    tables = [part.partition("\n## ")[0] for part in guide.split("| Anahtar |")[1:]]
+@pytest.mark.parametrize(
+    ("path", "head"), [("adoption/03_theories.md", "Anahtar"), ("docs/theories.md", "Key")]
+)
+def test_the_guide_explains_every_key(path: str, head: str) -> None:
+    guide = (ROOT / path).read_text(encoding="utf-8")
+    tables = [part.partition("\n## ")[0] for part in guide.split(f"| {head} |")[1:]]
     places = ("quantities.x", "assumptions.one", "results.one", "code.one")
     for table, place in zip(tables, places, strict=True):
         with pytest.raises(SchemaError) as caught:

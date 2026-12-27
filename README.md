@@ -77,7 +77,7 @@ When what you say is a formula, it can be shown for a whole range instead of a f
 
 In CI, `ykn test` fails when a test does or when a record speaks against a claim, and `ykn test --strict` also when a claim is not shown yet. On GitHub it is one step, `uses: ayberkdt/YKN@main`: the report stands on the page of the run, and each gap as a remark beside its function.
 
-[First steps](adoption/00_first_steps.md) goes through all of this in Turkish. The tool speaks English.
+[First steps](docs/first_steps.md) goes through all of this ([Türkçe](adoption/00_first_steps.md)).
 
 ## What this adds to a passing test
 
@@ -94,14 +94,16 @@ Shown does not mean true. It means that in the cases named, the code agreed with
 |---|---|
 | Show more than single values: an order of convergence, an error bound, a coverage rate, the digits that survive rounding | Studies whose numbers the audit computes again: `observe_order`, `observe_validation`, `observe_study`, `cover`, `falsify` ([evidence](provenance/04_evidence.md)) |
 | Read what speaks for a claim, and what against it | `ykn verification case --claim ID --output case.html` |
+| Read a function as a formula, compare it with the one in a paper, and bound the rounding of floats | `ykn read` ([your code as a formula](docs/reading_code.md)) |
 | Find out which assumptions a formula needs, and what it becomes without them | `ykn theory` ([below](#which-assumptions-a-result-needs)) |
+| Go from a function to the laws behind it, or from an assumption to all that falls with it | `ykn why`, `ykn impact` |
 | Find out whether the tests would notice a wrong formula | `ykn verification adequacy` ([demo](examples/demo/README.md)) |
 | Check that cited sources exist and say which equation comes from where | `ykn check --offline`, `ykn refs verify --online` ([citations](provenance/01_citations.md)) |
 | Know what one output of a computation came from | `ykn trace` ([tracing](provenance/05_tracing.md)) |
 | Hand a reader the claims, assumptions and gaps of a paper | `ykn export --format paper` ([export](provenance/08_interop.md)) |
 | Record evidence in CI that nobody can rewrite unseen | [GitHub Actions template](templates/04_evidence_ci.md) |
-| See above each function what is shown of it, and under the pointer its formula | `ykn lsp`, a language server ([connections](adoption/04_connections.md)) |
-| Let a coding agent ask before it answers | `ykn mcp`, ten tools that only read ([connections](adoption/04_connections.md)); [agent skill](agents/skills/ykn/SKILL.md), [AGENTS.md](AGENTS.md) |
+| See above each function what is shown of it, and under the pointer its formula | `ykn lsp`, a language server ([connections](docs/connections.md)) |
+| Let a coding agent ask before it answers | `ykn mcp`, ten tools that only read ([connections](docs/connections.md)); [agent skill](agents/skills/ykn/SKILL.md), [AGENTS.md](AGENTS.md) |
 
 ## Which assumptions a result needs
 
@@ -125,7 +127,7 @@ Nothing here is estimated. The derivation is an identity that is multiplied out,
 
 Vectors and fields are written as in a book: `r'' = -mu*r/norm(r)^3`, `div(E) = rho/eps`, `curl(B) = mu*(J + eps*E')`. There are examples for [a satellite](examples/theories/satellite.theory.toml), [Maxwell's equations](examples/theories/maxwell.theory.toml), [a fluid](examples/theories/ideal_fluid.theory.toml), [a solitary wave](examples/theories/solitary_wave.theory.toml) and [a quantum particle](examples/theories/quantum_wave.theory.toml).
 
-It knows algebra and a few facts about roots, angles and exponentials. It does not say whether an assumption is true of nature, or whether a law that it finds is new. This part is experimental; the [guide](adoption/03_theories.md) is in Turkish. The first theories of a real project are [forty-nine theorems of Uncertis](adoption/uncertis_theories.md), proved there in Lean before.
+It knows algebra and a few facts about roots, angles and exponentials. It does not say whether an assumption is true of nature, or whether a law that it finds is new. This part is experimental; the [guide](docs/theories.md) says more ([Türkçe](adoption/03_theories.md)). The first theories of a real project are [forty-nine theorems of Uncertis](adoption/uncertis_theories.md), proved there in Lean before.
 
 ## Research notes
 
@@ -155,6 +157,13 @@ A gap is recorded and every note built on it inherits it. Whether a note is `gro
 YKN is pre-alpha. It has one author, no independent review and no release yet, and whether it pays for itself in real research has not been measured. It keeps [claims about itself](claims): functions that its verdicts rest on are compared with published tables, closed forms and SciPy on every change. [STATUS.md](STATUS.md) begins with a short table of what there is and how far each part was tried; then it lists every component with how it was tested and what was not, [VERIFICATION.md](VERIFICATION.md) the runs behind that, and [ROADMAP.md](ROADMAP.md) what comes next.
 
 ## Documentation
+
+| Guide | |
+|---|---|
+| [First steps](docs/first_steps.md) | The first claim, from installing to CI ([Türkçe](adoption/00_first_steps.md)) |
+| [Your code as a formula](docs/reading_code.md) | What a function computes, whether it is the formula of the paper, and how far floats stray ([Türkçe](adoption/05_reading_code.md)) |
+| [Theories](docs/theories.md) | Which assumptions a result rests on, what else follows and what is missing ([Türkçe](adoption/03_theories.md)) |
+| [Connections](docs/connections.md) | The same answers for an agent, in an editor and on GitHub ([Türkçe](adoption/04_connections.md)) |
 
 The design documents are in Turkish; identifiers, schemas, code and output are in English. The three layers share [one data model](architecture/03_data_model.md):
 
@@ -265,11 +274,16 @@ The design documents are in Turkish; identifiers, schemas, code and output are i
 | [sources/README.md](sources/README.md) | Local archive of the cited sources: manifest with URL, sections read and SHA-256; the files stay out of the repository (`python tools/sources.py verify`) |
 | [research/05_blind_experiment_protocol.md](research/05_blind_experiment_protocol.md) | Protocol for a paired, repeated, blind study with at least 100 new questions (not run) |
 | [research/06_assurance_baseline_2026-12.md](research/06_assurance_baseline_2026-12.md) | Baseline review of the Scientific Assurance Roadmap package (SA-WP00–SA-WP10) against commit 76004f8 |
-| [adoption/00_first_steps.md](adoption/00_first_steps.md) | The first claim, from installing to CI |
+| [docs/first_steps.md](docs/first_steps.md) | The first claim, from installing to CI |
+| [docs/reading_code.md](docs/reading_code.md) | A function as a formula, compared with a paper's, with a bound on its rounding |
+| [docs/theories.md](docs/theories.md) | A theory from its file to what it needs, what else follows and what is missing |
+| [docs/connections.md](docs/connections.md) | Set up `ykn` for an agent, an editor and a GitHub workflow |
+| [adoption/00_first_steps.md](adoption/00_first_steps.md) | First steps, in Turkish |
 | [adoption/01_migration.md](adoption/01_migration.md) | Migrating an existing library |
 | [adoption/02_case_studies.md](adoption/02_case_studies.md) | Four scientific case studies |
-| [adoption/03_theories.md](adoption/03_theories.md) | A theory from its file to what it needs, what else follows and what is missing |
-| [adoption/04_connections.md](adoption/04_connections.md) | Set up `ykn` for an agent, an editor and a GitHub workflow |
+| [adoption/03_theories.md](adoption/03_theories.md) | Theories, in Turkish |
+| [adoption/04_connections.md](adoption/04_connections.md) | Connections, in Turkish |
+| [adoption/05_reading_code.md](adoption/05_reading_code.md) | Code as a formula, in Turkish |
 | [adoption/uncertis.md](adoption/uncertis.md) | The Uncertis pilot: seven methods from the catalog to recovery |
 | [adoption/uncertis_full_audit.md](adoption/uncertis_full_audit.md) | The whole test suite of Uncertis recorded and audited: 9,248 claims |
 | [adoption/uncertis_theories.md](adoption/uncertis_theories.md) | Forty-nine theorems of Uncertis as theories: what they need, and what the trial found wrong in the tool |

@@ -18,7 +18,10 @@ Bütün paketi okumak gerekmez. Göreve başlarken bu dosya, [ROADMAP.md](ROADMA
 | Nicel sınır, yeniden doğrulama (P6–P7) | [nicel kanıt](provenance/06_quantitative.md), [yeniden doğrulama](provenance/07_revalidation.md) |
 | Deney (P8) | [deney protokolü](research/02_experiments.md), [ajan iş akışı](agents/02_workflow.md) |
 | İlk iddia, projenin çizgesi | [ilk adımlar](adoption/00_first_steps.md), ADR-0043, 0044 |
-| Varsayım, türetim, yeni sonuç arama | [kuramlar](adoption/03_theories.md), ADR-0045, 0046, 0047 |
+| Varsayım, türetim, yeni sonuç arama | [kuramlar](adoption/03_theories.md), ADR-0045, 0046, 0047, 0054 |
+| Kodu formül olarak okuma, yuvarlama sınırı | [okuma](adoption/05_reading_code.md), ADR-0049, 0050, 0052 |
+| Varsayımdan koda zincir (`why`, `impact`) | [kuramlar](adoption/03_theories.md#kod-aynı-şeyi-mi-hesaplıyor), ADR-0051 |
+| Ajan, düzenleyici ve GitHub bağlantıları | [bağlantılar](adoption/04_connections.md), ADR-0053 |
 | Kütüphane geçişi | [geçiş](adoption/01_migration.md), [vakalar](adoption/02_case_studies.md) |
 | Sayısal yöntem yazımı | [Python](standards/01_python.md), [sayısal matematik](standards/02_numerics.md) |
 

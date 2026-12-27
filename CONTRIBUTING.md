@@ -33,7 +33,7 @@ python -m ykn test --strict
 - **Enum ya da kimlik değişikliği.** Önce [veri modeli](architecture/03_data_model.md) değişir; şemalar ve paket onu izler.
 - **Mimari karar.** Yeni bir ADR ile önerilir ([şablon](templates/02_records.md)); kabul edilmiş ADR düzenlenmez.
 - **Doğrulanmamış bilgi.** Okunmamış kaynak, koşulmamış komut ve ölçülmemiş değer öyle işaretlenir ([VERIFICATION.md](VERIFICATION.md)). Kaynak, sonuç ve ölçüm uydurulmaz ([AGENTS.md](AGENTS.md), SSS-AGT-001).
-- **Dil.** Belgeler Türkçedir; alan adları, enum değerleri, kod ve ajan istemleri İngilizcedir.
+- **Dil.** Belgeler Türkçedir; alan adları, enum değerleri, kod, ajan istemleri, README ve STATUS İngilizcedir. Dört kılavuzun İngilizcesi [`docs/`](docs/first_steps.md) dizinindedir. Komutu ya da çıktısı değişen kılavuz iki dilde birlikte değişir; bir test ikisini karşılaştırır ve komutları ikisinden de koşar.
 
 ## Commit ve PR
 

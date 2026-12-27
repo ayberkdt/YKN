@@ -72,8 +72,8 @@ def _cmd_mcp(args: argparse.Namespace) -> Reply:
     pipe = Lines(sys.stdin.buffer, sys.stdout.buffer)
     if sys.stdin.isatty():
         print(
-            "ykn mcp waits for an agent on standard input; adoption/04_connections.md says how "
-            "to connect one. Ctrl-D ends it.",
+            "ykn mcp waits for an agent on standard input; docs/connections.md says how to "
+            "connect one. Ctrl-D ends it.",
             file=sys.stderr,
         )
     out, sys.stdout = sys.stdout, sys.stderr  # nothing but messages may go to the agent

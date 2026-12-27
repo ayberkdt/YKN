@@ -124,18 +124,52 @@ def follow(
     return run
 
 
-def test_the_guide_for_the_first_steps(follow: Callable[[str], list[str]]) -> None:
-    done = follow((ROOT / "adoption/00_first_steps.md").read_text(encoding="utf-8"))
+#: The guides, in Turkish and in English.
+FIRST_STEPS = ("adoption/00_first_steps.md", "docs/first_steps.md")
+THEORIES = ("adoption/03_theories.md", "docs/theories.md")
+READING = ("adoption/05_reading_code.md", "docs/reading_code.md")
+CONNECTIONS = ("adoption/04_connections.md", "docs/connections.md")
+
+
+@pytest.mark.parametrize("guide", FIRST_STEPS)
+def test_the_guide_for_the_first_steps(follow: Callable[[str], list[str]], guide: str) -> None:
+    done = follow((ROOT / guide).read_text(encoding="utf-8"))
     assert done.count("ykn test") == 7
     assert "ykn start" in done
     assert "ykn graph" in done
 
 
-def test_the_guide_for_theories(follow: Callable[[str], list[str]]) -> None:
-    done = follow((ROOT / "adoption/03_theories.md").read_text(encoding="utf-8"))
+@pytest.mark.parametrize("guide", THEORIES)
+def test_the_guide_for_theories(follow: Callable[[str], list[str]], guide: str) -> None:
+    done = follow((ROOT / guide).read_text(encoding="utf-8"))
     asked = " ".join(command.split()[2] for command in done)
     first = "check needs needs needs laws constant constant missing needs"
     assert asked == f"{first} needs needs constant code code"
+
+
+@pytest.mark.parametrize("guide", READING)
+def test_the_guide_for_reading_code(follow: Callable[[str], list[str]], guide: str) -> None:
+    done = follow((ROOT / guide).read_text(encoding="utf-8"))
+    assert done == [
+        "ykn read speed",
+        "ykn read mean_motion --is n = sqrt(mu/a^3)",
+        "ykn read period --is T = 2*pi*sqrt(a^2/mu)",
+        "ykn read period --from a=6500..42164",
+    ]
+
+
+@pytest.mark.parametrize("pair", [FIRST_STEPS, THEORIES, READING, CONNECTIONS])
+def test_a_guide_shows_the_same_in_both_languages(pair: tuple[str, str]) -> None:
+    """What is typed and what comes out, and as many headings and tables."""
+    turkish, english = ((ROOT / name).read_text(encoding="utf-8") for name in pair)
+
+    def shape(text: str) -> tuple[list[tuple[str, str]], list[str], int]:
+        blocks = re.findall(r"^```(\w+)\n(.*?)^```$", text, re.M | re.S)
+        plain = [(kind, re.sub("/home/(sen/proje|you/project)", "~", b)) for kind, b in blocks]
+        words = [(kind, b if kind != "sh" else re.sub("#.*", "", b)) for kind, b in plain]
+        return words, re.findall(r"^#+(?= )", text, re.M), text.count("\n|---")
+
+    assert shape(turkish) == shape(english)
 
 
 def test_the_readme_of_the_example(follow: Callable[[str], list[str]]) -> None:

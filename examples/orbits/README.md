@@ -135,4 +135,4 @@ Still follows without it
 
 `ykn why NAME` asks the other way round: what does this function, claim or result rest on? Break the formula of the period as above, and `ykn theory code` shows numbers for which it is wrong, and that the mean motion is wrong with it.
 
-The same steps with more explanation, in Turkish: [adoption/00_first_steps.md](../../adoption/00_first_steps.md).
+The same steps with more explanation: [first steps](../../docs/first_steps.md), in Turkish [ilk adımlar](../../adoption/00_first_steps.md).
