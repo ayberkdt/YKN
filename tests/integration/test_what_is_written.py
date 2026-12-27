@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -164,7 +165,15 @@ def prepared(tmp_path_factory: pytest.TempPathFactory) -> Path:
         mark = f"\n__import__('pathlib').Path({str(root / 'ran')!r}).touch()\n"
         path.write_text(path.read_text("utf-8") + mark, "utf-8")
     command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--ykn-evidence"]
-    ran = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False)
+    path = os.pathsep.join([str(root / "src"), str(ROOT / "src")])
+    ran = subprocess.run(
+        command,
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=dict(os.environ, PYTHONPATH=path),
+    )
     assert ran.returncode == 0, ran.stdout + ran.stderr
     assert (root / "ran").exists(), "the mark is there when the project runs"
     (root / "ran").unlink()
@@ -199,7 +208,8 @@ def test_a_command_that_reads_changes_no_file(
     before = state(project)
     if command in ("mcp", "lsp"):  # they read what an agent or an editor writes: nothing here
         asked = [sys.executable, "-m", "ykn", command]
-        code = subprocess.run(asked, stdin=subprocess.DEVNULL, check=False).returncode
+        here = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+        code = subprocess.run(asked, stdin=subprocess.DEVNULL, check=False, env=here).returncode
     else:
         code = main([*command.split(), *READS[command]])
     out, err = capfd.readouterr()

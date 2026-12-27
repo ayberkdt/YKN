@@ -105,14 +105,14 @@ Salt okunur SQLite modeli ve çizge veritabanı için karar ölçütü [katalog 
 
 Her hata bir tanı kodu taşır ([veri modeli](03_data_model.md)).
 
-| Kodlar | Konu |
-|---|---|
-| `SE1xxx` | Kaydın biçimi geçersiz |
-| `SE2xxx` | Atıf tutarsız |
-| `SE3xxx` | Tarama ve katalog |
-| `SE4xxx` | Kanıt: dosya, sürüm, kapsam, çalışma, günlük |
-| `SE5xxx` | Yürütme izi |
-| `SE6xxx` | Sınır sertifikası |
+| Kodlar | Konu | Python sınıfı |
+|---|---|---|
+| `SE1xxx` | Kaydın biçimi geçersiz | `SchemaError` |
+| `SE2xxx` | Atıf tutarsız | `UnknownReference`, `ConflictingLinks` |
+| `SE3xxx` | Tarama ve katalog | `UnsupportedDeclaration`, `DuplicateMethodId`, `StaleCatalog` |
+| `SE4xxx` | Kanıt: dosya, sürüm, kapsam, çalışma, günlük | `EvidenceMismatch` |
+| `SE5xxx` | Yürütme izi | `IncompleteTrace` |
+| `SE6xxx` | Sınır sertifikası | `InvalidCertificate` |
 
 Kullanıcı girdisi hataları `ValueError` ya da `TypeError`'dan türer. İsteğe bağlı bir ekstra kurulu değilse ileti kurulum komutunu söyler; taban paketin içe aktarılması başarısız olmaz.
 

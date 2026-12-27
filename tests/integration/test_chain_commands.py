@@ -161,6 +161,7 @@ def test_what_does_not_change_is_not_called_open(
     assert "Results that are open already" not in out
 
 
+@pytest.mark.usefixtures("child_finds_ykn")
 def test_the_answer_does_not_depend_on_the_order_of_sets(orbits: Path) -> None:
     """Python orders the members of a set anew in every process unless a seed is given."""
     command = [sys.executable, "-m", "ykn", "impact", "closed", "--json"]
