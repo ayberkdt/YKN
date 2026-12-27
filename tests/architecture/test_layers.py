@@ -213,13 +213,24 @@ def test_layer_table_is_acyclic_and_core_is_the_floor() -> None:
     assert "cli" not in ALLOWED["reporting"]
 
 
-def test_documented_layers_are_all_in_the_table() -> None:
+def test_the_document_has_the_same_layers() -> None:
+    """The table and the drawing in the architecture are these, and not those of last year."""
     text = (ROOT / "architecture" / "01_repository.md").read_text(encoding="utf-8")
-    tree = text.split("```text", 1)[1].split("```", 1)[0]
-    package_block = tree.split("├── src/", 1)[1].split("├── tests/", 1)[0]
-    documented = set(re.findall(r"^│   [├└]── ([a-z_]+)(?:/|\.py)", package_block, re.M))
-    assert documented, "package tree not found in architecture/01_repository.md"
-    assert documented - set(DIRECT) == set()
+    section = text.partition("\n## Katmanlar\n")[2].partition("\n## ")[0]
+    rows = [row.split("|")[1:3] for row in section.splitlines() if row.startswith("| `")]
+    told = {name.strip(" `"): set(re.findall(r"`(\w+)`", below)) for name, below in rows}
+    aside = {"resources", "__init__", "__main__"}  # told in the text below the table
+    assert told == {name: below for name, below in DIRECT.items() if name not in aside}
+    drawing = (
+        section.partition("```mermaid\n")[2].partition("```")[0].replace("core[_core]", "core")
+    )
+    edges = re.findall(r"^    (\w+) --> (\w+)$", drawing, re.M)
+    named = {end for edge in edges for end in edge}
+    assert named == {"core" if name == "_core" else name for name in told} - {"experimental"}
+    for above, below in edges:
+        assert below.replace("core", "_core") in DIRECT[above], f"{above} --> {below}"
+    alone = section.partition("Taban kurulumun")[2].partition(" standart ")[0]
+    assert set(re.findall(r"`(\w+)`", alone)) == STDLIB_ONLY - {"resources"}
 
 
 # --- the checker itself must catch violations ---------------------------------

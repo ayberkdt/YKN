@@ -1,9 +1,9 @@
 """Project configuration from the ``[tool.ykn]`` table of ``pyproject.toml``.
 
-architecture/02_sdk_design.md (section on configuration) writes the table as
-``[tool.scievidence]``; the package is named ``ykn`` (ADR-0007), so the table
-read here is ``[tool.ykn]``. A ``[tool.scievidence]`` table is not read; its
-presence only produces a warning. There is no separate configuration file.
+There is no separate configuration file. The package had another name before
+ADR-0007: a ``[tool.scievidence]`` table is not read, and its presence only
+produces a warning. The table in architecture/02_sdk_design.md lists the same
+keys; a test compares the two.
 
 Keys (all optional):
 

@@ -4,7 +4,9 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 
 | Terim | İngilizce | Tanım |
 |---|---|---|
+| Akı | flux | Bir yoğunluğun birim zamanda nereye aktığı; `ykn theory constant` alanlarda yoğunlukla birlikte yazar |
 | Aksiyom | axiom | Bellekte türetilmeden kabul edilen not; dayanağı `basis` alanıdır |
+| Alan | field | Yere ve zamana bağlı büyüklük; kuram dosyasında `field = true` |
 | Altın veri | golden data | Testte beklenen çıktı olarak saklanan veri |
 | Atıf bağlantısı | citation link | Bir yöntemi bir kaynağın belirli konumuna bağlayan kayıt |
 | Baş | head | Kanıt günlüğünün son kontrol noktasının özeti; kendisinden önceki her şeyi sabitler |
@@ -18,6 +20,7 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Deneme | attempt | Bir hedefe yönelik girişimin ve sonucunun kaydı |
 | Destek | support | Bir iddianın kanıt gereksiniminin karşılanma durumu; türetilir |
 | Doğrulama | verification | Denklemin doğru uygulandığının ve hesabın sayısal hatasının gösterilmesi |
+| Formül çalışması | formula study | Bir aralığın tamamı için: işlevin verilen formülü hesapladığı türetilir, yuvarlama hatası sınırlanır (`prove_formula`) |
 | Geçerleme | validation | Modelin amaçlanan gerçek dünya kullanımıyla uyumunun ölçülmesi |
 | Genişletilmiş belirsizlik | expanded uncertainty | Standart belirsizliğin genişletme katsayısıyla çarpımı; model hatası aralığının yarı genişliği |
 | Genişletme katsayısı | coverage factor | İstenen güvenilirlik düzeyi ve hata dağılımı için standart belirsizliğin çarpanı (`k`) |
@@ -32,6 +35,7 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Kapı (yöntem) | port | Bir yöntemin anlamsal tipli girdisi ya da çıktısı |
 | Kapsam | scope | Kanıtın ya da isteğin geçerli olduğu boyut–kısıt eşlemesi |
 | Kapsama (aralık) | enclosure | Değerin içinde kaldığı kanıtlanmış küme |
+| Karşı örnek | counterexample | Varsayımların tuttuğu, sonucun tutmadığı sayılar; ya da iki formülün ayrıldığı girdi |
 | Katalog | catalog | Bir deponun yöntem, bağlantı ve uygulama kayıtlarının statik dizini |
 | Konum | locator | Kaynak içindeki yer: denklem numarası, bölüm, sayfa |
 | Kontrol noktası | checkpoint | Kanıt günlüğündeki olayları özetleriyle listeleyen ve bir öncekini adlandıran dosya |
@@ -39,6 +43,7 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Kuram | theory | Büyüklükleri, adı olan varsayımları ve onlardan çıkması beklenen sonuçları tutan dosya |
 | Muafiyet | exemption | Public bir simgenin bilimsel hesap yapmadığının gerekçeli beyanı |
 | Not | note | Belleğin tek bildirimi: kimlik, tür, sürüm, ifade, dayanaklar |
+| Okuma | reading | İşlevin kaynağından, çalıştırmadan, hesapladığı formülü ve işlem listesini çıkarma (`ykn read`) |
 | Oracle | oracle | Testte beklenen değerin bağımsız kaynağı |
 | Önsel olasılık | prior probability | Veri görülmeden önce bir modele verilen olasılık |
 | Sertifika | certificate | Bir sınırın bağımsız denetleyiciyle doğrulanabilir kaydı |
@@ -54,8 +59,11 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Uygulanabilirlik | applicability | Kanıtın sorulan sürüm ve kapsam için geçerli olup olmadığı |
 | Üstveri | metadata | Kodun yanında taşınan bildirim |
 | Varsayım türü | basis | Bir varsayımın neden yapıldığı: yasa, idealleştirme, incelenen durum, ölçüm, hipotez, atılan terim, tanım, matematik |
+| Vektör | vector | Bileşenleri tek adla yazılan büyüklük; kuram dosyasında `vector = true`, üç bileşen |
 | Yapısal durum | standing | Dayanak zincirinin durumu: `grounded`, `incomplete`, `stale`; türetilir |
 | Yan bildirim | sidecar manifest | Kodu değiştirmeden yöntemi bildiren ayrı JSON dosyası |
 | Yöntem | method | `method_id` ile adlandırılan kavramsal matematiksel işlem |
+| Yuvarlama hatası | rounding error | Kayan noktalı sonucun, aynı formülün gerçek sayılarla verdiği sonuçtan farkı |
+| Zincir | chain | Varsayımdan formüle, işleve, kayda ve iddiaya giden halkalar; `ykn why` ve `ykn impact` izler |
 
 Kısaltmalar: **SSS** Scientific Software Standard; **ADR** mimari karar kaydı; **RFC** yöntem önerisi; **V&V** doğrulama ve geçerleme; **MVP** en küçük kullanılabilir ürün (P0–P3); **RAG** getirme destekli üretim.

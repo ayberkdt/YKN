@@ -1,47 +1,144 @@
-# Depo düzeni ve bağımlılık mimarisi
+# Mimari: parçalar, katmanlar ve depo
 
-## Hedef düzen
+YKN tek bir soruya yanıt verir: kodun bir sonucu hakkında ne gösterildi, hangi durumlar için ve neye dayanarak? Bu belge yanıtın hangi parçalardan geçtiğini, parçaların birbirini nasıl kullandığını ve dosyaların nerede durduğunu anlatır. Komutlar, ayarlar ve iki politika [SDK tasarımında](02_sdk_design.md), kayıtların biçimi [veri modelinde](03_data_model.md), tehditler [ayrı bir belgede](04_threat_model.md) durur. İngilizcesi kısa bir özet: [nasıl çalışır](../docs/how_it_works.md).
 
-```text
-scientific-software-blueprint/
-├── README.md  AGENTS.md  ROADMAP.md  GLOSSARY.md  CHANGELOG.md
-├── pyproject.toml  LICENSE  CITATION.cff
-├── CONTRIBUTING.md  SECURITY.md
-├── .gitignore  .gitattributes  .pre-commit-config.yaml
-├── .github/workflows/         # CI, belge, sürüm
-├── standards/                 # depodan bağımsız normatif kurallar (SSS)
-├── decisions/                 # ADR'ler
-├── src/scievidence/           # dağıtılan tek Python paketi
-│   ├── __init__.py  py.typed
-│   ├── _core/                 # değişmez kayıtlar, kimlikler, hatalar, kanonik JSON
-│   ├── citations/             # kaynak bağlantıları, çevrimdışı denetim
-│   ├── contracts/             # anlamsal kapılar, koşullar, üç değerli mantık
-│   ├── catalog/               # statik tarayıcı, dizin, sorgu
-│   ├── evidence/              # kanıt kayıtları, kapsam, politika
-│   ├── tracing/               # isteğe bağlı oturum ve işlem çizgesi
-│   ├── assurance/             # nicel sınır, etki, yeniden doğrulama (deneysel)
-│   ├── experimental/          # deneysel ad alanı; kararlılık sözü yok (P6.2 sınır, P7 etki ve plan)
-│   ├── adapters/              # PROV, RO-Crate, DueCredit, proje bağdaştırıcıları
-│   ├── theory/                # varsayım, türetim, karşı örnek (ADR-0045)
-│   ├── reporting/             # dışa aktarma ve denetim raporu
-│   ├── resources/             # şemalar, işlem sözlüğü
-│   ├── commands/              # konu başına bir modül: ayrıştır, servisi çağır, yanıtı kur (ADR-0048)
-│   └── cli.py                 # istenen komutun modülünü seçer
-├── tests/
-│   ├── unit/  integration/  properties/  reference/  regression/
-│   ├── architecture/          # içe aktarma kuralları ve API sınırı
-│   ├── packaging/             # temiz kurulum
-│   └── fixtures/              # küçük, lisanslı ya da sentetik veri
-├── schemas/                   # sürümlü JSON şemaları ve örnekleri
-├── formal/                    # Lean ispatları (isteğe bağlı)
-├── benchmarks/
-├── docs/                      # öğretici, nasıl yapılır, başvuru, açıklama
-├── research/                  # protokol, ilgili çalışmalar, deney çıktıları
-├── bibliography/              # proje ve yöntem kaynakları
-└── tools/                     # geliştirme betikleri; pakete girmez
+## Varsayımdan iddiaya
+
+Bir sonucun arkasında beş şey vardır. YKN her birini kendi dosyasında tutar ve aralarındaki halkaları kurar.
+
+```mermaid
+flowchart LR
+    A[Varsayım] -->|türetilir| F[Formül]
+    F -->|kod bunu mu hesaplıyor| C[İşlev]
+    C -->|test koşar ya da ispatlanır| R[Kayıt]
+    R -->|denetlenir| I[İddia]
+    N[Not, koşul, kaynak] -.-> A
+    N -.-> I
 ```
 
-Bu ağaç hedeftir. Bir dizin, içine konacak ilk dosya yazılana kadar oluşturulmaz. Bu pakette şu an var olanlar belgeler, `schemas/`, `tools/`, `src/ykn/` (P0 iskeleti `_core` ve `cli.py`; M1–M3 not katmanı `memory`; P1 `citations` ve `adapters`; P2 `contracts` ve `catalog`; P3 `evidence`; P4 `tracing`; P5 `reporting`, `resources` ve `adapters` altında PROV ve RO-Crate eşlemesi; P6.2 ve P7 `experimental`; kuramlar `theory`) ve `tests/` dizinleridir. Kodda içe aktarma ve dağıtım adı `ykn`dır ([ADR-0007](../decisions/ADR-0007-product-scope.md)); bu belgedeki `scievidence` adı o karar kesinleşene kadar korunmuştur. Eski `prototypes/` dizini `src/ykn/` altındaki karşılıklarına taşınarak silinmiştir: `canon.py` P0'da, `logic3.py` ve `scan.py` P2'de, `scope.py` ve `claims.py` P3'te, `bounds.py` P6.2'de `src/ykn/experimental/bounds.py` olarak taşınmış ve dizin P6.2'de kaldırılmıştır. Nicel sınır ve sertifika denetleyicisi (P6.2) ile etki çözümlemesi ve yeniden doğrulama planı (P7), ROADMAP'in istediği gibi `assurance` yerine kararlılık sözü vermeyen `experimental` ad alanındadır; `assurance` henüz yazılmamıştır. Bilimsel alan paketleri (örneğin Uncertis) bu ağacı kopyalamaz; kendi `src/` ağaçlarında yalnızca üstveri taşırlar.
+`ykn why` bu zinciri iddiadan varsayıma, `ykn impact` varsayımdan iddiaya doğru izler. Halkalardan biri eksikse zincir orada biter ve eksik olan söylenir.
+
+Hiçbir halkaya onu kuran kod karar vermez. Bir yanıt ya ikinci bir yoldan yeniden hesaplanır ya da neyin kabul edildiği adıyla yazılır:
+
+| Halka | Kuran | Yeniden bakan | Kabul edilen |
+|---|---|---|---|
+| Varsayımdan formüle | `theory.search` türetimi arar | `theory.proofs` iki yanı açıp karşılaştırır; eşitlikleri [Lean](../formal/Theories.lean) bir kez daha | Varsayımın doğa için doğru olduğu |
+| İşlevden formüle | `reading` kaynağı okur, çalıştırmaz | Karşılaştırma `theory` ile kesin cebirde yapılır; dizi için bulunan vektör satırı sayılara geri açılır | Okuyucunun Python'u ve NumPy'yi doğru anladığı. İspatlanmadı; çalışan kodla karşılaştırıldı |
+| Formülden kayan noktalı sayıya | `rounding` hatayı aralıklarla sınırlar | Sınır, rastgele programların 3,5 milyon noktasında 60 basamaklı sonuçla karşılaştırıldı; testler bunun bir bölümünü yineler | C kitaplığının ölçülen doğruluğu |
+| Koşudan kayda | pytest eklentisi | `evidence.audit` ham dosyanın özetine bakar, çalışmanın hükmünü sayılardan yeniden çıkarır | Beklenen değerin kaynağı |
+| Kayıttan iddiaya | `evidence.audit` | [Rust çekirdeği](../native/README.md) ortak vakalarda aynı desteği verir | Kapsamın anlatılmak isteneni anlattığı |
+
+## Katmanlar
+
+Her katman bir dizindir ve yalnızca altındakileri içe aktarır. Kural `tests/architecture/test_layers.py` ile denetlenir; aşağıdaki tablo o testteki tabloyla aynı olmak zorundadır.
+
+```mermaid
+flowchart TD
+    cli --> commands
+    commands --> servers
+    servers --> reporting
+    reporting --> chain
+    reporting --> adapters
+    reporting --> assurance
+    chain --> reading
+    chain --> memory
+    assurance --> evidence
+    assurance --> tracing
+    adapters --> tracing
+    evidence --> reading
+    reading --> catalog
+    reading --> theory
+    reading --> rounding
+    memory --> catalog
+    tracing --> catalog
+    catalog --> contracts
+    catalog --> citations
+    contracts --> core[_core]
+    citations --> core
+    theory --> core
+    rounding --> core
+```
+
+| Katman | Doğrudan altında | İşi | Yapmadığı |
+|---|---|---|---|
+| `_core` | yok | Kanonik JSON, kimlikler, ayarlar, hatalar, dosyaya güvenli yazma | Standart kütüphane dışına çıkmaz |
+| `citations` | `_core` | Kaynak bağlantıları, çevrimdışı denetim, `--online` ile DOI doğrulama | Kaynağı okumuş saymaz |
+| `contracts` | `_core` | Yöntem sözleşmesi, üç değerli mantık | Bilinmeyeni uygun saymaz |
+| `theory` | `_core` | Kuram dosyası, türetim, karşı örnek, yasalar, vektörler ve alanlar, Lean'e yazma ([ADR-0045](../decisions/ADR-0045-theories.md), [ADR-0054](../decisions/ADR-0054-vectors-and-fields.md)) | Varsayımın doğruluğuna karar vermez; formülü kod olarak çalıştırmaz |
+| `rounding` | `_core` | İşlem listesinden yuvarlama hatasının sınırı ([ADR-0049](../decisions/ADR-0049-rounding-bounds.md)) | Kodu tanımaz; yalnızca işlem listesi alır |
+| `catalog` | `contracts`, `citations` | Kaynağı durağan tarama, çağrı çizgesi, yöntem arama | Projeyi içe aktarmaz |
+| `reading` | `catalog`, `theory`, `rounding` | İşlevi formül ve işlem listesi olarak okuma, başka formülle karşılaştırma ([ADR-0050](../decisions/ADR-0050-reading-code.md)) | Okuyamadığını tahmin etmez, nedenini söyler |
+| `memory` | `_core`, `catalog` | Araştırma notları, dizini, bağlam paketi | Kapanmamış bir boşluğu kapanmış göstermez |
+| `evidence` | `catalog`, `reading` | İddia, kayıt, kapsam cebri, çalışma yargıçları, denetim, pytest eklentisi | Beklenen değeri koddan almaz; test koşturmaz |
+| `tracing` | `catalog` | Açılan oturumda işlem çizgesi ve çıktının soyu | Kaydedilmeyen akışı tamam saymaz |
+| `chain` | `reading`, `memory` | Kuram ile kodu bağlama; bütün kayıtların tek çizgesi ([ADR-0051](../decisions/ADR-0051-theory-code-chain.md)) | Kayıt değiştirmez |
+| `adapters` | `tracing` | PROV, RO-Crate, `z3`, HTTP, pytest koşusu gibi dış dünyayla temas | Bağımlılığı çekirdeğe taşımaz |
+| `assurance` | `evidence`, `tracing` | Ayrılmış ad; içinde kod yok | |
+| `reporting` | `adapters`, `assurance`, `catalog`, `chain`, `memory`, `theory` | Metin, sayfa, resim, dışa aktarma | Hesap yapmaz, kanıt değiştirmez |
+| `servers` | `reporting` | MCP ve LSP protokolleri ([ADR-0053](../decisions/ADR-0053-connections.md)) | Yeni bir şey hesaplamaz; dosya yazmaz |
+| `commands` | `servers`, `reporting`, `adapters`, `assurance`, `catalog`, `chain`, `memory`, `reading`, `theory`, `__init__` | Konu başına bir modül: ayrıştır, servisi çağır, yanıtı kur ([ADR-0048](../decisions/ADR-0048-commands-package.md)) | Hesap yapmaz |
+| `cli` | `commands` | İstenen komutun modülünü yükler | Başka her şey |
+| `experimental` | `_core`, `evidence`, `tracing`, `memory` | Sınır sertifikası, etki çözümlemesi, yeniden doğrulama planı; `python -m ykn.experimental` | Kararlılık sözü yok; hiçbir katman onu içe aktarmaz |
+
+`resources` paket verisini taşır ve her katmandan okunur. `__init__` yalnızca üç dekoratörü dışa verir, `__main__` yalnızca `cli`'yi başlatır.
+
+Taban kurulumun bağımlılığı yoktur. `_core`, `citations`, `contracts`, `catalog`, `theory`, `rounding`, `reading`, `memory`, `evidence`, `tracing`, `chain` ve `experimental` yalnızca standart kütüphaneyi kullanır; bunu da aynı test denetler. `z3` gibi bir araç `adapters`'ta ve isteğe bağlı ekstradadır.
+
+## Bir sorunun yolu
+
+`ykn read period --is "T = 2*pi*sqrt(a^3/mu)"` yazıldığında:
+
+1. `cli` komutun adını okur ve yalnızca `commands/reading.py` modülünü yükler.
+2. Komut argümanları ayrıştırır, `[tool.ykn]` ayarlarını okur ve `catalog` ile işlevin yerini bulur.
+3. `reading` kaynağı işlem işlem izler. Çağrılan proje işlevlerinin kaynağına da girer; hiçbirini çalıştırmaz.
+4. İki formül önce sayılarla karşılaştırılır. Ayrılmıyorlarsa `theory` birini ötekinden türetmeye çalışır.
+5. Komut bir `Reply` döndürür: çıkış kodu, JSON yükü, satırlar. `commands/shell.py` onu metin ya da `--json` olarak yazar.
+
+Ajan aynı soruyu `ykn mcp` ile sorduğunda 1–5 aynen koşar; sunucu satırları komut satırı ve çıkış koduyla birlikte geri verir. Bu yüzden ajanın gördüğü ile insanın gördüğü ayrışmaz.
+
+## Ne çalışır, nereye yazılır
+
+| Komut | Projenin kodu | Ağ | Yazdığı |
+|---|---|---|---|
+| Aşağıda adı geçmeyen her komut | Çalışmaz | Yok | Yalnızca `--output` gibi bir seçenekle istenen dosya |
+| `mcp`, `lsp` | Çalışmaz | Yok | Hiçbir şey |
+| `start`, `init`, `theory new` | Çalışmaz | Yok | İddia, test, ayar, kuram dosyaları; koda dokunmaz |
+| `catalog build`, `index build` | Çalışmaz | Yok | Kataloğu, not dizinini; ikisi de yeniden kurulabilir |
+| `theory page`, `export` | Çalışmaz | Yok | Sayfayı, dışa aktarma paketini |
+| `test`, `pytest --ykn-evidence` | İşaretli testler çalışır | Testin yaptığı kadar | `.science/evidence` |
+| `evidence checkpoint`, `evidence revoke` | Çalışmaz | Yok | Kanıt günlüğüne bir kayıt ekler |
+| `verification adequacy` | Testler, projenin geçici bir kopyasında | Testin yaptığı kadar | Kopya; iş bitince silinir |
+| `refs verify --online` | Çalışmaz | Crossref ve DataCite | `--cache` ile verilen dizin |
+
+Tabloyu bir test denetler: her komut örnek projenin bir kopyasında koşar, dosyalar önce ve sonra karşılaştırılır.
+
+Okunan dosyaların tarama sonuçları kullanıcının önbellek dizininde tutulur; projenin içine yazılmaz, istenince silinebilir.
+
+## Depodaki dizinler
+
+```text
+src/ykn/        dağıtılan tek Python paketi; katmanlar yukarıda
+tests/          unit, integration, architecture, claims; fixtures küçük ve yapaydır
+claims/         YKN'nin kendi işlevleri hakkındaki iddialar
+examples/       orbits (ilk iddia), demo, theories, notes
+native/         isteğe bağlı Rust çalışma alanı ve ykn-workspace paketi
+formal/         Lean ispatları; Theories.lean üretilir, CI derler
+schemas/        kayıtların JSON şemaları ve örnekleri
+benchmarks/     tekrar koşulabilen ölçümler
+tools/          belge denetleyicisi, kaynak arşivi; pakete girmez
+docs/           İngilizce kılavuzlar
+adoption/       Türkçe kılavuzlar ve Uncertis denemeleri
+architecture/   bu belgeler
+decisions/      kararlar (ADR)
+standards/      depodan bağımsız kurallar (SSS)
+provenance/     kanıt, katalog, iz ve dışa aktarma tasarımı
+memory/         araştırma notlarının tasarımı
+agents/         ajan becerisi ve iş akışı
+research/       ilgili çalışmalar, deney protokolleri
+sources/        kaynak listesi; dosyaların kendisi izlenmez
+templates/      kopyalanacak iş akışları ve formlar
+action.yml      GitHub eylemi
+```
 
 ## Üretilen ve izlenen dosyalar
 
@@ -50,62 +147,35 @@ Bu ağaç hedeftir. Bir dizin, içine konacak ilk dosya yazılana kadar oluştur
 | `*.egg-info/`, `*.dist-info/`, `__pycache__/`, `.venv/`, `build/`, `dist/` | Yok sayılır |
 | `.pytest_cache/`, `.ruff_cache/`, `.mypy_cache/`, `.hypothesis/` | Yok sayılır |
 | `py.typed`, `pyproject.toml`, `LICENSE`, `CITATION.cff` | İzlenir; ilk ikisi ve lisans wheel'e girer |
-| `schemas/*.json`, `resources/` | İzlenir; wheel'e girer |
-| Yan bildirim dosyaları (M0) | İzlenir; yetkili kaynaktır |
+| `schemas/*.json`, `src/ykn/resources/` | İzlenir; `resources` wheel'e girer |
+| Yöntem sözleşmeleri, iddialar, kuramlar, notlar | İzlenir; yetkili kaynaktır |
+| `.science/evidence/` | Bu depoda yok sayılır, her koşuda yeniden kurulur. Kayıtlarını paylaşan bir proje onu izler ([kanıt modeli](../provenance/04_evidence.md)) |
 | `catalog.json` | İzlenmez; CI'da üretilir, sürümle dağıtılır ([ADR-0003](../decisions/ADR-0003-catalog-storage.md)) |
 | `.science/cache/`, `.science/runs/` | Yok sayılır |
-| Sürüm kanıt arşivi | Depo dışında, kararlı adres ve özetle |
 
 `.gitignore` bütün JSON ve BibTeX dosyalarını toptan dışlamaz: yetkili üstveri, şemalar, küçük test verisi ve kilitli araştırma protokolleri sürüm denetimindedir. Paketleme kuralları [SSS-PKG-001](../standards/04_release_security.md)–006 içindedir.
 
-## Bağımlılık katmanları
+## Yeni bir parça eklemek
 
-```mermaid
-flowchart TD
-    CLI[cli] --> CM[commands]
-    CM --> RE[reporting]
-    RE --> AD[adapters]
-    RE --> AS[assurance]
-    RE --> CA[catalog]
-    RE --> TH[theory]
-    AD --> TR[tracing]
-    AS --> EV[evidence]
-    AS --> TR
-    EV --> CA
-    TR --> CA
-    CA --> CO[contracts]
-    CA --> CI[citations]
-    CO --> K[_core]
-    CI --> K
-    TH --> K
-```
-
-Bir katman yalnızca altındakileri içe aktarır.
-
-| Katman | Sorumluluğu | Yapmadığı |
+| Eklenen | Nereye | Ne gerekir |
 |---|---|---|
-| `_core` | Kayıtlar, kimlikler, hatalar, kanonik JSON | Standart kütüphane dışına bağımlılık |
-| `citations`, `contracts` | Bağlantı ve koşul kayıtları, mantık | Birbirini içe aktarma; ağ |
-| `catalog` | Tarama, dizin, sorgu | Proje kodunu çalıştırma; ağ |
-| `evidence` | Kapsam, türetilmiş destek, politika; pytest eklentisi yalnızca koşunun sonucunu kaydeder | Test koşturma |
-| `tracing` | Oturum ve işlem çizgesi | Matematik |
-| `theory` | Kuram dosyası, türetimin aranması ve denetimi, karşı örnek, yasalar ([ADR-0045](../decisions/ADR-0045-theories.md)) | Varsayımın doğruluğuna karar verme; `_core` dışında bir katmanı içe aktarma; formülü kod olarak çalıştırma |
-| `assurance` | Sınır, etki, plan | Zorunlu çalışma zamanı bağımlılığı olma |
-| `experimental` | Kararlılık sözü olmayan deneysel kod; P6.2 sınır üreticisi ve bağımsız sertifika denetleyicisi; P7 değişiklik olayları, bağımlılık çizgesi, korumacı etki çözümlemesi, yeniden doğrulama planı, eklenmiş hata değerlendirmesi ve `python -m ykn.experimental revalidate` | `_core`, `evidence`, `tracing` ve `memory` katmanlarını içe aktarabilir (`bounds` ve `certificate` yalnızca `_core`u); hiçbir katman, `cli` de, onu içe aktarmaz; standart kütüphane dışına bağımlılık |
-| `adapters` | Üçüncü taraf biçim ve kütüphaneler | Bağımlılığı çekirdeğe sızdırma |
-| `reporting` | Rapor, sayfa, resim, dışa aktarma | Hesap ya da kanıt değişikliği |
-| `commands` | Bir komutun ayrıştırıcısı ve yanıtı; `shell` yanıtı yazar ve çıkış kodunu verir ([ADR-0048](../decisions/ADR-0048-commands-package.md)) | Hesap; `_core` ve servislerin yapacağı iş |
-| `cli` | İstenen komutun modülünü seçmek | Başka her şey |
+| Komut | `commands/` altında bir modül, `cli.py`'deki listede adı | `Reply` döndürmesi; JSON zarfını deneyen test |
+| Çalışma türü | `evidence/` altında bir yargıç, `order.py`'deki tabloda adı | Hükmün ham sayılardan yeniden hesaplanması; karar (ADR) |
+| Türetim kuralı | `theory/proofs.py` | Denetleyicide karşılığı, bozulmuş türetimle test, varsa Lean karşılığı |
+| Okunan işlev | `reading/library.py` ya da `reading/arrays.py` | Aynı işlevi NumPy ya da Python ile koşup karşılaştıran test |
+| Ajan aracı | `servers/tools.py` | Yalnızca okuyan bir komut |
+| Katman | Yukarıdaki tablo ve `test_layers.py` | Karar (ADR) |
 
-`_core`, `citations`, `contracts`, `catalog`, `evidence` ve `theory` yalnızca standart kütüphaneyi kullanır; bu, tabandaki kurulumun bağımlılıksız kalmasını sağlar. `jsonschema` gibi doğrulayıcılar geliştirme bağımlılığıdır: çalışma zamanı doğrulaması elle yazılmış denetimlerle yapılır ve şemayla tutarlılığı testle korunur. Sayısal bağımlılık yalnızca `assurance` ve bağdaştırıcılarda, isteğe bağlı ekstra olarak bulunur.
-
-Katman kuralları statik olarak denetlenir ([SSS-PKG-005](../standards/04_release_security.md)). Alanlar arası ortak tipler `_core`a taşınır; iş mantığı taşınmaz.
+Yeni bağımlılık ve katman değişikliği her zaman karar ister ([SSS-DOC-003](../standards/05_docs_governance.md)).
 
 ## Depo yönetişimi
 
-- Standart ile SDK aynı depoda, ayrı sürümlerle yaşar. Ayrı depolara bölme, ikisinin sürüm takvimleri gerçekten ayrıştığında yapılır; her bileşene baştan ayrı depo açmak bakım maliyetidir.
+- Standart ile paket aynı depoda, ayrı sürümlerle yaşar. Ayrı depolara bölme, ikisinin sürüm takvimleri gerçekten ayrıştığında yapılır.
 - Kural kimlikleri ([kural dizini](../standards/00_rule_index.md)) politika raporlarında kullanılır.
 - Şema, sözlük ve eklenti sürümleri ayrı kimlik taşır; geriye dönük okuma ve bilinmeyen alan davranışı [veri modelinde](03_data_model.md) tanımlıdır.
-- Kütüphane bağımlılıkları uyumlu aralıklarla bildirilir. Kilit dosyası geliştirme ve deney ortamları içindir; kütüphanenin kullanıcılarına sürüm sabitlemesi dayatılmaz.
+- YKN kullanan bir proje bu ağacı kopyalamaz; kendi `src/` dizininde kalır ve yalnızca sözleşme, iddia, kuram ve not dosyalarını ekler.
+- Kütüphane bağımlılıkları uyumlu aralıklarla bildirilir. Kilit dosyası geliştirme ve deney ortamları içindir.
+
+Eski belgelerdeki `scievidence` adı `ykn`'dir ([ADR-0007](../decisions/ADR-0007-product-scope.md)).
 
 Kaynaklar: [PyPA src düzeni](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/), [PEP 561](https://peps.python.org/pep-0561/).

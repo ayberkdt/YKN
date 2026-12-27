@@ -11,13 +11,11 @@ Experimental: no stability promise. Run it as a module::
                                                  --outcomes O.json [plan options] [--json]
     python -m ykn.experimental design plan DESIGN.json [--budget X] [--json]
 
-Why not ``ykn impact --changed``. architecture/02_sdk_design.md sketches
-``scievidence impact --changed changed.json``, but ``ykn impact <id>`` has
-been the note command (dependents of a note) since M1, and the stable
-``ykn`` CLI must not import the experimental namespace (the layer table of
+Why not ``ykn impact``. That command asks what falls when one name does (an
+assumption, a function, a note), and the stable ``ykn`` CLI must not import
+the experimental namespace (the layer table of
 ``tests/architecture/test_layers.py``: no layer imports ``ykn.experimental``).
-So the commands live here, under ``revalidate``, and ``ykn impact <id>``
-keeps its meaning.
+So the commands live here, under ``revalidate``.
 
 Inputs are JSON files read strictly (duplicate keys and ``NaN`` rejected,
 16 MiB at most): a dependency graph (``schemas/revalidation_graph.schema.json``),

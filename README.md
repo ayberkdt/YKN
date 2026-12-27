@@ -198,6 +198,7 @@ YKN is pre-alpha. It has one author, no independent review and no release yet, a
 | [Your code as a formula](docs/reading_code.md) | What a function computes, whether it is the formula of the paper, and how far floats stray ([Türkçe](adoption/05_reading_code.md)) |
 | [Theories](docs/theories.md) | Which assumptions a result rests on, what else follows and what is missing ([Türkçe](adoption/03_theories.md)) |
 | [Connections](docs/connections.md) | The same answers for an agent, in an editor and on GitHub ([Türkçe](adoption/04_connections.md)) |
+| [How it works](docs/how_it_works.md) | Which parts an answer goes through, who checks it again, what is taken for granted, and what each command runs and writes ([in full, Türkçe](architecture/01_repository.md)) |
 
 The design documents are in Turkish; identifiers, schemas, code and output are in English. The three layers share [one data model](architecture/03_data_model.md):
 
@@ -225,8 +226,8 @@ The design documents are in Turkish; identifiers, schemas, code and output are i
 | [memory/02_capture.md](memory/02_capture.md) | When to write a note, sessions, the first measurement |
 | [memory/03_store_and_retrieval.md](memory/03_store_and_retrieval.md) | Files and index, exact and approximate paths, context bundles |
 | [memory/04_deferred.md](memory/04_deferred.md) | Deferred techniques and the conditions that reopen them |
-| [architecture/01_repository.md](architecture/01_repository.md) | Repository layout, dependency layers |
-| [architecture/02_sdk_design.md](architecture/02_sdk_design.md) | Component contracts, CLI, policies |
+| [architecture/01_repository.md](architecture/01_repository.md) | The chain from an assumption to a claim, layers, what runs and writes, directories |
+| [architecture/02_sdk_design.md](architecture/02_sdk_design.md) | The public surface: Python, commands, answers, settings, storage, policies |
 | [architecture/03_data_model.md](architecture/03_data_model.md) | Identifiers, enumerations, state machines, diagnostic codes |
 | [architecture/04_threat_model.md](architecture/04_threat_model.md) | Assets, trust boundaries, threats and mitigations |
 | [decisions/README.md](decisions/README.md) | ADR index |
@@ -308,6 +309,7 @@ The design documents are in Turkish; identifiers, schemas, code and output are i
 | [sources/README.md](sources/README.md) | Local archive of the cited sources: manifest with URL, sections read and SHA-256; the files stay out of the repository (`python tools/sources.py verify`) |
 | [research/05_blind_experiment_protocol.md](research/05_blind_experiment_protocol.md) | Protocol for a paired, repeated, blind study with at least 100 new questions (not run) |
 | [research/06_assurance_baseline_2026-12.md](research/06_assurance_baseline_2026-12.md) | Baseline review of the Scientific Assurance Roadmap package (SA-WP00–SA-WP10) against commit 76004f8 |
+| [docs/how_it_works.md](docs/how_it_works.md) | The parts of an answer, what checks it again, what is taken for granted |
 | [docs/first_steps.md](docs/first_steps.md) | The first claim, from installing to CI |
 | [docs/reading_code.md](docs/reading_code.md) | A function as a formula, compared with a paper's, with a bound on its rounding |
 | [docs/theories.md](docs/theories.md) | A theory from its file to what it needs, what else follows and what is missing |

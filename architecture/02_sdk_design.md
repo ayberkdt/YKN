@@ -1,87 +1,120 @@
-# SDK: public yüzey ve bileşen sözleşmeleri
+# SDK: dışarıya açık yüzey
+
+Bir projenin YKN'den gördüğü her şey buradadır: Python'dan çağrılanlar, komutlar, yanıtın biçimi, ayarlar ve iki politika. İçerideki parçalar [mimaride](01_repository.md) anlatılır.
 
 ## Temel karar
 
-Üstveri bildirmek, kaynağı denetlemek, dizin kurmak, test koşturmak ve raporlamak ayrı işlemlerdir ve ayrı zamanlarda çalışır. Dekoratör yalnızca bildirir; geri kalan her şey CLI komutuyla ya da açık bir API çağrısıyla başlar. İzleme, kullanıcının açtığı bir oturumla çalışır ve varsayılan olarak kapalıdır.
+Üstveri bildirmek, kaynağı denetlemek, dizin kurmak, test koşturmak ve raporlamak ayrı işlemlerdir ve ayrı zamanlarda çalışır. Dekoratör yalnızca bildirir; geri kalan her şey bir komutla ya da açık bir çağrıyla başlar. İzleme, kullanıcının açtığı bir oturumla çalışır ve varsayılan olarak kapalıdır. `import ykn` ağa çıkmaz, dosya yazmaz, depo taramaz.
 
-```python
-from scievidence import infrastructure, scientific_method, source
-from scievidence.catalog import Catalog
-from scievidence.evidence import EvidencePolicy
-from scievidence.tracing import ScientificSession
-```
+## Python'dan
 
-Bu adlar öneridir; paket adı geçicidir ([ADR-0001](../decisions/ADR-0001-name-and-license.md)). Kök `__init__.py` yalnızca üç dekoratörü dışa aktarır; diğer sınıflar alan paketlerinin public yüzeyinden alınır.
+| Nereden | Ne | Ne işe yarar |
+|---|---|---|
+| `ykn` | `source`, `scientific_method`, `infrastructure` | İşleve üstveri yazar ve aynı işlevi geri verir. Kök paketin dışa verdiği başka bir şey yoktur |
+| `ykn.evidence.pytest_plugin` | `observe`, `observe_scenario`, `observe_study` ve `observe_order` gibi yakınları, `cover`, `falsify`, `prove_formula` | İşaretli testin içinde: ne koşuldu, hangi sayılar çıktı, ne ispatlandı ([kanıt](../provenance/04_evidence.md)) |
+| `ykn.tracing` | `ScientificSession` | Bir koşuyu izler ([yürütme izi](../provenance/05_tracing.md)) |
+| `ykn.theory` | `load`, `derive`, `frontier`, `corrections` | Kuramı programdan sormak için; önerilmiş kararlara dayanır, değişebilir |
+| `ykn.experimental` | Sınır sertifikası, etki, plan | Kararlılık sözü yok |
 
-## Bileşen sözleşmeleri
+Paketi çalışma zamanında istemeyen proje `ykn`'yi yalnızca geliştirme ortamına kurar: sözleşmeler ve iddialar kodun yanındaki dosyalarda durabilir ([atıf katmanı](../provenance/01_citations.md)).
 
-| Bileşen | Girdi | Çıktı | Yapmaması gereken |
-|---|---|---|---|
-| Atıf deposu | Yerel kaynak kayıtları | Kimlik ve konum | İçe aktarmada ağa çıkmak |
-| Dekoratör | Sabit üstveri | Aynı çağrılabilir nesne | Hesap ya da doğrulama başlatmak |
-| Statik tarayıcı | Kaynak ağacı | Bildirimler ve tanılar | Proje kodunu içe aktarmak |
-| Katalog | Doğrulanmış kayıtlar | Süzülmüş, sürümlü yanıt | Kod ya da test sonucu üretmek |
-| Koşul denetleyicisi | Veri ve iddialar | `pass`, `fail`, `unknown`, `not_applicable` | Sezgiyi güvence olarak sunmak |
-| Kanıt deposu | Özetli dosyalar | Kapsamlı destek ve çelişki | Geçen testten fiziksel doğruluk çıkarmak |
-| İz | Açık işlemler ve tutamaçlar | Koşu olay çizgesi | Kaydetmediği akışı eksiksiz saymak |
-| Güvence | Çizge ve sınırlar | Kapsamlı sonuç durumu | Ampirik hatayı deterministik sınır yapmak |
-| Raporlama | Salt okunur anlık görüntü | JSON, BibTeX, Markdown, RO-Crate | Kanıtı değiştirmek |
+## Komutlar
 
-## Yapılandırma
+| Komut | Yanıtladığı soru |
+|---|---|
+| `ykn start`, `ykn test` | İlk iddiam nasıl olur? Ne gösterildi, ne eksik? ([ilk adımlar](../adoption/00_first_steps.md)) |
+| `ykn graph` | Kodda ne neye dayanıyor? |
+| `ykn read` | Bu işlev hangi formülü hesaplıyor, makaledeki mi? ([okuma](../adoption/05_reading_code.md)) |
+| `ykn theory` | Sonuç hangi varsayımlardan çıkıyor, kod onu mu hesaplıyor? ([kuramlar](../adoption/03_theories.md)) |
+| `ykn why`, `ykn impact` | Bu neye dayanıyor? Bir varsayım düşerse ne düşer? |
+| `ykn verification` | Kapsamın hangi parçası gösterildi? Söyleyebilir miyim? Karşısında ne var? |
+| `ykn evidence` | Kayıtlar iddiaları destekliyor mu? Günlükten bir şey silindi mi? |
+| `ykn catalog`, `ykn method`, `ykn scan` | Hangi yöntemler var, neyi varsayıyorlar? ([ajan için keşif](../agents/01_discovery.md)) |
+| `ykn refs` | Kaynaklar gerçek mi? Ağa çıkan tek komut, o da `--online` ile |
+| `ykn show`, `ykn search`, `ykn index`, `ykn bundle`, `ykn memory` | Notlarda ne var? `memory` isteğe bağlı Rust paketini ister ([bellek](../memory/03_store_and_retrieval.md)) |
+| `ykn trace` | Bu çıktı hangi çağrılardan geçti? |
+| `ykn workflow` | Bu iş hangi adımlardan oluşur? Hiçbirini koşturmaz |
+| `ykn export` | Okuyucuya verilecek paket ([birlikte çalışabilirlik](../provenance/08_interop.md)) |
+| `ykn init`, `ykn check`, `ykn doctor` | Ayarlar kurulu mu, dosyalarda yanlış var mı? |
+| `ykn mcp`, `ykn lsp` | Aynı yanıtlar ajana ve düzenleyiciye ([bağlantılar](../adoption/04_connections.md)) |
 
-Proje ayarları `pyproject.toml` içindedir; ayrı bir yapılandırma dosyası yoktur.
+Hangi komutun projenin kodunu çalıştırdığı ve nereye yazdığı [mimarideki tablodadır](01_repository.md#ne-çalışır-nereye-yazılır).
 
-Pakette tablo adı `[tool.ykn]`dir (ADR-0007); `[tool.scievidence]` okunmaz, yalnızca uyarı verir. Bilinmeyen anahtar ve yanlış tür kullanım hatasıdır, bütün yollar proje dizinine görelidir ve dışına çıkamaz. YKN not deposu için `notes`, kod kataloğunun yolu için `catalog` anahtarını (P2; varsayılan `.science/catalog.json`), koşu dizini için `runs` anahtarını (P4; varsayılan `.science/runs`) ve konu sürümüne durağan çağrı kapanışını ekleyen `static-dependencies` mantıksal anahtarını (deneysel, varsayılan `false`; [kanıt modeli](../provenance/04_evidence.md)) ekler (`src/ykn/_core/config.py`). `accepted-common-causes` ve `withdrawn-assumptions` yol değil ad listesidir: ilki yöntem ile oracle'ın paylaştığı ve sahibin kabul ettiği bağımlılıkları, ikincisi artık dayanılmayan bağımlılık ve koşulları yazar ([ADR-0023](../decisions/ADR-0023-common-causes.md)). Bir ad iki listede birden bulunamaz. `compositions`, bileşen iddialarından bütünün iddiasını çıkaran belgelerin ([ADR-0029](../decisions/ADR-0029-composition.md)), `doubts` kayıtlı şüphelerin ([ADR-0030](../decisions/ADR-0030-assurance-case.md)) dosya kalıplarıdır. `theories`, kuram dosyalarını ya da onları içeren dizinleri adlandırır ([ADR-0045](../decisions/ADR-0045-theories.md)); `ykn check --offline` ve `ykn doctor` onları da denetler.
+## Yanıt
+
+Her komut metin yazar; `--json` ile aynı yanıtı veri olarak verir. JSON standart çıktıya, günlük ve uyarılar standart hataya gider. JSON yanıtı `schema_version`, `truncated`, `next_cursor` ve `warnings` alanlarını, katalogdan yanıtlayan komutlar ayrıca `catalog_digest` alanını taşır.
+
+| Çıkış kodu | Anlamı |
+|---|---|
+| `0` | Başarı. Satırlarında `unknown` olan bir sorgu da başarıdır |
+| `1` | Politika ihlali: gösterilmeyen iddia, farklı çıkan formül, çıkmayan sonuç |
+| `2` | Yanlış kullanım ya da biçimi bozuk kayıt |
+| `3` | İşlem tamamlanamadı: okunamayan kaynak, eksik iz, karar verilemeyen karşılaştırma |
+
+Girdi dosyalarının boyutu, derinliği ve yolu sınırlıdır ([SSS-SEC-004](../standards/04_release_security.md)). Projeden gelen metindeki denetim karakterleri uçbirime kaçışlı yazılır ([tehdit modeli](04_threat_model.md)).
+
+## Ayarlar
+
+Hepsi `pyproject.toml` içindeki `[tool.ykn]` tablosundadır; ayrı bir dosya yoktur. Hiçbiri zorunlu değildir. Bilinmeyen anahtar ve yanlış tür hatadır, böylece bir yazım yanlışı denetimi sessizce kapatmaz. Yollar proje dizinine görelidir ve dışına çıkamaz.
+
+| Anahtar | Tür | Anlamı |
+|---|---|---|
+| `roots` | liste | Taranacak kaynak kökleri |
+| `sidecars` | liste | Sözleşme dosyaları, `claims/*.method.json` gibi |
+| `claims` | liste | Ayrı iddia dosyaları, `*.claims.json` |
+| `theories` | liste | Kuram dosyaları ya da dizinleri ([ADR-0045](../decisions/ADR-0045-theories.md)) |
+| `references` | liste | Kaynak kayıtları |
+| `notes` | metin | Not deposunun dizini |
+| `evidence` | metin | Kanıt günlüğü; varsayılan `.science/evidence` |
+| `catalog` | metin | Katalog dosyası; varsayılan `.science/catalog.json` |
+| `runs` | metin | İzlenen koşular; varsayılan `.science/runs` |
+| `policy` | metin | `development` (varsayılan) ya da `release` |
+| `static-dependencies` | mantıksal | Yöntemin sürümüne çağırdığı proje kodunu da katar; `ykn start` açar |
+| `compositions` | liste | Bileşim belgeleri ([ADR-0029](../decisions/ADR-0029-composition.md)) |
+| `doubts` | liste | Kayıtlı şüpheler ([ADR-0030](../decisions/ADR-0030-assurance-case.md)) |
+| `reviewers` | liste | Bağımsız inceleyenlerin adları |
+| `accepted-common-causes` | liste | Sahibin kabul ettiği ortak bağımlılıklar ([ADR-0023](../decisions/ADR-0023-common-causes.md)) |
+| `withdrawn-assumptions` | liste | Artık dayanılmayan bağımlılıklar ve koşullar; bir ad iki listede birden bulunamaz |
+| `decorator-modules` | liste | Dekoratörlerin geldiği modüller; varsayılan `_scimeta` |
+| `public-manifest` | metin | Dışarıya açık simgelerin listesi |
 
 ```toml
-[tool.scievidence]
-roots = ["src/uncertis"]              # taranacak kaynak kökleri
-decorator-modules = ["_scimeta"]      # dekoratörlerin geldiği modül adları
-sidecars = ["science/*.method.json"]  # M0 yan bildirimleri
-references = ["bibliography/references.json"]
-policy = "development"                # development | release
-public-manifest = "api_snapshot.json"
+[tool.ykn]
+roots = ["src"]
+sidecars = ["claims/*.method.json"]
+theories = ["theories"]
+static-dependencies = true
 ```
 
 ## Kalıcılık
 
-İlk fazlarda değişmez veri sınıfları, JSON dosyaları ve belirlenimci sıralama yeterlidir. Bellekteki `dict[str, MethodSpec]` bir görünümdür; yetkili biçim diskteki kanonik şemadır. Kanıt olayları yalnızca eklemeli bir günlükte tutulur; türetilmiş dizinler günlükten yeniden kurulur. Eşzamanlı yazımda dosya atomik yeniden adlandırmayla yerine konur; yarım yazılmış dosya okunmaz. P3 düzeni: `.science/evidence/events/EE-*.json` (olay başına bir dosya, adı içerikten türetilir), `.science/evidence/artifacts/<sha256>.<uzantı>` (ham çıktılar), `.science/evidence/checkpoints/CP-*.json` (hangi olayların bulunduğu, [ADR-0028](../decisions/ADR-0028-log-checkpoints.md)) ve türetilmiş `.science/evidence/index.json`; dizin silinirse ya da günlük özeti değişirse yeniden kurulur ([src/ykn/evidence/store.py](../src/ykn/evidence/store.py)). P4 düzeni: koşu başına bir `.science/runs/<run_id>.json` dosyası; şemaya ve çizge kurallarına uymayan koşu yazılmaz ve okunmaz, dizin Git'e girmez ([src/ykn/tracing/runs.py](../src/ykn/tracing/runs.py)).
+Yetkili olan her zaman diskteki metin dosyasıdır; dizinler ondan yeniden kurulur. Dosya geçici adla yazılıp yerine taşınır, böylece yarım dosya okunmaz.
 
-Salt okunur SQLite modeli ve çizge veritabanı için karar ölçütü [provenance/03_registry.md](../provenance/03_registry.md) içindedir.
+| Yer | İçinde |
+|---|---|
+| `.science/evidence/events/EE-*.json` | Olay başına bir dosya; adı içeriğinden türer. Yalnızca eklenir |
+| `.science/evidence/artifacts/` | Koşuların ham dosyaları, adları özetleri |
+| `.science/evidence/runs/RUN-*.json` | Her koşuda işaretli testlerin ne olduğu ([ADR-0037](../decisions/ADR-0037-run-manifest.md)) |
+| `.science/evidence/checkpoints/CP-*.json` | Hangi olayların bulunduğu ([ADR-0028](../decisions/ADR-0028-log-checkpoints.md)) |
+| `.science/evidence/index.json` | Türetilmiş dizin; silinirse yeniden kurulur |
+| `.science/runs/<run_id>.json` | İzlenen koşular; çizge kurallarına uymayan yazılmaz ve okunmaz |
+
+Salt okunur SQLite modeli ve çizge veritabanı için karar ölçütü [katalog tasarımındadır](../provenance/03_registry.md).
 
 ## Hatalar
 
-Her hata sınıfı bir tanı kodu taşır ([veri modeli](03_data_model.md)).
+Her hata bir tanı kodu taşır ([veri modeli](03_data_model.md)).
 
-| Sınıf | Kodlar | Ne zaman |
-|---|---|---|
-| `SchemaError` | `SE1xxx` | Kayıt biçimi geçersiz |
-| `UnknownReference`, `ConflictingLinks` | `SE2xxx` | Atıf tutarsızlığı |
-| `UnsupportedDeclaration`, `DuplicateMethodId`, `StaleCatalog` | `SE3xxx` | Tarama ve dizin |
-| `EvidenceMismatch` | `SE4xxx` | Kanıt dosyası, sürüm ya da kapsam |
-| `IncompleteTrace` | `SE5xxx` | İz |
-| `InvalidCertificate` | `SE6xxx` | Nicel sınır |
+| Kodlar | Konu |
+|---|---|
+| `SE1xxx` | Kaydın biçimi geçersiz |
+| `SE2xxx` | Atıf tutarsız |
+| `SE3xxx` | Tarama ve katalog |
+| `SE4xxx` | Kanıt: dosya, sürüm, kapsam, çalışma, günlük |
+| `SE5xxx` | Yürütme izi |
+| `SE6xxx` | Sınır sertifikası |
 
-Kullanıcı girdisi hataları `ValueError` ya da `TypeError`dan türer. İsteğe bağlı ekstra kurulu değilse bağdaştırıcı kurulum komutunu söyleyen bir hata verir; taban paketin içe aktarılması başarısız olmaz.
-
-## CLI
-
-```bash
-scievidence catalog build --root . --output .science/catalog.json
-scievidence catalog check
-scievidence check --offline --policy development
-scievidence method find --operation uq.covariance.propagate --limit 8 --json
-scievidence method show example.uq.linear_covariance --detail conditions --json
-scievidence refs verify --online --cache .science/cache
-scievidence evidence audit --policy release --output audit.json
-scievidence impact --changed changed.json --json   # P7'de: python -m ykn.experimental revalidate impact
-```
-
-Pakette `ykn check` bayraksız olarak not deposunu denetler (M1); `ykn check --offline` yapılandırılmış atıf ve not denetimlerini koşar ([atıf katmanı](../provenance/01_citations.md)). P4 ile `ykn trace show RUN --json` ve `ykn trace lineage RUN [OUTPUT] [--scope executed|output_lineage] --json` eklenmiştir; eksik izin soy raporu çıkış kodu `3` ile döner ([yürütme izi](../provenance/05_tracing.md)). P5 ile `ykn export --format ... --output DIZIN` (salt okunur dışa aktarma paketi, PROV ve RO-Crate eşlemesi `partial` etiketli; [birlikte çalışabilirlik](../provenance/08_interop.md)), `ykn method questions` ve `ykn workflow list|show|plan` eklenmiştir ([ajan için keşif](../agents/01_discovery.md)). P6.2'nin sertifika denetleyicisi (`ykn.experimental.certificate.check_certificate`) yalnızca Python API'si olarak vardır; tasarım belgeleri bir komut tanımlamadığı için CLI'a eklenmemiştir ve kararlılık sözü taşımaz ([nicel güvence](../provenance/06_quantitative.md)). Yukarıdaki `impact --changed` satırı P7'de `ykn` komutu olarak eklenmedi: `ykn impact <kimlik>` M1'den beri notun bağımlılarını verir ve kararlı CLI deneysel ad alanını içe aktaramaz. Etki çözümlemesi ve yeniden doğrulama planı deneysel modül komutudur: `python -m ykn.experimental revalidate impact --graph G.json --changed C.json [--certified]`, `revalidate plan ... --actions A.json [--strategy greedy|exact|full_suite] [--mandatory-full-suite]` ve `revalidate assess ... --outcomes O.json` (yalnızca `green` için çıkış 0; [yeniden doğrulama](../provenance/07_revalidation.md)).
-
-Makine çıktısı standart çıktıya JSON, günlük standart hataya yazılır. Her yanıt `schema_version`, `catalog_digest`, `truncated`, `next_cursor` ve `warnings` alanlarını taşır. Çıkış kodları: `0` başarı, `1` politika ihlali, `2` kullanım ya da şema hatası, `3` işlem tamamlanamadı. Ağ kullanan komut bunu bayrağında taşır. Girdi JSON'u için boyut, derinlik, yol ve URL sınırları uygulanır ([SSS-SEC-004](../standards/04_release_security.md)).
-
-Ajan bütünleştirmesi bu CLI ile başlar. `ykn mcp` ve `ykn lsp` onun üzerinde ince bağdaştırıcılardır: yanıtı komutlar verir, sunucular yalnızca protokolü konuşur ([ADR-0053](../decisions/ADR-0053-connections.md)).
+Kullanıcı girdisi hataları `ValueError` ya da `TypeError`'dan türer. İsteğe bağlı bir ekstra kurulu değilse ileti kurulum komutunu söyler; taban paketin içe aktarılması başarısız olmaz.
 
 ## İki politika
 
@@ -109,6 +142,6 @@ Ajan bütünleştirmesi bu CLI ile başlar. `ykn mcp` ve `ykn lsp` onun üzerind
 | Koşulu `unknown` yöntem | Kabul | Kabul; `supported` sayılmaz |
 | Kirli çalışma ağacı | Kabul | Hata |
 
-## MVP'de bulunmayanlar
+## Bulunmayanlar
 
-Dekoratör için metasınıf, çizge veritabanı, gömme sunucusu, dağıtık olay yolu, zorunlu LLM bağımlılığı, özel ORM ve web sunucusu MVP'de yoktur. Kanıt motoru yöntemleri kendiliğinden ispatlamaya çalışmaz. SDK'yı kurmayan kullanıcı, dışa aktarılmış statik kataloğu düz JSON olarak okuyabilir.
+Web sunucusu, uzak depolama, zorunlu bir dil modeli, gömme sunucusu, çizge veritabanı ve özel sorgu dili yoktur. YKN'nin sakladığı her şey düz metindir; paketi kurmayan biri de kayıtları okuyabilir.
