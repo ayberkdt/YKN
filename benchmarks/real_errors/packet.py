@@ -1,7 +1,10 @@
 """What the reader sees who decides which corrections were corrections of a wrong computation.
 
     python packet.py WORK --output packet.md --keys keys.json
+    python packet.py WORK --sample 200 --also history.json --output packet.md --keys keys.json
 
+Without ``--sample`` these are the corrections that change the numbers. With it they are drawn from
+all corrections that could be put back, and those that YKN would have caught are put among them.
 The reader gets the message of the commit, the change inside the function, in the direction of the
 correction, and the documentation that the function has today. Names of repositories, authors and
 anything about YKN are left out. The order is random. ``keys.json`` tells which number is which.
@@ -93,18 +96,41 @@ def kept(work: Path) -> list[tuple[Path, dict[str, Any], dict[str, Any]]]:
     return out
 
 
+def sampled(work: Path, count: int, history: Path) -> list[tuple[Path, dict[str, Any]]]:
+    """A random sample of all corrections, with the ones that YKN would have caught."""
+    everything = [
+        (file.parent, case)
+        for file in sorted(work.glob("*/cases.json"))
+        for case in json.loads(file.read_text())["cases"]
+    ]
+    chosen = random.Random(SEED).sample(everything, min(count, len(everything)))
+    there = {(here.name, case["number"]) for here, case in chosen}
+    caught = {
+        (row["package"], row["number"])
+        for row in json.loads(history.read_text())
+        if row.get("wrong") == "differs" and row.get("now") != "differs"
+    }
+    more = [(h, c) for h, c in everything if (h.name, c["number"]) in caught - there]
+    return chosen + more
+
+
 def main() -> None:
     """Write the packet and the keys."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--keys", type=Path, required=True)
+    parser.add_argument("--sample", type=int, default=0)
+    parser.add_argument("--also", type=Path)
     given = parser.parse_args()
-    cases = kept(given.work)
+    if given.sample:
+        cases = sampled(given.work, given.sample, given.also)
+    else:
+        cases = [(here, case) for here, case, _ in kept(given.work)]
     random.Random(SEED).shuffle(cases)
     text = [RUBRIC]
     keys = {}
-    for number, (here, case, _) in enumerate(cases, 1):
+    for number, (here, case) in enumerate(cases, 1):
         text.append(item(number, case, here))
         keys[number] = [here.name, case["number"], case["function"]]
     given.output.write_text("\n".join(text), encoding="utf-8")

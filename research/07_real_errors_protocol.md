@@ -122,3 +122,11 @@ Pilotta çerçeveye girmeyen paketlerden (fluids, filterpy, poliastro) sekiz iş
 - Paketlerden hiçbir şey kurulmaz ve içe aktarılmaz. İşlev, kullandığı yardımcı işlevler ve sabitlerle birlikte kendi dosyasına alınır ([`single.py`](../benchmarks/real_errors/single.py)). Yalnız NumPy, SciPy ve standart kitaplığın hesap modüllerini kullanabilir. Sınıf, dosya ya da başka paket isteyen işlev düşer. Geriye 535 aday kalıyor.
 - Ajanlar paketi değil bu dosyaları görür. Kümeler yirmi dört işlevliktir, hata sayısı en çok 48'dir.
 - Denetim kaydı ağ yalıtımının yerini tutar; işlevler ağa çıkabilecek bir şey içermez.
+
+**28 Aralık 2026, ikinci ekleme; yine hiçbir sonuç görülmeden.** YKN'nin tek başına ne gördüğünü ölçmek için kod çalıştırmak gerekmez, çünkü YKN kaynağı okur. Bu bölüm izni beklemez ve kuradaki işlevlerle sınırlı kalmaz: geri konabilen 2.758 adayın hepsi, bir hatalı bir düzeltilmiş hâliyle, paketin bütünü içinde YKN'ye sorulur ([`history.py`](../benchmarks/real_errors/history.py)).
+
+- **YKN ile:** `ykn docs` hatalı hâlde `differs` diyor ve düzeltilmiş hâlde demiyorsa hatayı yakalamış sayılır. Düzeltilmiş hâlde `differs` derse bu ya yanlış alarmdır ya da açıklama bugün de yanlıştır.
+- **YKN'siz:** Bu hataların hepsi bir zamanlar projenin ana dalına girdi; projelerin kendi süreci onları o sırada görmedi. Yanlarına herkesin elindeki bir denetleyici konur: `ruff`, hata arayan kural aileleriyle (F, E9, PLE, PLW, B), aynı satırlarda hatalı hâlde fazladan bir şey söylüyor mu.
+- **Kaçı gerçekten hata:** Kurayla çekilen 200 aday ile YKN'nin yakaladıkları karıştırılıp YKN'yi bilmeyen bir ajana verilir. O, [yukarıdaki](#hatalar) harfleri verir. Hangilerini YKN'nin yakaladığı ona söylenmez.
+
+Rapor edilecekler: yakalanan ve `A` alan hataların sayısı, bunun `A` payından kestirilen gerçek hata sayısına oranı, aynı oran `ruff` için, düzeltilmiş hâldeki `differs` sayısı ve açıklamasında formül olan işlevlerin payı.
