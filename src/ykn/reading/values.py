@@ -31,11 +31,20 @@ __all__ = [
 
 
 class Unreadable(Exception):
-    """The source does something that is not read; ``line`` says where."""
+    """The source does something that is not read; ``line`` says where.
 
-    def __init__(self, reason: str, line: int = 0, path: str = "") -> None:
+    ``array`` is the input that could be read if somebody said how long it is.
+    """
+
+    def __init__(self, reason: str, line: int = 0, path: str = "", array: str = "") -> None:
         super().__init__(reason)
-        self.reason, self.line, self.path = reason, line, path
+        self.reason, self.line, self.path, self.array = reason, line, path, array
+
+
+def length_unknown(array: str, line: int) -> Unreadable:
+    """An input that is an array, and nobody said how long it is."""
+    said = f"{array} is a sequence whose length is not known (say it with --shape {array}=3)"
+    return Unreadable(said, line, array=array)
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,6 +166,7 @@ class Opaque:
     reason: str
     line: int
     path: str = ""
+    array: str = ""
 
 
 Value = Real | Known | Infinite | Param | Seq | Record | Named | Method | Closure | Opaque

@@ -19,12 +19,14 @@ from typing import Any, Final
 
 from ykn._core.config import ConfigError, ProjectConfig
 from ykn._core.errors import SchemaError
+from ykn._core.text import in_words
 from ykn.catalog.build import collect_inputs, guess_roots
 from ykn.chain.code import Computed, Links
 from ykn.evidence.audit import AuditIncomplete, run_audit
 from ykn.evidence.subject import implementations
-from ykn.reading.function import read
+from ykn.reading.function import Reading, read
 from ykn.reading.project import Sources
+from ykn.reading.together import Together
 from ykn.reading.values import Unreadable
 from ykn.reporting.progress import Row, rows
 from ykn.reporting.summary import plain_text
@@ -369,10 +371,13 @@ def about_function(view: View, path: str, line: int, word: str) -> str | None:
             return None
     lines = [f"**{symbol}**", ""]
     try:
-        reading = read(view.sources.index, symbol)
+        reading, vectors = _read(view.sources, symbol)
     except Unreadable as error:
         lines.append(f"YKN reads no formula here: {plain_text(error.reason)}.")
     else:
+        if vectors:
+            each = " each" if len(vectors) > 1 else ""
+            lines += [f"With three numbers in {in_words(vectors)}{each}:", ""]
         lines += ["```", *_formulas(reading), "```"]
     said = [f"{_gives(one)}: {_state(one)}" for one in view.computed.get(symbol, ())]
     for row in view.claims.get(symbol, ()):
@@ -382,21 +387,35 @@ def about_function(view: View, path: str, line: int, word: str) -> str | None:
     return "\n".join(lines)
 
 
+def _read(sources: Sources, symbol: str) -> tuple[Reading, list[str]]:
+    """A function, and its arrays of unknown length: they are read as vectors of three numbers."""
+    lengths: dict[str, tuple[int]] = {}
+    first: Unreadable | None = None
+    while True:
+        try:
+            return read(sources.index, symbol, shapes=lengths), list(lengths)
+        except Unreadable as error:
+            first = first or error
+            if not error.array or error.array in lengths:
+                raise first from None
+            lengths[error.array] = (3,)
+
+
 def _literal(text: str) -> str:
     return re.sub(r"([\\`*_\[\]<>])", r"\\\1", plain_text(text))
 
 
-def _formulas(reading: Any) -> list[str]:
+def _formulas(reading: Reading) -> list[str]:
     """The formulas of a function, one way after the other."""
     out: list[str] = []
     for way in reading.ways:
         inside = "  " if len(reading.ways) > 1 else ""
-        out += [f"when {way.when}:" if way.conditions else "always:"] if inside else []
+        whole = Together(reading, way)
+        out += [f"when {whole.when}:" if way.conditions else "always:"] if inside else []
         if way.raises:
             out.append(f"{inside}raises {way.raises}")
             continue
-        out += [f"{inside}{name} = {formula}" for name, formula in way.definitions]
-        out += [f"{inside}{r.name} = {r.formula}" for r in way.results]
+        out += [f"{inside}{line.name} = {line.formula}" for line in whole.lines()]
     if len(out) > _MOST_LINES:
         out = [*out[: _MOST_LINES - 1], f"... {len(out) - _MOST_LINES + 1} lines more: ykn read"]
     return [line.replace("```", "'''") for line in out]

@@ -180,6 +180,48 @@ def test_a_question_that_cannot_be_asked(
         ask(projects, symbol, formula, *where)
 
 
+def test_a_sum_of_thousands_of_terms(projects: dict[str, Sources]) -> None:
+    """Too deep to be written and too deep for algebra, and the numbers still speak."""
+    symbol = "samples.plain.thousands_of_terms"
+    (way,) = read(projects["samples"].index, symbol).ways
+    assert way.results[0].formula == "... (nested too deeply to be written: 6001 parts)"
+    (found,) = ask(projects, symbol, "3000*sin(x)")
+    assert (found.verdict, found.points) == ("agrees", 24)
+    assert found.note == "the formula is nested too deeply for algebra"
+    (found,) = ask(projects, symbol, "3001*sin(x)")
+    assert found.verdict == "differs"
+
+
+@pytest.mark.parametrize(
+    ("symbol", "formula"),
+    [
+        ("orbits.kepler.period", "T^2*mu - 4*pi^2*a^3 = 0"),
+        ("orbits.kepler.mean_motion", "0 = n^2*a^3 - mu"),
+        ("samples.plain.horner", "3*x^3 - 2.5*x^2 + 1 - y = 0"),
+    ],
+)
+def test_a_side_that_is_zero(projects: dict[str, Sources], symbol: str, formula: str) -> None:
+    """What rounding leaves of a sum that is 0 is no difference from 0."""
+    (found,) = ask(projects, symbol, formula)
+    assert found.verdict == "same", found
+    (found,) = ask(
+        projects, symbol, formula.replace("a^3", "1.0000001*a^3").replace("+ 1", "+ 1.0000001")
+    )
+    assert found.verdict == "differs"
+
+
+def test_two_results_in_one_formula(projects: dict[str, Sources]) -> None:
+    """The distance from the focus, from both numbers that ``position`` returns."""
+    symbol = "orbits.kepler.position"
+    formula = "position_0^2 + position_1^2 = a^2*(1 - e*cos(angle))^2"
+    (found,) = ask(projects, symbol, formula, "0 <= e < 1")
+    assert (found.verdict, found.about) == ("same", ("position_0", "position_1"))
+    (found,) = ask(projects, symbol, formula, "0 <= e < 1", part="1")
+    assert found.verdict == "same"
+    (found,) = ask(projects, symbol, formula.replace("(1 -", "(1 +"), "0 <= e < 1")
+    assert found.verdict == "differs"
+
+
 def test_numbers_as_people_write_them() -> None:
     for text in ("0", "7", "-7", "0.1", "-0.068", "398600.4418", "1e8", "6.674e-11", "1/3", "20"):
         assert number_text(Fraction(text)) == text

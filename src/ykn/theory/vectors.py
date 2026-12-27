@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from typing import Final
 
-from ykn.theory.notation import AXES, FormulaError, Node
+from ykn.theory.notation import AXES, FormulaError, Node, NoVector
 
 __all__ = ["Written", "written_out"]
 
@@ -30,11 +30,13 @@ Written = Node | tuple[Node, ...]
 _ZERO: Final = Node("number", text="0")
 
 
-def written_out(node: Node, vectors: Mapping[str, Sequence[str]], size: int) -> Written:
+def written_out(
+    node: Node, vectors: Mapping[str, Sequence[str]], size: int | None = None
+) -> Written:
     """The tree of a formula with components in the place of vectors.
 
     ``vectors`` has the names of the components of each vector, ``size`` says in how many
-    dimensions the theory is.
+    dimensions the theory is. Without one every vector has its own length.
     """
     if node.kind == "number":
         return node
@@ -44,7 +46,7 @@ def written_out(node: Node, vectors: Mapping[str, Sequence[str]], size: int) -> 
         return node
     parts = [written_out(part, vectors, size) for part in node.parts]
     if node.kind == "operator":
-        return _OPERATORS[node.text](parts, AXES[:size])
+        return _OPERATORS[node.text](parts, AXES[: size or 0])
     if all(isinstance(part, Node) for part in parts):
         scalars = tuple(part for part in parts if isinstance(part, Node))
         return node if scalars == node.parts else _with(node, scalars)
@@ -53,7 +55,7 @@ def written_out(node: Node, vectors: Mapping[str, Sequence[str]], size: int) -> 
         if isinstance(one, Node) or isinstance(two, Node):
             word = "added to" if node.kind == "add" else "taken from"
             raise FormulaError(f"a number cannot be {word} a vector")
-        return tuple(_with(node, pair) for pair in zip(one, two, strict=True))
+        return tuple(_with(node, pair) for pair in _pairs(one, two))
     if node.kind in ("negate", "rate", "change"):
         return tuple(_with(node, (own,)) for own in _vector(parts[0], node.kind))
     if node.kind == "times":
@@ -77,9 +79,16 @@ def _with(node: Node, parts: tuple[Node, ...]) -> Node:
     return Node(node.kind, parts, node.text, node.power)
 
 
+def _pairs(one: Sequence[Node], two: Sequence[Node]) -> list[tuple[Node, Node]]:
+    """The components of two vectors side by side."""
+    if len(one) != len(two):
+        raise FormulaError(f"a vector of {len(one)} numbers does not go with one of {len(two)}")
+    return list(zip(one, two, strict=True))
+
+
 def _vector(value: Written, who: str) -> tuple[Node, ...]:
     if isinstance(value, Node):
-        raise FormulaError(f"{who}() takes a vector; a quantity is one with vector = 3")
+        raise NoVector(f"{who}() takes a vector")
     return value
 
 
@@ -112,7 +121,7 @@ def _dot(parts: Sequence[Written], _: str) -> Written:
     one, two = (_vector(part, "dot") for part in parts)
     if one == two:  # a square shows that it is not negative
         return _sum([Node("power", (own,), power=2) for own in one])
-    return _sum([_times(a, b) for a, b in zip(one, two, strict=True)])
+    return _sum([_times(a, b) for a, b in _pairs(one, two)])
 
 
 def _norm(parts: Sequence[Written], axes: str) -> Written:
@@ -123,6 +132,7 @@ def _norm(parts: Sequence[Written], axes: str) -> Written:
 
 def _cross(parts: Sequence[Written], _: str) -> Written:
     a, b = (_vector(part, "cross") for part in parts)
+    _pairs(a, b)
 
     def across(i: int, k: int) -> Node:
         return _less(_times(a[i], b[k]), _times(a[k], b[i]))
@@ -131,7 +141,7 @@ def _cross(parts: Sequence[Written], _: str) -> Written:
 
 
 def _vec(parts: Sequence[Written], axes: str) -> Written:
-    if len(parts) != len(axes):
+    if axes and len(parts) != len(axes):
         raise FormulaError(f"vec() takes {len(axes)} components here, not {len(parts)}")
     return tuple(_number(part, "vec") for part in parts)
 

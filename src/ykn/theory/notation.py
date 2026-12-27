@@ -24,6 +24,7 @@ __all__ = [
     "OPERATORS",
     "RELATIONS",
     "FormulaError",
+    "NoVector",
     "Node",
     "TooManyRates",
     "parse",
@@ -65,6 +66,10 @@ _TOKEN: Final = re.compile(
 
 class FormulaError(ValueError):
     """The text is no formula of this language, or uses a quantity that nobody declared."""
+
+
+class NoVector(FormulaError):
+    """A number stands where an operator takes a vector."""
 
 
 class TooManyRates(FormulaError):

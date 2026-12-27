@@ -16,7 +16,17 @@ from ykn.rounding.program import Step, Test
 from ykn.theory.formulas import FUNCTIONS, Node
 from ykn.theory.notation import written
 
-__all__ = ["FOREIGN", "NoFormula", "Notation", "algebra", "number_text", "shown", "size", "written"]
+__all__ = [
+    "FOREIGN",
+    "NoFormula",
+    "Notation",
+    "algebra",
+    "number_text",
+    "short_name",
+    "shown",
+    "size",
+    "written",
+]
 
 #: Parts that are used more than once and are larger than this get a name of their own.
 MOST_REPEATED: Final = 12
@@ -108,7 +118,7 @@ class Notation:
 
     def fresh(self, wanted: str) -> str:
         """A name that no step has yet."""
-        return self._free_name(_short(wanted))
+        return self._free_name(short_name(wanted))
 
     def _free_name(self, wanted: str) -> str:
         name, k = wanted, 1
@@ -137,7 +147,7 @@ class Notation:
         for i in sorted(reached):
             step = self.steps[i]
             if step.op == "input" or (step.op == "number" and step.name):
-                self.symbols[i] = self._free_name(_short(step.name))
+                self.symbols[i] = self._free_name(short_name(step.name))
         sizes: dict[int, int] = {}
         for i in sorted(reached):
             step = self.steps[i]
@@ -149,7 +159,7 @@ class Notation:
             named = i in self.names
             if apart and (step.op in FOREIGN or named):
                 wanted = self.names.get(i) or step.name.partition("(")[0].rpartition(".")[2]
-                self.kept[i] = self._free_name(_short(wanted or step.op))
+                self.kept[i] = self._free_name(short_name(wanted or step.op))
                 sizes[i] = 1
                 continue
             if i in ends and uses.get(i, 0) == 0:
@@ -159,7 +169,7 @@ class Notation:
             if named_large or (repeated and unwieldy):
                 self.kept[i] = ""
             if i in self.kept:
-                self.kept[i] = self._free_name(_short(self.names.get(i, "k")))
+                self.kept[i] = self._free_name(short_name(self.names.get(i, "k")))
                 sizes[i] = 1
 
     def name(self, i: int) -> str | None:
@@ -189,7 +199,7 @@ class Notation:
         return sum(whole[i] for i in tops)
 
 
-def _short(name: str) -> str:
+def short_name(name: str) -> str:
     """``self.mu`` as ``mu``, ``r[0]`` as ``r_0``: a name that a formula can have."""
     if re.fullmatch(r"[a-z_]+(\\.[a-z_]+)*\\.[A-Za-z]\\w*", name) and not name.startswith("self."):
         name = name.rpartition(".")[2]

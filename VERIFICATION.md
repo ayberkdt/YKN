@@ -1114,6 +1114,20 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * **Eski kuramlar.** Yirmi kuram ve üç bağlı örnek için `check` ve `needs` yanıtlarının 89'u, `laws`, `constant`, `groups` ve `missing` yanıtlarının 155'i önceki sürümle karşılaştırıldı; bir satırın girintisi dışında aynı. Yedi örnek kuramın sayfalarında üç şey değişti: bir biçim satırı, sarkaç sayfasındaki bir cümle ve satırlara bölünen uzun bir formül.
 * Denenmedi: başka birinin kuramı; ızgarada çalışan kod; bağımsız inceleme. Sayfalara yalnızca Chrome'da, 1100 ve 390 piksel genişlikte bakıldı.
 
+#### V-179 · Vektörler `ykn read`'de ve bulunan beş kusur (ADR-0050, ADR-0052) · `verified in scope`
+
+* **Yazılan satır koddakiyle aynı mı.** Test, `a`, `b` ve `k`'den rastgele 60 vektör formülü kuruyor: toplam, `dot`, `cross`, `norm`, bir sayıyla çarpma ve bölme. Aynı formülün NumPy kodu okunuyor; `ykn read`'in yazdığı satırlar testin kendi aritmetiğiyle hesaplanıp kodun değeriyle dokuz basamakta karşılaştırılıyor. Hepsi tuttu. Geriye doğru, 260 rastgele formülün hepsi koddan kesin cebirle türetildi; binde bir kaydırılanların hepsi bir nokta ve iki değerle çürütüldü.
+* **NumPy ile.** Örneklerdeki 17 işlev (iki cisim ivmesi, basık gezegen, altı sayılık hareket denklemi, açısal momentum, eksantriklik vektörü, sürüklenme) NumPy 2.5.5 ile 40 noktada koşuldu; okunan adımlardan en büyük göreli fark 8,5 · 10⁻¹⁶.
+* **Ders kitabı.** NumPy ile sayı sayı yazılmış basık gezegen ivmesi, kitaptaki tek satırlık vektör formülüyle aynı çıktı. Formüldeki 2 katsayısı 1 yapılınca yalnızca üçüncü sayının yanlış olduğu söylendi.
+* **Uncertis.** Deponun 9.797 işlevi eski ve yeni sürümle okundu: 9.737'si harfi harfine aynı, 41'inde yalnızca bir sonucun adı değişti (`m1_2` yerine `m1`), 17'sinde okunmama nedeni daha açık yazıyor. İkisi eskiden çöküyordu. Değeri değişen işlev yok. Uzunluğu bilinmeyen dizileri üç sayılık varsayınca 247 işlev okundu, 33'ü vektörle daha kısa yazıldı; `semi_major_axis_gradient` için `r = norm(position)` ve `2*a*a*position/r^3` gibi. Depoya yazılmadı.
+* **Bulunan ve düzeltilen kusurlar.** Hiçbirini bir kullanıcı bildirmedi; vektörler eklenirken bulundular.
+    - *Doğru formül çürütülüyordu* (26 Aralık'tan beri). Bir yanı 0 olan eşitlikte, birbirini götüren terimlerden kalan 10⁻⁵⁴ fark sayılıyordu: `T^2*mu - 4*pi^2*a^3 = 0` için "not the same". `prove_formula` bunu karşı örnek diye kaydediyordu. Artık fark ancak iki kat basamakta da duruyorsa sayılıyor. V-177'deki kusurun aynısı; orada yalnızca kuram zinciri düzeltilmişti.
+    - *Dürüst kayıt suçlanıyordu* (26 Aralık'tan beri). Kod değişince eski `prove_formula` kaydı bugünün kaynağıyla yargılanıyor ve "recorded pass, but its formula study is not_verified" hatası alıyordu. Artık kayıt yalnızca bayat. Kod değişmeden yanlış söyleyen kayıt hâlâ hata.
+    - *Hata verecek kod formül sayılıyordu* (26 Aralık'tan beri). `math.sqrt(a)`, `math.pow` ve `math.atan2` bir dizi alınca Python `TypeError` verir; okuyucu eleman eleman formül yazıyordu.
+    - *Hata dökümü, binlerce terimde* (26 Aralık'tan beri). Çok derin bir toplamı yazarken özyineleme sınırı aşılıyordu. Uncertis'in iki işlevinde görüldü. Artık formül yerine parça sayısı yazıyor; sayılarla karşılaştırma ve yuvarlama sınırı çalışmaya devam ediyor.
+    - *Hata dökümü, vektör işlemlerinde* (V-178'in gönderildiği birkaç saat). `--is "T = norm(a)"` ve `d(a, x)` `KeyError` ile bitiyordu.
+* Denenmedi: başka birinin kodunda ve makalesinde kullanım; matrisler; üçten uzun vektörler; bağımsız inceleme.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

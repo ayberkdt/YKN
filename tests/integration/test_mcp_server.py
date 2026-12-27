@@ -320,6 +320,11 @@ def test_the_tools_answer_and_write_nothing(project: Path, call: Ask) -> None:
         ("why", {"name": "speed"}, "name one in full"),
         ("why", {"name": "--store=/etc"}, "nothing in the project is called '--store=/etc'"),
         ("read_function", {"function": "--json"}, "no function '--json'"),
+        (
+            "read_function",
+            {"function": "period", "lengths": {"a": "3"}},
+            "math.sqrt takes numbers, and this is an array: Python raises an error here",
+        ),
         ("find_code", {"words": "--config=/etc/passwd"}, "no match for config etc passwd"),
         ("graph", {"about": "nothing_like_it"}, "nothing_like_it"),
         ("check_theory", {"file": "../other.theory.toml"}, "is no file of this project"),

@@ -12,7 +12,7 @@ import re
 from collections.abc import Sequence
 from typing import Final
 
-__all__ = ["alike", "visible", "visible_json"]
+__all__ = ["alike", "in_words", "visible", "visible_json"]
 
 #: What a terminal obeys: the control characters, except the tab and the end of a line, and
 #: the characters that turn the direction of writing. And what no file can hold as text: the
@@ -34,14 +34,21 @@ def visible_json(text: str) -> str:
     return _HIDDEN.sub(lambda found: f"\\u{ord(found[0]):04x}", text)
 
 
+def in_words(names: Sequence[str]) -> str:
+    """``a``, ``a and b``, ``a, b and c``."""
+    return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+
+
 def alike(asked: str, names: Sequence[str], most: int = 3) -> list[str]:
     """The dotted ``names`` that somebody who wrote ``asked`` can have meant, by their last part.
 
-    Those that have the text in them come first; without any, those that are spelled much like it.
+    Those that differ in capitals only come first, then those that have the text in them; without
+    any, those that are spelled much like it.
     """
     wanted = asked.rpartition(".")[2].lower()
     last = {name: name.rpartition(".")[2].lower() for name in names}
     found = [name for name, end in last.items() if wanted and wanted in end]
+    found.sort(key=lambda name: last[name] != wanted)
     if not found:
         near = difflib.get_close_matches(wanted, dict.fromkeys(last.values()), n=most, cutoff=0.6)
         found = [name for end in near for name in names if last[name] == end]

@@ -120,12 +120,112 @@ def test_where_there_is_no_bound(orbits: Path, capsys: pytest.CaptureFixture[str
         (["period", "--is", "T = 2*pi*sqrt(A^3/mu)"], "A is no name of the function"),
         (["period", "--is", "x*"], "expected"),
         (["period", "--keep", "nothing"], "no function 'nothing'"),
+        (["period", "--is", "T = norm(a)"], "norm() takes a vector; --shape NAME=3 says that an"),
+        (["period", "--is", "T = d(a, x)"], "how something changes with the place is no value"),
+        (["period", "--is", "T = a'"], "a rate of change is no value that a function returns"),
     ],
 )
 def test_a_question_that_cannot_be_answered(
     orbits: Path, capsys: pytest.CaptureFixture[str], args: list[str], message: str
 ) -> None:
     assert message in ykn(capsys, *args, code=2)
+
+
+SPACE = """import numpy as np
+
+
+def gravity(r, mu):
+    return -mu * r / np.linalg.norm(r) ** 3
+
+
+def motion(t, y, mu):
+    r, v = y[:3], y[3:]
+    return np.concatenate([v, gravity(r, mu)])
+
+
+def frame(r, v):
+    h = np.cross(r, v)
+    return h, np.cross(v, h) + 0 * h
+
+
+def landed(r, radius):
+    if np.linalg.norm(r) < radius:
+        return True, 0.0
+    return False, np.linalg.norm(r) - radius
+"""
+
+
+@pytest.fixture
+def space(orbits: Path) -> Path:
+    """The example with functions of arrays; NumPy is not needed, for nothing is run."""
+    (orbits / "src/orbits/space.py").write_text(SPACE, encoding="utf-8")
+    return orbits
+
+
+def test_a_function_of_vectors(space: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert ykn(capsys, "gravity", "--shape", "r=3") == (
+        "orbits.space.gravity(r, mu)\n"
+        "  src/orbits/space.py:4, read without running it\n"
+        "\n"
+        "  gravity = -mu*r/norm(r)^3\n"
+        "\n"
+        "  where r_0 to r_2 are the numbers of r\n"
+        "\n"
+        'compare it: ykn read gravity --shape r=3 --is "<the formula of your paper>"\n'
+        "how far floats stray: ykn read gravity --shape r=3 --from r_0=1..2,r_1=1..2,r_2=1..2\n"
+    )
+    said = ykn(capsys, "motion", "--shape", "y=6")
+    assert "  motion[0:3] = y[3:6]\n  motion[3:6] = -mu*y[0:3]/norm(y[0:3])^3\n" in said
+    said = ykn(capsys, "frame", "--shape", "r=3,v=3")
+    assert "  h = cross(r, v)\n  frame_1 = cross(v, h)" in said
+    said = ykn(capsys, "landed", "--shape", "r=3")
+    assert "  when norm(r) < radius:\n    landed_1 = 0\n    [0] is True\n" in said
+    assert "    landed_1 = norm(r) - radius\n" in said
+    # each number is in the data
+    (way,) = data(capsys, "gravity", "--shape", "r=3")["ways"]
+    assert [row["name"] for row in way["results"]] == ["gravity_0", "gravity_1", "gravity_2"]
+    assert way["vectors"] == [
+        {
+            "name": "gravity",
+            "formula": "-mu*r/norm(r)^3",
+            "numbers": ["gravity_0", "gravity_1", "gravity_2"],
+        }
+    ]
+    assert "vectors" not in data(capsys, "period")["ways"][0]
+
+
+def test_a_formula_about_vectors(space: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    asked = ("gravity", "--shape", "r=3", "--is")
+    said = ykn(capsys, *asked, "a = -mu*r/norm(r)^3")
+    assert "  the same as a = -mu*r/norm(r)^3, by exact algebra\n" in said
+    assert "    both mean something only while norm(r) != 0\n" in said
+    said = ykn(capsys, *asked, "a = mu*r/norm(r)^3", code=1)
+    assert "    gravity_0, gravity_1 and gravity_2 differ\n" in said
+    assert "    the code gives -1 times the formula, wherever it was tried\n" in said
+    said = ykn(capsys, *asked, "a = -mu*r/norm(r)^3 + vec(0, 0, 1)", code=1)
+    assert "    gravity_2 differs\n" in said
+    assert " for gravity_2, the formula " in said
+    (row,) = data(capsys, *asked, "a = -mu*r/norm(r)^3 + vec(0, 0, 1)", code=1)["comparisons"]
+    assert (row["verdict"], row["result"]) == ("differs", "gravity_2")
+    assert [own["verdict"] for own in row["components"]] == ["same", "same", "differs"]
+    (row,) = data(capsys, "period", "--is", "T = 2*pi*sqrt(a^3/mu)")["comparisons"]
+    assert "components" not in row
+
+
+def test_the_rounding_of_a_vector(space: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    box = "r[0]=6500..42164,r[1]=-42164..42164,r[2]=-42164..42164,mu=398600.4418"
+    said = ykn(capsys, "gravity", "--shape", "r=3", "--from", box)
+    assert "gravity_1 in floats, for r[0] from 6500 to 42164, r[1] from -42164 to 42164, " in said
+    rows = data(capsys, "gravity", "--shape", "r=3", "--from", box)["rounding"]
+    assert [row["result"] for row in rows] == ["gravity_0", "gravity_1", "gravity_2"]
+    assert all(row["largest_error"] < 1e-16 for row in rows)
+
+
+def test_one_side_that_is_zero(orbits: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """The other side is 0 as well, but for the last of sixty digits: that is no difference."""
+    assert "the same as" in ykn(capsys, "period", "--is", "T^2*mu - 4*pi^2*a^3 = 0")
+    said = ykn(capsys, "period", "--is", "T^2*mu - 4.0000001*pi^2*a^3 = 0", code=1)
+    assert "the formula 0\n" in said
 
 
 def test_a_function_that_is_not_read(orbits: Path, capsys: pytest.CaptureFixture[str]) -> None:

@@ -5,12 +5,14 @@ from __future__ import annotations
 import argparse
 import ast
 import math
+import re
 from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 from ykn._core.config import ConfigError, load_config
+from ykn._core.text import in_words
 from ykn.commands.shell import CommandError, ExitCode, Reply, plain, some_count
 from ykn.reading.accuracy import (
     Accuracy,
@@ -23,6 +25,7 @@ from ykn.reading.compare import Comparison, Mismatch, compare
 from ykn.reading.formula import number_text
 from ykn.reading.function import Reading, Way, read
 from ykn.reading.project import Sources
+from ykn.reading.together import Together
 from ykn.reading.values import Unreadable
 from ykn.rounding.search import BOXES
 
@@ -111,18 +114,24 @@ def _cmd_read(args: argparse.Namespace) -> Reply:
             code=ExitCode.INCOMPLETE,
         ) from None
     payload: dict[str, Any] = {"command": "read", **reading.to_dict()}
+    for way, row in zip(reading.ways, payload["ways"], strict=True):
+        if not way.raises and (whole := Together(reading, way)).shorter:
+            row["vectors"] = [
+                {"name": line.name, "formula": line.formula, "numbers": list(line.numbers)}
+                for line in whole.lines()
+            ]
     lines = _heading(reading)
     for way in reading.ways:
-        lines += _way(way, alone=len(reading.ways) == 1)
+        lines += _way(reading, way)
     lines += _granted(reading)
     code = ExitCode.OK
     if args.formulas:
         found = _compared(reading, args)
-        payload["comparisons"] = [_comparison_dict(c) for c in found]
-        lines += ["", *(line for c in found for line in _said(c))]
-        if any(c.verdict == "differs" for c in found):
+        payload["comparisons"] = [_comparison_dict(c) for _, c in found]
+        lines += ["", *(line for way, c in found for line in _said(c, Together(reading, way)))]
+        if any(c.verdict == "differs" for _, c in found):
             code = ExitCode.POLICY_VIOLATION
-        elif any(c.verdict != "same" for c in found):
+        elif any(c.verdict != "same" for _, c in found):
             code = ExitCode.INCOMPLETE
     if ranges:
         rows = _rounded(sources, symbol, options, ranges, args.boxes)
@@ -131,7 +140,7 @@ def _cmd_read(args: argparse.Namespace) -> Reply:
         if any(math.isinf(row[1].bound.error) for row in rows) and code == ExitCode.OK:
             code = ExitCode.INCOMPLETE
     elif not args.formulas:
-        lines += ["", *_next(reading)]
+        lines += ["", *_next(reading, args)]
     return Reply(code, payload, lines)
 
 
@@ -154,21 +163,25 @@ def _heading(reading: Reading) -> list[str]:
     ]
 
 
-def _way(way: Way, *, alone: bool) -> list[str]:
-    lines = []
-    indent = "  "
-    if not alone:
-        lines.append(f"  when {way.when}:" if way.conditions else "  always:")
+def _way(reading: Reading, way: Way) -> list[str]:
+    lines, indent = [], "  "
+    whole = Together(reading, way)
+    if len(reading.ways) > 1:
+        lines.append(f"  when {whole.when}:" if way.conditions else "  always:")
         indent = "    "
     if way.raises:
         return [*lines, f"{indent}raises {way.raises} (line {way.line})"]
-    shown = way.definitions
-    if len(shown) > _MOST_LINES:
-        shown = (*shown[: _MOST_LINES - 4], ("", ""), *shown[-3:])
-        left = len(way.definitions) - _MOST_LINES + 1
-    for name, formula in shown:
-        lines.append(f"{indent}{name} = {formula}" if name else f"{indent}... {left} more")
-    lines += [f"{indent}{r.name} = {r.formula}" for r in way.results]
+    said = whole.lines()
+    last = next((k for k in range(len(said), 0, -1) if not said[k - 1].returned), 0)
+    first = [f"{line.name} = {line.formula}" for line in said[:last]]
+    if len(first) > _MOST_LINES:
+        left = len(first) - _MOST_LINES + 1
+        first = [*first[: _MOST_LINES - 4], f"... {left} more", *first[-3:]]
+    lines += [indent + text for text in first]
+    lines += [f"{indent}{line.name} = {line.formula}" for line in said[last:]]
+    if any(line.returned for line in said[:last]):  # it does not stand last
+        names = ", ".join(line.name for line in said if line.returned)
+        lines.append(f"{indent}returned: {names}")
     lines += [f"{indent}{label.strip('.')} is {word}" for label, word in way.others]
     return lines
 
@@ -176,9 +189,8 @@ def _way(way: Way, *, alone: bool) -> list[str]:
 def _granted(reading: Reading) -> list[str]:
     """What the formula stands on besides the source."""
     lines = []
-    own = [(short, name) for short, name in reading.inputs if short != name]
-    if own:
-        lines.append("  where " + ", ".join(f"{short} is {name}" for short, name in own))
+    if own := _renamed(reading):
+        lines.append("  where " + ", ".join(own))
     if reading.constants:
         said = (f"{name} = {number_text(value)}" for name, value in reading.constants)
         lines.append("  with " + ", ".join(said))
@@ -197,64 +209,119 @@ def _granted(reading: Reading) -> list[str]:
     return ["", *lines] if lines else []
 
 
-def _next(reading: Reading) -> list[str]:
+def _renamed(reading: Reading) -> list[str]:
+    """What the inputs are in the source, for those that have another name there."""
+    pairs = _in_order(reading)
+    short = {name: own for own, name in pairs}
+    arrays = {
+        name: [f"{name}[{k}]" for k in range(shape[0])]
+        for name, shape in reading.shapes.items()
+        if len(shape) == 1 and all(f"{name}[{k}]" in short for k in range(shape[0]))
+    }
+    out, told = [], set[str]()
+    for own, name in pairs:
+        array = name.rpartition("[")[0]
+        if name == own or name in told:
+            continue
+        if len(arrays.get(array, ())) < 3:
+            out.append(f"{own} is {name}")
+            continue
+        told.update(arrays[array])
+        first, last = short[arrays[array][0]], short[arrays[array][-1]]
+        out.append(f"{first} to {last} are the numbers of {array}")
+    return out
+
+
+def _in_order(reading: Reading) -> list[tuple[str, str]]:
+    """The inputs in the order of the arguments, and ``r[2]`` before ``r[10]``."""
+    places = {name: k for k, (name, _) in enumerate(reading.arguments)}
+
+    def place(pair: tuple[str, str]) -> tuple[int, list[int | str]]:
+        parts = re.split(r"(\d+)", pair[1])
+        head = re.split(r"[.\[]", pair[1])[0]
+        return places.get(head, len(places)), [int(p) if k % 2 else p for k, p in enumerate(parts)]
+
+    return sorted(reading.inputs, key=place)
+
+
+def _next(reading: Reading, args: argparse.Namespace) -> list[str]:
     way = next(reading.returning(), None)
     if way is None or not way.results:
         return []
-    names = [name for name, _ in reading.inputs] or ["x"]
-    last = reading.name
+    names = [name for name, _ in _in_order(reading)] or ["x"]
+    same = [f"--shape {text}" for text in args.shape] + [f"--with {text}" for text in args.given]
+    asked = " ".join([f"ykn read {reading.name}", *same])
     return [
-        f'compare it: ykn read {last} --is "<the formula of your paper>"',
-        f"how far floats stray: ykn read {last} --from "
-        + ",".join(f"{name}=1..2" for name in names[:3]),
+        f'compare it: {asked} --is "<the formula of your paper>"',
+        f"how far floats stray: {asked} --from " + ",".join(f"{name}=1..2" for name in names[:3]),
     ]
 
 
 # --- a formula from elsewhere --------------------------------------------------------------------
 
 
-def _compared(reading: Reading, args: argparse.Namespace) -> list[Comparison]:
+def _compared(reading: Reading, args: argparse.Namespace) -> list[tuple[Way, Comparison]]:
     try:
         return [
-            found
+            each
             for formula in args.formulas
-            for found in compare(reading, formula, where=args.where, part=args.part)
+            for each in zip(
+                reading.returning(),
+                compare(reading, formula, where=args.where, part=args.part),
+                strict=True,
+            )
         ]
     except Mismatch as exc:
         raise CommandError(str(exc), kind="bad_formula") from None
 
 
-def _said(c: Comparison) -> list[str]:
-    when = f" when {c.when}" if c.when else ""
+def _said(c: Comparison, whole: Together) -> list[str]:
+    when = f" when {whole.when}" if c.when else ""
     if c.verdict == "same":
         lines = [f"  the same as {c.formula}{when}, by exact algebra"]
         if c.provided:
             lines.append(f"    provided that {' and '.join(c.provided)}, which --where can say")
         if c.conditions:
-            lines.append(f"    both mean something only while {' and '.join(c.conditions)}")
+            only = " and ".join(map(whole.short, c.conditions))
+            lines.append(f"    both mean something only while {only}")
         return lines
     if c.verdict == "differs":
-        assert c.values is not None
-        lines = [f"  not the same as {c.formula}{when}"]
-        point = ", ".join(f"{name} = {value}" for name, value in c.at)
-        lines.append(f"    at {point}: the code gives {c.values[0]}, the formula {c.values[1]}")
-        if c.factor is not None:
-            lines.append(f"    the code gives {c.factor} times the formula, wherever it was tried")
-        return lines
-    lines = []
+        return _differs(c, when)
+    lines = [f"  not decided: {c.formula}{when}"]
+    left = [own.result for own in c.components if own.verdict != "same"]
+    of = f" for {in_words(left)}" if left else ""
     if c.verdict == "agrees":
-        lines.append(f"  not decided: {c.formula}{when}")
         lines.append(
-            f"    the same at {c.points} points in forty digits, but no derivation was found"
+            f"    the same at {c.points} points in forty digits, but no derivation was found{of}"
         )
     else:
-        lines.append(f"  not decided: {c.formula}{when}; no point could be tried")
+        lines[0] += f"; no point could be tried{of}"
     if c.note:
         lines.append(f"    {c.note}")
     return lines
 
 
+def _differs(c: Comparison, when: str) -> list[str]:
+    """One point at which the two have different values, of a vector for the first such number."""
+    lines = [f"  not the same as {c.formula}{when}"]
+    wrong = [own for own in c.components if own.verdict == "differs"]
+    of = f" for {c.result}" if wrong else ""
+    if wrong:
+        verb = "differs" if len(wrong) == 1 else "differ"
+        lines.append(f"    {in_words([own.result for own in wrong])} {verb}")
+    assert c.values is not None
+    point = ", ".join(f"{name} = {value}" for name, value in c.at)
+    code, other = c.values
+    lines.append(f"    at {point}: the code gives {code}{of}, the formula {other}")
+    factor = c.factor or (wrong[0].factor if wrong else None)
+    if factor is not None:
+        whole = f" the formula{'' if c.factor else of}"
+        lines.append(f"    the code gives {factor} times{whole}, wherever it was tried")
+    return lines
+
+
 def _comparison_dict(c: Comparison) -> dict[str, Any]:
+    each = {"components": [_comparison_dict(own) for own in c.components]} if c.components else {}
     return {
         "verdict": c.verdict,
         "result": c.result,
@@ -268,6 +335,7 @@ def _comparison_dict(c: Comparison) -> dict[str, Any]:
         "conditions": list(c.conditions),
         "provided": list(c.provided),
         "note": c.note or None,
+        **each,
     }
 
 
@@ -297,12 +365,13 @@ def _rounded(
 def _bounded(
     reading: Reading, a: Accuracy, ranges: Mapping[str, tuple[Fraction, Fraction]]
 ) -> list[str]:
+    names = {name for pair in reading.inputs for name in pair}
     where = ", ".join(
         f"{name} = {number_text(low)}"
         if low == high
         else f"{name} from {number_text(low)} to {number_text(high)}"
         for name, (low, high) in ranges.items()
-        if name in dict(reading.inputs)
+        if name in names
     )
     when = f", when {a.way.when}" if a.way.conditions else ""
     lines = [f"  {a.result.name} in floats, for {where}{when}:"]

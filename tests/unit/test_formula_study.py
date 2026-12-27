@@ -81,6 +81,16 @@ SOURCE = textwrap.dedent(
 
     def looked_up(x):
         return TABLE.lookup(x)
+
+
+    def pull(r, mu):
+        """Attraction in a plane; the code does the numbers of an array one by one."""
+        size = math.sqrt(sum(x * x for x in r))
+        return [-mu * x / size**3 for x in r]
+
+
+    def forgets(r, mu):
+        return -mu / math.sqrt(r[0] * r[0])
     '''
 )
 
@@ -180,7 +190,10 @@ def test_the_error_that_is_stated_has_to_be_shown(judged: Any) -> None:
     )
     assert "the rounding of period is bounded by 3.6" in found["reasons"][0]
     found = judged("ratio", "x - y", box={"x": [1, 2], "y": [1, 2]})
-    assert found["reasons"] == ["no bound for the rounding of ratio: the result can be 0"]
+    assert found["reasons"] == [
+        "no bound for the rounding of ratio: the result can be 0, where a relative error says "
+        "nothing: state absolute_error"
+    ]
     found = judged(
         "ratio", "x - y", box={"x": [1, 2], "y": [1, 2]}, relative_error=None, absolute_error=1e-15
     )
@@ -269,6 +282,43 @@ def test_one_of_several_results(judged: Any) -> None:
     assert judged("parts", "x - y", part="[1]", box=box)["verdict"] == "verified"
     assert judged("parts", "parts_1 = x - y", box=box)["verdict"] == "verified"
     assert "say which one is meant" in judged("parts", "x - y", box=box)["reasons"][0]
+
+
+PLANE = {"r[0]": [1, 2], "r[1]": [-1, 1], "mu": 1}
+
+
+def test_a_formula_about_vectors(judged: Any) -> None:
+    asked = {"box": PLANE, "shapes": {"r": 2}, "accept": ["c_library"]}
+    found = judged(
+        "pull", "a = -mu*r/norm(r)^3", **asked, relative_error=None, absolute_error=1e-14
+    )
+    assert found["verdict"] == "verified", found
+    assert set(shown_scope(found["values"])) == {"r[0]", "r[1]", "mu"}
+    assert found["values"]["correct_digits"] is None  # the second number can be 0
+    found = judged("pull", "a = -mu*r/norm(r)^3", **asked)
+    assert found["reasons"] == [
+        "no bound for the rounding of pull_1: the result can be 0, where a relative error says "
+        "nothing: state absolute_error"
+    ]
+    # one number of it, and a number that all of them make
+    assert judged("pull", "a.x = -mu*r[0]/norm(r)^3", **asked)["verdict"] == "verified"
+    found = judged("pull", "dot(a, r) = 0", **asked, relative_error=None, absolute_error=1)
+    (row,) = found["values"]["counterexamples"]
+    assert set(row["point"]) == {"r[0]", "r[1]", "mu"}
+
+
+def test_a_number_that_the_function_forgets(judged: Any) -> None:
+    found = judged("forgets", "U = -mu/norm(r)", box=PLANE, shapes={"r": 2}, accept=["c_library"])
+    assert "it is not U = -mu/norm(r): at " in found["reasons"][0]
+    (row,) = found["values"]["counterexamples"]
+    assert set(row["point"]) == {"r[0]", "r[1]", "mu"}
+
+
+@pytest.mark.parametrize("shapes", [{"r": 0}, {"r": True}, {"r": "2"}, {"r": [2, 2, 2]}, {"r": 99}])
+def test_a_length_is_a_small_whole_number(judged: Any, shapes: Any) -> None:
+    found = judged("pull", "a = r", box=PLANE, shapes=shapes)
+    assert found["verdict"] == "invalid"
+    assert "is a length such as 3, or two of them such as [3, 3]" in found["reasons"][0]
 
 
 @pytest.mark.parametrize(

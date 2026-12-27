@@ -19,7 +19,6 @@ from fractions import Fraction
 from typing import Final
 
 from ykn._core.errors import SchemaError
-from ykn._core.text import alike
 from ykn.reading.formula import (
     FOREIGN,
     NoFormula,
@@ -29,6 +28,7 @@ from ykn.reading.formula import (
     written,
 )
 from ykn.reading.function import Condition, Reading, Result, Way
+from ykn.reading.vectors import Mismatch, Names, names_of, sides_in_numbers, unknown_name
 from ykn.rounding.intervals import Interval
 from ykn.rounding.program import Builder, Program, Step, Test, exactly
 from ykn.rounding.search import unreachable
@@ -42,7 +42,8 @@ from ykn.theory.formulas import (
     parse,
     parse_expression,
 )
-from ykn.theory.polynomials import Polynomial
+from ykn.theory.notation import AXES
+from ykn.theory.polynomials import Polynomial, TooLarge
 from ykn.theory.polynomials import name as name_of
 from ykn.theory.search import derive
 
@@ -72,13 +73,9 @@ _SIGN_OF: Final = {">": "positive", ">=": "nonnegative", "!=": "nonzero"}
 _TURNED: Final = {"<": ">", "<=": ">=", ">": "<", ">=": "<=", "=": "=", "!=": "!="}
 
 
-class Mismatch(ValueError):
-    """The question cannot be asked: a name that the function does not have, or no formula."""
-
-
 @dataclass(frozen=True, slots=True)
 class Comparison:
-    """The answer for one result on one way.
+    """The answer for one result on one way, or for a vector of them.
 
     ``verdict`` is ``same``, ``differs``, ``agrees`` (at every point that was tried, without a
     derivation) or ``undecided`` (no point could be tried and no derivation was found).
@@ -101,6 +98,11 @@ class Comparison:
     #: Names in the formula that are neither inputs nor constants: the function works them out.
     inside: tuple[str, ...] = ()
     note: str = ""
+    #: For a formula about vectors the answer for each number. What stands above is then the
+    #: verdict on all of them together, with the point and the values of the first that differs.
+    components: tuple[Comparison, ...] = ()
+    #: The names of all results that the formula is about.
+    about: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,9 +116,9 @@ class Fact:
 
 
 def facts_of(texts: Sequence[str]) -> list[Fact]:
-    """``0 <= e < 1`` as two facts; a comma separates as a new text does."""
+    """``0 <= e < 1`` as two facts; a comma outside of brackets separates as a new text does."""
     out: list[Fact] = []
-    for text in (part.strip() for whole in texts for part in whole.split(",")):
+    for text in (part.strip() for whole in texts for part in _between_commas(whole)):
         parts = _CHAIN.split(text)
         if len(parts) < 3 or not all(part.strip() for part in parts):
             raise Mismatch(f"{text!r} is no comparison, such as a > 0 or 0 <= e < 1")
@@ -127,6 +129,29 @@ def facts_of(texts: Sequence[str]) -> list[Fact]:
             except FormulaError as error:
                 raise Mismatch(str(error)) from None
             out.append(Fact(one, left, relation, right))
+    return out
+
+
+def _between_commas(text: str) -> list[str]:
+    """What stands between the commas that are in no bracket."""
+    parts, depth = [""], 0
+    for sign in text:
+        depth += (sign in "([") - (sign in ")]")
+        if sign == "," and depth <= 0:
+            parts.append("")
+        else:
+            parts[-1] += sign
+    return parts
+
+
+def _in_numbers(names: Names, texts: Sequence[str]) -> list[Fact]:
+    """Facts about the inputs, with numbers in the place of vectors: ``norm(r) > 6378``."""
+    out = []
+    for fact in facts_of([names.in_short(text) for text in texts]):
+        left, right = (names.number(side) for side in (fact.left, fact.right))
+        same = (left, right) == (fact.left, fact.right)
+        text = fact.text if same else f"{written(left)} {fact.relation} {written(right)}"
+        out.append(Fact(text, left, fact.relation, right))
     return out
 
 
@@ -155,8 +180,10 @@ class _Compiler:
                 if node.text not in FUNCTIONS:
                     raise Mismatch(f"{node.text} is not read in a formula")
                 return b.apply(node.text, self.step(parts[0]))
-            case "rate":
+            case "rate" | "change":
                 raise Mismatch("a rate of change is no value that a function returns")
+            case "operator":
+                raise Mismatch(f"{node.text}() is about vectors, and this is about numbers")
         op = {"add": "add", "subtract": "subtract", "times": "multiply", "over": "divide"}
         if node.kind == "negate":
             return b.apply("negate", self.step(parts[0]))
@@ -260,14 +287,15 @@ def compare(
     """Whether the function computes ``formula``, for every way that returns something.
 
     The formula is an expression in the inputs (``2*pi*sqrt(a^3/mu)``) or an equation with one new
-    name for what the function returns (``T^2 = 4*pi^2*a^3/mu``). ``where`` says what else is
-    known about the inputs (``a > 0``), and ``part`` which of several results is meant.
+    name for what the function returns (``T^2 = 4*pi^2*a^3/mu``). It may be about vectors
+    (``a = -mu*r/norm(r)^3``, :mod:`ykn.reading.vectors`) and then asks about each number that the
+    function returns. ``where`` says what else is known about the inputs (``a > 0``), and ``part``
+    which of several results is meant.
     """
-    known = facts_of(where)
     ways = list(reading.returning())
     if not ways:
         raise Mismatch(f"{reading.name} never returns anything")
-    return [_compare(reading, way, formula, known, part) for way in ways]
+    return [_compare(reading, way, formula, where, part) for way in ways]
 
 
 def _chosen(way: Way, name: str | None, part: str | None) -> Result:
@@ -288,65 +316,125 @@ def _chosen(way: Way, name: str | None, part: str | None) -> Result:
     )
 
 
-def _compare(
-    reading: Reading, way: Way, text: str, known: Sequence[Fact], part: str | None
-) -> Comparison:
+def _sides(text: str) -> tuple[Node, Node]:
+    """The two sides of a formula; an expression has the name ``""`` on its left."""
     try:
-        if _CHAIN.search(text):
-            left, relation, right = parse(text)
-        else:
-            left, relation, right = Node("name", text=""), "=", parse_expression(text)
+        if not _CHAIN.search(text):
+            return Node("name", text=""), parse_expression(text)
+        left, relation, right = parse(text)
     except FormulaError as error:
         raise Mismatch(str(error)) from None
     if relation != "=":
         raise Mismatch("a formula to compare with is an equation or an expression")
-    mentioned = left.names() | right.names()
-    mentioned |= {n for fact in known for n in fact.left.names() | fact.right.names()}
+    return left, right
+
+
+def _compare(
+    reading: Reading, way: Way, text: str, where: Sequence[str], part: str | None
+) -> Comparison:
+    names = names_of(reading, way)
+    sides, placed = _sides(names.in_short(text)), names.placed(text)
+    known = _in_numbers(names, where)
+    single = {*algebraic(way, ())[1], *names.short.values(), *(r.name for r in way.results)}
+    each = sides_in_numbers(names, sides, single, placed, part)
+    if each is None or len(each) == 1:
+        sides = each[0] if each else sides
+        return _one(reading, way, names, text, sides, known, placed, part)
+    found = [
+        _one(reading, way, names, text, own, known, set(), None, f"component {axis}")
+        for own, axis in zip(each, AXES, strict=False)
+    ]
+    order = ("differs", "undecided", "agrees", "same")
+    worst = min(found, key=lambda own: order.index(own.verdict))
+    factors = {own.factor for own in found}
+    return replace(
+        worst,
+        factor=factors.pop() if len(factors) == 1 else None,
+        points=min(own.points for own in found),
+        conditions=tuple(dict.fromkeys(c for own in found for c in own.conditions)),
+        provided=tuple(dict.fromkeys(p for own in found for p in own.provided)),
+        inside=tuple(dict.fromkeys(n for own in found for n in own.inside)),
+        components=tuple(found),
+        about=tuple(dict.fromkeys(name for own in found for name in own.about)),
+    )
+
+
+def _one(
+    reading: Reading,
+    way: Way,
+    known_as: Names,
+    text: str,
+    sides: tuple[Node, Node],
+    known: Sequence[Fact],
+    placed: set[str],
+    part: str | None,
+    together: str = "",
+) -> Comparison:
+    """The answer for an equation between two numbers.
+
+    ``together`` is what it is called when it speaks of several results at once.
+    """
+    left, right = sides
+    spoken = left.names() | right.names()
+    mentioned = spoken | {n for fact in known for n in fact.left.names() | fact.right.names()}
     notation, names = algebraic(way, mentioned)
+    builder = Builder(list(reading.steps), {s: i for i, s in enumerate(reading.steps)})
+    for source, short in known_as.short.items():
+        if short in mentioned and short not in names:  # the function does without it on this way
+            names[short] = builder.input(source)
+            notation.symbols[names[short]] = short
+    notation.steps = tuple(builder.steps)
     # a constant that the formula does not name is there with its number
     notation.symbols = {
         i: name
         for i, name in notation.symbols.items()
         if notation.steps[i].op == "input" or name in mentioned
     }
-    results = {r.name for r in way.results}
-    new = sorted((left.names() | right.names()) - {"", "pi", *names, *results})
-    if len(new) > 1 or (new and "" in left.names()):
-        near = alike(new[0], sorted(names), 1)
-        hint = f"; did you mean {near[0]}?" if near else ""
-        raise Mismatch(
-            f"{new[0]} is no name of the function; it has {', '.join(sorted(names))}{hint}"
-        )
-    own = new[0] if new else None
-    asked = own or next((n for n in left.names() | right.names() if n in results), None)
-    result = _chosen(way, asked, part)
-    # What the function returns goes by the new name, by its own name, or stands on the left.
-    label = asked or result.name
-    if left == Node("name", text=""):
-        left = Node("name", text=label)
-    builder = Builder(list(reading.steps), {s: i for i, s in enumerate(reading.steps)})
-    compiler = _Compiler(builder, {**names, label: result.step})
+    results = {r.name: r for r in way.results}
+    new = sorted(spoken - {"pi", *names, *results})
+    if len({*new, *placed}) > 1:
+        raise unknown_name(sorted({*new, *placed}), left, {*names, *known_as.arrays})
+    about = {n: results[n] for n in sorted(spoken) if n in results}
+    if new or not about:
+        # What the function returns goes by the new name, by its own name, or stands on the left.
+        asked = "".join(new) or next(iter(about), None)
+        result = _chosen(way, asked, part)
+        about = {asked or result.name: result}
+        if left == Node("name", text=""):
+            left = Node("name", text=asked or result.name)
+    elif part is not None and (other := _chosen(way, None, part).name) not in about:
+        raise Mismatch(f"--part {part} is {other}, and the formula is about {min(about)}")
+    compiler = _Compiler(builder, {**names, **{n: r.step for n, r in about.items()}})
     for fact in known:
-        _check_names(fact.left.names() | fact.right.names(), {*names, label, "pi"}, names)
-    sides = compiler.step(left), compiler.step(right)
+        _check_names(fact.left.names() | fact.right.names(), {*names, *about, "pi"}, names)
+    sides_as_steps = compiler.step(left), compiler.step(right)
     limits = [(compiler.step(f.left), f.relation, compiler.step(f.right)) for f in known]
-    seen = _at_points(reading, way, notation, tuple(builder.steps), sides, limits, known)
-    used = sorted((left.names() | right.names()) & set(notation.kept.values()) - {label})
+    seen = _at_points(reading, way, notation, tuple(builder.steps), sides_as_steps, limits, known)
+    used = sorted((left.names() | right.names()) & set(notation.kept.values()) - about.keys())
+    meant = tuple(dict.fromkeys(r.name for r in about.values()))
     base = Comparison(
-        "undecided", result.name, text, way.when, points=seen.points, inside=tuple(used)
+        "undecided",
+        together if together and len(meant) > 1 else ", ".join(meant),
+        text,
+        way.when,
+        points=seen.points,
+        inside=tuple(used),
+        about=meant,
     )
     if seen.differs is not None:
         return _different(base, seen, notation)
     try:
         said = _said(way, notation, known)
         # The name of the result gives way to what the function computes.
-        own_formula = algebra(notation, result.step, top=True)
-        left, right = (replaced(side, {label: own_formula}) for side in (left, right))
+        computed = {n: algebra(notation, r.step, top=True) for n, r in about.items()}
+        left, right = (replaced(side, computed) for side in (left, right))
         goal = f"{written(left)} = {written(right)}"
         exact = _Exact(reading.symbol, said, goal, _bounds(known, way, notation))
         found = exact.shown() or exact.shown_with_signs(sorted(notation.symbols.values()))
-    except (NoFormula, SchemaError) as error:
+    except (NoFormula, SchemaError, RecursionError) as error:
         note = str(error).removeprefix(f"SE1001: {reading.symbol}: ")
+        if isinstance(error, RecursionError):
+            note = "the formula is nested too deeply for algebra"
         return _with(base, verdict="agrees" if seen.points else "undecided", note=note)
     if found is not None:
         return _with(base, verdict="same", **found)
@@ -363,7 +451,7 @@ def limited(reading: Reading, facts: Sequence[str]) -> Reading:
     builder = Builder(list(reading.steps), {s: i for i, s in enumerate(reading.steps)})
     ways = []
     for way in reading.ways:
-        tests = _tests(builder, reading, way, facts_of(facts))
+        tests = _tests(builder, reading, way, facts)
         said = tuple(Condition(text, test, 0) for text, test in tests)
         ways.append(replace(way, conditions=(*way.conditions, *said)))
     steps = tuple(builder.steps)
@@ -374,12 +462,17 @@ def limited(reading: Reading, facts: Sequence[str]) -> Reading:
 
 
 def _tests(
-    builder: Builder, reading: Reading, way: Way, facts: Sequence[Fact]
+    builder: Builder, reading: Reading, way: Way, texts: Sequence[str]
 ) -> list[tuple[str, Test]]:
     """Facts in the names of :func:`compare`, as comparisons of steps."""
-    _, names = algebraic(way, {n for f in facts for n in f.left.names() | f.right.names()})
+    known_as = names_of(reading, way)
+    facts = _in_numbers(known_as, texts)
+    said = {n for f in facts for n in f.left.names() | f.right.names()}
+    _, names = algebraic(way, said)
     # a way that ends early in an exception may not have come across every input
-    names = {**{short: builder.input(own) for short, own in reading.inputs}, **names}
+    names |= {
+        n: builder.input(o) for o, n in known_as.short.items() if n not in names and n in said
+    }
     compiler = _Compiler(builder, names)
     out = []
     for fact in facts:
@@ -403,7 +496,7 @@ def not_shown(
     builder = Builder(list(reading.steps), {s: i for i, s in enumerate(reading.steps)})
     tests = tuple(c.test for c in way.conditions)
     out = []
-    for text, test in _tests(builder, reading, way, facts_of(facts)):
+    for text, test in _tests(builder, reading, way, facts):
         against = replace(test, holds=not test.holds)
         if not unreachable(Program(tuple(builder.steps), test.left, (*tests, against)), box):
             out.append(text)
@@ -441,13 +534,20 @@ def _said(way: Way, notation: Notation, known: Sequence[Fact]) -> _Said:
         said.signs[name] = Reader(said.signs).shown(node)
         if said.signs[name] not in ("positive", "nonnegative", "nonzero"):
             said.signs[name] = "any"
-    said.conditions = [c for c in said.conditions if not _trivial(c)]
+    said.conditions = [c for c in said.conditions if not _always(c, said.signs)]
     return said
 
 
-def _trivial(text: str) -> bool:
+def _always(text: str, signs: Mapping[str, str]) -> bool:
+    """Whether a condition holds for all inputs, as ``x >= x/3*3`` does: it says nothing."""
     left, _, right = parse(text)
-    return not (left.names() | right.names())
+    if not left.names() | right.names():
+        return True
+    try:
+        formula = Reader(signs).read(text)
+    except (FormulaError, TooLarge):
+        return False
+    return not formula.zero and formula.relation in ("=", ">=", "<=")
 
 
 Range = tuple[Fraction | None, Fraction | None]
@@ -619,44 +719,75 @@ def _at_points(
     ranges = _ranges(notation, known, way)
     pick = random.Random(json.dumps([reading.symbol, *(f.text for f in known)]))
     every = Program(steps, 0)
-    programs = [every.at(i) for i in sides]
+    one, two = every.at(sides[0]), every.at(sides[1])
+    against = {"<": ">=", "=": "!="}
     tests = [
-        (every.at(t.left), t.relation, every.at(t.right), t.holds)
+        (every.at(t.left), t.relation if t.holds else against[t.relation], every.at(t.right))
         for t in (c.test for c in way.conditions)
     ]
-    extra = [(every.at(a), relation, every.at(b)) for a, relation, b in limits]
+    tests += [(every.at(a), relation, every.at(b)) for a, relation, b in limits]
     for _ in range(_DRAWS):
         if seen.points >= POINTS:
             break
         point = {name: _draw(pick, ranges.get(name)) for name in inputs}
         try:
-            if not all(_holds(a, r, b, point) == wanted for a, r, b, wanted in tests):
+            if not all(_holds(a, r, b, point) for a, r, b in tests):
                 continue
-            if not all(_holds(a, r, b, point) for a, r, b in extra):
-                continue
-            one, two = (exactly(p, point, _DIGITS) for p in programs)
+            values = _two_numbers(one, two, point)
+            if values and not all(_holds(a, r, b, point, surely=True) for a, r, b in tests):
+                continue  # only rounding took the point this way
         except (ArithmeticError, ValueError, LookupError):
             continue
         seen.points += 1
-        with decimal.localcontext(decimal.Context(prec=_DIGITS)):
-            size = max(abs(one), abs(two))
-            if size and Fraction(abs(one - two)) > _SAME * Fraction(size):
-                if seen.differs is None:
-                    seen.differs = (point, one, two)
-                if two:
-                    seen.ratios.append(one / two)
+        if values is None:
+            continue
+        if seen.differs is None:
+            seen.differs = (point, *values)
+        if values[1]:
+            with decimal.localcontext(decimal.Context(prec=_DIGITS)):
+                seen.ratios.append(values[0] / values[1])
     return seen
 
 
-def _holds(a: Program, relation: str, b: Program, point: Mapping[str, Fraction]) -> bool:
-    x, y = exactly(a, point, _DIGITS), exactly(b, point, _DIGITS)
+def _two_numbers(
+    one: Program, two: Program, point: Mapping[str, Fraction]
+) -> tuple[decimal.Decimal, decimal.Decimal] | None:
+    """Two values that are not the same number, or ``None``.
+
+    What rounding leaves of a sum that is 0 is not 0 either. So a difference counts only if it is
+    there in twice as many digits as well.
+    """
+    short = [exactly(program, point, _DIGITS) for program in (one, two)]
+    size = max(map(abs, short))
+    if not size or Fraction(abs(short[0] - short[1])) <= _SAME * Fraction(size):
+        return None
+    long = [exactly(program, point, 2 * _DIGITS) for program in (one, two)]
+    if not _settled(short[0] - short[1], long[0] - long[1]):
+        return None
+    return _settled(short[0], long[0]), _settled(short[1], long[1])
+
+
+def _settled(short: decimal.Decimal, long: decimal.Decimal) -> decimal.Decimal:
+    """A number that was worked out twice, in more digits the second time.
+
+    It stays what it is. The remainder of a sum that is 0 shrinks with every digit, and is 0 here.
+    """
+    return long if abs(short - long) <= abs(long).scaleb(-3) else decimal.Decimal(0)
+
+
+def _holds(
+    a: Program, relation: str, b: Program, point: Mapping[str, Fraction], *, surely: bool = False
+) -> bool:
+    gap = exactly(a, point, _DIGITS) - exactly(b, point, _DIGITS)
+    if surely:
+        gap = _settled(gap, exactly(a, point, 2 * _DIGITS) - exactly(b, point, 2 * _DIGITS))
     return {
-        "<": x < y,
-        "<=": x <= y,
-        ">": x > y,
-        ">=": x >= y,
-        "=": x == y,
-        "!=": x != y,
+        "<": gap < 0,
+        "<=": gap <= 0,
+        ">": gap > 0,
+        ">=": gap >= 0,
+        "=": not gap,
+        "!=": bool(gap),
     }[relation]
 
 
@@ -729,7 +860,9 @@ def _different(base: Comparison, seen: _Seen, notation: Notation) -> Comparison:
     factor = None
     if len(seen.ratios) >= 3 and len(seen.ratios) == seen.points:
         first = seen.ratios[0]
-        if all(abs(r - first) <= abs(first) * decimal.Decimal("1e-35") for r in seen.ratios):
+        if first and all(
+            abs(r - first) <= abs(first) * decimal.Decimal("1e-35") for r in seen.ratios
+        ):
             factor = familiar(first)
     return _with(
         base,
@@ -741,7 +874,8 @@ def _different(base: Comparison, seen: _Seen, notation: Notation) -> Comparison:
 
 
 def _short(value: decimal.Decimal) -> str:
-    return f"{value:.12g}"
+    """Twelve digits, without zeros at their end."""
+    return re.sub(r"\.?0+(?=e|$)", "", text) if "." in (text := f"{value:.12g}") else text
 
 
 def familiar(value: decimal.Decimal) -> str:

@@ -19,7 +19,7 @@ Bu karar yeni bir yöntem getirmiyor. [ADR-0049](ADR-0049-rounding-bounds.md) il
    - kutudan bir girdi hata fırlatan bir yola düşebiliyor mu,
    - yuvarlama hatası bütün kutuda yazılan sınırın altında mı.
 
-2. **Denetim kayda inanmaz, yeniden ispatlar.** Kayıtta yalnızca önerme durur. `ykn check` kaynağı okur, formülü türetir ve sınırı baştan bulur. Tipik bir formülde bu saniyenin onda biri sürüyor. Sabit başka bir dosyada değişmişse ve yöntemin sürümü o dosyayı kapsamıyorsa bile sonuç değişir.
+2. **Denetim kayda inanmaz, yeniden ispatlar.** Kayıtta yalnızca önerme durur. `ykn check` kaynağı okur, formülü türetir ve sınırı baştan bulur. Tipik bir formülde bu saniyenin onda biri sürüyor. Sabit başka bir dosyada değişmişse ve yöntemin sürümü o dosyayı kapsamıyorsa bile sonuç değişir. Yöntemin kodu kayıttan sonra değişmişse çalışma yeniden yargılanmaz: anlattığı kaynak artık yoktur, kayıt bayattır (`stale`). İlk yazımda böyle bir kayıt bugünün kaynağıyla yargılanıyor ve dürüst olduğu hâlde `SE4014` hatası alıyordu (V-179).
 
 3. **Neye dayandığı adıyla yazılır.** C kitaplığının doğruluğu ölçülmüş bir varsayımdır; `accept = ["c_library"]` denmeden karar `conditional` kalır (`SE4016`). Okuyucunun denetleyemediği şeyler için `"reading"`, kutunun söylemediği koşullar için `"where"` gerekir. Kabul edilenler iddianın varsayımları arasında listelenir. Yalnızca IEEE 754 işlemlerinden oluşan bir formül hiçbir şey kabul ettirmez; `formal_assurance` ancak o zaman `met` olur.
 
@@ -41,6 +41,8 @@ Bu karar yeni bir yöntem getirmiyor. [ADR-0049](ADR-0049-rounding-bounds.md) il
 8. **`ykn start` bunu kendisi yazar.** Söylenen şey bir formülse ve bir girdiye `6500..42000` gibi bir aralık verilmişse test eksiksiz çıkar; doldurulacak `...` kalmaz. Komut önce iddiayı dener. Kod formülden ayrılıyorsa dosya yazmaz, ayrıldıkları noktayı gösterir.
 
 9. **Hata sınırı oranlarla da izlenir** (ADR-0049'a ek). Çarpım, bölüm, kök ve aynı işaretli toplamlarda göreli hatalar çarpanların büyüklüğünden bağımsız toplanır. Geniş ve çok boyutlu aralıklarda sınır bu yüzden artık kutuyu bölmeden de keskin çıkıyor. İki yoldan küçük olan alınır. Bir yola kutudan hiçbir girdinin düşmediğini de ayrı bir arama söyler (`unreachable`): iki yanın ortak yanını çıkarır ve kutuyu karşılaştırmayı en çok etkileyen girdi boyunca böler.
+
+10. **Diziler için `shapes`** (2026-12-27). `prove_formula(gravity, "a = -mu*r/norm(r)^3", box={"r[0]": [6500, 42164], …}, shapes={"r": 3}, absolute_error=1e-16, …)` bir vektör işlevini bir bölgenin tamamında gösterir. Kutu dizinin her sayısını adlandırır; kapsam da öyle yazılır. Uzunluk kutudan çıkarılmaz, çünkü yalnızca `state[0]`'ı sınırlayan biri dizinin bir sayılık olduğunu söylemiş olmaz. 0 olabilen bir bileşende göreli hata tanımsızdır; araç `absolute_error` ister.
 
 ## Ne gösterir, ne göstermez
 

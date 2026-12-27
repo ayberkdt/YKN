@@ -74,6 +74,8 @@ def tools(root: Path) -> list[Tool]:
         argv += _option("is", given["formula"]) if "formula" in given else []
         argv += _each("where", given.get("where"))
         argv += _option("part", given["part"]) if "part" in given else []
+        for name, length in given.get("lengths", {}).items():
+            argv += _option("shape", f"{name}={length}")
         ranges = given.get("ranges", {})
         argv += _option("from", ",".join(f"{k}={v}" for k, v in ranges.items())) if ranges else []
         return [*argv, "--", given["function"]]
@@ -124,9 +126,13 @@ def tools(root: Path) -> list[Tool]:
             "bounded for every input between two numbers.",
             {
                 "function": _text("its name or import name, such as orbits.kepler.period"),
-                "formula": _text("a formula to compare with, such as T = 2*pi*sqrt(a^3/mu)"),
+                "formula": _text(
+                    "a formula to compare with, such as T = 2*pi*sqrt(a^3/mu), or for arrays "
+                    "a = -mu*r/norm(r)^3 with dot(a, b), cross(a, b) and r[0:3]"
+                ),
                 "where": _texts('facts about the inputs, such as "a > 0" or "0 <= e < 1"'),
-                "part": _text("which of several results the formula means, such as [0]"),
+                "part": _text("which of several results the formula means, such as [0] or 3:6"),
+                "lengths": _table('how long arrays are, such as {"r": "3"} or {"P": "6x6"}'),
                 "ranges": _table('a range or a number for inputs, such as {"a": "6500..42000"}'),
             },
             ("function",),

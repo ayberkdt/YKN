@@ -29,6 +29,7 @@ from ykn.reading.values import (
     Unreadable,
     Value,
     as_float,
+    length_unknown,
 )
 
 __all__ = [
@@ -273,8 +274,11 @@ def joined(values: Sequence[Value], axis: int, line: int, *, new: bool = False) 
     """Arrays one after the other along an axis; along a new one they become its rows."""
     if not values:
         raise Unreadable("no arrays are put together", line)
-    if any(isinstance(value, Param) for value in values):
-        raise Unreadable("arrays are put together whose lengths are not known", line)
+    for value in values:
+        if isinstance(value, Opaque):
+            raise Unreadable(value.reason, value.line, value.path, value.array)
+        if isinstance(value, Param):
+            raise length_unknown(value.name, line)
     shapes = [shape_of(value, line) for value in values]
     count = len(shapes[0]) + new
     if any(len(shape) != count - new for shape in shapes) or count == 0:

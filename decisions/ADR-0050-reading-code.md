@@ -29,7 +29,7 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On üçünc
 
 5. **Çağrılan işlevlerin de kaynağı okunur.** Uzun bir döngüsü olan işlev formülde adıyla kalır (`angle = eccentric_anomaly(…)`); `--keep` başka bir işlevi de böyle bırakır. Yuvarlama sınırı aranırken her döngü sonuna kadar izlenir.
 
-6. **`--is FORMÜL` iki soru sorar.** Önce iki formül, kurayla çekilen 24 noktada altmış basamakla hesaplanır. Bir noktada ayrılıyorlarsa iş biter: girdiler, iki değer ve varsa aradaki sabit çarpan yazılır. Hepsinde aynılarsa, biri ötekinden kesin cebirle türetilir (`ykn.theory`). "Aynı formül" yalnızca türetim bulununca söylenir; yalnızca noktalarda tutuyorsa "karar verilemedi" denir ve çıkış kodu 3 olur.
+6. **`--is FORMÜL` iki soru sorar.** Önce iki formül, kurayla çekilen 24 noktada altmış basamakla hesaplanır. Bir noktada ayrılıyorlarsa ve fark yüz yirmi basamakta da duruyorsa iş biter: girdiler, iki değer ve varsa aradaki sabit çarpan yazılır. (İkinci hesap V-179 ile geldi: birbirini götüren terimlerden kalan yuvarlama artığı fark sayılıyordu.) Hepsinde aynılarsa, biri ötekinden kesin cebirle türetilir (`ykn.theory`). "Aynı formül" yalnızca türetim bulununca söylenir; yalnızca noktalarda tutuyorsa "karar verilemedi" denir ve çıkış kodu 3 olur.
 
 7. **Eksik koşul kullanıcıya söylenir.** Türetim bir girdinin işaretine dayanıyorsa ve bunu kimse söylememişse, yetecek en zayıf işaretler aranır ve yazılır: "provided that a >= 0 and mu >= 0".
 
@@ -42,11 +42,16 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On üçünc
     - `reshape` ya da `ravel` sonrasında dizinin değiştirilmesi, çünkü NumPy bazen kopya çıkarır, bazen çıkarmaz;
     - sayı mı dizi mi olduğu bilinmeyen bir girdinin toplamı, boyu ya da `@` çarpımı.
 
-    Adıyla verilen her seçenek ya okunur ya da işlevi okunmaz yapar. Sessizce geçilen seçenek yoktur.
+    Adıyla verilen her seçenek ya okunur ya da işlevi okunmaz yapar. Sessizce geçilen seçenek yoktur. Python'un hata vereceği yer de okunmaz: `math.sqrt` bir dizi alınca formül çıkmaz, nedeni yazılır.
+
+11. **Vektörler kitaptaki gibi yazılır ve sorulur** (`ykn.reading.vectors`, `ykn.reading.together`, 2026-12-27).
+    - *Sorarken.* `--shape r=3 --is "a = -mu*r/norm(r)^3"` üç sayının üçünü de sorar. `dot`, `cross`, `norm` ve `vec` kuramlardaki tanımlarıyla ([ADR-0054](ADR-0054-vectors-and-fields.md)) açılır; `r[0]`, `r.x` ve `y[0:3]` de okunur. Yanlış olan sayı adıyla ve iki değeriyle söylenir. Uzunluk tahmin edilmez: kimse söylememişse ve kaynak da `x, y, z = r` diye ayırmıyorsa dizinin adı kullanılamaz.
+    - *Yazarken.* Üç sayının formülü üst üste konur. Aynı oldukları yerde bir sayı, bir dizinin birinci, ikinci ve üçüncü sayısının durduğu yerde o dizi, sayıların döndüğü yerde vektörel çarpım vardır. Bulunan satır yalnızca bir tahmindir: sayılara geri açılır ve ancak kesin cebir aynı üç formülü veriyorsa yazılır. Vermiyorsa her sayının kendi satırı kalır.
+    - *Düzenleyicide.* İmlecin altında, uzunluğu bilinmeyen dizi üç sayıyla okunur ve bu, formülün üstünde söylenir.
 
 ## Ne kadar güvenilir
 
-Okuyucunun kendisi ispatlanmadı. Yerine şu yapıldı (V-171, diziler için V-176): işlevler gerçekten çalıştırılıp okunan adımların verdiği kayan noktalı sayıyla karşılaştırıldı; karşılaştırma son bite kadardır. Test takımındaki 28 örnek işlevin bütün yollarında, `fluids` 1.3.1'in karşılaştırılabilen 488 işlevinin 481'inde ve Uncertis'in 61 işlevinin hepsinde sonuçlar aynı. `fluids`'teki yedi farkın hepsi tanım kümesinin dışında: `try` içinde hata oluşması, kullanılmayan bir ara değerin taşması ve negatif sayının kesirli kuvveti.
+Okuyucunun kendisi ispatlanmadı. Yerine şu yapıldı (V-171, diziler için V-176, vektörler için V-179): işlevler gerçekten çalıştırılıp okunan adımların verdiği kayan noktalı sayıyla karşılaştırıldı; karşılaştırma son bite kadardır. Test takımındaki 28 örnek işlevin bütün yollarında, `fluids` 1.3.1'in karşılaştırılabilen 488 işlevinin 481'inde ve Uncertis'in 61 işlevinin hepsinde sonuçlar aynı. `fluids`'teki yedi farkın hepsi tanım kümesinin dışında: `try` içinde hata oluşması, kullanılmayan bir ara değerin taşması ve negatif sayının kesirli kuvveti.
 
 ## Reddedilen seçenekler
 
@@ -56,7 +61,7 @@ Okuyucunun kendisi ispatlanmadı. Yerine şu yapıldı (V-171, diziler için V-1
 
 ## Kapsam dışı ve açık kalanlar (`pending`)
 
-- Uzunluğu bilinmeyen diziler. `--shape r=3` belli bir uzunluk için okur; toplam işareti (Σ) yoktur.
+- Uzunluğu bilinmeyen diziler. `--shape r=3` belli bir uzunluk için okur; toplam işareti (Σ) yoktur. Vektör iki ya da üç sayıdır; matrisler sayı sayı sorulur.
 - `float32` ve karmaşık diziler; `einsum`, `linalg.solve`, `linalg.inv`, `cumsum`.
 - `floor`, `round`, `%` ve sayısal çözücüler (`scipy.optimize`, `scipy.integrate`).
 - Karmaşık sayılar.

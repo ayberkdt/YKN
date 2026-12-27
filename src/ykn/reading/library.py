@@ -118,6 +118,15 @@ _JUMPS: Final = frozenset(
 )
 
 
+#: Functions of ``math`` that go through a sequence.
+_OF_SEQUENCES: Final = frozenset({"math.prod", "math.fsum", "math.dist", "math.sumprod"})
+
+
+def _refuses_arrays(name: str) -> bool:
+    """Whether Python raises an error when it gets several numbers at once for one."""
+    return name.startswith("math.") and name not in _OF_SEQUENCES
+
+
 def _plain(name: str) -> str:
     """The name that the tables use: a method of an alias module is that of the module."""
     for alias, module in _ALIASES.items():
@@ -163,6 +172,13 @@ def call(
     if left and name not in ("dict", "dataclasses.replace"):
         # what an argument with a name changes is not guessed at
         return Opaque(f"{name} is called with {min(left)}=, which is not read", reader._line)
+    if _refuses_arrays(name) and any(isinstance(value, Seq) for value in args):
+        arrays = all(value.kind == "array" for value in args if isinstance(value, Seq))
+        raise Unreadable(
+            f"{name} takes numbers, and this is {'an array' if arrays else 'a sequence'}: "
+            "Python raises an error here",
+            reader._line,
+        )
     if name in _SPECIAL:
         return _SPECIAL[name](reader, args, keywords)
     if name in _JUMPS:
@@ -176,6 +192,8 @@ def call(
         whole = reader.whole(args[0])
         if name == "abs" and whole is not None:
             return Known(abs(whole))
+        if name == "abs" and isinstance(args[0], Seq) and args[0].kind != "array":
+            raise Unreadable("abs of a sequence: Python raises an error here", reader._line)
         return reader.each(_ONE[name], args[0])
     if name in _TWO and len(args) == 2:
         return reader.each(_TWO[name], *args)

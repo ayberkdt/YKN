@@ -155,15 +155,45 @@ def test_code_that_changes_afterwards(project: Project) -> None:
     claim_id = project.claim("period", EARTH)
     project.run(claim_id, SHOWN)
     project.write("src/pkg/orbit.py", CODE.replace("a**3", "a**2"))
-    claim, _ = project.audit()
+    claim, said = project.audit()
     assert claim["support"] != "supported"
     (row,) = claim["evidence"]
-    assert row["applicability"] == "stale"
-    assert row["study"]["verdict"] == "not_verified"
+    # The record was honest about the code that it saw. That code is gone, and nobody lied.
+    assert (row["applicability"], row["study"]["verdict"]) == ("stale", "stale")
+    assert row["study"]["reasons"] == [
+        "it is about the source as it was then, and that has changed"
+    ]
+    assert "SE4014" not in said
+    assert "SE4002" in said
     # and written in another way it is the same formula, once the test ran again
     project.write("src/pkg/orbit.py", CODE.replace("a**3 / mu", "a * a / mu * a"))
     project.run(claim_id, SHOWN).assert_outcomes(passed=1)
     assert project.audit()[0]["support"] == "supported"
+
+
+def test_a_claim_about_vectors(project: Project) -> None:
+    """A region of space, a function that takes an array and gives one, and no point is run."""
+    project.write(
+        "src/pkg/orbit.py",
+        CODE + "\n\ndef pull(r, mu):\n    size = math.hypot(*r)\n"
+        "    return [-mu * x / size**3 for x in r]\n",
+    )
+    ranges = {"r[0]": [6500, 42000], "r[1]": [-42000, 42000], "r[2]": [-42000, 42000]}
+    scope = {name: {"interval": ends} for name, ends in ranges.items()}
+    claim_id = project.claim("pull", {**scope, "mu": {"points": ["398600.4418"]}})
+    body = (
+        'prove_formula("pkg.orbit.pull", "a = -mu*r/norm(r)^3", '
+        f'box={{**{ranges!r}, "mu": 398600.4418}}, shapes={{"r": 3}}, absolute_error=1e-16, '
+        'accept=["c_library"])'
+    )
+    project.run(claim_id, body).assert_outcomes(passed=1)
+    claim, said = project.audit()
+    assert (claim["support"], said) == ("supported", {})
+    result = project.run(claim_id, body.replace("a = -mu*r", "a = mu*r"))
+    result.assert_outcomes(failed=1)
+    result.stdout.fnmatch_lines(["*it is not a = mu[*]r/norm(r)^3: at *for pull_0, the formula*"])
+    claim, _ = project.audit()
+    assert claim["support"] == "contradicted"
 
 
 def test_a_wrong_formula_is_a_counterexample(project: Project) -> None:

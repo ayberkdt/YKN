@@ -49,6 +49,7 @@ from ykn.reading.formula import written as formula_text
 from ykn.reading.function import Reading, Way, read
 from ykn.reading.project import Sources
 from ykn.reading.values import Unreadable
+from ykn.reading.vectors import in_short, names_of
 from ykn.rounding import BOXES, unreachable
 from ykn.rounding.intervals import Interval
 from ykn.theory.formulas import FormulaError, Node, parse_expression
@@ -113,6 +114,21 @@ def _tolerance(study: Mapping[str, Any]) -> tuple[str, float]:
     return given[0], number(study[given[0]], given[0], positive=True)
 
 
+def _lengths(study: Mapping[str, Any]) -> dict[str, tuple[int, ...]]:
+    """How long the arrays among the inputs are: ``3``, or ``[3, 3]`` for a matrix."""
+    shapes = study.get("shapes", {})
+    if not isinstance(shapes, Mapping) or len(shapes) > _MOST_NAMES:
+        raise Invalid("shapes says how long arrays are: {r: 3}")
+    out = {}
+    for name, value in shapes.items():
+        shape = tuple(value) if isinstance(value, list | tuple) else (value,)
+        whole = all(isinstance(n, int) and not isinstance(n, bool) and n > 0 for n in shape)
+        if not whole or not 1 <= len(shape) <= 2 or math.prod(shape) > _MOST_NAMES:
+            raise Invalid(f"shapes.{name} is a length such as 3, or two of them such as [3, 3]")
+        out[str(name)] = shape
+    return out
+
+
 def _given(study: Mapping[str, Any]) -> dict[str, object]:
     given = study.get("given", {})
     if not isinstance(given, Mapping) or len(given) > _MOST_NAMES:
@@ -148,6 +164,7 @@ def judge_formula(
                 _texts(study, "where"),
                 _given(study),
                 None if part is None else _text(part, "part"),
+                _lengths(study),
             ),
             (kind, most),
             accept,
@@ -172,6 +189,7 @@ class _Asked:
     where: Sequence[str]
     given: Mapping[str, object]
     part: str | None
+    shapes: Mapping[str, tuple[int, ...]]
 
     def compared(
         self, fixed: Mapping[str, Fraction]
@@ -187,6 +205,7 @@ class _Asked:
             inline=True,
             known={**self.given, **fixed},
             free=[name for name in self.ranges if name not in fixed],
+            shapes=self.shapes,
         )
         named = {_head(name) for name in self.ranges}
         if stray := sorted(named - {name for name, _ in reading.arguments}):
@@ -195,9 +214,9 @@ class _Asked:
                 f"box: {stray[0]} is no argument of {reading.name}; its arguments: {said}"
             )
         ranges = {**default_points(reading, self.sources.index), **self.ranges}
-        where = [_filled(fact, fixed) for fact in self.where]
+        where = [_filled(reading, fact, fixed) for fact in self.where]
         reading, facts = limited(reading, where), _facts(reading, ranges)
-        formula = _filled(self.formula, fixed)
+        formula = _filled(reading, self.formula, fixed)
         return reading, compare(reading, formula, where=facts, part=self.part), facts, where
 
     def without(
@@ -241,7 +260,7 @@ def _looked_at(
         for way, own in zip(whole.returning(), found, strict=True)
         if _reached(whole, way, box)
     ]
-    kept = accuracy(whole, box, boxes=boxes, only={own.result for own in found})
+    kept = accuracy(whole, box, boxes=boxes, only={name for own in found for name in own.about})
     limits: list[str] = []
     for way, own in met:
         reasons += _against(own, not_shown(whole, way, own.conditions, box))
@@ -258,7 +277,8 @@ def _looked_at(
     library = sorted({f for a in kept for f in library_functions(whole, a.way, a.result)})
     order = [name for name, _ in whole.arguments]
     ranges = dict(sorted(ranges.items(), key=lambda item: order.index(_head(item[0]))))
-    used = {name for own in found for name in _used(own.formula)}
+    used = {name for own in found for name in _used(whole, own.formula)}
+    digits = [a.digits for a in kept if a.digits is not None]
     values.update(
         symbol=asked.symbol,
         path=whole.path,
@@ -267,11 +287,11 @@ def _looked_at(
         constants={n: _plain(v) for n, v in whole.constants if n in used},
         ways=len(met),
         read_for=_read_for(whole, asked.given),
-        counterexamples=_counterexamples(whole, [own for _, own in met]),
+        counterexamples=_counterexamples(whole, met),
         limits=sorted(set(limits)),
         bound_absolute=max((a.bound.error for a in kept), default=None),
         bound_relative=_finite(max((a.bound.relative for a in kept), default=math.inf)),
-        correct_digits=min((a.digits for a in kept if a.digits is not None), default=None),
+        correct_digits=min(digits, default=None) if len(digits) == len(kept) else None,
         c_library=library,
         accept=list(accept),
     )
@@ -285,9 +305,10 @@ def _head(name: str) -> str:
     return name.partition("[")[0].partition(".")[0]
 
 
-def _used(formula: str) -> set[str]:
+def _used(reading: Reading, formula: str) -> set[str]:
     """The names in a formula that could be read before."""
-    return {n for part in _RELATION.split(formula)[::2] for n in parse_expression(part).names()}
+    parts = _RELATION.split(in_short(reading, formula))[::2]
+    return {name for part in parts for name in parse_expression(part).names()}
 
 
 def shown_scope(values: Mapping[str, Any]) -> dict[str, Any]:
@@ -331,12 +352,12 @@ def _plain(value: Fraction) -> Any:
     return digits
 
 
-def _filled(formula: str, fixed: Mapping[str, Fraction]) -> str:
+def _filled(reading: Reading, formula: str, fixed: Mapping[str, Fraction]) -> str:
     """The formula with numbers in the place of some names."""
     if not fixed:
         return formula
     numbers = {name: _number(value) for name, value in fixed.items()}
-    parts = _RELATION.split(formula)
+    parts = _RELATION.split(in_short(reading, formula))
     try:
         return "".join(
             part if k % 2 else f" {formula_text(replaced(parse_expression(part), numbers))} "
@@ -372,12 +393,14 @@ def _reached(reading: Reading, way: Way, box: Mapping[str, Interval]) -> bool:
     return not unreachable(reading.program(way, way.conditions[0].test.left), box)
 
 
-def _counterexamples(reading: Reading, found: Sequence[Comparison]) -> list[dict[str, Any]]:
+def _counterexamples(
+    reading: Reading, found: Sequence[tuple[Way, Comparison]]
+) -> list[dict[str, Any]]:
     """The points at which the function and the formula have different values."""
-    names = dict(reading.inputs)
     out = []
-    for own in found:
+    for way, own in found:
         if own.verdict == "differs" and own.values is not None:
+            names = {short: name for name, short in names_of(reading, way).short.items()}
             point = {names.get(name, name): _plain(Fraction(text)) for name, text in own.at}
             out.append({"point": point, "returned": own.values[0], "expected": own.values[1]})
     return out
@@ -413,7 +436,8 @@ def _against(found: Comparison, open_ones: Sequence[str]) -> list[str]:
         point = ", ".join(f"{name} = {value}" for name, value in found.at)
         assert found.values is not None
         code, other = found.values
-        return [f"it is not {said}: at {point} it gives {code}, the formula {other}"]
+        which = f" for {found.result}" if found.components else ""
+        return [f"it is not {said}: at {point} it gives {code}{which}, the formula {other}"]
     seen = f"; it agrees at {found.points} points" if found.points else ""
     return [f"that it is {said} has no derivation{seen}"]
 
@@ -422,7 +446,8 @@ def _too_far(a: Accuracy, kind: str, most: float) -> str | None:
     bound = a.bound.relative if kind == "relative_error" else a.bound.error
     when = f" when {a.way.when}" if a.way.conditions else ""
     if math.isinf(bound):
-        why = a.bound.open[0].reason if a.bound.open else "the result can be 0"
+        why = "the result can be 0, where a relative error says nothing: state absolute_error"
+        why = a.bound.open[0].reason if a.bound.open else why
         return f"no bound for the rounding of {a.result.name}{when}: {why}"
     if bound > most:
         return f"the rounding of {a.result.name}{when} is bounded by {bound:.2e}, not {most:.2e}"

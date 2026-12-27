@@ -814,13 +814,16 @@ def _study_check(
     read: Digests,
     sources: Callable[[], Sources],
     code: Collection[str],
+    same_code: bool,
 ) -> tuple[str | None, dict[str, Any] | None]:
     """``(code, summary)``: ``SE4014``, ``SE4015`` or ``None``, and the recomputed verdict.
 
     An ``enclosure`` study names the certificate file of its tool; the audit hashes that
     project file and compares it with the stated digest (ADR-0020, external review). A
     ``formula`` study is about the source of a function: the audit reads it (ADR-0052). The
-    function has to be one that the claim is about, of those that ``code`` names.
+    function has to be one that the claim is about, of those that ``code`` names. A record of
+    earlier code (``same_code`` is false) spoke of a source that is gone; it is stale, and what
+    the source of today says is nothing against it.
     """
     oracle = evidence.to_dict()["oracle"]["kind"]
     # only a pass needs its numbers rechecked: a failing run counts without them (ADR-0022)
@@ -830,6 +833,15 @@ def _study_check(
     study = run_study(data) if data is not None else NOT_A_RUN
     if study is NOT_A_RUN or study is None:
         return ("SE4015" if needed else None), None
+    if _of_earlier_code(study, same_code):
+        reason = "it is about the source as it was then, and that has changed"
+        return None, {
+            "kind": "formula",
+            "verdict": "stale",
+            "reasons": [reason],
+            "oracle": oracle,
+            "values": {},
+        }
     found = check_study(study, sources)
     summary = {
         "kind": found["kind"],
@@ -861,6 +873,10 @@ def _study_check(
     if evidence.outcome == "pass" and summary["verdict"] != "verified":
         return "SE4014", summary
     return None, summary
+
+
+def _of_earlier_code(study: object, same_code: bool) -> bool:
+    return not same_code and isinstance(study, Mapping) and study.get("kind") == "formula"
 
 
 def _passed_again(
@@ -957,7 +973,7 @@ def _one_value(constraint: Mapping[str, Any] | None, value: Any) -> dict[str, An
 
 
 def _failed_at(
-    evidence: Evidence, data: bytes | None, sources: Callable[[], Sources]
+    evidence: Evidence, data: bytes | None, sources: Callable[[], Sources], same_code: bool
 ) -> list[dict[str, Any]] | None:
     """The scopes of the inputs at which a failing study failed, when it names them.
 
@@ -966,6 +982,8 @@ def _failed_at(
     """
     study = run_study(data) if data is not None and evidence.outcome == "fail" else None
     if not isinstance(study, Mapping) or study.get("kind") not in _WITH_PLACES:
+        return None
+    if _of_earlier_code(study, same_code):
         return None
     stated = evidence.to_dict()["scope"]
     found = check_study(study, sources)["values"].get("counterexamples") or ()
@@ -1313,6 +1331,12 @@ def run_audit(
             state = EvidenceState(evidence.evidence_id, evidence, recorded=False)
             states[evidence.evidence_id] = state
             paths[evidence.evidence_id] = str(evidence.artifact_uri)
+    calls = static_index(config, inputs)
+    revisions = {
+        key: subject_revision(entry, root=config.root, calls=calls, known=read)
+        for key, entry in methods.items()
+        if key in claimed_methods
+    }
     reviewers = frozenset(config.reviewers)
     by_claim: dict[str, list[_Judged]] = {}
     orphans: list[str] = []
@@ -1364,10 +1388,12 @@ def run_audit(
                     judged.exclude("artifact", f"artifact: {problem}", "SE4001")
                     continue
         functions = made_by.get(evidence.claim_id.partition("#")[0], ())
+        now = revisions.get(claims[evidence.claim_id].claim.method_id)
+        same_code = now is not None and evidence.subject_revision == now
         study_code, judged.study = _study_check(
-            evidence, data, config.root, read, sources, functions
+            evidence, data, config.root, read, sources, functions, same_code
         )
-        judged.failed_at = _failed_at(evidence, data, sources)
+        judged.failed_at = _failed_at(evidence, data, sources, same_code)
         if state.status in ("revoked", "superseded"):
             study_code = None  # withdrawn: its study no longer speaks for the claim
         if study_code is not None:
@@ -1471,12 +1497,6 @@ def run_audit(
     claim_rows: list[dict[str, Any]] = []
     test_files = TestFiles(integrity.runs, config.root, read)
     marked, never_recorded = test_files.marked_tests(), test_files.never_recorded()
-    calls = static_index(config, inputs)
-    revisions = {
-        key: subject_revision(entry, root=config.root, calls=calls, known=read)
-        for key, entry in methods.items()
-        if key in claimed_methods
-    }
     if calls is not None:
         for key in sorted(revisions):
             notes.extend(closure_notes(methods[key], calls))

@@ -47,6 +47,7 @@ from ykn.reading.values import (
     Unreadable,
     Value,
     leaves,
+    length_unknown,
 )
 from ykn.rounding.program import Builder, Step, Test
 
@@ -152,6 +153,8 @@ class _Mask(list[int]):
 
 _FUNCTION = ast.FunctionDef | ast.AsyncFunctionDef
 _LOOPS: Final = (ast.For, ast.While, ast.ListComp, ast.GeneratorExp)
+#: The numbers of an array up to this length get names of their own.
+_NAMED: Final = 12
 _BINARY: Final[Mapping[type[ast.operator], str]] = {
     ast.Add: "add",
     ast.Sub: "subtract",
@@ -206,6 +209,9 @@ class Interpreter:
         self.known = dict(known or {})
         self.free = frozenset(free)
         self.shapes = dict(shapes or {})
+        #: How long each array is that comes from outside: as it was said, or as the source takes
+        #: it apart. Without a length where two places of the source do not agree.
+        self.lengths = {name: tuple(shape) for name, shape in self.shapes.items()}
         self.limits = limits or Limits()
         self.builder = Builder()
         #: Called functions that stay names in the formula, with the reason.
@@ -230,6 +236,7 @@ class Interpreter:
         self._stack: list[str] = []
         self._line = 0
         self._turns = 0
+        self._fields: dict[str, Value] = {}
 
     # --- every way through the function ----------------------------------------------------------
 
@@ -249,6 +256,7 @@ class Interpreter:
             self._plan = pending.pop()
             self._taken, self._tests, self._test_lines = [], [], []
             self._assumed, self._stack, self._line, self._turns = {}, [], 0, 0
+            self._fields = {}
             out.append(self._follow(symbol))
             # The other way of every comparison that this run was the first to meet.
             for k in range(len(self._plan), len(self._taken)):
@@ -371,6 +379,14 @@ class Interpreter:
                 out[name] = exact
         return out
 
+    def _field(self, name: str) -> Value:
+        """An attribute of something from outside, ``self.r``: the same array every time."""
+        if name not in self.shapes:
+            return Param(name)
+        if name not in self._fields:
+            self._fields[name] = self._array_input(name, self.shapes[name])
+        return self._fields[name]
+
     def _array_input(self, name: str, shape: Sequence[int]) -> Value:
         if not shape:
             return Param(name)
@@ -479,7 +495,7 @@ class Interpreter:
                 return self.number(Fraction(value.value)).step
             raise Unreadable(f"{value.value!r} is used as a number", self._line)
         if isinstance(value, Opaque):
-            raise Unreadable(value.reason, value.line, value.path)
+            raise Unreadable(value.reason, value.line, value.path, value.array)
         if isinstance(value, Seq):
             raise Unreadable("a sequence is used as a number", self._line)
         if isinstance(value, Infinite):
@@ -618,7 +634,7 @@ class Interpreter:
         if isinstance(value, Real | Param):
             return not self.decide("=", self.real(value), self.number(0).step)
         if isinstance(value, Opaque):
-            raise Unreadable(value.reason, value.line, value.path)
+            raise Unreadable(value.reason, value.line, value.path, value.array)
         if isinstance(value, Named | Method | Closure | Record | Infinite):
             return True
         raise Unreadable("a condition on an array is not read", self._line)
@@ -756,7 +772,7 @@ class Interpreter:
         try:
             value = self._body(node, frame, bound)
             if isinstance(value, Opaque):  # a part that is not read matters where it is used
-                raise Unreadable(value.reason, value.line, value.path)
+                raise Unreadable(value.reason, value.line, value.path, value.array)
         except Unreadable as exc:
             where = f" ({exc.path or definition.path}:{exc.line})" if exc.line else ""
             return self._keep_apart(symbol, exc.reason + where)
@@ -928,7 +944,8 @@ class Interpreter:
         try:
             self._body(node, frame, bound)
         except Unreadable as exc:
-            raise Unreadable(exc.reason, exc.line, exc.path or definition.path) from None
+            path = exc.path or definition.path
+            raise Unreadable(exc.reason, exc.line, path, exc.array) from None
         finally:
             self._stack.pop()
             self._line = line
@@ -1058,7 +1075,7 @@ class Interpreter:
                 found = frame.names[name]
             return found
         except Unreadable as exc:
-            return Opaque(exc.reason, exc.line or node.lineno, exc.path or frame.path)
+            return Opaque(exc.reason, exc.line or node.lineno, exc.path or frame.path, exc.array)
         finally:
             self._line = line
 
@@ -1088,7 +1105,7 @@ class Interpreter:
                 return self._member(value, value.kind, name, frame)
             if name in ("shape", "size", "ndim", "T", "dtype"):
                 return Opaque(f"the shape of {value.name} is not known", self._line, frame.path)
-            return Param(f"{value.name}.{name}")
+            return self._field(f"{value.name}.{name}")
         if isinstance(value, Seq):
             return self._of_sequence(value, name)
         if isinstance(value, Real) and name in ("real", "T"):
@@ -1112,7 +1129,7 @@ class Interpreter:
         if known is not None and isinstance(value, Param) and not self._is_field(owner, name):
             return known
         if isinstance(value, Param):
-            return Param(f"{value.name}.{name}")
+            return self._field(f"{value.name}.{name}")
         return known or Opaque(f".{name} is not found in {owner}", self._line, frame.path)
 
     def _is_classmethod(self, symbol: str) -> bool:
@@ -1196,7 +1213,7 @@ class Interpreter:
         try:
             return self.value(node, frame)
         except Unreadable as exc:
-            return Opaque(exc.reason, exc.line)
+            return Opaque(exc.reason, exc.line, array=exc.array)
 
     def value(self, node: ast.expr, frame: _Frame) -> Value:
         """What an expression stands for. Where it is not read, the reason is its value."""
@@ -1204,7 +1221,7 @@ class Interpreter:
         try:
             return self._value(node, frame)
         except Unreadable as exc:
-            return Opaque(exc.reason, exc.line or line, exc.path or frame.path)
+            return Opaque(exc.reason, exc.line or line, exc.path or frame.path, exc.array)
 
     def _value(self, node: ast.expr, frame: _Frame) -> Value:
         match node:
@@ -1412,13 +1429,9 @@ class Interpreter:
         if isinstance(value, Record) and value.kind is not None:
             return list(value.fields.values())
         if isinstance(value, Opaque):
-            raise Unreadable(value.reason, value.line, value.path)
+            raise Unreadable(value.reason, value.line, value.path, value.array)
         if isinstance(value, Param):
-            raise Unreadable(
-                f"{value.name} is a sequence whose length is not known "
-                f"(say it with --shape {value.name}=3)",
-                self._line,
-            )
+            raise length_unknown(value.name, self._line)
         if isinstance(value, Real) and self.builder.steps[value.step].op == "call":
             name = self.builder.steps[value.step].name.partition("(")[0]
             why = self.apart.get(name, "an argument that is a function")
@@ -1440,7 +1453,8 @@ class Interpreter:
                 first, last = limits.start or 0, limits.stop
                 if 0 <= first <= last:
                     return Seq([Param(f"{value.name}[{i}]") for i in range(first, last)], "array")
-            raise Unreadable(f"a part of {_called(value)} whose length is not known", line)
+            how = f" (say it with --shape {value.name}=6)" if isinstance(value, Param) else ""
+            raise Unreadable(f"a part of {_called(value)} whose length is not known{how}", line)
         key = self.value(index, frame)
         if isinstance(key, Opaque):
             return key
@@ -1758,17 +1772,12 @@ class Interpreter:
         if not isinstance(value, Known | Opaque):
             return
         if isinstance(value, Opaque):
-            raise Unreadable(value.reason, value.line, value.path)
+            raise Unreadable(value.reason, value.line, value.path, value.array)
 
     def _store(self, target: ast.expr, value: Value, frame: _Frame) -> None:
         if isinstance(target, ast.Name):
             frame.names[target.id] = value
-            if isinstance(value, Real) and self.builder.steps[value.step].op not in (
-                "number",
-                "constant",
-                "input",
-            ):
-                self._call_it(value.step, target.id)
+            self._call_it(value, target.id)
         elif isinstance(target, ast.Tuple | ast.List):
             self._unpack(target, value, frame)
         elif isinstance(target, ast.Subscript):
@@ -1782,10 +1791,20 @@ class Interpreter:
             what = type(target).__name__.lower()
             raise Unreadable(f"{what} is assigned to", target.lineno, frame.path)
 
-    def _call_it(self, step: int, name: str) -> None:
-        """Remember what the source calls a result; the function that is asked about comes first."""
-        if step not in self.names and name != "_":
-            self.names[step] = name
+    def _call_it(self, value: Value, name: str) -> None:
+        """Remember what the source calls a result; the function that is asked about comes first.
+
+        The numbers of an array that has a name have it too: ``h[0]``.
+        """
+        if isinstance(value, Seq) and value.kind == "array" and len(value.parts) <= _NAMED:
+            for place, part in enumerate(value.items):
+                self._call_it(part, f"{name}[{place}]")
+        elif (
+            isinstance(value, Real)
+            and self.builder.steps[value.step].op not in ("number", "constant", "input")
+            and name != "_"
+        ):
+            self.names.setdefault(value.step, name)
 
     def _unpack(self, target: ast.Tuple | ast.List, value: Value, frame: _Frame) -> None:
         if isinstance(value, Opaque):
@@ -1797,6 +1816,9 @@ class Interpreter:
             if any(isinstance(part, ast.Starred) for part in target.elts):
                 raise Unreadable(f"{value.name} is unpacked with *", target.lineno, frame.path)
             items: list[Value] = [Param(f"{value.name}[{i}]") for i in range(len(target.elts))]
+            length = (len(items),)
+            if self.lengths.setdefault(value.name, length) != length:
+                self.lengths[value.name] = ()
         else:
             items = self.items(value)
         star = next((i for i, p in enumerate(target.elts) if isinstance(p, ast.Starred)), None)

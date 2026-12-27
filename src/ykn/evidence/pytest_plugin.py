@@ -722,17 +722,20 @@ def prove_formula(
     where: Sequence[str] = (),
     part: str | None = None,
     given: Mapping[str, Any] | None = None,
+    shapes: Mapping[str, int | Sequence[int]] | None = None,
     accept: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Show from its source that ``function`` computes ``formula`` in all of ``box`` (ADR-0052).
 
-    ``box`` gives every input a number or ``[low, high]``. The function is not run: its source is
-    read as a formula, compared with the one given in exact algebra, and the rounding of floats
-    is bounded. ``accept`` names what is taken for granted: ``c_library`` for the accuracy of
-    functions like ``sin``, ``reading`` for what the reader could not check, ``where`` for facts
-    that the box does not imply: they are part of what the claim says. Returns the computed
-    values. An input at which the formula is wrong raises :class:`AssertionError`, and
-    :class:`NotShown` says why the statement is not shown otherwise. The audit proves it again.
+    ``box`` gives every input a number or ``[low, high]``. ``shapes`` says how long an array is,
+    and ``box`` then speaks of each of its numbers: ``shapes={"r": 3}`` with ``"r[0]"``, ``"r[1]"``
+    and ``"r[2]"``. The function is not run: its source is read as a formula, compared with the one
+    given in exact algebra, and the rounding of floats is bounded. ``accept`` names what is taken
+    for granted: ``c_library`` for the accuracy of functions like ``sin``, ``reading`` for what the
+    reader could not check, ``where`` for facts that the box does not imply: they are part of what
+    the claim says. Returns the computed values. An input at which the formula is wrong raises
+    :class:`AssertionError`, and :class:`NotShown` says why the statement is not shown otherwise.
+    The audit proves it again.
     """
     __tracebackhide__ = True  # pytest shows the line of the test and the reason
     name = function if isinstance(function, str) else _import_name(function)
@@ -748,6 +751,7 @@ def prove_formula(
         ("where", list(where)),
         ("part", part),
         ("given", dict(given or {})),
+        ("shapes", {n: list(v) if isinstance(v, tuple) else v for n, v in (shapes or {}).items()}),
         ("accept", list(accept)),
     ):
         if value not in (None, [], {}):

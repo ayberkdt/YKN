@@ -105,6 +105,38 @@ Shown does not mean true. It means that in the cases named, the code agreed with
 | See above each function what is shown of it, and under the pointer its formula | `ykn lsp`, a language server ([connections](docs/connections.md)) |
 | Let a coding agent ask before it answers | `ykn mcp`, ten tools that only read ([connections](docs/connections.md)); [agent skill](agents/skills/ykn/SKILL.md), [AGENTS.md](AGENTS.md) |
 
+## Is it the formula of the paper?
+
+The paper has one line, the program another, and a test at three points says little about the rest. `ykn read` reads the source, runs nothing, and writes down what a function computes. NumPy comes out in the vectors of a book:
+
+<!-- follow: example -->
+```python
+# src/orbits/space.py
+import numpy as np
+
+
+def eccentricity(r, v, mu):
+    h = np.cross(r, v)
+    e = np.cross(v, h) / mu - r / np.linalg.norm(r)
+    return e
+```
+
+```console
+$ ykn read eccentricity --shape r=3,v=3
+orbits.space.eccentricity(r, v, mu)
+  src/orbits/space.py:5, read without running it
+
+  h = cross(r, v)
+  e = cross(v, h)/mu - r/norm(r)
+...
+$ ykn read eccentricity --shape r=3,v=3 --is "e = ((dot(v, v) - mu/norm(r))*r - dot(r, v)*v)/mu"
+...
+  the same as e = ((dot(v, v) - mu/norm(r))*r - dot(r, v)*v)/mu, by exact algebra
+    both mean something only while mu != 0 and norm(r) != 0
+```
+
+*The same* means derived, not tried at some points. Where the two differ, the answer is a point with both values, and for a vector which of its numbers is wrong. `--from` adds a bound for the rounding of floats that holds everywhere between two ends of a range. More in [your code as a formula](docs/reading_code.md).
+
 ## Which assumptions a result needs
 
 The formula in the code rests on assumptions too: point masses, circles, a small angle. `ykn theory` keeps them in a file with the results that should follow, and answers in exact algebra. For Kepler's third law with two masses:
@@ -126,6 +158,8 @@ kepler: w^2*a^3 = G*(m1 + m2)
 Nothing here is estimated. The derivation is an identity that is multiplied out, the numbers satisfy every other assumption and break the result, and the correction holds whatever `delta` is. From the same file, `ykn theory laws` lists what else follows between chosen quantities, `missing` what would close the gap when a result does not follow, and `constant` what stays constant in time. `page` draws a theory for people, and `lean` writes its derivations as theorems for a second program to check.
 
 Vectors and fields are written as in a book: `r'' = -mu*r/norm(r)^3`, `div(E) = rho/eps`, `curl(B) = mu*(J + eps*E')`. There are examples for [a satellite](examples/theories/satellite.theory.toml), [Maxwell's equations](examples/theories/maxwell.theory.toml), [a fluid](examples/theories/ideal_fluid.theory.toml), [a solitary wave](examples/theories/solitary_wave.theory.toml) and [a quantum particle](examples/theories/quantum_wave.theory.toml).
+
+A theory can also name the functions that compute its quantities. Then `ykn theory code` derives what they return, `ykn why speed` goes back from a function to the laws behind it, and `ykn impact` lists the results, functions and claims that fall with an assumption, as in [the example](examples/orbits/README.md).
 
 It knows algebra and a few facts about roots, angles and exponentials. It does not say whether an assumption is true of nature, or whether a law that it finds is new. This part is experimental; the [guide](docs/theories.md) says more ([Türkçe](adoption/03_theories.md)). The first theories of a real project are [forty-nine theorems of Uncertis](adoption/uncertis_theories.md), proved there in Lean before.
 

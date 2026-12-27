@@ -246,3 +246,7 @@ def objects(a, e):
 def shared(x):
     """The same expression twice is rounded once."""
     return (x + 0.1) * (x + 0.1) - (x + 0.1)
+
+
+def thousands_of_terms(x):
+    return sum(math.sin(x) for _ in range(3000))

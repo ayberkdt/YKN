@@ -176,6 +176,25 @@ def test_arrays(sources: Sources, importable: None, name: str) -> None:
 
 
 @pytest.mark.parametrize(
+    "name", ["root_of_an_array", "powers_of_an_array", "angles_of_arrays", "size_of_a_list"]
+)
+def test_what_python_raises_an_error_for_is_no_formula(
+    sources: Sources, importable: None, name: str
+) -> None:
+    """``math`` takes one number at a time; that NumPy has the same name for arrays is no excuse."""
+    shapes = {} if name == "size_of_a_list" else {"a": (3,)}
+    with pytest.raises(Unreadable, match="Python raises an error here"):
+        read(sources.index, f"samples.refused.{name}", shapes=shapes)
+    if not shapes:
+        with pytest.raises(TypeError):
+            importlib.import_module("samples.refused").size_of_a_list(1.0, 2.0)
+        return
+    numpy = pytest.importorskip("numpy")
+    with pytest.raises(TypeError):
+        getattr(importlib.import_module("samples.refused"), name)(numpy.array([1.0, 2.0, 3.0]))
+
+
+@pytest.mark.parametrize(
     ("name", "reason", "line"),
     [
         ("jumps", "math.floor jumps from one value to another", 9),

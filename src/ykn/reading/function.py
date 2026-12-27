@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import re
 from collections.abc import Collection, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Any, Final
 
 from ykn.catalog.calls import CallIndex
-from ykn.reading.formula import Notation, shown, written
+from ykn.reading.formula import Notation, short_name, shown, written
 from ykn.reading.interpreter import Called, Interpreter, Limits, Outcome
 from ykn.reading.values import Unreadable
 from ykn.rounding.program import Program, Step, Test
+from ykn.theory.notation import Node
 
 __all__ = ["Called", "Condition", "Reading", "Result", "Way", "read"]
 
@@ -84,6 +85,8 @@ class Reading:
     lines: Mapping[int, int]
     #: The steps that are results of functions that stay names.
     called: Mapping[int, Called]
+    #: How long the arrays among the inputs are: said by whoever asked, or by the source.
+    shapes: Mapping[str, tuple[int, ...]] = field(default_factory=dict)
 
     @property
     def name(self) -> str:
@@ -178,6 +181,7 @@ def read(
         tuple((d.symbol, d.path, d.nodes[0].lineno) for d in reader.read.values()),
         reader.lines,
         reader.called,
+        reader.lengths,
     )
 
 
@@ -206,17 +210,16 @@ def _way(symbol: str, outcome: Outcome, steps: tuple[Step, ...], reader: Interpr
     results = []
     taken: set[str] = set(notation.symbols.values()) | set(notation.kept.values())
     for label, step in outcome.results:
-        formula = written(shown(notation, step, top=True))
-        name = _result_name(last, label, reader.names.get(step), taken)
+        formula = _text(notation, step)
+        # what is worked with further on has its name already
+        name = notation.kept.get(step) or _result_name(last, label, reader.names.get(step), taken)
         taken.add(name)
         results.append(Result(label, name, step, formula))
     conditions = tuple(
         Condition(_condition(notation, test), test, line)
         for test, line in zip(outcome.tests, outcome.lines, strict=True)
     )
-    definitions = tuple(
-        (name, written(shown(notation, i, top=True))) for i, name in notation.kept.items()
-    )
+    definitions = tuple((name, _text(notation, i)) for i, name in notation.kept.items())
     return Way(
         conditions,
         tuple(results),
@@ -229,10 +232,18 @@ def _way(symbol: str, outcome: Outcome, steps: tuple[Step, ...], reader: Interpr
     )
 
 
+def _text(notation: Notation, step: int) -> str:
+    """The definition of a step. A sum of thousands of terms is not worth reading anyway."""
+    try:
+        return written(shown(notation, step, top=True))
+    except RecursionError:
+        return f"... (nested too deeply to be written: {notation.weight([step])} parts)"
+
+
 def _result_name(function: str, label: str, own: str | None, taken: Collection[str]) -> str:
     """What a result is called: as in the source, else after the function and its place."""
     inside = re.sub(r"[^A-Za-z0-9]+", "_", label).strip("_")
-    wanted = own if label and own else (f"{function}_{inside}" if inside else function)
+    wanted = short_name(own) if label and own else f"{function}_{inside}".rstrip("_")
     if inside and not inside[0].isdigit() and not own:
         wanted = inside  # the name of a field
     wanted = wanted.strip("_") or "result"
@@ -245,7 +256,15 @@ def _result_name(function: str, label: str, own: str | None, taken: Collection[s
 
 def _condition(notation: Notation, test: Test) -> str:
     sign = _SIGNS[test.relation, test.holds]
-    left, right = (shown(notation, i) for i in (test.left, test.right))
+    try:
+        left, right = (shown(notation, i) for i in (test.left, test.right))
+        return _compared(left, sign, right)
+    except RecursionError:
+        sides = (_text(notation, i) for i in (test.left, test.right))
+        return f" {sign} ".join(sides)
+
+
+def _compared(left: Node, sign: str, right: Node) -> str:
     if left.kind == "number" and right.kind != "number":  # 0 < x is read as x > 0
         left, right = right, left
         sign = {"<": ">", ">=": "<="}.get(sign, sign)

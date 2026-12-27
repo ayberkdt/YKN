@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from ykn._core.config import ProjectConfig
+from ykn._core.text import in_words
 from ykn.catalog.signatures import Function
 from ykn.evidence.formula import ACCEPTABLE, judge_formula, shown_scope
 from ykn.evidence.skeletons import comment, literal
@@ -87,7 +88,7 @@ def from_source(
     accept = {}
     if library:
         are = "is as accurate as it was" if len(library) == 1 else "are as accurate as they were"
-        accept["c_library"] = f"{_listed(library)} {are} measured to be"
+        accept["c_library"] = f"{in_words(library)} {are} measured to be"
     if len(values["granted"]) > len(library):
         accept["reading"] = "; ".join(values["granted"][len(library) :])
     shown = {**{n: low for n, (low, _) in values["box"].items()}, **values["read_for"]}
@@ -140,10 +141,6 @@ def test_source(
 
 
 test_source.__test__ = False  # type: ignore[attr-defined]  # no test of pytest
-
-
-def _listed(names: Sequence[str]) -> str:
-    return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
 
 
 def _side(side: Any) -> str:

@@ -88,3 +88,19 @@ def kept(x):
     del label
     seed = random.random()
     return x * 2
+
+
+def root_of_an_array(a):
+    return math.sqrt(a)
+
+
+def powers_of_an_array(a):
+    return math.pow(a, 2)
+
+
+def angles_of_arrays(a):
+    return math.atan2(a, a)
+
+
+def size_of_a_list(x, y):
+    return abs([x, y])

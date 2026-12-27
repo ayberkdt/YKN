@@ -66,9 +66,67 @@ $ ykn read period --from a=6500..42164
 
 İlk iki satır iki uç arasındaki her sayı için geçerli bir sınırdır; adım adım aralıklarla hesaplanır. Rastgele noktalardaki hata, sınırın ne kadar sıkı olduğunu gösterir. C kitaplığındaki `pow`'un ölçüldüğü kadar doğru olduğu kabul edilir, yanıtta da yazar.
 
+## Vektörler
+
+Bir dizi alan bir işlevi `src/orbits/space.py` dosyasına koy:
+
+```diff
+--- src/orbits/space.py
++import numpy as np
++
++
++def gravity(r, mu):
++    return -mu * r / np.linalg.norm(r) ** 3
+```
+
+Kaynak `r`'nin uzunluğunu söylemez, onu sen söylersin:
+
+```console
+$ ykn read gravity --shape r=3
+orbits.space.gravity(r, mu)
+  src/orbits/space.py:4, read without running it
+
+  gravity = -mu*r/norm(r)^3
+
+  where r_0 to r_2 are the numbers of r
+...
+$ ykn read gravity --shape r=3 --is "a = mu*r/norm(r)^3"
+...
+  not the same as a = mu*r/norm(r)^3
+    gravity_0, gravity_1 and gravity_2 differ
+    at mu = -7.13, r_0 = 7.82, r_1 = -6.19, r_2 = 4.2: the code gives 0.0439960468126 for gravity_0, the formula -0.0439960468126
+    the code gives -1 times the formula, wherever it was tried
+```
+
+Bunun için NumPy'nin kurulu olması gerekmez. İşlev üç sayı hesaplıyor; üçünün formülü üst üste konup kitaptaki tek satır bulundu. Böyle bir satır ancak cebir aynı üç formülü geri veriyorsa yazılır. Vermiyorsa her sayının kendi satırı olur.
+
+`dot(a, b)`, `cross(a, b)`, `norm(a)` ve `vec(x, y, z)` [kuramlardaki](03_theories.md) anlamlarını taşır. `r[0]` ya da `r.x` dizinin bir sayısı, `y[0:3]` daha uzun bir dizinin ilk üçüdür. Altı sayılık bir hareket denklemi `--shape y=6 --is "motion[3:6] = -mu*y[0:3]/norm(y[0:3])^3"` ile sorulur.
+
 ## Yanıtı sakla
 
 `ykn read` kayıt tutmaz. Bir iddia buna dayansın ve kod değişince haberin olsun istersen `ykn start period --says "T = 2*pi*sqrt(a^3/mu)" --for a=6500..42164` ile başla ([ilk adımlar](00_first_steps.md#bütün-bir-aralık-için-göster)). Yazdığı test, `ykn test` her koştuğunda aynı iki soruyu sorar.
+
+`ykn start` yalnızca sayı alır. Dizi için testi sen yazarsın: `shapes` uzunluğu söyler, `box` dizinin her sayısını adlandırır. Yukarıdaki çekim işlevini uzayın koca bir bölgesi için, saniye kare başına pikometrenin onda biri kadar hatayla gösteren test şudur (uzunluklar km):
+
+```python
+@pytest.mark.ykn_claim("orbits.space.gravity#formula", kind="certified_numeric_bound")
+def test_gravity():
+    prove_formula(
+        gravity,
+        "a = -mu*r/norm(r)^3",
+        box={
+            "r[0]": [6500, 42164],
+            "r[1]": [-42164, 42164],
+            "r[2]": [-42164, 42164],
+            "mu": 398600.4418,
+        },
+        shapes={"r": 3},
+        absolute_error=1e-16,
+        accept=["c_library"],
+    )
+```
+
+İvme bir yönde 0 olabilir; orada göreli hata bir şey söylemez. Bu yüzden hata mutlak yazıldı.
 
 Formülün arkasında bir kuram varsa işlevi kuram dosyasında adlandır. O zaman YKN işlevin hesapladığını varsayımlardan türetir, `ykn impact` de bir varsayım düşünce hangi işlevlere bakman gerektiğini söyler ([kuramlar](03_theories.md#kod-aynı-şeyi-mi-hesaplıyor)).
 

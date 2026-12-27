@@ -66,9 +66,67 @@ $ ykn read period --from a=6500..42164
 
 The first two lines are a bound for every number between the two ends, worked out step by step with intervals. The error at random points is there to show how tight it is. That `pow` of the C library is as accurate as it was measured to be is taken for granted, and the answer says so.
 
+## Vectors
+
+Put a function of an array into `src/orbits/space.py`:
+
+```diff
+--- src/orbits/space.py
++import numpy as np
++
++
++def gravity(r, mu):
++    return -mu * r / np.linalg.norm(r) ** 3
+```
+
+The source does not say how long `r` is, so you do:
+
+```console
+$ ykn read gravity --shape r=3
+orbits.space.gravity(r, mu)
+  src/orbits/space.py:4, read without running it
+
+  gravity = -mu*r/norm(r)^3
+
+  where r_0 to r_2 are the numbers of r
+...
+$ ykn read gravity --shape r=3 --is "a = mu*r/norm(r)^3"
+...
+  not the same as a = mu*r/norm(r)^3
+    gravity_0, gravity_1 and gravity_2 differ
+    at mu = -7.13, r_0 = 7.82, r_1 = -6.19, r_2 = 4.2: the code gives 0.0439960468126 for gravity_0, the formula -0.0439960468126
+    the code gives -1 times the formula, wherever it was tried
+```
+
+NumPy need not be installed for this. The function computes three numbers, and their formulas were laid together into the one line that a book has. Such a line is shown only if algebra gives the same three formulas back. Otherwise every number has a line of its own.
+
+`dot(a, b)`, `cross(a, b)`, `norm(a)` and `vec(x, y, z)` mean what they mean in a [theory](theories.md). `r[0]` or `r.x` is one number of an array, and `y[0:3]` the first three of a longer one. An equation of motion for six numbers is asked with `--shape y=6 --is "motion[3:6] = -mu*y[0:3]/norm(y[0:3])^3"`.
+
 ## Keep the answer
 
 `ykn read` writes no record. To let a claim rest on it, and to be told when the code changes, begin with `ykn start period --says "T = 2*pi*sqrt(a^3/mu)" --for a=6500..42164` ([first steps](first_steps.md#show-it-for-a-whole-range)). The test that it writes asks the same two questions whenever `ykn test` runs.
+
+`ykn start` takes numbers only. For an array, write the test yourself; `shapes` says how long it is, and `box` names each of its numbers. This one shows the gravity from above for a whole region of space, to a tenth of a picometre per second squared (lengths are in km):
+
+```python
+@pytest.mark.ykn_claim("orbits.space.gravity#formula", kind="certified_numeric_bound")
+def test_gravity():
+    prove_formula(
+        gravity,
+        "a = -mu*r/norm(r)^3",
+        box={
+            "r[0]": [6500, 42164],
+            "r[1]": [-42164, 42164],
+            "r[2]": [-42164, 42164],
+            "mu": 398600.4418,
+        },
+        shapes={"r": 3},
+        absolute_error=1e-16,
+        accept=["c_library"],
+    )
+```
+
+The acceleration in one direction can be 0, where a relative error says nothing. So the error is an absolute one.
 
 When the formula has a theory behind it, name the function in the theory file. YKN then derives what the function computes from the assumptions, and `ykn impact` tells you which functions to look at when one of them falls ([theories](theories.md#does-the-code-compute-the-same)).
 

@@ -25,6 +25,7 @@ from ykn.theory.notation import (
     RELATIONS,
     FormulaError,
     Node,
+    NoVector,
     TooManyRates,
     parse,
     parse_expression,
@@ -316,7 +317,10 @@ class Reader:
 
     def _written_out(self, node: Node) -> Written:
         """The tree in components, with one name for each way in which something changes."""
-        out = written_out(node, self.vectors, self.size)
+        try:
+            out = written_out(node, self.vectors, self.size)
+        except NoVector as error:
+            raise FormulaError(f"{error}; a quantity is one with vector = 3") from None
         return self._settled(out) if isinstance(out, Node) else tuple(map(self._settled, out))
 
     def _settled(self, node: Node) -> Node:

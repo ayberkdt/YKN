@@ -4,6 +4,13 @@
 
 ### Diziler ve alanlar (27 Aralık 2026)
 
+- **`ykn read` NumPy kodunu kitaptaki vektör formülüyle yazıyor** ([ADR-0050](decisions/ADR-0050-reading-code.md), önerildi, V-179). `-mu * r / np.linalg.norm(r) ** 3` için artık üç satır yerine `gravity = -mu*r/norm(r)^3` çıkıyor. Böyle bir satır ancak kesin cebir ondan aynı üç formülü geri veriyorsa yazılıyor.
+- **`--is` vektör formülü de alıyor.** `ykn read gravity --shape r=3 --is "a = -mu*r/norm(r)^3"`. `dot`, `cross`, `norm`, `vec`, `r[0]`, `r.x` ve `y[0:3]` okunuyor. Tek bir sayı yanlışsa hangisi olduğu yazıyor. İki sonucu birden anan formül de sorulabiliyor: `position_0^2 + position_1^2 = …`.
+- **`prove_formula` dizi alan işlevleri de gösteriyor**: `shapes={"r": 3}`, kutuda `"r[0]"`, `"r[1]"`, `"r[2]"` (ADR-0052).
+- **Düzeltme: `ykn read --is` ve `prove_formula`, bir yanı 0 olan doğru formülü çürütmüyor** (V-179). `T^2*mu - 4*pi^2*a^3 = 0` gibi bir soruda yuvarlamadan kalan 10⁻⁵⁴ fark sayılıyordu; `prove_formula` bunu karşı örnek diye kaydediyordu. **26 Aralık'tan beri böyle bir formül için "not the same" ya da başarısız kayıt aldıysanız yeniden sorun.**
+- **Düzeltme: kod değişince eski ama dürüst kayıt hata sayılmıyor** (ADR-0052, V-179). `prove_formula` kaydı bugünün kaynağıyla yargılanıp `SE4014` alıyordu; artık yalnızca bayat.
+- **Düzeltme: bir dizi alan `math.sqrt(a)` artık formül olarak okunmuyor** (V-179). Python orada hata verir; `ykn read` eleman eleman hesaplanıyormuş gibi üç formül yazıyordu.
+- **Düzeltme: `ykn read` iki yerde daha hata dökümüyle bitmiyor** (V-179): binlerce terimli toplamlarda ve `--is "T = norm(a)"` gibi vektör işlemi içeren sorularda.
 - **Kılavuzlar iki dilde.** [İlk adımlar](docs/first_steps.md), [kuramlar](docs/theories.md) ve [bağlantılar](docs/connections.md) artık İngilizce de okunuyor. Yeni kılavuz [formül olarak kod](adoption/05_reading_code.md) ([İngilizcesi](docs/reading_code.md)) `ykn read`'i anlatıyor. Test, komutları iki dilden de koşuyor ve ikisinin aynı komutları, çıktıları, başlıkları ve tabloları içerdiğini denetliyor.
 - **Kuramlarda vektörler ve alanlar** ([ADR-0054](decisions/ADR-0054-vectors-and-fields.md), önerildi, V-178). `r'' = -mu*r/norm(r)^3` ve `div(E) = rho/eps` olduğu gibi yazılıyor. `vector`, `field` ve `place` anahtarları ile `dot`, `cross`, `norm`, `vec`, `grad`, `div`, `curl`, `lap`, `along`, `d(f, x)` eklendi. Beş yeni örnek var: uydu, Maxwell denklemleri, sürtünmesiz akışkan, sığ suda dalga, Schrödinger denklemi. Eski kuram dosyaları aynı yanıtı veriyor.
 - **`ykn theory constant` alanlarda kaybolmayanı buluyor.** Bir yoğunluğu, nereye aktığını ve hangi varsayımlardan çıktığını birlikte yazıyor. Türetilemeyen yoğunluk listeye girmiyor.

@@ -244,6 +244,25 @@ def test_under_the_pointer_stands_the_formula(looked: Talk) -> None:
         assert looked.under(KEPLER, line, character) is None
 
 
+def test_a_function_of_vectors_under_the_pointer(project: Path) -> None:
+    """The source does not say how long r is; the answer says that it was read for three."""
+    (project / "src/orbits/space.py").write_text(
+        "import numpy as np\n\n\ndef gravity(r, mu):\n"
+        "    return -mu * r / np.linalg.norm(r) ** 3\n\n\ndef turn(a, b):\n"
+        "    return np.cross(a, b) / (a[2] - b[7:9][0])\n",
+        encoding="utf-8",
+    )
+    talk = Talk(project)
+    talk.editor.look()
+    assert talk.under("src/orbits/space.py", 4, 6) == (
+        "**orbits.space.gravity**\n\nWith three numbers in r:\n\n"
+        "```\ngravity = -mu*r/norm(r)^3\n```"
+    )
+    # where three numbers do not fit, the first reason stands
+    said = talk.under("src/orbits/space.py", 8, 5) or ""
+    assert "reads no formula here: a is a sequence whose length is not known" in said
+
+
 def test_a_change_of_the_code_is_seen(project: Path) -> None:
     talk = Talk(project)
     talk.editor.look()

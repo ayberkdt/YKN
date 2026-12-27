@@ -2,13 +2,15 @@
 
 A document is read from the top. A ``console`` block holds commands after ``$`` and what they
 print; a line of its own with ``...`` stands for output that is left out. A ``diff`` block names a
-file and the lines to change in it. ``<!-- follow: example -->`` starts in a new copy of
-``examples/orbits``, ``<!-- follow: bare -->`` in one of its code alone and
-``<!-- follow: clone -->`` in this repository.
+file and the lines to change in it, or a new file; a ``python`` block that begins with ``# src/``
+is such a file. ``<!-- follow: example -->`` starts in a new copy of ``examples/orbits``,
+``<!-- follow: bare -->`` in one of its code alone and ``<!-- follow: clone -->`` in this
+repository.
 """
 
 from __future__ import annotations
 
+import ast
 import builtins
 import doctest
 import re
@@ -20,13 +22,16 @@ from pathlib import Path
 
 import pytest
 
+from ykn._core.config import load_config
 from ykn.cli import main
+from ykn.evidence.formula import judge_formula
+from ykn.reading.project import Sources
 
 pytestmark = pytest.mark.usefixtures("child_finds_ykn")
 
 ROOT = Path(__file__).parents[2]
 EXAMPLE = ROOT / "examples" / "orbits"
-STEP = re.compile(r"<!-- follow: (\w+) -->|^```(console|diff)\n(.*?)^```$", re.M | re.S)
+STEP = re.compile(r"<!-- follow: (\w+) -->|^```(console|diff|python)\n(.*?)^```$", re.M | re.S)
 #: How a question of ``ykn start`` ends; what comes after it in a document is typed.
 PROMPT = re.compile(r"^(.*?> ?)(.*)$")
 
@@ -51,6 +56,10 @@ def _edit(root: Path, block: str) -> None:
     path = root / lines[0].removeprefix("--- ")
     old = "\n".join(line[1:] for line in lines[1:] if line.startswith("-"))
     new = "\n".join(line[1:] for line in lines[1:] if line.startswith("+"))
+    if not old:
+        assert not path.exists()
+        path.write_text(new + "\n", encoding="utf-8")
+        return
     text = path.read_text(encoding="utf-8")
     assert text.count(old) == 1, block
     path.write_text(text.replace(old, new), encoding="utf-8")
@@ -105,6 +114,10 @@ def follow(
                 monkeypatch.chdir(root)
             elif language == "diff":
                 _edit(root, block)
+            elif language == "python":
+                if named := re.match(r"# (src/\S+\.py)\n", block):
+                    assert root != ROOT
+                    (root / named[1]).write_text(block, encoding="utf-8")
             else:
                 for argv, shown in _commands(block):
                     assert argv[0] == "ykn"
@@ -155,7 +168,24 @@ def test_the_guide_for_reading_code(follow: Callable[[str], list[str]], guide: s
         "ykn read mean_motion --is n = sqrt(mu/a^3)",
         "ykn read period --is T = 2*pi*sqrt(a^2/mu)",
         "ykn read period --from a=6500..42164",
+        "ykn read gravity --shape r=3",
+        "ykn read gravity --shape r=3 --is a = mu*r/norm(r)^3",
     ]
+
+
+@pytest.mark.parametrize("guide", READING)
+def test_the_claim_about_a_region_of_space(tmp_path: Path, guide: str) -> None:
+    """The test in the guide, with the function in it, says something that is shown."""
+    text = (ROOT / guide).read_text(encoding="utf-8")
+    blocks = dict(re.findall(r"^```(diff|python)\n(.*?)^```$", text, re.M | re.S))
+    root = _copy("example", tmp_path)
+    _edit(root, blocks["diff"])
+    called = ast.parse(blocks["python"]).body[0].body[0].value  # type: ignore[attr-defined]
+    study = {own.arg: ast.literal_eval(own.value) for own in called.keywords}
+    study |= {"function": called.args[0].id, "formula": ast.literal_eval(called.args[1])}
+    reasons, values = judge_formula(study, Sources.of(load_config(cwd=root)))
+    assert reasons == []
+    assert values["symbol"] == "orbits.space.gravity"
 
 
 @pytest.mark.parametrize("pair", [FIRST_STEPS, THEORIES, READING, CONNECTIONS])
@@ -186,7 +216,8 @@ def test_the_readme_of_the_example(follow: Callable[[str], list[str]]) -> None:
 
 def test_the_readme(follow: Callable[[str], list[str]]) -> None:
     done = follow((ROOT / "README.md").read_text(encoding="utf-8"))
-    assert [command.split()[1] for command in done] == ["test", "theory", "why", "impact"]
+    asked = [command.split()[1] for command in done]
+    assert asked == ["test", "read", "read", "theory", "why", "impact"]
 
 
 def test_the_picture_in_the_readme(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
