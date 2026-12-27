@@ -136,3 +136,100 @@ def test_an_error_for_some_inputs_does_not_undo_a_correction() -> None:
     assert not score.judged(item, [1.0, broken, broken, broken, 1.0, 1.0, 1.0, 1.0])
     assert not score.judged(item, [1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0])
     assert not score.judged(item, [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 3.0])
+
+
+def _package(tmp_path: Path, **files: str) -> Path:
+    for name, text in files.items():
+        file = tmp_path / (name.replace("__", "/") + ".py")
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text, encoding="utf-8")
+    return tmp_path
+
+
+def test_a_function_is_taken_out_with_what_it_uses(tmp_path: Path) -> None:
+    import single
+
+    tree = _package(
+        tmp_path,
+        pkg__constants="G = 9.81\nTWO_G = 2*G\nUNUSED = open('x')\n",
+        pkg__flow=(
+            "import math\nimport os\nfrom .constants import TWO_G\n\n\n"
+            "def head(v):\n    return v**2/TWO_G\n\n\n"
+            "def other():\n    return os.getcwd()\n\n\n"
+            "def f(v: Speed, d) -> float:\n    '''Loss'''\n    return head(v)*math.pi*d\n"
+        ),
+    )
+    text = single.alone(single.Package(tree), "pkg/flow.py", "f")
+    assert text == (
+        "from __future__ import annotations\n\nimport math\n\nG = 9.81\nTWO_G = 2*G\n\n\n"
+        "def head(v):\n    return v**2/TWO_G\n\n\n"
+        "def f(v: Speed, d) -> float:\n    '''Loss'''\n    return head(v)*math.pi*d\n"
+    )
+    names: dict[str, object] = {}
+    exec(compile(text, "f.py", "exec"), names)
+    assert callable(names["f"])
+
+
+@pytest.mark.parametrize(
+    ("text", "why"),
+    [
+        ("import os\n\ndef f(x):\n    return os.getpid()*x\n", "it needs another package"),
+        ("def f(x):\n    return len(open(x).read())\n", "it uses open"),
+        ("import numpy as np\n\ndef f(x):\n    return np.load(x)\n", "it uses load"),
+        ("class A:\n    pass\n\ndef f(x):\n    return A()*x\n", "it needs a class"),
+        ("def f(x):\n    return y*x\n", "a name cannot be followed"),
+        ("@cached\ndef f(x):\n    return x\n", "it has a decorator"),
+        ("k = 1\nk = 2\n\ndef f(x):\n    return k*x\n", "a name is defined twice"),
+        (
+            "n = 0\n\ndef f(x):\n    global n\n    n = x\n    return n\n",
+            "the function keeps a state",
+        ),
+        ("def f(x):\n    return ().__class__.__bases__\n", "it uses __bases__"),
+    ],
+)
+def test_what_reaches_beyond_numbers_is_left_out(tmp_path: Path, text: str, why: str) -> None:
+    import single
+
+    tree = _package(tmp_path, pkg__a=text)
+    with pytest.raises(single.NotAlone, match=f"^{why}$"):
+        single.alone(single.Package(tree), "pkg/a.py", "f")
+
+
+def test_an_argument_may_have_the_name_of_something_forbidden(tmp_path: Path) -> None:
+    import single
+
+    tree = _package(tmp_path, pkg__a="@njit(cache=True)\ndef f(input):\n    return 2*input\n")
+    text = single.alone(single.Package(tree), "pkg/a.py", "f")
+    assert text.endswith("def f(input):\n    return 2*input\n")
+    assert "njit" not in text
+
+
+def test_every_slip_changes_a_few_characters_and_never_the_docstring() -> None:
+    import random
+
+    import slips
+
+    source = (
+        "def f(rho, v, d):\n"
+        '    """Re = 2 rho*v*d/3"""\n'
+        "    if v < 0.25:  # a - b\n"
+        "        return -math.sin(d) / (rho  # why + not\n"
+        "                               - 12)\n"
+        "    return rho*v**2 + 1.5e-3\n"
+    )
+    function = _function(source)
+    found = list(slips.draw(function, source, random.Random(1)))
+    kinds = {slip.kind for slip, _ in found}
+    assert kinds == {"operation", "order", "name", "sign", "number", "comparison", "function"}
+    for slip, text in found:
+        assert source[slip.start : slip.end] == slip.old
+        assert text != source
+        assert '"""Re = 2 rho*v*d/3"""' in text
+        assert "# a - b" in text
+        assert "# why + not" in text
+    changes = {(slip.old, slip.new) for slip, _ in found}
+    assert {("<", ">"), ("sin", "cos"), ("12", "13"), ("2", "1"), ("0.25", "0.52")} <= changes
+    assert ("rho", "v") in changes
+    assert [slip for slip, _ in slips.draw(function, source, random.Random(1))] == [
+        slip for slip, _ in found
+    ]

@@ -1,6 +1,6 @@
-"""Draw the functions of the trial: mistakes, right functions beside them, and the sets.
+"""Draw the functions of the trial with mistakes from history: mistakes, right functions, sets.
 
-    python draw.py WORK ENVIRONMENT labels.json keys.json --output trial.json [--mistakes 40]
+    python draw.py WORK PYTHON labels.json keys.json --output trial.json --files FILES
 
 ``labels.json`` is what the reader decided: ``{"1": "A", ...}``. Only ``A`` is used, one mistake for
 a function and at most three for a package; the same mistake in a copy of a package counts once.
@@ -15,6 +15,7 @@ import argparse
 import ast
 import json
 import random
+import shutil
 import warnings
 from pathlib import Path
 from typing import Any, Final
@@ -22,11 +23,12 @@ from typing import Any, Final
 from edits import Function, functions, own_code
 from outcome import KEPT
 from packet import kept
-from runnable import VALID, module_of, steady
+from runnable import VALID, steady
+from single import NotAlone, Package, alone
 
 SEED: Final = 20261228
 PER_PACKAGE: Final = 3
-SET: Final = 16
+SET: Final = 24
 #: Operations that a function has to hold to stand beside a mistake.
 OPERATIONS: Final = 2
 
@@ -59,14 +61,23 @@ def right_ones(here: Path, first: str, rng: random.Random) -> list[tuple[str, st
 
 
 def beside(
-    here: Path, environment: Path, first: str, taken: set[tuple[str, str, str]], rng: random.Random
+    here: Path,
+    python: Path,
+    first: str,
+    taken: set[tuple[str, str, str]],
+    rng: random.Random,
+    file: Path,
 ) -> dict[str, Any] | None:
     """The first of the right functions that returns numbers for plain numbers."""
-    for path, name in right_ones(here, first, rng)[:60]:
+    package = Package(here / "tree")
+    for path, name in right_ones(here, first, rng):
         if (here.name, path, name) in taken:
             continue
-        root, module = module_of(here / "tree", path)
-        now = steady(environment, root, module, name)
+        try:
+            file.write_text(alone(package, path, name), encoding="utf-8")
+        except (NotAlone, RecursionError):
+            continue
+        now = steady(python, file, name)
         if "failed" in now or len(now["valid"]) < VALID:
             continue
         some = now["valid"][: 2 * KEPT]
@@ -74,7 +85,7 @@ def beside(
             "package": here.name,
             "path": path,
             "function": name,
-            "module": module,
+            "file": file.name,
             "mistake": False,
             "inputs": [now["inputs"][i] for i in some],
             "outputs": [now["outputs"][i] for i in some],
@@ -87,11 +98,12 @@ def main() -> None:
     warnings.simplefilter("ignore")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work", type=Path)
-    parser.add_argument("environment", type=Path)
+    parser.add_argument("python", type=Path)
     parser.add_argument("labels", type=Path)
     parser.add_argument("keys", type=Path)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--mistakes", type=int, default=40)
+    parser.add_argument("--files", type=Path, required=True)
+    parser.add_argument("--mistakes", type=int, default=48)
     given = parser.parse_args()
     labels = json.loads(given.labels.read_text())
     keys = json.loads(given.keys.read_text())
@@ -103,6 +115,7 @@ def main() -> None:
         c for c in kept(given.work) if (c[0].name, c[1]["number"], c[1]["function"]) in mistakes
     ]
     rng.shuffle(pool)
+    given.files.mkdir(parents=True)
     chosen: list[dict[str, Any]] = []
     count: dict[str, int] = {}
     taken: set[tuple[str, str, str]] = set()
@@ -116,15 +129,17 @@ def main() -> None:
         taken.add(name)
         copies.add(copy)
         count[here.name] = count.get(here.name, 0) + 1
+        file = f"mistake_{len(chosen)}.py"
+        shutil.copyfile(here / "alone" / f"wrong_{case['number']}.py", given.files / file)
+        shutil.copyfile(here / "alone" / f"now_{case['number']}.py", given.files / f"right_{file}")
         chosen.append(
             {
                 "package": here.name,
                 "path": case["today"],
                 "function": case["function"],
-                "module": found["module"],
+                "file": file,
                 "mistake": True,
                 "commit": case["commit"],
-                "number": case["number"],
                 "apart": found["apart"],
                 "inputs": found["inputs"],
                 "outputs": found["outputs"],
@@ -135,9 +150,9 @@ def main() -> None:
     places = [given.work / item["package"] for item in chosen]
     for item, home in zip(list(chosen), places, strict=True):
         for here in [home, *rng.sample(places, len(places))]:
-            other = beside(
-                here, given.environment, item["path"] if here == home else "", taken, rng
-            )
+            first = item["path"] if here == home else ""
+            file = given.files / f"beside_{len(beside_them)}.py"
+            other = beside(here, given.python, first, taken, rng, file)
             if other is not None:
                 taken.add((here.name, other["path"], other["function"]))
                 beside_them.append(other)
@@ -146,7 +161,7 @@ def main() -> None:
     everything = chosen + beside_them
     rng.shuffle(everything)
     for number, item in enumerate(everything):
-        item["id"] = f"f{number + 1:02d}"
+        item["id"] = f"f{number + 1:03d}"
         item["set"] = number // SET + 1
     given.output.write_text(json.dumps(everything, indent=1) + "\n")
     sets = max((item["set"] for item in everything), default=0)

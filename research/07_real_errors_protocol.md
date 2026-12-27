@@ -2,6 +2,8 @@
 
 Durum: `pending`. Kural 28 Aralık 2026'da, karşılaştırmadan önce yazıldı. Bu belgede sonuç yoktur; yalnız denemenin denemesi olan iki [pilot](#pilot) anlatılır. Kuralda sonradan bir şey değişirse bu belgenin sonuna ne değiştiği ve neden değiştiği yazılır.
 
+Deneme bir izin bekliyor; ne olduğu [aşağıda](#değişiklikler). O verilene kadar yerine [kurayla konan hatalarla](08_drawn_slips_protocol.md) daha küçük bir deneme koşuluyor.
+
 ## Soru
 
 Bir ajan başkasının bilimsel kodunu gözden geçiriyor. YKN elindeyken, formülü yanlış olan işlevleri daha çok mu düzeltiyor? Doğru işlevleri bozuyor mu? Ne kadar fazla iş yapıyor?
@@ -108,3 +110,15 @@ Pilotta çerçeveye girmeyen paketlerden (fluids, filterpy, poliastro) sekiz iş
 - hatalı dosyanın değişme zamanı komşularından yeniydi ve bir ajan bunu fark etti; artık bütün dosyaların zamanı aynı;
 - küçük model YKN'yi kendiliğinden hiç açmadı; metin artık her işlevin YKN'ye sorulmasını istiyor;
 - sekiz işlevlik küme iki kola da kolay geldi; kümeler on altı işleve çıktı.
+
+## Değişiklikler
+
+**28 Aralık 2026, hiçbir işlev çalıştırılmadan ve hiçbir sonuç görülmeden.**
+
+Çerçeveden 471 paket çıktı. Geçmişlerinde 7.859 aday düzeltme bulundu, 2.758'i bugünkü sürüme geri konabildi. Sıradaki adım bu işlevleri çalıştırmaktı. Çalışma ortamının otomatik izin denetimi bu adımı iki kez durdurdu. İlkinde paketlerin bağımlılıkları kurulacak ve kendi kodları çalıştırılacaktı; ikincisinde paketlerden hiçbir şey kurulmayacak, yalnızca tek tek işlevler çalıştırılacaktı. Bu izin sahibindir.
+
+İzin verilirse kural şöyle değişmiş olacak:
+
+- Paketlerden hiçbir şey kurulmaz ve içe aktarılmaz. İşlev, kullandığı yardımcı işlevler ve sabitlerle birlikte kendi dosyasına alınır ([`single.py`](../benchmarks/real_errors/single.py)). Yalnız NumPy, SciPy ve standart kitaplığın hesap modüllerini kullanabilir. Sınıf, dosya ya da başka paket isteyen işlev düşer. Geriye 535 aday kalıyor.
+- Ajanlar paketi değil bu dosyaları görür. Kümeler yirmi dört işlevliktir, hata sayısı en çok 48'dir.
+- Denetim kaydı ağ yalıtımının yerini tutar; işlevler ağa çıkabilecek bir şey içermez.

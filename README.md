@@ -338,6 +338,7 @@ The design documents are in Turkish; identifiers, schemas, code and output are i
 | [research/05_blind_experiment_protocol.md](research/05_blind_experiment_protocol.md) | Protocol for a paired, repeated, blind study with at least 100 new questions (not run) |
 | [research/06_assurance_baseline_2026-12.md](research/06_assurance_baseline_2026-12.md) | Baseline review of the Scientific Assurance Roadmap package (SA-WP00–SA-WP10) against commit 76004f8 |
 | [research/07_real_errors_protocol.md](research/07_real_errors_protocol.md) | Agents with and without YKN on real mistakes from the history of other packages: the rule, written before the runs |
+| [research/08_drawn_slips_protocol.md](research/08_drawn_slips_protocol.md) | The same comparison with slips that a script puts into the code by lot: the rule, written before the runs |
 | [docs/how_it_works.md](docs/how_it_works.md) | The parts of an answer, what checks it again, what is taken for granted |
 | [docs/first_steps.md](docs/first_steps.md) | The first claim, from installing to CI |
 | [docs/reading_code.md](docs/reading_code.md) | A function as a formula, compared with a paper's, with a bound on its rounding |

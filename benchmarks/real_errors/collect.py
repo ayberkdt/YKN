@@ -84,7 +84,7 @@ def one(task: tuple[dict[str, Any], Path]) -> dict[str, Any]:
                 ["git", "-C", str(clone), "archive", "HEAD"], stdout=subprocess.PIPE
             )
             subprocess.run(["tar", "-x", "-C", str(tree)], stdin=archive.stdout, check=True)
-    except (subprocess.SubprocessError, RuntimeError, OSError) as error:
+    except Exception as error:  # one repository does not end the others; it is written down
         out["failed"] = f"{type(error).__name__}: {error}"[:300]
     finally:
         shutil.rmtree(clone, ignore_errors=True)

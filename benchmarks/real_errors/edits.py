@@ -76,7 +76,7 @@ class Edit:
 def own_code(path: str) -> bool:
     """Whether a file belongs to the package and not to its tests, documents or tools."""
     parts = PurePosixPath(path).parts
-    name = parts[-1]
+    name = parts[-1] if parts else ""
     return (
         name.endswith(".py")
         and not name.startswith("test_")

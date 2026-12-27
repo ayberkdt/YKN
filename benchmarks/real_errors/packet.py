@@ -83,13 +83,13 @@ def item(number: int, case: dict[str, Any], here: Path) -> str:
 def kept(work: Path) -> list[tuple[Path, dict[str, Any], dict[str, Any]]]:
     """The cases that change numbers: directory, what is known of the commit, inputs and outputs."""
     out = []
-    for file in sorted(work.glob("*/runnable.json")):
-        cases = {
-            c["number"]: c for c in json.loads((file.parent / "cases.json").read_text())["cases"]
-        }
-        for found in json.loads(file.read_text())["cases"]:
-            if "inputs" in found:
-                out.append((file.parent, cases[found["number"]], found))
+    for file in sorted(work.glob("*/cases.json")):
+        for case in json.loads(file.read_text())["cases"]:
+            found = file.parent / "alone" / f"{case['number']}.json"
+            if found.exists():
+                answer = json.loads(found.read_text())
+                if "inputs" in answer:
+                    out.append((file.parent, case, answer))
     return out
 
 
