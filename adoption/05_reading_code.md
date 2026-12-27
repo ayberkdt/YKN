@@ -50,7 +50,17 @@ $ ykn read period --is "T = 2*pi*sqrt(a^2/mu)"
 
 Üçüncü bir yanıt daha var. İki formül 24 noktada altmış basamakla aynı çıkar da türetim bulunamazsa `ykn` bunu olduğu gibi söyler. Çıkış kodu aynıysa 0, değilse 1, karar verilemediyse 3 olur; bir betik de sorabilir.
 
-Çarpma işareti yazılır (`2*pi`), üs için `^` ya da `**` kullanılır. Girdiler hakkında bildiğini `--where "0 <= e < 1"` ile verirsin. İşlev birden çok sayı döndürüyorsa hangisini sorduğunu `--part` söyler: `ykn read position --is "x = a*(cos(angle) - e)" --part 0`.
+Formülü makalede durduğu gibi yaz: çarpma işareti olmadan `2 pi sqrt(a^3/mu)`, `Re^0.8`, `erfc(x/2)` ya da LaTeX'i. Nasıl anlaşıldığı yanıtta görünür:
+
+```console
+$ ykn read period --is "T = 2\pi\sqrt{\frac{a^3}{\mu}}"
+...
+  the same as T = 2\pi\sqrt{\frac{a^3}{\mu}}, by exact algebra
+    read as T = 2*pi*sqrt(a^3/mu)
+...
+```
+
+Girdiler hakkında bildiğini `--where "0 <= e < 1"` ile verirsin. İşlev birden çok sayı döndürüyorsa hangisini sorduğunu `--part` söyler: `ykn read position --is "x = a*(cos(angle) - e)" --part 0`.
 
 ## Seçenekli işlevler
 
@@ -112,7 +122,7 @@ Bir dizi alan bir işlevi `src/orbits/space.py` dosyasına koy:
 +    return -mu * r / np.linalg.norm(r) ** 3
 ```
 
-Kaynak `r`'nin uzunluğunu söylemez, onu sen söylersin:
+Kaynak `r`'nin uzunluğunu söylemez. Sen de söylemezsen `ykn` üç sayıyla okur ve bunu yazar: *read for r of length 3, which the source leaves open*. Uzunluğu `--shape` söyler:
 
 ```console
 $ ykn read gravity --shape r=3
@@ -170,12 +180,13 @@ Formülün arkasında bir kuram varsa işlevi kuram dosyasında adlandır. O zam
 | Dört işlem, üs, `math` | Formül olarak. `0.1` onda birdir; hiçbir kayan noktalı sayının tam öyle olmaması yuvarlamaya girer |
 | `if`, `match`, koşullu ifade, `raise` | Her yol ayrı bir formüldür ve onu seçen karşılaştırmayla yazılır |
 | Döngüler | Kaç kez döneceği girdiye bağlı değilse o kadar döndürülür |
-| Girdinin ne olduğunu soran satırlar | Girdi bir sayıdır. Kaynak onun `int` ya da projenin bir sınıfından olmasını şart koşuyorsa (`isinstance`, tür notu) öyle sayılır ve yanıtta yazar. Sayı olmayanı ve dizinin uzunluğunu sen söylersin |
+| Girdinin ne olduğunu soran satırlar | Girdi bir sayıdır. Kaynak onun `int` ya da projenin bir sınıfından olmasını şart koşuyorsa (`isinstance`, tür notu) öyle sayılır ve yanıtta yazar. Sayı olmayanı sen söylersin |
 | Projenin işlevleri, yöntemleri, veri sınıfları ve numaralandırmaları | Onların kaynağı da okunur. İki nesnenin `a + b`'si `__add__` ne diyorsa odur |
-| Uzunluğu bilinen NumPy dizileri | NumPy'deki gibi eleman eleman: dilim bir görünümdür, uzunluklar birbirine uydurulur, `axis` ve `ord` sayılır. Bir girdinin uzunluğunu `--shape r=3` söyler |
+| Listeler ve NumPy dizileri | NumPy'deki gibi eleman eleman: dilim bir görünümdür, uzunluklar birbirine uydurulur, `axis` ve `ord` sayılır. Uzunluğu `--shape r=3` söyler. Kimse söylemezse kısa bir uzunluk denenir ve hangisi olduğu yazar; formül yalnızca o uzunluk içindir |
+| Olasılık işlevleri | `erf`, `erfc`, `gamma`, `lgamma`, `NormalDist` adlarıyla kalır. Formülleri karşılaştırılır, yuvarlama hatalarına sınır verilmez |
 
-Uzunluğu bilinmeyen diziler, `float32`, karmaşık sayılar, `einsum`, `linalg.solve`, `cumsum`, `floor`, `round`, `%`, bir şey yeterince küçülene kadar dönen döngüler ve SciPy'nin çözücüleri okunmaz.
+`float32`, karmaşık sayılar, `einsum`, `linalg.solve`, `cumsum`, `floor`, `round`, `%`, bir şey yeterince küçülene kadar dönen döngüler ve SciPy'nin çözücüleri okunmaz.
 
-Hiçbir şey tahmin edilmez. Sonuç okunmayan bir şeye bağlıysa yanıt formül değil, neden ve satırdır. Kabul edilen bir şey varsa, örneğin bir çağrının girdisini değiştirmediği, o da yazar.
+Uzunluk dışında hiçbir şey tahmin edilmez. Sonuç okunmayan bir şeye bağlıysa yanıt formül değil, neden ve satırdır. Kabul edilen bir şey varsa, örneğin bir çağrının girdisini değiştirmediği, o da yazar.
 
-Okuyucunun kendisi ispatlanmadı. Çalışan kodla karşılaştırıldı: yayımlanmış altı paketin 1.360 işlevinde (kendi belgelerindeki örneklerin girdileriyle ve rastgele girdilerle), Uncertis'in 61 işlevinde ve binlerce rastgele dizi programında ([V-171, V-176, V-180](../VERIFICATION.md)). `benchmarks/reading_packages.py` aynı karşılaştırmayı kurulu olan her paket için yapar.
+Okuyucunun kendisi ispatlanmadı. Çalışan kodla karşılaştırıldı: yayımlanmış altı paketin 1.402 işlevinde (kendi belgelerindeki örneklerin girdileriyle ve rastgele girdilerle), Uncertis'in 355 işlevinde ve binlerce rastgele dizi programında ([V-171, V-176, V-180, V-184](../VERIFICATION.md)). `benchmarks/reading_packages.py` aynı karşılaştırmayı kurulu olan her paket için yapar.

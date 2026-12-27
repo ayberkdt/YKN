@@ -16,6 +16,7 @@ A formula is text of an audited project: it is parsed here and never evaluated a
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Final
 
@@ -105,9 +106,18 @@ class Node:
         return frozenset(n for part in self.parts for n in part.names())
 
 
+#: Functions that a formula can have which is only worked out in numbers.
+FURTHER: Final[Mapping[str, tuple[int, ...]]] = {
+    **dict.fromkeys(("erf", "erfc", "gamma", "lgamma", "cbrt"), (1,)),
+    **dict.fromkeys(("max", "min"), (2,)),
+}
+
+
 @dataclass(slots=True)
 class _Text:
     text: str
+    #: Whether any power is read, and the functions of :data:`FURTHER`.
+    further: bool = False
     tokens: list[tuple[str, str, int]] = field(default_factory=list)
     at: int = 0
     depth: int = 0
@@ -176,6 +186,8 @@ def _power(text: _Text) -> Node:
     base = _atom(text)
     if not text.take("^", "**"):
         return base
+    if text.further:
+        return _any_power(text, base)
     inside = bool(text.take("("))
     minus = text.take("-", "+") == "-"
     kind, digits = text.next()
@@ -191,6 +203,25 @@ def _power(text: _Text) -> Node:
         raise text.fail("one power, not a power of a power,")
     raised = Node("power", (base,), power=power)
     return Node("over", (Node("number", text="1"), raised)) if minus else raised
+
+
+def _any_power(text: _Text, base: Node) -> Node:
+    """``Re^0.8`` and ``x^(1/3)``; a whole number stays the power that it is elsewhere."""
+    minus = text.take("-", "+") == "-"
+    if text.take("("):
+        power = _sum(text)
+        if not text.take(")"):
+            raise text.fail("')'")
+    else:
+        power = _atom(text)
+    if text.next() in (("sign", "^"), ("sign", "**")):
+        raise text.fail("one power, not a power of a power,")
+    if power.kind == "negate":
+        minus, power = not minus, power.parts[0]
+    if power.kind == "number" and power.text.isdigit() and int(power.text) <= MAX_POWER:
+        raised = Node("power", (base,), power=int(power.text))
+        return Node("over", (Node("number", text="1"), raised)) if minus else raised
+    return Node("call", (base, Node("negate", (power,)) if minus else power), text="^")
 
 
 def _atom(text: _Text) -> Node:
@@ -217,7 +248,8 @@ def _atom(text: _Text) -> Node:
 
 def _called(text: _Text, function: str) -> Node:
     """A function of what stands in the brackets that were just opened."""
-    if function not in (*FUNCTIONS, *SHORT, *OPERATORS, "d"):
+    further = text.further and function in FURTHER
+    if function not in (*FUNCTIONS, *SHORT, *OPERATORS, "d") and not further:
         known = ", ".join((*FUNCTIONS, *SHORT, *OPERATORS, "d"))
         raise FormulaError(
             f"{function!r} is no function here ({known}); write a product with '*' in {text.text!r}"
@@ -238,7 +270,7 @@ def _called(text: _Text, function: str) -> Node:
         for direction in sorted(directions):  # the order does not matter
             out = Node("change", (out,), text=direction)
         return out
-    wanted = OPERATORS.get(function, (1,))
+    wanted = FURTHER[function] if further else OPERATORS.get(function, (1,))
     if len(parts) not in wanted:
         takes = " or ".join(map(str, wanted))
         raise FormulaError(f"{function}() takes {takes}, not {len(parts)}, in {text.text!r}")
@@ -277,9 +309,13 @@ def spelled_out(function: str, x: Node) -> Node:
     return Node("over", (difference if function == "sinh" else total, number(2)))
 
 
-def parse(text: str) -> tuple[Node, str, Node]:
-    """``(left, relation, right)`` of a formula; a formula without a relation is refused."""
-    source = _Text(text)
+def parse(text: str, *, further: bool = False) -> tuple[Node, str, Node]:
+    """``(left, relation, right)`` of a formula; a formula without a relation is refused.
+
+    With ``further`` powers such as ``x^0.8`` and the functions of :data:`FURTHER` are read as
+    well. No theory has them, but they can be worked out and compared with code.
+    """
+    source = _Text(text, further)
     left = _sum(source)
     relation = source.take(*RELATIONS)
     if relation is None:
@@ -290,9 +326,9 @@ def parse(text: str) -> tuple[Node, str, Node]:
     return _shallow(left), relation, _shallow(right)
 
 
-def parse_expression(text: str) -> Node:
-    """An expression without a relation."""
-    source = _Text(text)
+def parse_expression(text: str, *, further: bool = False) -> Node:
+    """An expression without a relation; ``further`` as for :func:`parse`."""
+    source = _Text(text, further)
     out = _sum(source)
     if source.next()[0] != "end":
         raise source.fail("the end of the expression")

@@ -2,6 +2,17 @@
 
 ## Yayımlanmamış
 
+### Listeler ve kitaptaki yazım (27 Aralık 2026)
+
+- **Düzeltme: `ykn read --is` ve `prove_formula` doğru bir formüle "aynı değil" diyebiliyordu** ([ADR-0050](decisions/ADR-0050-reading-code.md), V-183). Terimleri birbirini götüren bir hesabın değeri 10⁻¹³² kadar küçülünce yuvarlamadan kalan fark sayılıyordu. **26 Aralık'tan beri "not the same" yanıtının altında 0 ya da çok küçük bir sayı gördüyseniz yeniden sorun; `prove_formula` kullanan testi yeniden koşun.**
+- **Düzeltme: `ykn read --with e=0.1` artık tam olarak onda biri alıyor** (V-183). Eskiden 0,1'e en yakın kayan noktalı sayı giriyor, `--is` içinde `0.1` geçince birbirinin aynı görünen iki sayı için "not the same" çıkıyordu. `prove_formula(given={"e": 0.1})` de artık çalışıyor. **26 Aralık'tan beri `--with` ile kesirli sayı verdiyseniz yeniden sorun.**
+- **Düzeltme: `ykn read --is`, birbirinden çok uzak iki değerde hata dökümüyle bitmiyor** (V-183). `exp(exp(x))` ile `exp(-exp(x))` gibi iki formülün oranı temsil edilebilen sayıların dışına çıkınca komut yanıt vermeden kesiliyordu.
+- **Düzeltme: bir ad, yalnızca kodun onu verdiği yolda görünüyor** (V-184). İki yolda da geçen bir hesabın adını kod yalnızca birinde veriyorsa `ykn read` ötekinde de o adı yazıyordu. Sayılar doğruydu.
+- **`ykn read` uzunluğu yazılmamış listeleri okuyor** (V-184). Liste kısa bir uzunlukla deneniyor ve hangi uzunluk için okunduğu yazılıyor: "read for x of length 3". Uncertis'te 1.616 işlev daha okunuyor.
+- **`erf`, `erfc`, `gamma`, `lgamma` ve `cbrt`** hem `ykn read`'de hem `--is`'te var. Yuvarlama sınırları verilmiyor, çünkü C kitaplığının bu işlevlerdeki doğruluğu ölçülmedi.
+- **`--is` kitaptaki yazımı alıyor.** `Nu = 0.023*Re^0.8*Pr^0.3`, `T = 2 pi sqrt(a^3/mu)` ve `T = 2\pi\sqrt{\frac{a^3}{\mu}}` artık okunuyor. İspat isteyen komutlar eski katı yazımı istiyor.
+- **Yanıtı baştan belli karşılaştırma yeni yol açmıyor** (V-184). `x < 0.5` tutmuşken `x <= 1` sorusu yeniden dallanmıyor.
+
 ### Diziler ve alanlar (27 Aralık 2026)
 
 - **Düzeltme: `log1p` kullanan bir işlev komutu sonsuza kadar bekletebiliyordu** ([ADR-0049](decisions/ADR-0049-rounding-bounds.md), V-182). Kesin değer, `log1p`'nin tanımlı olmadığı bir sayıda (−1 ve altı) hesaplanınca döngü hiç bitmiyordu. `ykn read --is`, `ykn theory code` ve `prove_formula` rastgele noktalarda buna rastlıyordu. **26 Aralık'tan beri `log1p` içeren bir işlevde takılan bir komut varsa yeniden deneyin.** `log(0)` ile `0` sayısının eksi üssü de artık değer sayılmıyor.

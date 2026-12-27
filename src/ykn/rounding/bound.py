@@ -55,7 +55,7 @@ from ykn.rounding.intervals import (
     widen,
 )
 from ykn.rounding.linear import Linear, Shares
-from ykn.rounding.program import CONSTANTS, LIBRARY, SELECTING, Program, Step, Test
+from ykn.rounding.program import CONSTANTS, LIBRARY, SELECTING, SPECIAL, Program, Step, Test
 
 __all__ = ["ACCURACY", "Bounder", "Box", "Elsewhere", "Local"]
 
@@ -103,6 +103,8 @@ BROKEN: Final[dict[str, tuple[float, str]]] = {
 @cache
 def wrong_here(function: str) -> str:
     """Why no bound holds for a function on this machine; empty when nothing is known against it."""
+    if function in SPECIAL:
+        return f"how near the C library comes to {function} is not known here, so no bound holds"
     if function not in BROKEN:
         return ""
     x, library = BROKEN[function]

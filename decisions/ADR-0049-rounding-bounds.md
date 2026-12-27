@@ -60,6 +60,7 @@ Bu, aracın FPTaylor'dan iyi olduğunu göstermez: karşılaştırılan sayılar
 
 - Tek duyarlık, genişletilmiş duyarlık ve bu ikisinin karışımı.
 - `floor`, `round`, `%` gibi sıçrayan işlemler.
+- `erf`, `erfc`, `gamma`, `lgamma` ve `cbrt`. Bu işlevler okunur ve formüller karşılaştırılırken altmış basamağa kadar hesaplanır (`ykn.rounding.special`, 2026-12-27), ama yuvarlama hatalarına sınır verilmez: kitaplıkların bunlarda ne kadar yanıldığına dair okunmuş bir ölçüm yok. Yanıt bunu söyler.
 - İspatın Lean'de denetlenmesi. Bugün güven, bu kodun kendisine dayanır: rastgele programlarla sınandı, bağımsız incelenmedi.
 - Yöntem hatası (seriyi kesmek, yinelemeyi durdurmak). Sınır, kodun hesapladığı formül ile formülün kesin değeri arasındadır; formülün doğru olup olmadığına bakmaz.
 

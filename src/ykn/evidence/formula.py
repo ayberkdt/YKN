@@ -446,7 +446,8 @@ def _against(found: Comparison, open_ones: Sequence[str]) -> list[str]:
         assert found.values is not None
         code, other = found.values
         which = f" for {found.result}" if found.components else ""
-        return [f"it is not {said}: at {point} it gives {code}{which}, the formula {other}"]
+        why = f" ({found.note})" if found.note else ""
+        return [f"it is not {said}: at {point} it gives {code}{which}, the formula {other}{why}"]
     seen = f"; it agrees at {found.points} points" if found.points else ""
     return [f"that it is {said} has no derivation{seen}"]
 

@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Final
 
-from ykn.rounding.program import Step, Test
+from ykn.rounding.program import SPECIAL, Step, Test
 from ykn.theory.formulas import FUNCTIONS, Node
 from ykn.theory.notation import SHORT, spelled_out, written
 
@@ -21,6 +21,7 @@ __all__ = [
     "NoFormula",
     "Notation",
     "algebra",
+    "in_algebra",
     "number_text",
     "short_name",
     "shown",
@@ -47,7 +48,7 @@ _KNOWN: Final = frozenset(FUNCTIONS)
 
 
 #: Steps that are no operation of algebra.
-FOREIGN: Final = frozenset({"call", "maximum", "minimum", "atan2"})
+FOREIGN: Final = frozenset({"call", "maximum", "minimum", "atan2", *SPECIAL})
 
 
 class NoFormula(ValueError):
@@ -290,6 +291,8 @@ def _simple(kind: str, parts: list[Node]) -> Node:
             return parts[1]
         if _is(parts[1], "1"):
             return parts[0]
+        if _is(parts[0], "0") or _is(parts[1], "0"):
+            return _number(0)
         if parts[0].kind == "negate":
             return _simple("negate", [_simple("times", [parts[0].parts[0], parts[1]])])
     if kind == "over" and _is(parts[1], "1"):
@@ -335,11 +338,12 @@ def algebra(notation: Notation, i: int, *, top: bool = False) -> Node:
 
     Raises :class:`NoFormula` for what that language does not have.
     """
-    return _known(shown(notation, i, top=top))
+    return in_algebra(shown(notation, i, top=top))
 
 
-def _known(node: Node) -> Node:
-    parts = tuple(_known(part) for part in node.parts)
+def in_algebra(node: Node) -> Node:
+    """A formula in the language of :mod:`ykn.theory`: ``x^0.8`` is ``exp(0.8*log(x))`` there."""
+    parts = tuple(in_algebra(part) for part in node.parts)
     if node.kind != "call":
         return Node(node.kind, parts, node.text, node.power)
     if node.text in _KNOWN:

@@ -50,7 +50,17 @@ $ ykn read period --is "T = 2*pi*sqrt(a^2/mu)"
 
 There is a third answer. When the two agree at 24 points in sixty digits and no derivation is found, `ykn` says just that. The exit code is 0 for *the same*, 1 for *not the same* and 3 for *not decided*, so a script can ask as well.
 
-Write a product with its sign (`2*pi`) and a power with `^` or `**`. What is known of the inputs goes into `--where "0 <= e < 1"`. When a function returns several numbers, `--part` says which one is meant: `ykn read position --is "x = a*(cos(angle) - e)" --part 0`.
+Write the formula as the paper has it: `2 pi sqrt(a^3/mu)` without the signs of multiplication, `Re^0.8`, `erfc(x/2)`, or the LaTeX of it. The answer shows how it was understood:
+
+```console
+$ ykn read period --is "T = 2\pi\sqrt{\frac{a^3}{\mu}}"
+...
+  the same as T = 2\pi\sqrt{\frac{a^3}{\mu}}, by exact algebra
+    read as T = 2*pi*sqrt(a^3/mu)
+...
+```
+
+What is known of the inputs goes into `--where "0 <= e < 1"`. When a function returns several numbers, `--part` says which one is meant: `ykn read position --is "x = a*(cos(angle) - e)" --part 0`.
 
 ## A function with a choice
 
@@ -112,7 +122,7 @@ Put a function of an array into `src/orbits/space.py`:
 +    return -mu * r / np.linalg.norm(r) ** 3
 ```
 
-The source does not say how long `r` is, so you do:
+The source does not say how long `r` is. If you do not either, `ykn` reads it with three numbers and says so: *read for r of length 3, which the source leaves open*. `--shape` says how long it is:
 
 ```console
 $ ykn read gravity --shape r=3
@@ -170,12 +180,13 @@ When the formula has a theory behind it, name the function in the theory file. Y
 | Arithmetic, powers, `math` | As a formula. `0.1` is one tenth; that no float is exactly that counts as rounding |
 | `if`, `match`, conditional expressions, `raise` | Every way is a formula of its own, with the comparison that leads there |
 | Loops | Turned as often as the source says, if that does not depend on an input |
-| Questions about an argument | An input is a number. Where the source insists on an `int` or on a class of the project (`isinstance`, an annotation), it is one, and the answer says so. What is no number, and the length of an array, has to be told |
+| Questions about an argument | An input is a number. Where the source insists on an `int` or on a class of the project (`isinstance`, an annotation), it is one, and the answer says so. What is no number has to be told |
 | Functions, methods, data classes and enumerations of the project | Their source is read too. `a + b` of two objects is what `__add__` says |
-| NumPy arrays of a known length | Element by element, as NumPy does it: a slice is a view, lengths are matched, `axis` and `ord` count. `--shape r=3` says how long an argument is |
+| Lists and NumPy arrays | Element by element, as NumPy does it: a slice is a view, lengths are matched, `axis` and `ord` count. `--shape r=3` says how long one is. If nobody does, a short length is tried and the answer names it; the formula is one for that length only |
+| Functions of probabilities | `erf`, `erfc`, `gamma`, `lgamma` and `NormalDist` stay names. Their formulas are compared, and there is no bound for their rounding |
 
-Not read are arrays of unknown length, `float32`, complex numbers, `einsum`, `linalg.solve`, `cumsum`, `floor`, `round`, `%`, loops that turn until something is small enough, and the solvers of SciPy.
+Not read are `float32`, complex numbers, `einsum`, `linalg.solve`, `cumsum`, `floor`, `round`, `%`, loops that turn until something is small enough, and the solvers of SciPy.
 
-Nothing is guessed. If the result depends on something that is not read, the answer is the reason and the line, and no formula. When something had to be taken for granted, such as that a call does not change its argument, it is listed.
+Apart from a length nothing is guessed. If the result depends on something that is not read, the answer is the reason and the line, and no formula. When something had to be taken for granted, such as that a call does not change its argument, it is listed.
 
-The reader itself is not proved. It was compared with running code: on 1,360 functions of six published packages, called with the arguments of their own documentation and with random ones, on sixty-one functions of Uncertis and on thousands of random array programs ([V-171, V-176, V-180](../VERIFICATION.md)). `benchmarks/reading_packages.py` repeats the comparison for any package that is installed.
+The reader itself is not proved. It was compared with running code: on 1,402 functions of six published packages, called with the arguments of their own documentation and with random ones, on 355 functions of Uncertis and on thousands of random array programs ([V-171, V-176, V-180, V-184](../VERIFICATION.md)). `benchmarks/reading_packages.py` repeats the comparison for any package that is installed.

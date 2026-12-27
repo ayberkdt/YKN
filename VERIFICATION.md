@@ -1164,6 +1164,30 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * **Aynı yerde bulunan üç şey.** `log(0)` eksi sonsuz, `0`'ın eksi üssü artı sonsuz ya da 0, çok küçük bir sayının `acosh`'u sayının kendisi çıkıyordu. Python bu üçünde hata verir; artık burada da değer yok. Negatif bir sayının tam sayı olan ama girdiden gelen üssü (`(-2.0)**3.0`) de artık hesaplanıyor.
 * **Testler.** `test_rounding_functions.py` ve `test_reading_compare.py`: tanımsız her nokta için aynı işlevin Python'da da hata verdiği denetleniyor. On sekiz işlev ±10⁻³⁹⁰ ile ±10³⁹⁰ arasındaki yirmi beş sayıda ayrıca denendi; bitmeyen kalmadı.
 
+#### V-183 · Sayılarla ilgili üç kusur ve `--is`'in aldığı yazım (ADR-0050, ADR-0052) · `verified in scope`
+
+* **Kusur: doğru formül "aynı değil" çıkabiliyordu** (26 Aralık'tan beri). Terimleri birbirini götüren bir hesap, değeri yüz yirmi basamakta bile 0 bulabilir: `x*y = 1520` iken `1 - tanh(x*y)` 10⁻¹³²⁰ kadardır. `1 - tanh(x*y)` döndüren işlev `2/(exp(2*x*y) + 1)` ile karşılaştırılınca yayımlanmış sürüm "at x = -89.4, y = -17: the code gives 0, the formula 1.65776437513e-132" diyordu. İki formül aynıdır. `prove_formula` da aynı karşı örneği kaydediyordu.
+    - Fark artık, hesapta geçen en büyük sayıya göre gereken basamakla yeniden hesaplanıyor; 1.500 basamak yetmezse o nokta atlanıyor. `ykn theory` bundan etkilenmiyordu: aynı soruya orada karşı örnek gösterilmiyor.
+    - Bu yanıtta bir değer 0 ya da çok küçüktür. **"Not the same" altında böyle bir değer gördüyseniz yeniden sorun; `prove_formula` testini yeniden koşun.**
+* **Kusur: verilen kesir, yazılan sayı değildi** (26 Aralık'tan beri). `ykn read f --with e=0.1` 0,1'e en yakın kayan noktalı sayıyı alıyor, formülde `3602879701896397/36028797018963968` yazıyordu. `--is` içinde `0.1` geçiyorsa yanıt "not the same" oluyor ve yanında birbirinin aynı iki sayı duruyordu. `prove_formula(given={"e": 0.1})` hiç çalışmıyordu ("'0.1' is used as a number"). Artık ikisi de onda bir.
+* **Kusur: birbirinden çok uzak iki değer komutu hata dökümüyle bitiriyordu** (26 Aralık'tan beri). `exp(exp(x))` ile `exp(-exp(x))`, `x = 14,004`'te 10^524377 ve 10^-524378 kadardır; oranları hesapta kullanılan en büyük sayıyı aşar. `ykn read k --where "x > 14" --where "x < 14.4" --is "k = exp(-exp(x))"` yanıt vermeden bitiyordu. Aynı taşma önce `ykn docs`'ta, `chemicals` paketine hata konurken görüldü, sonra yayımlanmış komutta yinelendi. Artık iki değer yazıyor.
+* **Yuvarlanmış sayı artık adıyla söyleniyor.** Kod `0.017453292519943295` derken formül `pi/180` diyorsa ikisi gerçekten farklıdır. Yanıt şimdi farkın göründüğü kadar basamak yazıyor ve ekliyor: "they agree to 17 digits: a rounded number in one of the two would explain that". `fluids` paketinde 150/127 yerine kırk basamaklı bir sayı kullanan işlev böyle bulundu.
+* **Yeni yazım.** `Nu = 0.023*Re^0.8*Pr^0.3`, `T = 2 pi sqrt(a^3/mu)`, `T = 2\pi\sqrt{\frac{a^3}{\mu}}`, `erf` ve `gamma` içeren formüller. Beklenen yanıtlar teste elle yazıldı; her birinin bir yeri değiştirilmiş hâli de var ve o "differs" çıkıyor. İspat isteyen komutlar bu yazımları reddediyor, bu da sınanıyor.
+* Denenmedi: 1.500 basamağın yetmediği gerçek bir işlev; bağımsız inceleme.
+
+#### V-184 · Uzunluğu yazılmamış listeler, olasılık işlevleri, kapanan karşılaştırmalar (ADR-0050, ADR-0049) · `verified in scope`
+
+* **Uncertis'te.** 9.797 işlevin 4.684'ünden formül çıkıyor; V-180'deki sürümde 2.995'ti. Fark çoğunlukla listelerden geliyor: 1.616 işlev kısa bir uzunluk denenince okundu, 1.509'u üç sayıyla. 4.806 işlev hâlâ okunmuyor ve nedeni yazıyor, 305'i denenen her uzunlukta hata veriyor, ikisi bir dakikada bitmedi. Depoya yazılmadı.
+* **Çalışan kodla.** Yeni okunan 1.615 işlevin 616'sı doğrudan çağrılabiliyor (ötekiler yöntem). Her biri on iki rastgele girdiyle çağrıldı: 294'ü 3.409 noktada okunan formülle aynı sayıyı verdi, 321'inde iki yanın da değeri olan girdi bulunamadı. Biri (`linear_gaussian_evsi`) tek noktada binde bir ayrıldı; sonuç orada 8,7·10⁻¹⁴, yani birbirini götüren sayılardan kalan yuvarlama.
+* **Yayımlanmış paketlerde.** `benchmarks/reading_packages.py` bu sürümle yinelendi: 1.402 işlev 40.691 noktada aynı sayıyı verdi (V-180'de 1.360 ve 39.383), 670'i okunmuyor (700'dü). Ayrılan üç işlev V-180'dekilerle aynı.
+* **Örneklerde.** `test_reading_lengths.py`: örnek işlevler çağrılıyor, okunan formül aynı sayıyı veriyor. Uzunluğun sessizce seçilmediği, söylenen uzunluğa dokunulmadığı, liste ile dizinin ayrıldığı yerde bunun yazıldığı da sınanıyor.
+* **`erf`, `erfc`, `gamma`, `lgamma`, `cbrt`.** Altmış basamaklık değerler `mpmath` ile karşılaştırıldı (`test_reading_special.py`). Yuvarlama sınırı verilmiyor, çünkü C kitaplığının bu işlevlerdeki doğruluğu ölçülmedi.
+* **Kapanan karşılaştırmalar.** `x < 0.5` tuttuktan sonra `x <= 1` artık yeni yol açmıyor. Uncertis'te 25 işlevden, hiçbir girdinin gidemeyeceği 69 yol kalktı. Formülü değişen işlev olmadı.
+* **Kusur: başka yolun adı.** Aynı hesap iki yolda geçiyor ve kod ona yalnızca birinde ad veriyorsa `ykn read` ötekinde de o adı yazıyordu (26 Aralık'tan beri). Sayılar ve karşılaştırmalar bundan etkilenmiyordu. Adlar artık yola ait (`test_a_name_belongs_to_the_way_that_has_it`).
+* **Denenirken bulunan ve gönderilmeden düzeltilenler.** Uzunluk tahmini bir ara 157 işlevin formülünü götürüyordu; artık tahmin tutmazsa uzunluksuz okumaya dönülüyor. Bir uzunlukta okunmayan, ötekinde yalnızca hata veren işlev için yanıt "raises" idi; artık okunmama nedeni.
+* **Hız.** Bir işlevin gövdesi her çağrıda yeniden taranıyordu. Bir kez taranınca Uncertis'in en yavaş işlevlerinden biri 127 saniye yerine 51 saniyede okundu.
+* Denenmedi: her uzunluk için geçerli formül; NumPy dizisi bekleyen bir kitaplığın listeyle çağrılması; bağımsız inceleme.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

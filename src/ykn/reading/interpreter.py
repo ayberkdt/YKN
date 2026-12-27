@@ -14,10 +14,11 @@ reason to whatever is computed from it; where the reader takes something for gra
 from __future__ import annotations
 
 import ast
+import math
 from collections.abc import Callable, Collection, Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
-from functools import partial
+from functools import lru_cache, partial
 from types import EllipsisType
 from typing import Any, ClassVar, Final, NoReturn
 
@@ -54,6 +55,8 @@ from ykn.reading.values import (
     as_key,
     leaves,
     length_unknown,
+    matrix_name,
+    matrix_unknown,
     member_behind,
     said_with,
 )
@@ -92,6 +95,15 @@ class Outcome:
     others: tuple[tuple[str, str], ...] = ()
     #: The guess that the exception refuses: the input, and what it was taken for.
     refused: tuple[str, str] | None = None
+    #: Names that the function gives to numbers which do not depend on the inputs.
+    numbers: tuple[tuple[str, Fraction], ...] = ()
+    #: The names that the source gives to steps on this way. On another one it can call the same
+    #: step something else, or nothing.
+    names: Mapping[int, str] = field(default_factory=dict)
+    #: Those of the steps that have their name in a function that is called.
+    lent: frozenset[int] = frozenset()
+    #: Inputs that the function gives a name of its own: ``mu = as_number(prior_mean)``.
+    renamed: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,6 +223,8 @@ _PLAIN_BASES: Final = frozenset(
 _MAKERS: Final = frozenset({"__init__", "__new__"})
 #: Statements whose only effect is a message.
 _MESSAGES: Final = frozenset({"print", "warnings.warn"})
+#: Annotations of lists.
+_LISTS: Final = frozenset({"list", "List", "Sequence", "MutableSequence", "Iterable", "Collection"})
 #: How often reading can start again: once for every call that turns out not to be followed.
 _MOST_ATTEMPTS: Final = 300
 _IGNORED_CONTEXTS: Final = frozenset({"numpy.errstate", "warnings.catch_warnings"})
@@ -295,6 +309,9 @@ class Interpreter:
         shapes: Mapping[str, Sequence[int]] | None = None,
         apart: Collection[str] = (),
         guesses: Guesses | None = None,
+        length: int | None = None,
+        lengthened: dict[str, tuple[int, ...]] | None = None,
+        plain: str = "array",
         limits: Limits | None = None,
     ) -> None:
         self.index = index
@@ -310,7 +327,16 @@ class Interpreter:
         self.enumerations: dict[str, enums.Enumeration | None] = {}
         self.number_classes: dict[str, bool] = {}
         self.guesses = guesses or Guesses()
-        self.shapes = dict(shapes or {})
+        #: How long an array is taken to be when nobody says it, and which arrays were.
+        self.length = length
+        self.lengthened = {} if lengthened is None else lengthened
+        self.shapes = {**(shapes or {}), **self.lengthened}
+        #: What such an input is where no annotation says it, "array" or "list", and what the
+        #: annotations say. Whether something was done that the two do in different ways.
+        self.plain = plain
+        self.sequences: dict[str, str] = {}
+        self._depths: dict[str, int] = {}
+        self.differs = False
         #: How long each array is that comes from outside: as it was said, or as the source takes
         #: it apart. Without a length where two places of the source do not agree.
         self.lengths = {name: tuple(shape) for name, shape in self.shapes.items()}
@@ -323,12 +349,15 @@ class Interpreter:
         self.called: dict[int, Called] = {}
         #: Arguments that were given the value of their default, and that value.
         self.defaults: dict[str, str] = {}
-        #: Where a step first appears, and the name that the source gives to its result.
+        #: Where a step first appears.
         self.lines: dict[int, int] = {}
-        self.names: dict[int, str] = {}
+        #: The decorators that leave a function as it is, as they stand there: with a call or not.
+        self._harmless: dict[tuple[str, bool], bool] = {}
         self.read: dict[str, Definition] = {}
         self._whole_defaults: dict[str, int] = {}
         self._globals: dict[str, Value] = {}
+        #: The steps of what a module works out at its top, by its name: ``R = N_A*k``.
+        self.made: dict[str, int] = {}
         #: What the lists and tables among them had in them when they were first looked up.
         self._before: dict[str, list[tuple[str, Value]]] = {}
         # Of the way that is being followed:
@@ -346,6 +375,12 @@ class Interpreter:
         self._line = 0
         self._turns = 0
         self._fields: dict[str, Value] = {}
+        #: What the source calls a step, and those that have the name in a function that is called.
+        self._names: dict[int, str] = {}
+        self._lent: set[int] = set()
+        self._renamed: dict[str, str] = {}
+        #: What the function calls the numbers in it; None for a name that means several things.
+        self._called_so: dict[str, Fraction | None] = {}
 
     # --- every way through the function ----------------------------------------------------------
 
@@ -356,7 +391,37 @@ class Interpreter:
                 return self._explore(symbol)
             except _Again:
                 continue
+            except Unreadable as exc:
+                if not self.lengthen(exc.array):
+                    raise
         raise Unreadable(f"it could not be read in {_MOST_ATTEMPTS} attempts")  # pragma: no cover
+
+    def lengthen(self, array: str) -> bool:
+        """Take an input for an array of :attr:`length` numbers, if that is allowed and new.
+
+        ``rows[0]`` can be one as well: then each part of ``rows`` is.
+        """
+        if self.length is None or not array or '"' in array:
+            return False
+        name, deep = array, 1
+        while name.endswith("]"):
+            name, deep = name[: name.rindex("[")], deep + 1
+        deep = max(deep, self._depths.get(name, 1))
+        if len(self.shapes.get(name, ())) >= deep or (
+            name in self.shapes and name not in self.lengthened
+        ):
+            return False
+        self._take((self.length,) * deep, name)
+        return True
+
+    def _take(self, shape: tuple[int, ...], name: str) -> None:
+        self.shapes[name] = self.lengths[name] = self.lengthened[name] = shape
+
+    def _like(self, name: str, shape: tuple[int, ...]) -> None:
+        """``Q`` that is added to a matrix is one as well, where lengths are guessed."""
+        if self.length is not None and len(shape) == 2 and "[" not in name:
+            self._take(shape, name)
+            raise _Again
 
     def _explore(self, symbol: str) -> list[Outcome]:
         out: list[Outcome] = []
@@ -367,6 +432,7 @@ class Interpreter:
             self._assumed, self._stack, self._line, self._turns = {}, [], 0, 0
             self._guessed = None
             self._fields = {}
+            self._names, self._lent, self._called_so, self._renamed = {}, set(), {}, {}
             out.append(self._follow(symbol))
             # The other way of every comparison that this run was the first to meet.
             for k in range(len(self._plan), len(self._taken)):
@@ -402,6 +468,8 @@ class Interpreter:
                 except Unreadable as exc:
                     if len(parts) == 1:
                         raise
+                    if self.lengthen(exc.array):
+                        raise _Again from None
                     others.append((label, f"not read: {exc.reason} (line {exc.line})"))
             if parts and not results:
                 raise Unreadable("it returns no number", node.lineno)
@@ -424,6 +492,10 @@ class Interpreter:
             tuple(self._assumed),
             tuple(others),
             refused,
+            tuple((name, value) for name, value in self._called_so.items() if value is not None),
+            self._names,
+            frozenset(self._lent),
+            {name: own for name, own in self._renamed.items() if own not in ("", name)},
         )
 
     def _word(self, value: Value) -> str:
@@ -454,7 +526,7 @@ class Interpreter:
         node = found.nodes[0]
         if isinstance(node, ast.AsyncFunctionDef):
             raise Unreadable("an async function is not read", node.lineno, found.path)
-        if any(isinstance(n, ast.Yield | ast.YieldFrom) for n in _own_nodes(node)):
+        if _written(node).yields:
             raise Unreadable("a generator is not read", node.lineno, found.path)
         self.read[symbol] = found
         return found
@@ -474,6 +546,8 @@ class Interpreter:
         self.guesses.counts |= {a.arg for a in every if _annotated(a) == "int"}
         self._classes(every, frame)
         self.numbers |= {a.arg for a in every if _annotated(a) in ("int", "float")}
+        for argument in every:
+            self._sequence(argument.arg, argument.annotation, frame)
         defaults = _defaults(spec)
         self._whole_defaults = {
             name: value.value
@@ -578,7 +652,10 @@ class Interpreter:
             frame.body_of = f"{definition.module}.{definition.owner}"
         out = {}
         for name, default in _defaults(node.args).items():
-            exact = self.exact(self.quietly(default, frame))
+            try:
+                exact = self.exact(self.quietly(default, frame))
+            except _Again:  # it calls something that is not read
+                continue
             if exact is not None:
                 out[name] = exact
         return out
@@ -595,10 +672,84 @@ class Interpreter:
         return self._fields[name]
 
     def _array_input(self, name: str, shape: Sequence[int]) -> Value:
-        if not shape:
-            return Param(name)
-        items = [self._array_input(f"{name}[{i}]", shape[1:]) for i in range(shape[0])]
-        return Seq(items, "array")
+        """An input with several numbers: an array, or a list where the source says so."""
+        kind = self.sequences.get(name, self.plain if name in self.lengthened else "array")
+
+        def build(name: str, shape: Sequence[int]) -> Value:
+            if not shape:
+                return Param(name)
+            return Seq([build(f"{name}[{i}]", shape[1:]) for i in range(shape[0])], kind)
+
+        return build(name, shape)
+
+    def _sequence(self, name: str, said: ast.expr | None, frame: _Frame) -> None:
+        """Learn from an annotation that an input is a list, and how deep it is."""
+        if name in self.sequences or said is None:
+            return
+        form = self._form(said, frame)
+        if form is None:
+            return
+        self.sequences[name], sizes = form
+        self._depths[name] = len(sizes)
+        if self.length is not None and name not in self.shapes:
+            shape = tuple(self.length if size is None else size for size in sizes)
+            self._take(shape, name)  # tuple[float, float] has two
+
+    def _form(
+        self, said: ast.expr, frame: _Frame, depth: int = 0
+    ) -> tuple[str, tuple[int | None, ...]] | None:
+        """``list`` or ``tuple`` with its lengths, as far as an annotation of numbers has them.
+
+        ``None`` for everything else, also for what can be an array.
+        """
+        if depth > 6:
+            return None
+        if isinstance(said, ast.Constant) and isinstance(said.value, str):
+            try:
+                return self._form(ast.parse(said.value, mode="eval").body, frame, depth + 1)
+            except SyntaxError:
+                return None
+        if isinstance(said, ast.BinOp) and isinstance(said.op, ast.BitOr):
+            sides = [s for s in (said.left, said.right) if ast.unparse(s) != "None"]
+            return self._form(sides[0], frame, depth + 1) if len(sides) == 1 else None
+        if not isinstance(said, ast.Subscript):
+            if not isinstance(said, ast.Name):
+                return None
+            meant = self.index.meaning(frame.module, said.id)
+            if meant.kind != "project":
+                return None
+            found = self.index.definition(meant.name)  # Vector = Sequence[float]
+            node = found.nodes[0] if found is not None and len(found.nodes) == 1 else None
+            value = getattr(node, "value", None)
+            if found is None or found.kind != "global" or not isinstance(value, ast.expr):
+                return None
+            return self._form(value, _Frame(found.module, found.path, {}), depth + 1)
+        outer = ast.unparse(said.value).rpartition(".")[2]
+        if outer == "Optional":
+            return self._form(said.slice, frame, depth + 1)
+        if outer not in _LISTS and outer not in ("tuple", "Tuple"):
+            return None
+        kind = "list" if outer in _LISTS else "tuple"
+        parts = said.slice.elts if isinstance(said.slice, ast.Tuple) else [said.slice]
+        if not parts:
+            return None
+        more = kind == "list" or ast.unparse(parts[-1]) == "..."
+        size = None if more else len(parts)
+        if ast.unparse(parts[0]) in ("float", "int"):
+            return kind, (size,)
+        below = self._form(parts[0], frame, depth + 1)
+        return None if below is None else (kind, (size, *below[1]))
+
+    def _either(self, value: Value) -> str:
+        """The input that a sequence is a part of, if nobody says whether that is a list."""
+        if not isinstance(value, Seq) or not value.parts:
+            return ""
+        names = {
+            leaf.name.partition("[")[0] if isinstance(leaf, Param) else ""
+            for _, leaf in leaves(value)
+        }
+        name = names.pop() if len(names) == 1 else ""
+        return name if name in self.lengthened and name not in self.sequences else ""
 
     def _decorators(self, node: _FUNCTION, frame: _Frame) -> None:
         for decorator in node.decorator_list:
@@ -606,12 +757,16 @@ class Interpreter:
             if isinstance(name, ast.Attribute) and name.attr in ("setter", "getter", "deleter"):
                 continue
             value = self.quietly(name, frame)
-            if isinstance(value, Named) and (
-                value.name in _PLAIN
-                or self.index.is_declaration(value.name)
-                or self._hands_back(value, called=isinstance(decorator, ast.Call))
-            ):
-                continue
+            if isinstance(value, Named):
+                key = value.name, isinstance(decorator, ast.Call)
+                if key not in self._harmless:
+                    self._harmless[key] = (
+                        value.name in _PLAIN
+                        or self.index.is_declaration(value.name)
+                        or self._hands_back(value, called=key[1])
+                    )
+                if self._harmless[key]:
+                    continue
             raise Unreadable(
                 f"the decorator {ast.unparse(name)} may change what the function returns",
                 node.lineno,
@@ -627,7 +782,7 @@ class Interpreter:
             return False
         if called:  # ``@mark("x")``: the call returns the decorator
             inner = {s.name: s for s in node.body if isinstance(s, ast.FunctionDef)}
-            returned = [n.value for n in _own_nodes(node) if isinstance(n, ast.Return)]
+            returned = _written(node).returned
             names = {r.id for r in returned if isinstance(r, ast.Name)}
             if len(names) != 1 or len(names) != len({ast.dump(r) for r in returned if r}):
                 return False
@@ -660,7 +815,7 @@ class Interpreter:
                 other, module, depth + 1
             )
 
-        returned = [n.value for n in _own_nodes(node) if isinstance(n, ast.Return)]
+        returned = _written(node).returned
         return bool(returned) and all(map(same, returned))
 
     # --- numbers --------------------------------------------------------------------------------
@@ -701,7 +856,7 @@ class Interpreter:
             if isinstance(value.value, bool | int):
                 return self.number(int(value.value)).step
             if isinstance(value.value, float | Fraction):
-                return self.number(Fraction(value.value)).step
+                return self.number(self._as_written(value.value)).step
             raise Unreadable(f"{value.value!r} is used as a number", self._line)
         if isinstance(value, Opaque):
             raise Unreadable(value.reason, value.line, value.path, value.array)
@@ -714,11 +869,19 @@ class Interpreter:
     def exact(self, value: Value) -> Fraction | None:
         """The value of a number that does not depend on the inputs."""
         if isinstance(value, Known) and isinstance(value.value, int | float | Fraction):
-            return Fraction(value.value)
+            return self._as_written(value.value)
         if isinstance(value, Real):
             step = self.builder.steps[value.step]
             return step.value if step.op == "number" else None
         return None
+
+    def _as_written(self, value: float | Fraction) -> Fraction:
+        """0.1 is a tenth, as it is in the source, and not the float that is nearest to it."""
+        if isinstance(value, float):
+            if not math.isfinite(value):
+                raise Unreadable("infinity is used as a number", self._line)
+            return Fraction(repr(value))
+        return Fraction(value)
 
     def whole(self, value: Value) -> int | None:
         """A whole number that is known, as an index or a number of turns needs it."""
@@ -763,6 +926,13 @@ class Interpreter:
 
     def _on_sequences(self, op: str, a: Value, b: Value) -> Value:
         lists = [s for s in (a, b) if isinstance(s, Seq)]
+        either = [self._either(side) for side in (a, b)]
+        times = op == "multiply" and any(either) and (self.whole(a) or self.whole(b)) is not None
+        if times or (op == "add" and all(either)):
+            self.differs = True
+            for name in filter(None, either):
+                kind = "a list and no array" if self.plain == "list" else "an array and no list"
+                self.assume(f"{name} is {kind}")
         if all(s.kind != "array" for s in lists):
             if any(s.kind not in ("tuple", "list") for s in lists):
                 raise Unreadable("iterators are combined: Python raises an error here", self._line)
@@ -773,6 +943,9 @@ class Interpreter:
                 return Seq(lists[0].items * max(count, 0), lists[0].kind)
             raise Unreadable("lists are combined in a way that is not read", self._line)
         whole = op != "divide" and is_whole(a) and is_whole(b)
+        for side, other in ((a, b), (b, a)):
+            if isinstance(side, Param) and isinstance(other, Seq) and matrix_name(side.name):
+                self._like(side.name, shape_of(other, self._line))
 
         def run(x: Value, y: Value) -> Value:
             return self.arithmetic(op, x, y)
@@ -835,6 +1008,8 @@ class Interpreter:
             found = _implied(test, relation, left, right)
             if found is not None:
                 return found
+        if (found := self._by_numbers(relation, left, right)) is not None:
+            return found
         k = len(self._taken)
         if k >= self.limits.ways:
             raise Unreadable(
@@ -847,6 +1022,46 @@ class Interpreter:
         self._tests.append(Test(relation, left, right, holds))
         self._test_lines.append(self._line)
         return holds
+
+    def _by_numbers(self, relation: str, left: int, right: int) -> bool | None:
+        """What follows for ``x > 1`` where ``x < 0.5`` is known; ``None`` if nothing does."""
+        steps = self.builder.steps
+
+        def number(step: int) -> float | None:
+            own = steps[step]
+            return float(own.value) if own.op == "number" and own.value is not None else None
+
+        turned = number(left) is not None
+        bound = number(left if turned else right)
+        value = right if turned else left
+        if bound is None or number(value) is not None:
+            return None
+        # a limit with 1 behind it is one that the value itself does not reach
+        low, high = (-math.inf, 0), (math.inf, 0)
+        out: set[float] = set()
+        for test in self._tests:
+            if value not in (test.left, test.right):
+                continue
+            above = test.left == value  # value < other
+            other = number(test.right if above else test.left)
+            if other is None:
+                continue
+            if test.relation == "=":
+                if test.holds:
+                    low = high = (other, 0)
+                else:
+                    out.add(other)
+            elif test.holds == above:
+                high = min(high, (other, -int(test.holds)))
+            else:
+                low = max(low, (other, int(test.holds)))
+        if relation == "=":
+            if low == high == (bound, 0):
+                return True
+            return False if bound in out or not low <= (bound, 0) <= high else None
+        if turned:  # bound < value
+            return True if low >= (bound, 1) else False if high <= (bound, 0) else None
+        return True if high <= (bound, -1) else False if low >= (bound, 0) else None
 
     def truth(self, value: Value) -> bool:
         if isinstance(value, Known):
@@ -994,15 +1209,17 @@ class Interpreter:
             if isinstance(value, Opaque):  # a part that is not read matters where it is used
                 raise Unreadable(value.reason, value.line, value.path, value.array)
         except Unreadable as exc:
+            if self.lengthen(exc.array):
+                raise _Again from None
             where = f" ({exc.path or definition.path}:{exc.line})" if exc.line else ""
             return self._keep_apart(symbol, exc.reason + where, place)
         finally:
             self._stack.pop()
             self._line = line
         long = len(self.builder.steps) - before > self.limits.loop
-        if long and not self.inline and any(isinstance(n, _LOOPS) for n in _own_nodes(node)):
+        if long and not self.inline and _written(node).loop:
             self._shape_of[symbol] = tuple(label for label, _ in leaves(value))
-            return self._keep_apart(symbol, f"its loop at line {_loop_line(node)}")
+            return self._keep_apart(symbol, f"its loop at line {_written(node).loop}")
         return value
 
     def _keep_apart(self, symbol: str, reason: str, place: _Place | None = None) -> NoReturn:
@@ -1063,10 +1280,14 @@ class Interpreter:
         assert isinstance(node, _FUNCTION)
         return [a.arg for a in (*node.args.posonlyargs, *node.args.args)]
 
-    def guess(self, name: str, kind: str) -> None:
-        """An input is taken for something that the source asks about, and that is said."""
+    def guess(self, name: str, kind: str, *, plain: bool = False) -> None:
+        """An input is taken for something that the source asks about, and that is said.
+
+        It is ``plain`` that an input is a number: every formula speaks of it as one.
+        """
         self._guessed = (name, kind), len(self._tests)
-        self.assume(f"{name} is {kind}")
+        if not plain:
+            self.assume(f"{name} is {kind}")
 
     def is_number(self, value: Value) -> None:
         """An input is taken for a number and not for an array, where the source can ask."""
@@ -1371,6 +1592,8 @@ class Interpreter:
         if exact is not None and not isinstance(value, Known):
             value = self.number(exact, last)
         value = self._as_made(value, last, found.module, found.path)
+        if isinstance(value, Real) and exact is None:
+            self.made[last] = value.step
         if isinstance(value, Seq | Record):
             self._before[symbol] = list(leaves(value))
         self.read[symbol] = found
@@ -1430,6 +1653,11 @@ class Interpreter:
                 )
             return self.class_value(value.name, name) or Opaque(found.name, self._line, frame.path)
         if isinstance(value, Record):
+            from ykn.reading import library
+
+            made = library.of_library(self, value, name)
+            if made is not None:
+                return made
             if value.kind is not None and name in value.fields:
                 return value.fields[name]
             if value.kind is not None:
@@ -1442,7 +1670,9 @@ class Interpreter:
             if name in ("shape", "ndim") and value.converted:
                 self.is_number(value)
                 return Seq([], "tuple") if name == "shape" else Known(0)
-            if name in ("shape", "size", "ndim", "T"):
+            if name == "T":
+                raise matrix_unknown(value.name, self._line)
+            if name in ("shape", "size", "ndim"):
                 raise length_unknown(value.name, self._line)
             if name == "dtype":
                 return Opaque(f"the shape of {value.name} is not known", self._line, frame.path)
@@ -1496,6 +1726,9 @@ class Interpreter:
     def _attribute_of(self, value: Param, name: str, kind: str) -> Value:
         """An attribute of an object from outside, of which the class says that it is ``kind``."""
         whole = f"{value.name}.{name}"
+        body = None if value.kind is None else self.class_body(value.kind)
+        if kind and body is not None:
+            self._sequence(whole, ast.Constant(kind), body[1])
         if kind == "int":
             self.guesses.counts.add(whole)
         if kind in ("int", "float"):
@@ -1848,9 +2081,21 @@ class Interpreter:
             raise length_unknown(value.name, self._line)
         if isinstance(value, Real) and self.builder.steps[value.step].op == "call":
             name = self.builder.steps[value.step].name.partition("(")[0]
-            why = self.apart.get(name, "an argument that is a function")
+            owner = name.rpartition(".")[0]
+            other = f"nobody says what {owner} is" if owner else f"{name} is given to it"
+            why = self.apart.get(name, other)
             raise Unreadable(f"the parts of what {name} returns are not known: {why}", self._line)
+        if isinstance(value, Real) and len(names := self.inputs_of(value)) == 1:
+            raise length_unknown(names[0], self._line)  # sum(2*x)
         raise Unreadable("something that is no sequence is gone through", self._line)
+
+    def inputs_of(self, value: Value) -> list[str]:
+        """The names of the inputs from which a number is worked out."""
+        steps = self.builder.steps
+        reached = [self.real(value)]
+        for i in reached:
+            reached.extend(k for k in steps[i].args if k not in reached)
+        return [steps[i].name for i in reached if steps[i].op == "input"]
 
     def _has_length(self, node: ast.expr, frame: _Frame) -> None:
         """``r.shape[0]`` is asked of an array only, so its length has to be said."""
@@ -1876,8 +2121,10 @@ class Interpreter:
                 first, last = limits.start or 0, limits.stop
                 if 0 <= first <= last:
                     return Seq([Param(f"{value.name}[{i}]") for i in range(first, last)], "array")
-            how = f" (say it with --shape {value.name}=6)" if isinstance(value, Param) else ""
-            raise Unreadable(f"a part of {_called(value)} whose length is not known{how}", line)
+            array = value.name if isinstance(value, Param) else ""
+            how = f" (say it with --shape {array}=6)" if array else ""
+            said = f"a part of {_called(value)} whose length is not known{how}"
+            raise Unreadable(said, line, array=array)
         key = self.value(index, frame)
         if isinstance(key, Opaque):
             return key
@@ -1903,6 +2150,7 @@ class Interpreter:
                     f"{value.name} is counted from its end (say its length with "
                     f"--shape {value.name}=3)",
                     line,
+                    array=value.name,
                 )
         raise Unreadable("an index that is not known", line)
 
@@ -2263,7 +2511,14 @@ class Interpreter:
     def _store(self, target: ast.expr, value: Value, frame: _Frame) -> None:
         if isinstance(target, ast.Name):
             frame.names[target.id] = value
-            self._call_it(value, target.id)
+            self._call_it(value, target.id, lent=not frame.top)
+            if frame.top:
+                exact = self.exact(value)
+                before = self._called_so.get(target.id, exact)
+                self._called_so[target.id] = exact if exact == before else None
+                own = self._input_of(value)
+                same = self._renamed.get(target.id, own) == own
+                self._renamed[target.id] = own if same else ""
         elif isinstance(target, ast.Tuple | ast.List):
             self._unpack(target, value, frame)
         elif isinstance(target, ast.Subscript):
@@ -2277,20 +2532,35 @@ class Interpreter:
             what = type(target).__name__.lower()
             raise Unreadable(f"{what} is assigned to", target.lineno, frame.path)
 
-    def _call_it(self, value: Value, name: str) -> None:
+    def _input_of(self, value: Value) -> str:
+        """The input that a value is, whole and as it was given; empty if it is none."""
+        if isinstance(value, Param):
+            return value.name if value.kind is None else ""
+        if isinstance(value, Real):
+            step = self.builder.steps[value.step]
+            return step.name if step.op == "input" else ""
+        if not isinstance(value, Seq) or not value.parts:
+            return ""
+        each = [self._input_of(part) for part in value.items]
+        whole = each[0].rpartition("[")[0]
+        return whole if each == [f"{whole}[{k}]" for k in range(len(each))] else ""
+
+    def _call_it(self, value: Value, name: str, *, lent: bool) -> None:
         """Remember what the source calls a result; the function that is asked about comes first.
 
         The numbers of an array that has a name have it too: ``h[0]``.
         """
         if isinstance(value, Seq) and value.kind == "array" and len(value.parts) <= _NAMED:
             for place, part in enumerate(value.items):
-                self._call_it(part, f"{name}[{place}]")
+                self._call_it(part, f"{name}[{place}]", lent=lent)
         elif (
             isinstance(value, Real)
             and self.builder.steps[value.step].op not in ("number", "constant", "input")
             and name != "_"
         ):
-            self.names.setdefault(value.step, name)
+            if lent and value.step not in self._names:
+                self._lent.add(value.step)
+            self._names.setdefault(value.step, name)
 
     def _unpack(self, target: ast.Tuple | ast.List, value: Value, frame: _Frame) -> None:
         if isinstance(value, Opaque):
@@ -2406,8 +2676,25 @@ def _own_nodes(node: ast.AST) -> Iterator[ast.AST]:
         yield from _own_nodes(child)
 
 
-def _loop_line(node: _FUNCTION) -> int:
-    return min(getattr(n, "lineno", 0) for n in _own_nodes(node) if isinstance(n, _LOOPS))
+@dataclass(frozen=True, slots=True)
+class _Written:
+    """What stands in a function, without the functions inside it."""
+
+    yields: bool
+    #: The line of its first loop, or 0.
+    loop: int
+    returned: tuple[ast.expr | None, ...]
+
+
+@lru_cache(maxsize=2048)  # a function is asked for this at each of its calls
+def _written(node: _FUNCTION) -> _Written:
+    own = list(_own_nodes(node))
+    loops = [getattr(n, "lineno", 0) for n in own if isinstance(n, _LOOPS)]
+    return _Written(
+        any(isinstance(n, ast.Yield | ast.YieldFrom) for n in own),
+        min(loops, default=0),
+        tuple(n.value for n in own if isinstance(n, ast.Return)),
+    )
 
 
 def _defaults(spec: ast.arguments) -> dict[str, ast.expr]:

@@ -254,6 +254,13 @@ def test_formulas(sources: Sources) -> None:
     assert formulas(sources, "refused.callback") == [("", "callback = f(x) - f(2*x)")]
 
 
+def test_a_name_belongs_to_the_way_that_has_it(sources: Sources) -> None:
+    one, two = read(sources.index, "samples.plain.halves").ways
+    assert one.definitions == (("half", "0.5*x"),)
+    assert [own.formula for own in (*one.results, *two.results)] == ["half*(1 + half)", "1 + 0.5*x"]
+    assert not two.definitions
+
+
 def test_an_object_gives_its_attributes_as_inputs(sources: Sources) -> None:
     reading = read(sources.index, "samples.plain.Orbit.speed")
     assert dict(reading.inputs) == {"a": "self.a", "e": "self.e", "angle": "angle"}

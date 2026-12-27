@@ -7,6 +7,7 @@ documented; where the order of a sum is up to the library, the step says so (``t
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from fractions import Fraction
@@ -42,8 +43,11 @@ from ykn.reading.values import (
     Unreadable,
     Value,
     Word,
+    matrix_name,
+    matrix_unknown,
     member_behind,
 )
+from ykn.rounding.program import Step
 
 if TYPE_CHECKING:
     from ykn.reading.interpreter import Interpreter
@@ -65,6 +69,10 @@ _ONE: Final[dict[str, str]] = {
     **{f"numpy.{n}": n for n in ("sin", "cos", "tan", "sinh", "cosh", "tanh")},
     **{f"numpy.arc{n}": f"a{n}" for n in ("sin", "cos", "tan", "sinh", "cosh", "tanh")},
     **{f"numpy.a{n}": f"a{n}" for n in ("sin", "cos", "tan", "sinh", "cosh", "tanh")},
+    **{f"math.{n}": n for n in ("erf", "erfc", "gamma", "lgamma", "cbrt")},
+    **{f"scipy.special.{n}": n for n in ("erf", "erfc", "gamma", "cbrt")},
+    "scipy.special.gammaln": "lgamma",
+    "numpy.cbrt": "cbrt",
     "math.fabs": "absolute",
     "numpy.fabs": "absolute",
     "numpy.absolute": "absolute",
@@ -371,13 +379,12 @@ def _shaped(reader: Interpreter, value: Value) -> Value:
     steps = reader.builder.steps
     if isinstance(value, Param) or steps[reader.real(value)].op == "call":
         reader.items(value)  # says whose length it is that is not known
-    reached = [reader.real(value)]
-    for i in reached:
-        reached.extend(k for k in steps[i].args if k not in reached)
-    names = [steps[i].name for i in reached if steps[i].op == "input"]
-    told = f" (say it with --shape {min(names)}=3)" if names else ""
-    own = min(names, default="something")
-    raise Unreadable(f"whether {own} is a number or an array is not known{told}", reader._line)
+    names = reader.inputs_of(value)
+    # books write a matrix with a capital letter: in x @ P @ x it is P that has rows
+    own = min(names, key=lambda name: (not name[:1].isupper(), name), default="something")
+    told = f" (say it with --shape {own}=3)" if names else ""
+    said = f"whether {own} is a number or an array is not known{told}"
+    raise Unreadable(said, reader._line, array=own if "[" in own else "")
 
 
 def _over(run: Callable[[Interpreter, list[Value]], Value]) -> Callable[..., Value]:
@@ -480,6 +487,8 @@ def _degrees(up: bool) -> Callable[..., Value]:
 def product(reader: Interpreter, a: Value, b: Value, *, numbers: bool = True) -> Value:
     """``a @ b``, and ``numpy.dot`` of arrays, which also multiplies with a number."""
     for side in (a, b):
+        if isinstance(side, Param) and side.kind is None and matrix_name(side.name):
+            raise matrix_unknown(side.name, reader._line)
         if isinstance(_shaped(reader, side), Opaque):
             return side
     shapes = [shape_of(side, reader._line) for side in (a, b)]
@@ -1106,6 +1115,8 @@ def _is_instance(reader: Interpreter, args: list[Value], keywords: Mapping[str, 
     if not names & (_OF_FLOAT | _OF_INT | {"bool"}):
         reader.has_type(value)
     of_float, of_int = bool(names & _OF_FLOAT), bool(names & _OF_INT)  # infinity is a float too
+    if of_float and of_int and isinstance(value, Param):
+        reader.guess(value.name, reader.guesses.NUMBER, plain=True)
     return Known(of_int if of_float != of_int and reader.is_count(value) else of_float)
 
 
@@ -1176,6 +1187,96 @@ def _entry(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]
     return args[2] if len(args) > 2 else Known(None)
 
 
+#: Functions of whole numbers that give whole numbers, and up to which number they are worked out.
+_COUNTING: Final[Mapping[str, Callable[..., int]]] = {
+    "math.factorial": math.factorial,
+    "math.comb": math.comb,
+    "math.perm": math.perm,
+    "math.gcd": math.gcd,
+    "math.lcm": math.lcm,
+    "math.isqrt": math.isqrt,
+}
+_MOST_COUNTED: Final = 2000
+
+
+def _counted(name: str) -> Callable[..., Value]:
+    def run(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
+        known = [reader.whole(value) for value in args]
+        numbers = [n for n in known if n is not None]
+        if len(numbers) != len(known) or any(abs(n) > _MOST_COUNTED for n in numbers):
+            return Opaque(f"{name} of a number that is not known", reader._line)
+        try:
+            return Known(_COUNTING[name](*numbers))
+        except ValueError:
+            raise Unreadable(f"{name} raises an error here", reader._line) from None
+
+    return run
+
+
+def _scaled(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
+    """``math.ldexp``: a number times a power of two."""
+    power = reader.whole(args[1]) if len(args) == 2 else None
+    if power is None or abs(power) > 1000:
+        return Opaque("a power of two that is not known", reader._line)
+    return reader.arithmetic("multiply", args[0], Real(reader.number(Fraction(2) ** power).step))
+
+
+# --- the normal distribution of the standard library ----------------------------------------------
+
+_NORMAL: Final = "statistics.NormalDist"
+
+
+def _normal(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
+    given = dict(zip(("mu", "sigma"), args, strict=False)) | dict(keywords)
+    if len(args) > 2:
+        return Opaque(f"{_NORMAL} is made with too many values", reader._line)
+    mean, spread = (given.get(k, Known(n)) for k, n in (("mu", 0.0), ("sigma", 1.0)))
+    return Record({"mean": mean, "stdev": spread}, _NORMAL)
+
+
+def of_library(reader: Interpreter, value: Record, name: str) -> Value | None:
+    """An attribute of an object that a library made, or ``None`` for one of a project."""
+    if value.kind != _NORMAL:
+        return None
+    if name in value.fields:
+        return value.fields[name]
+    if name in ("median", "mode"):
+        return value.fields["mean"]
+    if name == "variance":
+        return reader.arithmetic("multiply", value.fields["stdev"], value.fields["stdev"])
+    if f"{_NORMAL}.{name}" in _SPECIAL:
+        return Method(f"{_NORMAL}.{name}", value)
+    return Opaque(f"{_NORMAL}.{name} is not read", reader._line)
+
+
+def _of_normal(which: str) -> Callable[..., Value]:
+    """``cdf``, ``pdf``, ``zscore`` and ``inv_cdf`` with the mean and the spread that it has."""
+
+    def run(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
+        whole = args[0] if args else None
+        if not isinstance(whole, Record) or len(args) != 2:
+            return Opaque(f"{_NORMAL}.{which} is called in a way that is not read", reader._line)
+        do, x = reader.arithmetic, args[1]
+        mean, spread = whole.fields["mean"], whole.fields["stdev"]
+        if which == "inv_cdf":
+            step = reader.builder.add(Step("call", (reader.real(x),), name=f"{_NORMAL}.inv_cdf"))
+            return do("add", mean, do("multiply", spread, Real(step)))
+        if which == "zscore":
+            return do("divide", do("subtract", x, mean), spread)
+        if which == "cdf":
+            far = do("multiply", spread, reader.each("sqrt", reader.number(2)))
+            tail = reader.each("erfc", do("divide", do("subtract", mean, x), far))
+            return do("multiply", reader.number(Fraction(1, 2)), tail)
+        away, square = do("subtract", x, mean), do("multiply", spread, spread)
+        inside = reader.each("negate", do("multiply", away, away))
+        inside = do("divide", inside, do("multiply", Known(2), square))
+        turn = do("multiply", Known(2), reader.constant("pi"))
+        below = reader.each("sqrt", do("multiply", turn, square))
+        return do("divide", reader.each("exp", inside), below)
+
+    return run
+
+
 def _scalar(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
     reader.is_number(args[0])
     return Known(not isinstance(args[0], Seq | Record))
@@ -1208,6 +1309,7 @@ _AXIS: Final = frozenset({"axis"})
 #: Arguments with a name that are read; what others change is not guessed at.
 _UNDERSTOOD: Final[Mapping[str, frozenset[str]]] = {
     "sum": frozenset({"start"}),
+    _NORMAL: frozenset({"mu", "sigma"}),
     "enumerate": frozenset({"start"}),
     "zip": frozenset({"strict"}),
     "numpy.array": _TYPE | {"copy"},
@@ -1225,6 +1327,10 @@ _SPECIAL: Final[dict[str, Callable[..., Value]]] = {
     **{f"dict.{which}": _entries(which) for which in ("items", "keys", "values")},
     "dict.get": _entry,
     "dict.copy": _copied,
+    **{name: _counted(name) for name in _COUNTING},
+    "math.ldexp": _scaled,
+    _NORMAL: _normal,
+    **{f"{_NORMAL}.{which}": _of_normal(which) for which in ("cdf", "pdf", "zscore", "inv_cdf")},
     "max": _extreme("maximum"),
     "min": _extreme("minimum"),
     "numpy.max": _over(_largest("maximum")),
@@ -1332,13 +1438,3 @@ _SPECIAL: Final[dict[str, Callable[..., Value]]] = {
     "numpy.shape": _shape,
     "numpy.atleast_1d": _at_least_1d,
 }
-
-
-def exact_number(value: object) -> Fraction | None:
-    """A number as it may be given from outside: an int, a float or a text such as ``0.1``."""
-    if isinstance(value, bool) or not isinstance(value, int | float | str | Fraction):
-        return None
-    try:
-        return Fraction(value)
-    except (ValueError, OverflowError, ZeroDivisionError):
-        return None

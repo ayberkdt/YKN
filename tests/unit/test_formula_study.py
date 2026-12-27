@@ -120,6 +120,18 @@ SOURCE = textwrap.dedent(
 
     def forgets(r, mu):
         return -mu / math.sqrt(r[0] * r[0])
+
+
+    def times(x, k=1.0):
+        return k * x
+
+
+    def in_radians(x):
+        return x * 0.017453292519943295
+
+
+    def rest(x, y):
+        return 1 - math.tanh(x * y)
     '''
 )
 
@@ -210,6 +222,40 @@ def test_another_formula_is_refuted_with_numbers(judged: Any) -> None:
     found = judged("period", "2*pi*sqrt(a^2/mu)", box={"a": [6500, 42000]}, accept=["c_library"])
     assert found["verdict"] == "not_verified"
     assert found["reasons"][0].startswith("it is not 2*pi*sqrt(a^2/mu): at a = ")
+
+
+def test_a_given_number_is_the_decimal_that_is_written(
+    sources: Sources, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Until 27 December 2026 ``given={"k": 0.1}`` was refused: '0.1' is used as a number."""
+    monkeypatch.chdir(sources.config.root)
+    for how in ({"box": {"x": [1, 2]}, "given": {"k": 0.1}}, {"box": {"x": [1, 2], "k": 0.1}}):
+        values = prove_formula("lib.times", "0.1*x", relative_error=1e-14, **how)
+        assert values["box"] == {"x": [1, 2], "k": ["0.1", "0.1"]}
+
+
+def test_a_rounded_number_is_named_as_such(judged: Any) -> None:
+    found = judged("in_radians", "x*pi/180", box={"x": [1, 2]}, accept=["c_library"])
+    assert found["verdict"] == "not_verified"
+    assert found["reasons"][0].endswith(
+        "(they agree to 17 digits: a rounded number in one of the two would explain that)"
+    )
+
+
+def test_digits_that_are_lost_refute_nothing(judged: Any) -> None:
+    """``1 - tanh(1520)`` is 0 in 120 digits, and that was said to be a counterexample."""
+    box = {"x": [10, 60], "y": [10, 60]}
+    asked = {"relative_error": None, "absolute_error": 1e-15, "accept": ["c_library"]}
+    found = judged("rest", "2/(exp(2*x*y) + 1)", box=box, **asked)
+    assert (found["verdict"], found["reasons"]) == ("verified", [])
+
+
+@pytest.mark.parametrize("formula", ["2 pi sqrt(a^3/mu)", r"2\pi\sqrt{\frac{a^3}{\mu}}"])
+def test_a_proof_wants_a_formula_that_is_written_out(judged: Any, formula: str) -> None:
+    """``ykn read --is`` takes both and says how they were read; nobody asks about a record."""
+    found = judged("period", formula, box={"a": [6500, 42000]}, accept=["c_library"])
+    assert found["verdict"] == "not_verified"
+    assert not found["reasons"][0].startswith("it is not")
 
 
 def test_the_error_that_is_stated_has_to_be_shown(judged: Any) -> None:

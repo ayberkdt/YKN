@@ -21,7 +21,7 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On üçünc
 
 1. **`ykn read İŞLEV` işlevin formülünü kaynağından okur; hiçbir şey çalıştırmaz.** Söz dizimi ağacı, sayıların yerine işlem adımları konarak izlenir (`ykn.reading.interpreter`). Girdilere bağlı olmayan her şey yerinde bilinir: `range(20)` yirmi kez dönülür, `if order == 2` tek yola gider.
 
-2. **Girdiye bağlı bir karşılaştırma iki yola da gider.** Her yol, kendisini seçen karşılaştırmalarla birlikte ayrı bir formüldür; hata fırlatan yollar da görünür. Yol sayısı en çok 64'tür.
+2. **Girdiye bağlı bir karşılaştırma iki yola da gider.** Her yol, kendisini seçen karşılaştırmalarla birlikte ayrı bir formüldür; hata fırlatan yollar da görünür. Yol sayısı en çok 64'tür. Formüldeki ad, kodun o yolda verdiği addır; aynı sayı başka bir yolda adsız ya da başka bir adla durabilir (V-184).
 
 3. **Tahmin yoktur.** Okunmayan şey nedenini ve satırını taşır; sonucu ona bağlı değilse kimseyi ilgilendirmez, bağlıysa işlev okunmaz ve neden söylenir. Kabul edilen bir şey varsa (okunmayan bir denetimin geçtiği, bir `try` içinde hata olmadığı, bir işlevin aynı girdiye aynı yanıtı verdiği) yanıtta satırıyla yazar.
 
@@ -29,7 +29,7 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On üçünc
 
 5. **Çağrılan işlevlerin de kaynağı okunur.** Uzun bir döngüsü olan işlev formülde adıyla kalır (`angle = eccentric_anomaly(…)`); `--keep` başka bir işlevi de böyle bırakır. Yuvarlama sınırı aranırken her döngü sonuna kadar izlenir.
 
-6. **`--is FORMÜL` iki soru sorar.** Önce iki formül, kurayla çekilen 24 noktada altmış basamakla hesaplanır. Bir noktada ayrılıyorlarsa ve fark yüz yirmi basamakta da duruyorsa iş biter: girdiler, iki değer ve varsa aradaki sabit çarpan yazılır. (İkinci hesap V-179 ile geldi: birbirini götüren terimlerden kalan yuvarlama artığı fark sayılıyordu.) Hepsinde aynılarsa, biri ötekinden kesin cebirle türetilir (`ykn.theory`). "Aynı formül" yalnızca türetim bulununca söylenir; yalnızca noktalarda tutuyorsa "karar verilemedi" denir ve çıkış kodu 3 olur.
+6. **`--is FORMÜL` iki soru sorar.** Önce iki formül, kurayla çekilen 24 noktada altmış basamakla hesaplanır. Bir noktada ayrılıyorlarsa ve fark daha çok basamakta da duruyorsa iş biter: girdiler, iki değer ve varsa aradaki sabit çarpan yazılır. İkinci hesap yüz yirmi basamakla yapılır. Fark, hesapta geçen en büyük sayının yanında çok küçükse gerektiği kadar basamak daha eklenir; 1.500 basamak da yetmiyorsa o nokta atlanır. (V-179 ve V-183: birbirini götüren terimlerden kalan artık fark sayılıyordu.) İki değer on iki basamaktan çok tutuyorsa yanıt bunu da yazar: "they agree to 17 digits", yani birinde yuvarlanmış bir sayı olabilir. Hepsinde aynılarsa, biri ötekinden kesin cebirle türetilir (`ykn.theory`). "Aynı formül" yalnızca türetim bulununca söylenir; yalnızca noktalarda tutuyorsa "karar verilemedi" denir ve çıkış kodu 3 olur.
 
 7. **Eksik koşul kullanıcıya söylenir.** Türetim bir girdinin işaretine dayanıyorsa ve bunu kimse söylememişse, yetecek en zayıf işaretler aranır ve yazılır: "provided that a >= 0 and mu >= 0".
 
@@ -63,11 +63,29 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On üçünc
 
 15. **Bir yolun koşulları birkaç sözcükle yazılır** (`ykn.reading.when`). Çizelgede satır satır ilerleyen kod, yirmi karşılaştırma yerine `0.875 < Do/inch < 1` diye okunur. Kısaltma yalnızca aynı şeyin sayılarla karşılaştırılmasında yapılır; koşulun kendisi JSON yanıtında bütünüyle durur.
 
+16. **Uzunluğunu kimsenin söylemediği liste kısa bir uzunlukla okunur ve bu söylenir** (2026-12-27). `sum(x)/len(x)` için kaynak bir uzunluk vermez. Eskiden yanıt yalnızca "x is a sequence whose length is not known" idi.
+    - Sırayla 3, 2, 4, 5, 6 ve 8 denenir; işlevin hata vermeden bir şey döndürdüğü ilk uzunluk alınır. Yanıtta yazar: "read for x of length 3, which the source leaves open (--shape x=4 changes that)". `--shape` ile söylenen uzunluğa dokunulmaz.
+    - Tür notu yol gösterir: `Sequence[float]` bir liste, `tuple[float, float]` iki sayıdır. `x @ P @ x` içinde `P` bir matristir, çünkü kitaplar matrisi büyük harfle yazar.
+    - Liste ile dizinin ayrı şeyler yaptığı yerde (`2 * x`, `x + y`) hangisinin alındığı kabul edilenler arasında yazar.
+    - Hiçbir uzunlukla okunamıyorsa işlev bir de uzunluksuz okunur; ondan bir formül çıkıyorsa yanıt odur. O da olmuyorsa ilk uzunluğun neden okunmadığı yazılır.
+    - İspat isteyen yerde bu yapılmaz: `prove_formula` ve yuvarlama sınırı uzunluğu sorar. Üç sayı için türetilen bir formül dört sayı için türetilmiş değildir.
+
+17. **Kitaplığın hesapladığı birkaç işlev daha okunur** (2026-12-27): `erf`, `erfc`, `gamma`, `lgamma`, `cbrt` (`math`, `scipy.special`), `statistics.NormalDist`'in `cdf`, `pdf` ve `zscore`'u, bilinen tam sayılar için `factorial`, `comb`, `perm`, `gcd`, `lcm`, `isqrt`, `ldexp`. Kuram dili bunları tanımaz; formülde adlarıyla kalırlar ve iki formül yalnızca noktalarda karşılaştırılır.
+
+18. **`--is` formülü makalede durduğu gibi alır** (2026-12-27). Kural yalnızca bu komut içindir. `prove_formula` ve kuram dosyaları katı yazımı ister, çünkü orada yanlış anlaşılan bir formül kayda geçerdi.
+    - `Re^0.8` ve `x^(1/3)` türetimde `exp(0.8*log(Re))` olur. Bu `Re > 0` ister, yanıtta da yazar.
+    - Çarpma işareti olmayan yazımı ve LaTeX'i `ykn.reading.books` okur. Nasıl anlaşıldığı "read as T = 2*pi*sqrt(a^3/mu)" satırında durur.
+    - Bir yanı kök ya da kare olan eşitlik (`1/sqrt(f) = -2*log10(x)`) öteki yanın negatif olmadığı girdiler içindir. Yanıt bunu koşul olarak yazar.
+
+19. **`--with` ile verilen sayı yazıldığı gibidir** (2026-12-27). `--with e=0.1` onda birdir, 0,1'e en yakın kayan noktalı sayı değil. Kaynaktaki sayılar zaten böyle okunuyordu.
+
+20. **Yanıtı belli olan karşılaştırma yeni bir yol açmaz** (2026-12-27). `x < 0.5` tuttuktan sonra `x <= 1` sorulmaz. Eskiden hiçbir girdinin gidemeyeceği yollar da listeleniyordu; altmış dört yol sınırını dolduranlar da oluyordu.
+
 ## Ne kadar güvenilir
 
 Okuyucunun kendisi ispatlanmadı. Yerine şu yapıldı (V-171, diziler için V-176, vektörler için V-179, girdinin ne olduğu için V-180): işlevler gerçekten çalıştırılıp okunan adımların verdiği kayan noktalı sayıyla karşılaştırıldı; karşılaştırma son bite kadardır. Test takımındaki örnek işlevlerin bütün yollarında, `fluids` 1.3.1'in karşılaştırılabilen 488 işlevinin 481'inde ve Uncertis'in 61 işlevinin hepsinde sonuçlar aynı. `fluids`'teki yedi farkın hepsi tanım kümesinin dışında: `try` içinde hata oluşması, kullanılmayan bir ara değerin taşması ve negatif sayının kesirli kuvveti.
 
-Yayımlanmış altı pakette de denendi ([`benchmarks/reading_packages.py`](../benchmarks/reading_packages.py), V-180): `fluids` 1.3.1, `ht` 1.2.0, `chemicals` 1.5.2, `hapsira` 0.18.0, `skyfield` 1.55, `filterpy` 2.0.0. 1.360 işlev, kendi belgelerindeki örneklerin girdileriyle ve rastgele girdilerle 39.383 noktada okunan formülle aynı sayıyı verdi (10⁻⁹ göreli fark içinde). Üç işlev 33 noktada ayrıldı; hepsinde fark kayan noktalı hesaptandır. 700 işlev okunmadı ve nedeni yazıldı.
+Yayımlanmış altı pakette de denendi ([`benchmarks/reading_packages.py`](../benchmarks/reading_packages.py), V-180, V-184): `fluids` 1.3.1, `ht` 1.2.0, `chemicals` 1.5.2, `hapsira` 0.18.0, `skyfield` 1.55, `filterpy` 2.0.0. 1.402 işlev, kendi belgelerindeki örneklerin girdileriyle ve rastgele girdilerle 40.691 noktada okunan formülle aynı sayıyı verdi (10⁻⁹ göreli fark içinde). Üç işlev 33 noktada ayrıldı; hepsinde fark kayan noktalı hesaptandır. 670 işlev okunmadı ve nedeni yazıldı. Uncertis'in liste alan 294 işlevi de çalıştırılınca okunan formülün sayısını verdi.
 
 **26 Aralık'tan 27 Aralık'a kadar verilen yanıtların bir bölümü yanlıştı** (V-180). O karşılaştırmalar yalnızca sayı alan işlevlere bakıyordu. `isinstance` soran, metin alan, varsayılan değeri bir sabitin adı olan ya da projenin sınıflarıyla çalışan işlevler hiç sınanmamıştı.
 
@@ -79,7 +97,7 @@ Yayımlanmış altı pakette de denendi ([`benchmarks/reading_packages.py`](../b
 
 ## Kapsam dışı ve açık kalanlar (`pending`)
 
-- Uzunluğu bilinmeyen diziler. `--shape r=3` belli bir uzunluk için okur; toplam işareti (Σ) yoktur. Vektör iki ya da üç sayıdır; matrisler sayı sayı sorulur.
+- Her uzunluk için geçerli bir formül. Yanıt belli bir uzunluk içindir; toplam işareti (Σ) ile yazılmaz. Vektör iki ya da üç sayıdır; matrisler sayı sayı sorulur.
 - `float32` ve karmaşık diziler; `einsum`, `linalg.solve`, `linalg.inv`, `cumsum`.
 - `floor`, `round`, `%` ve sayısal çözücüler (`scipy.optimize`, `scipy.integrate`). Yakınsayana kadar dönen döngüler de (Newton yinelemesi gibi) okunmaz.
 - Altmış dörtten çok yolu olan işlevler ve bir yolunda `nan` döndürenler.

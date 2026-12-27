@@ -20,12 +20,14 @@ from functools import cache
 from typing import Final
 
 from ykn.rounding.functions import near, pi
+from ykn.rounding.special import SPECIAL, special
 
 __all__ = [
     "BASIC",
     "CONSTANTS",
     "LIBRARY",
     "SELECTING",
+    "SPECIAL",
     "SUMS",
     "Builder",
     "Program",
@@ -33,6 +35,8 @@ __all__ = [
     "Test",
     "exactly",
     "run",
+    "some_steps",
+    "value_of",
 ]
 
 #: Operations of IEEE 754: the result is the float that is nearest to the exact one.
@@ -196,7 +200,7 @@ _FLOAT: Final[dict[str, Callable[..., float]]] = {
     "fsum": lambda *a: math.fsum(a),
     **{
         name: getattr(math, name)
-        for name in ("sqrt", "hypot", *LIBRARY)
+        for name in ("sqrt", "hypot", *LIBRARY, *SPECIAL)
         if name not in ("power", "raise")
     },
 }
@@ -262,6 +266,39 @@ def every_step(
         return found
 
 
+def some_steps(
+    steps: Sequence[Step],
+    wanted: Sequence[int],
+    values: Mapping[str, float | Fraction],
+    digits: int,
+    known: Mapping[int, decimal.Decimal] | None = None,
+) -> dict[int, decimal.Decimal]:
+    """The values of a few steps and of everything they rest on, without those in ``known``.
+
+    What a function returns that is not looked into is taken from ``values``, under its name and
+    its number: ``solve#7``.
+    """
+    found = dict(known or {})
+    needed, waiting = set[int](), [i for i in wanted if i not in found]
+    while waiting:
+        i = waiting.pop()
+        needed.add(i)
+        waiting += [a for a in steps[i].args if a not in found and a not in needed]
+    with decimal.localcontext(decimal.Context(prec=digits, Emin=-999999, Emax=999999)):
+        for i in sorted(needed):
+            step = steps[i]
+            if step.op == "call":
+                found[i] = _decimal(Fraction(values[f"{step.name}#{i}"]))
+            else:
+                found[i] = _exact_step(step, [found[a] for a in step.args], values, digits)
+    return found
+
+
+def value_of(step: Step, args: Sequence[decimal.Decimal], digits: int) -> decimal.Decimal:
+    """What one operation gives for these numbers."""
+    return _exact_step(step, args, {}, digits)
+
+
 def _exact_step(
     step: Step,
     args: Sequence[decimal.Decimal],
@@ -322,6 +359,8 @@ def _exact_step(
             return args[0].log10()
         case "log2":
             return args[0].ln() / decimal.Decimal(2).ln()
+        case "erf" | "erfc" | "gamma" | "lgamma" | "cbrt":
+            return special(step.op, args[0], digits)
     if args[0].adjusted() > 400:
         raise OverflowError(f"{step.op} of a number beyond every float")
     if args[0].adjusted() < -digits:

@@ -254,3 +254,52 @@ def thousands_of_terms(x):
 
 def softened(x):
     return math.log1p(x) + 1
+
+
+def settled(x):
+    """The second question is answered by the first one."""
+    if x < 0.5:
+        return x if x <= 1 else 2 * x
+    if x >= 0.25 and x != 0:
+        return 3 * x
+    return 4 * x
+
+
+def outside(x):
+    if not 0 < x < 1:
+        raise ValueError("between 0 and 1")
+    if x <= 0 or x > 1 or x == 1:
+        return 0.0
+    return 1 - x
+
+
+def rest(x, y):
+    """What is left of 1 can be smaller than any number of digits that is tried first."""
+    return 1 - math.tanh(x * y)
+
+
+def scaled(x, power=2.0, factor=1.0):
+    return factor * x**power + factor
+
+
+RAD = 0.017453292519943295
+
+
+def in_radians(degrees):
+    return degrees * RAD
+
+
+def root_of_a_ratio(p, q, L, D):
+    return p * math.sqrt(q / (L * D))
+
+
+def halves(x, kind):
+    """Only one of the two ways has a name for the same number."""
+    if kind > 0:
+        half = 0.5 * x
+        return half * (1 + half)
+    return 1 + 0.5 * x
+
+
+def beyond_all_numbers(x):
+    return math.exp(math.exp(x))

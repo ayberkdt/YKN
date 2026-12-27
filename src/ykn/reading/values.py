@@ -33,6 +33,9 @@ __all__ = [
     "as_float",
     "as_key",
     "leaves",
+    "length_unknown",
+    "matrix_name",
+    "matrix_unknown",
     "member_behind",
     "said_with",
 ]
@@ -64,6 +67,17 @@ def length_unknown(array: str, line: int) -> Unreadable:
     """An input that is an array, and nobody said how long it is."""
     said = f"{array} is a sequence whose length is not known (say it with --shape {array}=3)"
     return Unreadable(said, line, array=array)
+
+
+def matrix_unknown(array: str, line: int) -> Unreadable:
+    """An input that has rows and columns, and nobody said how many."""
+    said = f"{array} is a matrix whose size is not known (say it with --shape {array}=3x3)"
+    return Unreadable(said, line, array=f"{array}[0]")
+
+
+def matrix_name(name: str) -> bool:
+    """Whether books would write a matrix with this name: with a capital letter."""
+    return name.rpartition(".")[2][:1].isupper()
 
 
 @dataclass(frozen=True, slots=True)

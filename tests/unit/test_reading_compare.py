@@ -13,6 +13,7 @@ from ykn.reading.compare import Comparison, Mismatch, compare, limited, not_show
 from ykn.reading.formula import number_text, written
 from ykn.reading.function import read
 from ykn.reading.project import Sources
+from ykn.reading.values import Unreadable
 from ykn.theory.formulas import parse_expression
 
 HERE = Path(__file__).resolve().parents[2]
@@ -283,3 +284,133 @@ def test_a_formula_is_written_so_that_it_reads_the_same(text: str) -> None:
         return float(getattr(math, tree.text)(parts[0]))
 
     assert value(again) == pytest.approx(value(node), rel=1e-12)
+
+
+# --- formulas as they stand in books -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("symbol", "formula", "verdict"),
+    [
+        ("samples.said.nusselt", "Nu = 0.023*Re^0.8*Pr^0.3", "same"),
+        ("samples.said.nusselt", "Nu = 0.023*Re^(4/5)*Pr**0.3", "same"),
+        ("samples.said.nusselt", "ln_ = log(0.023) + 0.8*log(Re) + 0.3*log(Pr)", "differs"),
+        ("samples.said.nusselt", "Nu = 0.023*Re^0.8*Pr^0.4", "differs"),
+        ("samples.said.nusselt", "Nu/Pr^0.3 = 0.023*Re^0.8", "same"),
+        ("samples.said.film", "h = 0.9*(density^2*sin(angle*pi/180)/L)^0.25", "same"),
+        ("samples.said.film", "h = 0.9*(density^2*sin(angle*pi/180)/L)^(1/3)", "differs"),
+        ("samples.special.tail", "erfc(z/sqrt(2))/2", "same"),
+        ("samples.special.tail", "(1 - erf(z/sqrt(2)))/2", "agrees"),
+        ("samples.special.tail", "(1 - erf(z/2))/2", "differs"),
+        ("samples.special.weibull_mean", "m = scale*gamma(1 + 1/shape)", "same"),
+        ("samples.special.edge", "a^3 = volume", "agrees"),
+        ("samples.lengths.largest", "max(max(x[0], x[1]), max(x[2], x[3]))", "agrees"),
+    ],
+)
+def test_any_power_and_the_functions_of_a_library(
+    projects: dict[str, Sources], symbol: str, formula: str, verdict: str
+) -> None:
+    """Until 27 December 2026 ``Re^0.8`` was refused, although ``ykn read`` wrote it itself."""
+    options = {"shapes": {"x": (4,)}} if symbol.endswith("largest") else {}
+    (found,) = ask(projects, symbol, formula, **options)
+    assert found.verdict == verdict, found
+    assert found.points == 24 or verdict == "differs"
+
+
+def test_a_power_wants_a_logarithm(projects: dict[str, Sources]) -> None:
+    (found,) = ask(projects, "samples.said.nusselt", "0.023*Re^0.8*Pr^0.3")
+    assert found.powers
+    assert set(found.conditions) == {"Re > 0", "Pr > 0"}
+    (plain,) = ask(projects, "orbits.kepler.period", "2*pi*sqrt(a^3/mu)")
+    assert not plain.powers
+
+
+@pytest.mark.parametrize(
+    ("formula", "read_as"),
+    [
+        ("T = 2 pi sqrt(a^3/mu)", "T = 2*pi*sqrt(a^3/mu)"),
+        (r"T = 2\pi\sqrt{\frac{a^3}{\mu}}", "T = 2*pi*sqrt(a^3/mu)"),
+        (r"2\pi\sqrt{a^3/\mu}", "2*pi*sqrt(a^3/mu)"),
+        (r"\frac{T^2}{4\pi^2} = \frac{a^3}{\mu}", "T^2/(4*pi^2) = a^3/mu"),
+    ],
+)
+def test_latex_and_signs_that_are_left_out(
+    projects: dict[str, Sources], formula: str, read_as: str
+) -> None:
+    """A person may ask so, and is told how it was understood; a proof has to be written out."""
+    reading = read(projects["orbits"].index, "orbits.kepler.period")
+    (found,) = compare(reading, formula, from_a_book=True)
+    assert (found.verdict, found.read_as) == ("same", read_as)
+    with pytest.raises(Mismatch):
+        compare(reading, formula)
+
+
+def test_a_root_is_never_negative(projects: dict[str, Sources]) -> None:
+    """``1/sqrt(f) = -2*log10(x)`` is meant where the right side is not negative."""
+    reading = read(projects["samples"].index, "samples.said.friction")
+    formula = "1/sqrt(f) = -2*log10(eD/3.7 + 5.74/Re^0.9)"
+    (found,) = compare(reading, formula, from_a_book=True)
+    assert (found.verdict, found.provided) == (
+        "same",
+        ("-2*log10(eD/3.7 + 5.74/Re^0.9) >= 0",),
+    )
+    (strict,) = compare(reading, formula)
+    assert strict.verdict == "differs"
+    (wrong,) = compare(reading, formula.replace("5.74", "5.76"), from_a_book=True)
+    assert wrong.verdict == "differs"
+
+
+@pytest.mark.parametrize(
+    ("formula", "verdict"),
+    [
+        ("2/(exp(2*x*y) + 1)", "same"),
+        ("1 - (exp(x*y) - exp(-x*y))/(exp(x*y) + exp(-x*y))", "same"),
+        ("2/(exp(2*x*y) + 1.001)", "differs"),
+    ],
+)
+def test_what_cancels_is_looked_at_in_more_digits(
+    projects: dict[str, Sources], formula: str, verdict: str
+) -> None:
+    """``1 - tanh(1520)`` is 0 in 120 digits; until 27 December that was a counterexample."""
+    (found,) = ask(projects, "samples.plain.rest", formula)
+    assert found.verdict == verdict
+    where = ("x > 30", "y > 30")  # 1 - tanh(900) is 1e-782
+    (found,) = ask(projects, "samples.plain.rest", formula, *where)
+    # there the last one is so near that nobody can tell, and nobody says that it is the same
+    assert found.verdict == ("same" if verdict == "same" else "undecided")
+
+
+def test_two_values_whose_quotient_is_too_large(projects: dict[str, Sources]) -> None:
+    """1e+524377 and 1e-524378; until 27 December the command broke off there."""
+    where = ("x > 14", "x < 14.4")
+    (found,) = ask(projects, "samples.plain.beyond_all_numbers", "exp(-exp(x))", *where)
+    assert (found.verdict, found.values is None) == ("differs", False)
+
+
+def test_a_given_number_is_the_decimal_that_is_written(projects: dict[str, Sources]) -> None:
+    """Until 27 December 2026 ``--with power=0.9`` read ``x^(8106479329266893/9007199254740992)``.
+
+    That is the float nearest to 0.9. A number in the source is taken as it is written, and one
+    that somebody gives has to be the same number.
+    """
+    reading = read(
+        projects["samples"].index, "samples.plain.scaled", known={"power": 0.9, "factor": 0.1}
+    )
+    (way,) = reading.returning()
+    assert way.results[0].formula == "0.1*x^0.9 + 0.1"
+    (found,) = compare(reading, "0.1*x^0.9 + 0.1")
+    assert found.verdict == "same"
+    with pytest.raises(Unreadable, match="infinity is used as a number"):
+        read(projects["samples"].index, "samples.plain.scaled", known={"factor": 1e999})
+
+
+def test_a_rounded_number_is_told_from_another_formula(projects: dict[str, Sources]) -> None:
+    (found,) = ask(projects, "samples.plain.in_radians", "degrees*pi/180")
+    assert (found.verdict, found.factor) == ("differs", None)
+    assert found.note == (
+        "they agree to 17 digits: a rounded number in one of the two would explain that"
+    )
+    assert found.values is not None
+    assert found.values[0] != found.values[1]
+    (other,) = ask(projects, "samples.plain.in_radians", "degrees*pi/190")
+    assert (other.verdict, other.note) == ("differs", "")

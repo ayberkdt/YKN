@@ -727,7 +727,8 @@ def prove_formula(
 ) -> dict[str, Any]:
     """Show from its source that ``function`` computes ``formula`` in all of ``box`` (ADR-0052).
 
-    ``box`` gives every input a number or ``[low, high]``. ``shapes`` says how long an array is,
+    ``box`` gives every input a number or ``[low, high]``, and ``given`` sets an argument that
+    chooses something: ``{"units": "m"}``, ``{"degree": 3}``. ``shapes`` says how long an array is,
     and ``box`` then speaks of each of its numbers: ``shapes={"r": 3}`` with ``"r[0]"``, ``"r[1]"``
     and ``"r[2]"``. The function is not run: its source is read as a formula, compared with the one
     given in exact algebra, and the rounding of floats is bounded. ``accept`` names what is taken
@@ -739,6 +740,9 @@ def prove_formula(
     """
     __tracebackhide__ = True  # pytest shows the line of the test and the reason
     name = function if isinstance(function, str) else _import_name(function)
+    # given={"e": 0.1} says of a number what box={"e": 0.1} says; a record has no floats
+    given = dict(given or {})
+    box = {**box, **{n: given.pop(n) for n in [*given] if isinstance(given[n], float)}}
     study: dict[str, Any] = {
         "kind": "formula",
         "function": name,
@@ -750,7 +754,7 @@ def prove_formula(
         ("absolute_error", absolute_error),
         ("where", list(where)),
         ("part", part),
-        ("given", dict(given or {})),
+        ("given", given),
         ("shapes", {n: list(v) if isinstance(v, tuple) else v for n, v in (shapes or {}).items()}),
         ("accept", list(accept)),
     ):

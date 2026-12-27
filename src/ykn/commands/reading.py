@@ -6,6 +6,7 @@ import argparse
 import ast
 import math
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from pathlib import Path
@@ -22,8 +23,8 @@ from ykn.reading.accuracy import (
     library_functions,
 )
 from ykn.reading.compare import Comparison, Mismatch, compare
-from ykn.reading.formula import number_text
-from ykn.reading.function import Reading, Way, read
+from ykn.reading.formula import number_text, short_name
+from ykn.reading.function import LENGTHS, Reading, Way, read
 from ykn.reading.project import Sources
 from ykn.reading.together import Together
 from ykn.reading.values import Unreadable
@@ -102,6 +103,7 @@ def _cmd_read(args: argparse.Namespace) -> Reply:
         "free": args.free,
         "shapes": _shapes(args.shape),
         "apart": [_found(sources, name) for name in args.apart],
+        "lengths": LENGTHS,
     }
     ranges = _ranges(args.ranges)
     try:
@@ -204,19 +206,16 @@ def _granted(reading: Reading) -> list[str]:
     if reading.given:
         said = (f"{name}={value}" for name, value in reading.given)
         lines.append(f"  read for {', '.join(said)}, as --with says")
+    if reading.lengthened:
+        one = next(iter(reading.lengthened))
+        longer = "x".join(str(n + 1) for n in reading.lengthened[one])
+        lines.append(
+            f"  read for {reading.for_lengths}, which the source leaves open "
+            f"(--shape {one}={longer} changes that)"
+        )
     for name, reason in reading.apart:
         lines.append(f"  {name} stays a name: {reason}")
-    granted: dict[tuple[str, str], dict[str, None]] = {}
-    for text, line, path in (each for way in reading.ways for each in way.assumed):
-        if not text.endswith("returns the same for the same arguments"):
-            granted.setdefault((text, path), {})[str(line)] = None
-    for (text, path), places in granted.items():
-        where = in_words(list(places))
-        if path not in ("", reading.path):
-            where = f"{path}:{where}"
-        else:
-            where = f"line{'s' if len(places) > 1 else ''} {where}"
-        lines.append(f"  taken for granted at {where}: {text}")
+    lines += [f"  taken for granted at {text}" for text in reading.granted]
     return ["", *lines] if lines else []
 
 
@@ -230,9 +229,15 @@ def _renamed(reading: Reading) -> list[str]:
         if len(shape) == 1 and all(f"{name}[{k}]" in short for k in range(shape[0]))
     }
     out, told = [], set[str]()
+    parts = Counter(name.partition("[")[0] for own, name in pairs if own == short_name(name))
     for own, name in pairs:
         array = name.rpartition("[")[0]
-        if name == own or name in told:
+        base = name.partition("[")[0]
+        if name == own or name in told or base in told:
+            continue
+        if "[" in array and own == short_name(name) and parts[base] > 2:  # P_0_1 is P[0][1]
+            out.append(f"{own} is {name} and so on")
+            told.add(base)
             continue
         if len(arrays.get(array, ())) < 3:
             out.append(f"{own} is {name}")
@@ -278,7 +283,7 @@ def _compared(reading: Reading, args: argparse.Namespace) -> list[tuple[Way, Com
             for formula in args.formulas
             for each in zip(
                 reading.returning(),
-                compare(reading, formula, where=args.where, part=args.part),
+                compare(reading, formula, where=args.where, part=args.part, from_a_book=True),
                 strict=True,
             )
         ]
@@ -287,6 +292,11 @@ def _compared(reading: Reading, args: argparse.Namespace) -> list[tuple[Way, Com
 
 
 def _said(c: Comparison, whole: Together) -> list[str]:
+    first, *rest = _said_plainly(c, whole)
+    return [first, *([f"    read as {c.read_as}"] if c.read_as else []), *rest]
+
+
+def _said_plainly(c: Comparison, whole: Together) -> list[str]:
     when = f" when {whole.when}" if c.when else ""
     if c.verdict == "same":
         lines = [f"  the same as {c.formula}{when}, by exact algebra"]
@@ -294,7 +304,10 @@ def _said(c: Comparison, whole: Together) -> list[str]:
             lines.append(f"    provided that {' and '.join(c.provided)}, which --where can say")
         if c.conditions:
             only = " and ".join(map(whole.short, c.conditions))
-            lines.append(f"    both mean something only while {only}")
+            shown = "that is shown" if c.powers else "both mean something only"
+            lines.append(f"    {shown} while {only}")
+            if c.powers:
+                lines.append("    a power such as x^0.8 is taken as exp(0.8*log(x))")
         return lines
     if c.verdict == "differs":
         return _differs(c, when)
@@ -328,6 +341,8 @@ def _differs(c: Comparison, when: str) -> list[str]:
     if factor is not None:
         whole = f" the formula{'' if c.factor else of}"
         lines.append(f"    the code gives {factor} times{whole}, wherever it was tried")
+    if c.note:
+        lines.append(f"    {c.note}")
     return lines
 
 
@@ -337,6 +352,7 @@ def _comparison_dict(c: Comparison) -> dict[str, Any]:
         "verdict": c.verdict,
         "result": c.result,
         "formula": c.formula,
+        "read_as": c.read_as or None,
         "when": c.when or None,
         "at": dict(c.at) or None,
         "code_gives": c.values[0] if c.values else None,

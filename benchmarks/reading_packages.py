@@ -38,7 +38,7 @@ from typing import Any, Final
 import numpy as np
 
 from ykn._core.config import ProjectConfig
-from ykn.reading.function import Condition, Reading, read
+from ykn.reading.function import LENGTHS, Condition, Reading, read
 from ykn.reading.project import Sources
 from ykn.reading.values import Unreadable
 from ykn.rounding.program import Program, exactly
@@ -47,7 +47,6 @@ POINTS: Final = 30
 NEAR: Final = 1e-9
 OF_ZERO: Final = 1e-14
 SECONDS: Final = 20
-_LENGTH = re.compile(r"([\w.]+) is a sequence whose length is not known")
 #: What the reasons have in common: names and numbers are left out.
 _NAMES = re.compile(r"'[^']*'|\([^)]*\)|\d+|[\w.]+\.[\w.]+")
 
@@ -94,26 +93,21 @@ def _shape(value: object) -> tuple[int, ...] | None:
 
 
 def found_in(source: Sources, symbol: str, own: Mapping[str, Any] | None, signature: Any) -> Any:
-    """The reading of a function, for its example or with a guess for the length of its arrays."""
+    """The reading of a function, for the lists of its example or for a length that is guessed."""
     given = own or {}
     shapes = {k: shape for k, v in given.items() if (shape := _shape(v)) is not None}
-    options: dict[str, Any] = {
-        "known": {
-            k: v for k, v in given.items() if not _number(v) and not isinstance(v, list | tuple)
-        },
-        "free": [
-            k for k, v in given.items() if _number(v) and signature.parameters[k].default is None
-        ],
-    }
-    for _ in range(12):
-        try:
-            return read(source.index, symbol, shapes=shapes, inline=True, **options), shapes
-        except Unreadable as error:
-            array = _LENGTH.match(error.reason)
-            if own is not None or array is None or array[1] in shapes:
-                raise
-            shapes[array[1]] = (6,) if array[1] in ("state", "u_", "u0", "x0") else (3,)
-    raise Unreadable("too many arrays of unknown length")
+    known = {k: v for k, v in given.items() if not _number(v) and not isinstance(v, list | tuple)}
+    free = [k for k, v in given.items() if _number(v) and signature.parameters[k].default is None]
+    reading = read(
+        source.index,
+        symbol,
+        shapes=shapes,
+        lengths=LENGTHS if own is None else (),
+        inline=True,
+        known=known,
+        free=free,
+    )
+    return reading, {**shapes, **reading.lengthened}
 
 
 def arguments(
