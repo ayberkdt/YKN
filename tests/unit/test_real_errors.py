@@ -195,6 +195,14 @@ def test_what_reaches_beyond_numbers_is_left_out(tmp_path: Path, text: str, why:
         single.alone(single.Package(tree), "pkg/a.py", "f")
 
 
+def test_the_ends_of_lines_do_not_matter(tmp_path: Path) -> None:
+    import single
+
+    (tmp_path / "a.py").write_bytes(b"K = 2\r\n\r\ndef f(x):\r\n    return K*x\r\n")
+    text = single.alone(single.Package(tmp_path), "a.py", "f")
+    assert text == ("from __future__ import annotations\n\nK = 2\n\n\ndef f(x):\n    return K*x\n")
+
+
 def test_an_argument_may_have_the_name_of_something_forbidden(tmp_path: Path) -> None:
     import single
 

@@ -109,7 +109,8 @@ class Module:
 
     @classmethod
     def read(cls, path: Path, text: str) -> Module:
-        """Find what a file defines at its top level."""
+        """Find what a file defines at its top level; its lines end in one way."""
+        text = text.replace("\r\n", "\n")
         out = cls(path, text)
         try:
             body = ast.parse(text).body
