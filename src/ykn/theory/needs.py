@@ -32,11 +32,11 @@ from typing import Final
 from ykn._core.errors import SchemaError
 from ykn.theory.document import Assumption, Result, Theory
 from ykn.theory.factors import factored
-from ykn.theory.formulas import Formula, Ratio, factors_of, ratio
+from ykn.theory.formulas import Formula, FormulaError, Ratio, factors_of, ratio
 from ykn.theory.polynomials import Polynomial
 from ykn.theory.polynomials import name as as_quantity
-from ykn.theory.proofs import MAX_RATE, Ground, Proof
-from ykn.theory.search import LIMIT, Answer, derive, derive_result, prove
+from ykn.theory.proofs import MAX_RATE, Ground, Key, Proof
+from ykn.theory.search import LIMIT, Answer, derive, derive_result
 
 __all__ = [
     "MAX_WAYS",
@@ -72,8 +72,7 @@ class Decider:
     lemmas: Mapping[str, Mapping[frozenset[str], frozenset[str]]] = field(default_factory=dict)
     limit: int = LIMIT
     #: Says quickly and for certain that a result does not follow from some assumptions, or
-    #: nothing. Whoever gives it wants to know the ways and not why there are no others: where it
-    #: says nothing, only a derivation is looked for.
+    #: nothing. Whoever gives it wants to know the ways and not why there are no others.
     refuted: Callable[[Theory, frozenset[str], Result], bool] | None = None
     answers: dict[frozenset[str], Answer] = field(default_factory=dict)
 
@@ -87,12 +86,11 @@ class Decider:
             theory, every = self.theory.knowing(exact), asked | always | given.keys()
             if self.result is None:
                 answer = derive(theory, every, None, self.limit)
-            elif self.refuted is not None and self.result.because is None:
-                no = self.refuted(theory, asked | always, self.result)
-                goal = self.result.formula
-                answer = Answer("not derivable") if no else prove(theory, every, goal)
+            elif self.refuted is not None and self.refuted(theory, asked | always, self.result):
+                answer = Answer("not derivable")
             else:
-                answer = derive_result(theory, every, self.result, self.limit)
+                look = self.refuted is None
+                answer = derive_result(theory, every, self.result, self.limit, examples=look)
             self.answers[asked] = answer
         return self.answers[asked]
 
@@ -262,9 +260,12 @@ def _unsaid(theory: Theory, formula: Formula) -> list[Formula]:
 class Correction:
     """``left - right`` of the result changes by ``factor`` times what the premise is off by."""
 
-    #: The assumption or earlier result; with ``'`` when its rate of change is off.
+    #: The assumption or earlier result; with ``'`` when its rate of change is off, and with the
+    #: other marks of a :class:`~ykn.theory.proofs.Key`.
     key: str
     factor: Ratio
+    #: The assumption or result alone.
+    origin: str
 
 
 def corrections(ground: Ground, proof: Proof) -> tuple[Correction, ...]:
@@ -290,16 +291,17 @@ def corrections(ground: Ground, proof: Proof) -> tuple[Correction, ...]:
             below[part] = below.get(part, 0) + times * power
     out = []
     for key, multiplier in proof.multipliers:
-        name = key.rstrip("'")
-        own = ground.theory.assumptions.get(name)
-        lemma = ground.theory.results.get(name)
-        if (own is None and lemma is None) or (own is not None and own.fixed):
+        formula = ground.formulas.get(entry := Key.of(key).entry)
+        if formula is None:
+            continue  # it is mathematics
+        origin = str(ground.premises[entry].origin)
+        own = ground.theory.assumptions.get(origin)
+        if own is not None and own.fixed:
             continue
-        formula = own.formula if own is not None else lemma.formula  # type: ignore[union-attr]
         top = multiplier * (1 / scale)
-        if key == name:
+        if key == entry:
             top = top * formula.difference.bottom()
-        out.append(Correction(key, ratio(top.with_(names), below)))
+        out.append(Correction(key, ratio(top.with_(names), below), origin))
     return tuple(out)
 
 
@@ -313,7 +315,7 @@ def shortened(ground: Ground, off: Iterable[Correction]) -> tuple[Correction, ..
     meant = [
         (own.formula.left.text, own.formula.text.partition("=")[2])
         for own in theory.assumptions.values()
-        if own.basis == "definition" and own.name in ground.names
+        if own.basis == "definition" and own.name in ground.names and not own.formula.parts
     ]
     out = []
     for own in off:
@@ -328,7 +330,7 @@ def shortened(ground: Ground, off: Iterable[Correction]) -> tuple[Correction, ..
                 continue
             if len(written(new)) < len(text):
                 value, text = new, written(new)
-        out.append(Correction(own.key, value))
+        out.append(replace(own, factor=value))
     return tuple(out)
 
 
@@ -339,14 +341,22 @@ def distance(theory: Theory, off: Iterable[Correction]) -> str:
     """
     out = ""
     for own in off:
-        name = own.key.rstrip("'")
-        amount = f"delta_{own.key}"
-        if name in theory.dropping([name]):
-            amount = str(theory.assumptions[name].formula.zero)
+        amount = off_by(own.key)
+        if own.origin in theory.dropping([own.origin]):
+            amount = str(theory.assumptions[own.origin].formula.zero)
         term = written(own.factor, amount)
         minus = term.startswith("-")
         out += (" - " if minus else " + ") + term[minus:] if out else term
     return out
+
+
+def off_by(key: str) -> str:
+    """What a premise is off by: ``delta_gravity'``, or ``d(delta_ampere.x, y)``."""
+    own = Key.of(key)
+    amount = f"delta_{own.entry}"
+    if own.along:
+        amount = f"d({amount}, {', '.join(own.along)})"
+    return amount + "'" * own.times
 
 
 def replaced(
@@ -355,20 +365,34 @@ def replaced(
     """The law that takes the place of a goal when another choice is made for an assumption.
 
     When both choices give the same left side a value, the first one is off by the difference of
-    the two values, and its correction says what that adds to the goal. ``None`` when the proof
-    also uses a rate of change of the assumption, or when the left sides differ.
+    the two values, and its corrections say what that adds to the goal: for the changes of an
+    assumption the change of the difference. ``None`` when the left sides differ. Of a goal about
+    vectors one component is asked for.
     """
     assert choice.instead_of is not None
     before = theory.assumptions[choice.instead_of]
-    own = [c for c in off if c.key.rstrip("'") == before.name]
-    if len(own) != 1 or own[0].key != before.name or before.formula.left != choice.formula.left:
+    old, new = dict(before.formula.each), dict(choice.formula.each)
+    if old.keys() != new.keys():
         return None
-    new, old = (theory.reader.value(a.formula.right) for a in (choice, before))
-    factor = own[0].factor
-    change = theory.reader.expression(f"({factor})*(({new}) - ({old}))")
+    if any(old[end].left != new[end].left for end in old):
+        return None
+    terms = []
+    for own in (c for c in off if c.origin == before.name):
+        key = Key.of(own.key)
+        end = key.entry[len(before.name) :]
+        text = " - ".join(f"({theory.reader.value(a[end].right)})" for a in (new, old))
+        for axis in key.along:
+            text = f"d({text}, {axis})"
+        terms.append(f"({own.factor})*({text})" + "'" * key.times)
+    if not terms:
+        return None
+    try:
+        change = theory.reader.expression(" + ".join(terms))
+    except FormulaError:  # it asks for more changes than can be written
+        return None
+    left, right = goal.written()
     if not change.top:
-        return goal.text
-    left, _, right = (part.strip() for part in goal.text.partition("="))
+        return f"{left} = {right}"
     more = written(change)
     if goal.right.kind == "number" and not Fraction(goal.right.text):
         return f"{left} = {more}"
@@ -410,15 +434,16 @@ def _short_names(ground: Ground) -> dict[str, Polynomial]:
     for own in ground.theory.assumptions.values():
         if own.basis != "definition" or own.name not in ground.names:
             continue
-        zero = own.formula.zero
-        for call in sorted(zero.names() & calls):
-            size = zero.derivative(call).constant()
-            if size:
-                rest = Polynomial({m: c for m, c in zero.terms.items() if m != ((call, 1),)})
-                out[call] = rest * (-1 / Fraction(size))
-        new, rate = own.formula.left, own.formula.right
-        if rate.kind == "rate" and rate.parts[0].kind == "name" and new.kind == "name":
-            written_as = rate.parts[0].text + "'" * rate.power
-            for times in range(MAX_RATE + 1):
-                out[written_as + "'" * times] = as_quantity(new.text + "'" * times)
+        for _, formula in own.formula.each:
+            zero = formula.zero
+            for call in sorted(zero.names() & calls):
+                size = zero.derivative(call).constant()
+                if size:
+                    rest = Polynomial({m: c for m, c in zero.terms.items() if m != ((call, 1),)})
+                    out[call] = rest * (-1 / Fraction(size))
+            new, rate = formula.left, formula.right
+            if rate.kind == "rate" and rate.parts[0].kind == "name" and new.kind == "name":
+                written_as = rate.parts[0].text + "'" * rate.power
+                for times in range(MAX_RATE + 1):
+                    out[written_as + "'" * times] = as_quantity(new.text + "'" * times)
     return out

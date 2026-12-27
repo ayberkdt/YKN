@@ -7,6 +7,7 @@ from functools import cache
 from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
+from xml.etree import ElementTree
 
 import pytest
 
@@ -155,3 +156,66 @@ def test_formulas_as_a_book_sets_them() -> None:
     assert "\u00d7" in setting("a = 6.67e-11")
     assert setting("a = 2*3").count("\u22c5") == 1
     assert "about" in str(mathml.equal("a", "sqrt(2) (about 1.414)"))
+
+
+def plain(own: object) -> str:
+    """What is left of the markup of a formula for the eye: its letters and signs."""
+
+    def seen(part: ElementTree.Element) -> str:
+        inner = [seen(child) for child in part]
+        return "/".join(inner) if part.tag == "mfrac" else (part.text or "") + "".join(inner)
+
+    return re.sub("[\u2061\u2062]", "", seen(ElementTree.fromstring(f"<r>{own}</r>")))
+
+
+def test_vectors_and_fields_as_a_book_sets_them() -> None:
+    theory = load(EXAMPLES / "maxwell.theory.toml")
+    letters = mathml.Setter(theory.vectors, partial=True)
+
+    def setting(text: str) -> str:
+        return plain(letters.formula(theory.read(text)))
+
+    bold_e, bold_b, bold_j = "\U0001d404", "\U0001d401", "\U0001d409"
+    for text, said in {
+        "div(E) = rho/eps": f"\u2207\u22c5{bold_e}=\u03c1/\u03b5",
+        "curl(E) = -B'": f"\u2207\u00d7{bold_e}=\u2212{bold_b}\u02d9",
+        "S = cross(E, B)/mu": f"\U0001d412={bold_e}\u00d7{bold_b}/\u03bc",
+        "lap(E) = mu*J'": f"\u22072{bold_e}=\u03bc{bold_j}\u02d9",
+        "along(E, B) = 0": f"({bold_e}\u22c5\u2207){bold_b}=0",
+        "norm(E) = 0": f"|{bold_e}|=0",
+        "grad(rho) = vec(1, 0, 0)": "\u2207\u03c1=(1,0,0)",
+        "E.x = 0": "Ex=0",
+        "E.x_y' = 0": "\u2202yE\u02d9x=0",
+        "u_xy = 0": "uxy=0",
+        "d(rho*u, x) = 0": "\u2202/\u2202x(\u03c1u)=0",
+        "d(rho, x) = 0": "\u2202x\u03c1=0",
+        "(rho*u)' = 0": "\u2202/\u2202t(\u03c1u)=0",
+        "dot(J, E)^2 = 1": f"({bold_j}\u22c5{bold_e})2=1",
+    }.items():
+        assert setting(text) == said, text
+    assert "<mi>x</mi><mi>y</mi>" in str(letters.formula(theory.read("u_xy = 0")))
+    # without fields a rate has a straight d, and what is no vector is not bold
+    reader = Reader({"a": "any", "E": "any"}, varying=("a", "E"))
+    assert plain(mathml.formula(reader.read("(a*E)' = 0"))) == "d/dt(aE)=0"
+
+
+def test_a_long_result_is_written_in_lines() -> None:
+    theory = load(EXAMPLES / "maxwell.theory.toml")
+    letters = mathml.Setter(theory.vectors, partial=True)
+    own = theory.results["momentum"].formula
+    lines = re.findall(r"<mtr>.*?</mtr>", str(letters.formula(own, alone=True, most=90)))
+    assert len(lines) == 3
+    assert "=" not in plain(lines[0])
+    assert plain(lines[1]).startswith("=\u03b5(")
+    assert plain(lines[2]) == "\u2212\u2207u"
+    whole = str(letters.formula(own, alone=True))
+    assert "<mtr>" not in whole
+    assert plain("".join(lines)) == plain(whole)
+    # a short left side keeps the first line of the right one beside it
+    sum_ = "S.x = " + " + ".join(["E.y*B.z/mu"] * 12)
+    first, *_ = re.findall(r"<mtr>.*?</mtr>", str(letters.formula(theory.read(sum_), most=60)))
+    assert plain(first).startswith("Sx=EyBz/\u03bc+")
+    # a difference in brackets keeps them
+    reader = Reader(dict.fromkeys("abc", "any"))
+    formula = reader.read("a*b*c*a*b*c - (a - b) + c = a - (b + c)")
+    assert plain(mathml.formula(formula, alone=True, most=12)) == plain(mathml.formula(formula))

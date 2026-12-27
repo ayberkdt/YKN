@@ -7,7 +7,7 @@ Bir formülün arkasında varsayımlar durur: cisimler nokta sayılır, sürtün
 - Aynı varsayımlardan başka ne çıkıyor?
 - Sonuç çıkmıyorsa ne eksik?
 
-Yanıtlar kesin cebirle bulunur; internet, ek kitaplık ya da dil modeli kullanılmaz. Aşağıdaki komutları ve çıktıları bir test yeniden üretir (`tests/integration/test_first_steps.py`). Bu bölüm denemedir ([ADR-0045](../decisions/ADR-0045-theories.md), [0046](../decisions/ADR-0046-lean-export.md), [0047](../decisions/ADR-0047-new-results.md); öneri durumunda).
+Yanıtlar kesin cebirle bulunur; internet, ek kitaplık ya da dil modeli kullanılmaz. Aşağıdaki komutları ve çıktıları bir test yeniden üretir (`tests/integration/test_first_steps.py`). Bu bölüm denemedir ([ADR-0045](../decisions/ADR-0045-theories.md), [0046](../decisions/ADR-0046-lean-export.md), [0047](../decisions/ADR-0047-new-results.md), [0054](../decisions/ADR-0054-vectors-and-fields.md); öneri durumunda).
 
 ## Kuram dosyası
 
@@ -208,6 +208,97 @@ Son satır atılanın tam değeridir. `J2` biliniyorsa yaklaşımın hatası hes
 
 Böyle bir sonuç `using` ile başka bir sonuca taşınınca da yaklaşık kalır. Ondan tam bir eşitlik ya da değişim hızı çıkarılmaz; atılan terim yeni sonucun dayanakları arasında da yazar.
 
+## Vektörler ve alanlar
+
+Konum, hız, kuvvet gibi yönü olan büyüklükler tek satırda yazılır. Büyüklüğe `vector = 3` eklemek yeter; düzlemde `vector = 2` yazılır. [Uydu örneğinden](../examples/theories/satellite.theory.toml):
+
+```toml
+[quantities]
+r = { means = "position from the centre of the planet", unit = "km", vector = 3, varies = true }
+
+[assumptions.gravity]
+says = "r'' = -mu*r/norm(r)^3"
+basis = "idealization"
+means = "only the planet pulls, and it pulls as a point would"
+
+[assumptions.momentum]
+says = "h = cross(r, r')"
+basis = "definition"
+
+[results.plane]
+says = "h' = 0"
+means = "the orbit stays in one plane"
+```
+
+Gezegen basıksa yörünge aynı düzlemde kalmaz. Çıktı ne olduğunu bileşen bileşen yazar; `h.x`, `h` vektörünün `x` bileşenidir:
+
+```console
+$ ykn theory needs examples/theories/satellite.theory.toml plane
+plane: h' = 0
+  from gravity
+  needed: gravity (idealization): r'' = -mu*r/norm(r)^3
+...
+        it becomes h.x' = -3*J2*R^2*mu*r.y*r.z/norm(r)^5
+        and h.y' = 3*J2*R^2*mu*r.x*r.z/norm(r)^5
+        and h.z' = 0
+...
+```
+
+Alan, yere göre değişen büyüklüktür: basınç, sıcaklık, elektrik alanı. Ona `field = true` yazılır. [Maxwell denklemlerinden](../examples/theories/maxwell.theory.toml):
+
+```toml
+[quantities]
+E   = { means = "electric field", unit = "V/m", vector = 3, field = true }
+rho = { means = "electric charge in a volume", unit = "C/m^3", field = true }
+
+[assumptions.gauss]
+says = "div(E) = rho/eps"
+basis = "law"
+
+[assumptions.ampere]
+says = "curl(B) = mu*(J + eps*E')"
+basis = "law"
+```
+
+Son satırdaki `eps*E'` terimini Maxwell ekledi. O olmadan yükün korunumu bu yasalardan çıkmıyor:
+
+```console
+$ ykn theory needs examples/theories/maxwell.theory.toml charge
+charge: rho' + div(J) = 0
+  from gauss, ampere
+...
+      with before_maxwell instead: curl(B) = mu*J: the result does NOT follow
+        it becomes rho' + div(J) = eps*(E.x_x' + E.y_y' + E.z_z')
+...
+```
+
+Vektörler ve alanlar için yazabileceklerin:
+
+| Yazılış | Anlamı |
+|---|---|
+| `dot(a, b)`, `cross(a, b)`, `norm(a)` | Skaler çarpım, vektörel çarpım, boy |
+| `vec(a, b, c)` | Bileşenleriyle yazılan vektör |
+| `grad(f)`, `div(v)`, `curl(v)`, `lap(f)` | Gradyan, diverjans, rotasyonel, Laplasyen |
+| `along(v, f)` | `v` ile giden birinin `f`'de gördüğü değişim, (v·∇)f |
+| `d(f, x)` | `f`'nin `x` boyunca değişimi. Bir büyüklük için kısaca `f_x`, iki kez için `f_xx` |
+
+`constant` alanlarda kaybolmayan bir şey arar: bir yoğunluğu ve onun nereye aktığını birlikte yazar. [Sığ sudaki dalga](../examples/theories/solitary_wave.theory.toml) için:
+
+```console
+$ ykn theory constant examples/theories/solitary_wave.theory.toml --of u,u_x --degree 3
+examples/theories/solitary_wave.theory.toml: densities made of products of u, u_x up to degree 3
+  is not lost: u
+      flows along x: 3*u^2 + u_xx
+      from motion
+  is not lost: u^2
+      flows along x: 4*u^3 + 2*u*u_xx - u_x^2
+      from motion
+  is not lost: u^3 - 1/2*u_x^2
+      flows along x: 9/2*u^4 - 6*u*u_x^2 + 3*u^2*u_xx - u_x*u_xxx + 1/2*u_xx^2
+      from motion
+  there can be others: a flow was looked for among products of u, u_x, u_xx, u_xxx up to degree 4
+```
+
 ## Kod aynı şeyi mi hesaplıyor?
 
 Kuram `T` hakkında bir şey söylüyor, projede de `period` adında bir işlev var. İkisini bağlayan tablo şu:
@@ -238,6 +329,8 @@ theories/kepler.theory.toml: A satellite on an ellipse around the Earth
 ```
 
 İki yanıtın farkına dikkat et. `period` için bir türetim var. `eccentric_anomaly` ise yirmi adımda yakınsayan bir döngü; varsayımların tuttuğu yirmi dört noktada kuramla aynı sonucu veriyor, ama bunu gösteren bir türetim yok. Onu çağıran `position` ve `speed` bu yüzden "as long as … gives E" diyor.
+
+Vektör alan işlevde dizi, aynı adlı vektörle eşleşir. `def acceleration(r, mu)` için `gives = "r''"` yazmak yeter; NumPy dizilerinin üç elemanı üç bileşendir. Hızı ayrı bir argüman olarak alan işleve `takes = { v = "r'" }` yazılır.
 
 İşlev yanlışsa bunu sayılar gösterir. Periyot formülündeki küpü kareye çevir:
 
@@ -303,6 +396,9 @@ Büyüklük (`[quantities]`):
 | `sign` | `positive`, `nonnegative`, `nonzero` ya da `any` (varsayılan) |
 | `varies` | `true` ise zamanla değişir; yazılmazsa sabit tutulur |
 | `time` | `true` ise zamanın kendisidir; en çok bir büyüklük olabilir |
+| `vector` | Kaç bileşeni olduğu: `3` ya da düzlemde `2`. Bir kuramda hepsi aynıdır |
+| `field` | `true` ise yere göre de değişir |
+| `place` | `true` ise yerin kendisidir; adı `x`, `y` ya da `z` olur. Formülde yerin kendisi geçiyorsa gerekir |
 | `measured` | `true` ise `laws` onu yasalarda kullanır |
 | `between` | `[en küçük, en büyük]`, kendi biriminde. Hatanın sınırını hesaplamak için. Kilometre ile metre karışırsa sınır verilmez |
 
@@ -354,6 +450,7 @@ Bir eşitsizlik kendiliğinden gösterilemediğinde `because` işe yarar. Farkı
 | `open` | Arama sınırında durdu |
 
 - **Varsayımın doğru olup olmadığını söylemez.** "Çıkıyor" demek "varsayımlar tutuyorsa doğru" demektir.
-- **Yalnızca cebir bilir.** Kesirler, kökler ve birkaç işlev okunur. İntegral, kısmi türev ve vektör yoktur; bileşenleri tek tek yazarsın. Sinüs hakkında yalnızca `sin² + cos² = 1` gibi özdeşlikler ve 1'i aşmadığı bilinir; sarkaç örneğindeki "no contradiction, as far as algebra knows sin(theta)" bunu anlatır.
+- **Yalnızca cebir bilir.** Kesirler, kökler, birkaç işlev, vektörler ve alanların değişimi okunur. İntegral yoktur, sınır koşulu ve tensör de yazılamaz. Yönler birbirine dik ve sabittir; küresel koordinatlardaki bir denklemi `x`, `y`, `z` ile yazarsın. Sinüs hakkında yalnızca `sin² + cos² = 1` gibi özdeşlikler ve 1'i aşmadığı bilinir; sarkaç örneğindeki "no contradiction, as far as algebra knows sin(theta)" bunu anlatır.
 - **Zamanla değişen bir kuramda karşı örnek bir andır.** Büyüklüklerin ve hızlarının o andaki değerleri verilir.
+- **Alanlarda karşı örnek bir noktadır.** Oradaki değerler denklemleri ve denklemlerin iki kez alınan değişimini sağlar. Bu noktanın çevresinde bir çözümün varlığı gösterilmez.
 - **"Yeni" demez.** Bulduğu yasanın bilinip bilinmediğini sen ararsın.

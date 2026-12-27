@@ -41,15 +41,25 @@ from ykn.theory.proofs import OPPOSITE, Ground, Premise, target
 from ykn.theory.signs import STRICT, Condition, fits
 
 __all__ = [
+    "KNOWN",
+    "PLAIN_SIZES",
     "TRIES",
     "Model",
     "Root",
     "Step",
     "Value",
+    "breaks",
+    "conditions_of",
+    "drawn",
     "find",
+    "names_about",
     "plain_value",
     "plan",
+    "replaced",
+    "shortest",
     "sign_at",
+    "solve",
+    "solved_for",
 ]
 
 #: How many sets of values one search tries.
@@ -67,14 +77,21 @@ _MOST_TERMS: Final = 200
 _BITS: Final = 512
 
 #: The names whose value nobody may choose.
-_KNOWN: Final = frozenset({"pi"})
+KNOWN: Final = frozenset({"pi"})
 #: The values that are tried, the plain ones first.
 _SIZES: Final = tuple(
     Fraction(n) for n in (1, 2, 3, 4, 5, 1, 2, 3, 6, 8, 9, 10, 12, 16, 25)
 ) + tuple(Fraction(a, b) for a, b in ((1, 2), (1, 3), (3, 2), (1, 4), (2, 3), (3, 4), (5, 2)))
 
 #: The values that are tried first: what is worked out from them is short to read as well.
-_PLAIN: Final = (Fraction(1), Fraction(1), Fraction(2), Fraction(3), Fraction(4), Fraction(1, 2))
+PLAIN_SIZES: Final = (
+    Fraction(1),
+    Fraction(1),
+    Fraction(2),
+    Fraction(3),
+    Fraction(4),
+    Fraction(1, 2),
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,10 +148,10 @@ class Model:
         out = [
             p.key for p in premises if p.key != OPPOSITE and sign_at(p.zero, self.values) != "zero"
         ]
-        for condition in _conditions(ground, self.values):
+        for condition in conditions_of(ground, self.values):
             if not fits(sign_at(condition.polynomial, self.values), condition.sign):
                 out.append(condition.says)
-        if ground.goal is not None and not _breaks(ground, self.values):
+        if ground.goal is not None and not breaks(ground, self.values):
             out.append("the goal holds")
         if self.values.get("pi", PI) != PI:
             out.append("pi")
@@ -202,13 +219,13 @@ def _enclosed(
     return low, high
 
 
-def _conditions(ground: Ground, names: Iterable[str]) -> list[Condition]:
+def conditions_of(ground: Ground, names: Iterable[str]) -> list[Condition]:
     """The conditions of the ground, and the declared signs of the names."""
     own = [Condition(Polynomial({((n, 1),): 1}), ground.declared(n), "declared", n) for n in names]
-    return [c for c in own if c.sign != "any"] + ground.conditions
+    return [c for c in own if c.sign != "any"] + ground.asked
 
 
-def _breaks(ground: Ground, values: Mapping[str, Value]) -> bool:
+def breaks(ground: Ground, values: Mapping[str, Value]) -> bool:
     """Whether the goal fails for these values."""
     goal = ground.goal
     assert goal is not None
@@ -259,10 +276,10 @@ def find(
     if goal is not None and goal.relation == "!=":  # it fails where the two sides are equal
         equations.append(goal.zero)
     equations += [name(n) for n in sorted(zero)]
-    order = sorted(_about(ground, equations))
+    order = sorted(names_about(ground, equations))
     signs = {n: ground.sign(name(n))[0] for n in order}
-    checks = _conditions(ground, order)
-    circle: dict[str, Value] = {n: PI for n in _KNOWN if n in order}
+    checks = conditions_of(ground, order)
+    circle: dict[str, Value] = {n: PI for n in KNOWN if n in order}
     apart = {c.polynomial.primitive()[1] for c in ground.conditions if c.sign in STRICT}
     found: list[Model] = []
     known: Known = {}
@@ -276,7 +293,7 @@ def find(
                 random,
                 turn,
                 roots=roots,
-                given=_KNOWN,
+                given=KNOWN,
                 apart=apart,
                 known=known,
             )
@@ -285,23 +302,23 @@ def find(
         if steps is None:
             continue
         solved = {s.name for s in steps}
-        given = [n for n in order if n not in solved and n not in _KNOWN]
-        sizes = _PLAIN if attempt < _PLANS // 2 else _SIZES
+        given = [n for n in order if n not in solved and n not in KNOWN]
+        sizes = PLAIN_SIZES if attempt < _PLANS // 2 else _SIZES
         left = every = tries // _PLANS
-        for drawn in range(_DRAWS * every):
-            if left == every and drawn == 4 * every:
+        for draws in range(_DRAWS * every):
+            if left == every and draws == 4 * every:
                 break  # none of them had values
             # in every other attempt some quantities are 0: that makes roots of sums come out
             none = attempt % 2 == 1
-            values: dict[str, Value] = {n: _draw(signs[n], random, none, sizes) for n in given}
+            values: dict[str, Value] = {n: drawn(signs[n], random, none, sizes) for n in given}
             values |= circle
-            if not _solve(steps, values, signs, random, roots=roots):
+            if not solve(steps, values, signs, random, roots=roots):
                 continue
             left -= 1
             if left < 0:
                 break
             if all(fits(sign_at(c.polynomial, values), c.sign) for c in checks) and (
-                goal is None or _breaks(ground, values)
+                goal is None or breaks(ground, values)
             ):
                 model = Model({n: values[n] for n in order})
                 if not model.problems(ground, premises):
@@ -309,20 +326,20 @@ def find(
                     if len(found) == _COMPARED:
                         break
         if found:
-            return _shortest(found, ground)
+            return shortest(found, ground)
     return None
 
 
-def _about(ground: Ground, equations: Sequence[Polynomial]) -> set[str]:
+def names_about(ground: Ground, equations: Sequence[Polynomial]) -> set[str]:
     """The names that need a value: those of the equations, of the goal and of every condition."""
     names = {n for e in equations for n in e.names()}
-    names |= {n for c in ground.conditions for n in c.polynomial.names()}
+    names |= {n for c in ground.asked for n in c.polynomial.names()}
     if ground.goal is not None:
         names |= ground.goal.zero.names() | target(ground.goal).names()
     return names | {n for f in ground.facts(names) for n in f.zero.names()}
 
 
-def _shortest(models: Iterable[Model], ground: Ground) -> Model | None:
+def shortest(models: Iterable[Model], ground: Ground) -> Model | None:
     """The model that is the easiest to read, above all in what the goal is about.
 
     One with a number that is too long to be written is no example for anybody.
@@ -351,7 +368,7 @@ def _readable(model: Model) -> bool:
     return True
 
 
-def _draw(sign: str, random: Random, none: bool, sizes: Sequence[Fraction] = _SIZES) -> Fraction:
+def drawn(sign: str, random: Random, none: bool, sizes: Sequence[Fraction] = _SIZES) -> Fraction:
     if none and sign not in STRICT and random.random() < 0.5:
         return Fraction(0)
     size = random.choice(sizes)
@@ -372,6 +389,7 @@ def plan(
     given: Collection[str] = (),
     apart: Collection[Polynomial] | None = None,
     known: Known | None = None,
+    inside: Mapping[str, Collection[str]] | None = None,
 ) -> list[Step] | None:
     """An order in which the equations give the values of some names from those of the others.
 
@@ -383,8 +401,11 @@ def plan(
     is said what is not 0 (``apart``), later attempts look at such a case now and then.
 
     What an equation gives for a name is kept in ``known``: every attempt asks for it again.
+    ``inside`` says which names have to have a value before a given one does: those in its
+    argument, for a function that is worked out. No step then waits for itself.
     """
     known = {} if known is None else known
+    behind = {own: frozenset(names) for own, names in (inside or {}).items()}
     left = [_plain(e, signs) for e in equations]
     steps: list[Step] = []
     while left:
@@ -397,7 +418,7 @@ def plan(
         for quantity, places in where.items():
             for i in places:
                 if (asked := (left[i], quantity)) not in known:
-                    known[asked] = _solved(*asked)
+                    known[asked] = solved_for(*asked)
                 step = known[asked]
                 if step is None:
                     continue
@@ -410,9 +431,12 @@ def plan(
                     continue
                 if not step.rest and signs[quantity] in STRICT:
                     continue
+                if behind and _waits(quantity, step, behind):
+                    continue
                 cost = (
                     step.power,
                     _doubt(step.factor, signs, apart or ()),
+                    -quantity.count("'") if behind else 0,  # the last rates first: nothing waits
                     len(places) > 1,
                     not step.rest,
                     signs[quantity] != "any",
@@ -430,11 +454,26 @@ def plan(
             others += [step.factor, step.rest]
         else:
             steps.append(step)
-            others = [_replaced(e, step) for e in others]
+            if inside is not None:
+                behind[step.name] = step.factor.names() | step.rest.names()
+            others = [replaced(e, step) for e in others]
         left = [_plain(e, signs) for e in others if e]
         if any(e.constant() is not None or len(e.terms) > _MOST_TERMS for e in left):
             return None
     return steps
+
+
+def _waits(quantity: str, step: Step, behind: Mapping[str, Collection[str]]) -> bool:
+    """Whether what a step works a quantity out from needs the value of that quantity."""
+    waiting, met = [*step.factor.names(), *step.rest.names()], set[str]()
+    while waiting:
+        own = waiting.pop()
+        if own == quantity:
+            return True
+        if own not in met:
+            met.add(own)
+            waiting += behind.get(own, ())
+    return False
 
 
 def _doubt(factor: Polynomial, signs: Mapping[str, str], apart: Collection[Polynomial]) -> int:
@@ -446,7 +485,7 @@ def _doubt(factor: Polynomial, signs: Mapping[str, str], apart: Collection[Polyn
     return int(any(signs[n] not in STRICT for n in factor.names()))
 
 
-def _solved(equation: Polynomial, quantity: str) -> Step | None:
+def solved_for(equation: Polynomial, quantity: str) -> Step | None:
     """The equation as ``factor * quantity^power + rest``, if it is of that form."""
     power = equation.degree(quantity)
     inside = {m: c for m, c in equation.terms.items() if any(n == quantity for n, _ in m)}
@@ -456,7 +495,7 @@ def _solved(equation: Polynomial, quantity: str) -> Step | None:
     return Step(quantity, power, Polynomial(inside).over(((quantity, power),)), rest)
 
 
-def _replaced(equation: Polynomial, step: Step) -> Polynomial:
+def replaced(equation: Polynomial, step: Step) -> Polynomial:
     """The equation with ``-rest/factor`` for the power of the name that a step gives."""
     degree = equation.degree(step.name) // step.power
     if not degree:
@@ -476,7 +515,7 @@ def _plain(equation: Polynomial, signs: Mapping[str, str]) -> Polynomial:
     return equation.over(shared) if shared else equation
 
 
-def _solve(
+def solve(
     steps: Sequence[Step],
     values: dict[str, Value],
     signs: Mapping[str, str],
@@ -493,7 +532,7 @@ def _solve(
         if factor is None or rest is None or (rest and not factor):
             return False
         if not factor:  # 0*x = 0 holds for every x: the case that dividing would leave out
-            values[step.name] = _draw(signs[step.name], random, none=False)
+            values[step.name] = drawn(signs[step.name], random, none=False)
             continue
         value = _root(-rest / factor, step.power, signs[step.name] if roots else None)
         if value is None:
@@ -596,13 +635,13 @@ def _find_to_order(ground: Ground, premises: Sequence[Premise], tries: int) -> M
     equations = [_without_small(p.zero, kept) for p in _exact(ground, premises) if p.zero]
     if goal is not None and goal.relation == "!=":
         equations.append(goal.zero)
-    order = sorted(_about(ground, equations) - kept.small - _KNOWN)
+    order = sorted(names_about(ground, equations) - kept.small - KNOWN)
     signs = {n: ground.sign(name(n))[0] for n in order} | dict.fromkeys(kept.small, "any")
-    signs |= dict.fromkeys(_KNOWN, "positive")
+    signs |= dict.fromkeys(KNOWN, "positive")
     best: list[Model] = []  # the shortest one of an order of solving can still be long to read
     for attempt in range(2 * _PLANS):
         try:
-            steps = plan(equations, signs, random, attempt // 2, given=kept.small | _KNOWN)
+            steps = plan(equations, signs, random, attempt // 2, given=kept.small | KNOWN)
         except TooLarge:
             continue
         if steps is None:
@@ -611,7 +650,7 @@ def _find_to_order(ground: Ground, premises: Sequence[Premise], tries: int) -> M
         solved = {s.name for s in steps}
         for _ in range(tries // (2 * _PLANS)):
             values = {
-                n: constant(_draw(signs[n], random, attempt % 2 == 1, _PLAIN))
+                n: constant(drawn(signs[n], random, attempt % 2 == 1, PLAIN_SIZES))
                 for n in order
                 if n not in solved
             }
@@ -621,10 +660,10 @@ def _find_to_order(ground: Ground, premises: Sequence[Premise], tries: int) -> M
                 found.append(Model({n: values[n] for n in order}, kept))
                 if len(found) == _COMPARED // 2:
                     break
-        best += [m for m in [_shortest(found, ground)] if m is not None]
+        best += [m for m in [shortest(found, ground)] if m is not None]
         if len(best) == _ORDERS:
             break
-    return _shortest(best, ground)
+    return shortest(best, ground)
 
 
 def _without_small(equation: Polynomial, kept: Kept) -> Polynomial:
@@ -664,7 +703,7 @@ def _problems_to_order(
 ) -> list[str]:
     kept, goal = ground.kept, ground.goal
     out = [p.key for p in _exact(ground, premises) if kept.value(p.zero, values)]
-    out += [c.says for c in _conditions(ground, values) if not _fits_to_order(ground, c, values)]
+    out += [c.says for c in conditions_of(ground, values) if not _fits_to_order(ground, c, values)]
     if goal is not None and bool(kept.value(goal.zero, values)) != (goal.relation == "="):
         out.append("the goal holds")
     return out

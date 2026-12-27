@@ -1101,6 +1101,19 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * **İkinci kusur: `ykn impact` her çalıştırmada aynı yanıtı vermiyordu.** Bir işlevin yanındaki "calls …" notu ve JSON listesinin sırası, Python'ın kümeleri o çalıştırmada nasıl sıraladığına bağlıydı. Düşenlerin kendisi hep aynıydı. Sıra artık belli ve eksilen her şey yazılıyor. Örnek projede ve yedi örnek kuramda 60 komut üç ayrı sırayla çalıştırıldı; yanıtlar aynı çıktı.
 * **Neden daha önce görülmedi.** Zincirin testleri `why` yanıtını, değişmeyen büyüklüğü olmayan kuramlarda denetliyordu. Çıktının her çalıştırmada aynı olduğuna bakan test yoktu.
 
+#### V-178 · Kuramlarda vektörler ve alanlar (ADR-0054) · `verified in scope`
+
+* **Operatörler, ayrı bir aritmetikle.** Testte her alan `x`, `y`, `z`, `t`'nin rastgele bir polinomudur; türevleri ve `div`, `curl`, `along` gibi operatörleri test kendi tanımıyla hesaplar. Düzlemde ve uzayda 520 rastgele formülün bütün bileşenleri kuram katmanının okuduğuyla aynı sayıyı verdi.
+* **Özdeşlikler.** Ders kitaplarındaki 32 vektör özdeşliği tanımlardan türetildi. Her birinin bir yeri bozulmuş hâlinden türeyen olmadı.
+* **Örnekler.** Beş yeni kuramda 17 sonuç var. Her birinin dayandığı varsayım kümeleri teste elle yazıldı ve aynen çıktı. Başka seçeneklerle nelerin düştüğü de öyle: Maxwell'in terimi olmayınca dört sonucun hepsi, basık gezegende uydunun üç sonucu.
+* **SymPy ile, YKN kullanılmadan.** Denklemlerin kesin çözümleri kuruldu: potansiyelden türetilen bir elektromanyetik alan, Arnold-Beltrami-Childress akışı ve onun sürüklenen hâli, iki düzlem dalganın toplamı, tek soliton ve KdV'nin kesirli bir çözümü. Örneklerin varsayımları ve sonuçlarından 31 eşitlik bunlarda tuttu. Basık gezegenin ivmesi potansiyelin gradyanıyla, açısal momentumun değişimi de `r × a` ile aynı çıktı.
+* **Rastgele denklemler.** `u' = F(u, u_x, u_xx)` biçiminde 40 denklemden, testin kendi hesabıyla çıkan sonuçlar türetildi; bir terimi değiştirilenler sayılarla çürütüldü.
+* **Kaybolmayan yoğunluklar.** KdV, değiştirilmiş KdV, Burgers, ısı ve üç denklem daha: bulunan yoğunluklar bilinenlerin sayısı kadar ve onlarla aynı uzayı geriyor. Her yoğunluk ve akışı testte ayrıca türevi alınarak denetlendi, hiçbirinin diverjans olmadığı Euler-Lagrange türeviyle gösterildi. İlk sürüm değiştirilmiş KdV'nin üçüncü yoğunluğunu kaçırıyordu, çünkü akışı bir derece eksik arıyordu; düzeltildi.
+* **Lean.** `formal/Theories.lean` 40 teorem oldu (önce 13); Lean 4.33.1 hepsini kabul etti. Vektör sonucunda her bileşen bir teoremdir.
+* **Diziler ve vektörler.** NumPy kullanan 11 işlev bir vektör kuramına bağlandı, üçü bilerek yanlış. Yanlış bileşenler tek tek bulundu. İşlevler NumPy 2.5.5 ile on iki noktada çalıştırıldı ve kararla uyuştu.
+* **Eski kuramlar.** Yirmi kuram ve üç bağlı örnek için `check` ve `needs` yanıtlarının 89'u, `laws`, `constant`, `groups` ve `missing` yanıtlarının 155'i önceki sürümle karşılaştırıldı; bir satırın girintisi dışında aynı. Yedi örnek kuramın sayfalarında üç şey değişti: bir biçim satırı, sarkaç sayfasındaki bir cümle ve satırlara bölünen uzun bir formül.
+* Denenmedi: başka birinin kuramı; ızgarada çalışan kod; bağımsız inceleme. Sayfalara yalnızca Chrome'da, 1100 ve 390 piksel genişlikte bakıldı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |

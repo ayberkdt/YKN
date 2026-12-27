@@ -1,0 +1,52 @@
+schema = "ykn-theory/1"
+title = "A fluid without friction"
+about = "Euler's equations: where the energy goes, and why a flow that does not turn cannot begin to."
+
+[quantities]
+v   = { means = "velocity", unit = "m/s", vector = 3, field = true }
+w   = { means = "how fast the fluid turns, twice its angular velocity", unit = "1/s", vector = 3, field = true }
+rho = { means = "density", unit = "kg/m^3", field = true, sign = "positive" }
+p   = { means = "pressure", unit = "Pa", field = true }
+
+[assumptions.mass]
+says = "rho' + div(rho*v) = 0"
+basis = "law"
+means = "no fluid is made and none is lost"
+
+[assumptions.newton]
+says = "rho*(v' + along(v, v)) = -grad(p)"
+basis = "idealization"
+means = "only pressure moves the fluid, there is no friction"
+
+[assumptions.incompressible]
+says = "div(v) = 0"
+basis = "idealization"
+means = "the fluid cannot be squeezed"
+
+[assumptions.even_density]
+says = "grad(rho) = 0"
+basis = "idealization"
+means = "the density is the same everywhere"
+
+[assumptions.steady]
+says = "v' = 0"
+basis = "condition"
+means = "the flow stays as it is"
+
+[assumptions.vorticity]
+says = "w = curl(v)"
+basis = "definition"
+
+[results.energy]
+says = "(rho*dot(v, v)/2)' + div((rho*dot(v, v)/2 + p)*v) = 0"
+using = ["mass", "newton", "incompressible"]
+means = "energy of motion only moves from place to place"
+
+[results.helmholtz]
+says = "w' + along(v, w) = along(w, v)"
+using = ["mass", "newton", "incompressible", "even_density", "vorticity"]
+means = "where the fluid does not turn it does not begin to"
+
+[results.bernoulli]
+says = "dot(v, grad(dot(v, v)/2 + p/rho)) = 0"
+means = "along the way of the fluid, pressure falls where speed rises"

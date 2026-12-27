@@ -11,6 +11,9 @@ are positive.
 
 A result that holds up to a power that is dropped becomes an exact theorem: what was dropped
 stands in it as a last term. ``e^2 = 0`` as a hypothesis would make ``e`` zero in a field.
+
+A result about vectors becomes one theorem for each component. Lean gets the components as
+numbers of their own, ``r_x`` for ``r.x``, and so it does with changes: ``E_x_y`` is ``E.x_y``.
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ from typing import Final
 from ykn.theory.document import Theory
 from ykn.theory.formulas import FUNCTIONS, Formula, Node, Ratio, factors_of, ratio
 from ykn.theory.polynomials import ZERO, Polynomial, digits
-from ykn.theory.proofs import Ground, Proof, target
+from ykn.theory.proofs import Ground, Key, Proof, target
 from ykn.theory.signs import STRICT
 
 __all__ = ["HEAD", "theorem"]
@@ -37,6 +40,8 @@ open Lean.Grind
 
 -- the theorems share one field, also those that need less of it
 set_option linter.unusedSectionVars false
+-- what a result divides by is said to be not 0, also where 1/0 = 0 would do for the proof
+set_option linter.unusedVariables false
 
 namespace Theories
 
@@ -84,7 +89,7 @@ _KEPT: Final = frozenset((
 _SUM, _PRODUCT, _POWER, _ATOM = 1, 2, 3, 4
 #: Names that the proofs below use for themselves.
 _OWN: Final = re.compile(
-    rf"(zero|nonzero|fact|over|inverse|{'|'.join(FUNCTIONS)})_\d+"
+    rf"(zero|nonzero|fact|over|inverse|norm|{'|'.join(FUNCTIONS)})_\d+"
     r"|product|identity|done|apart|cancel|solve|equal|put|same|Number"
 )
 
@@ -108,7 +113,7 @@ class _Names:
             return self.calls.setdefault(quantity, f"{word}_{len(self.calls) + 1}")
         base = quantity.rstrip("'")
         if base not in self.given:
-            own, others = base, self.taken | self.quantities - {base}
+            own, others = base.replace(".", "_"), self.taken | self.quantities - {base}
             while own in others or _OWN.fullmatch(own):
                 own += "_"
             self.given[base] = own
@@ -140,7 +145,7 @@ class _Names:
             text, level = _reckoned(theory.reader.value(node))
         elif kind == "name":
             text, level = self.of(node.text), _ATOM
-        elif kind in ("rate", "call"):
+        elif kind in ("rate", "change", "call"):
             text, level = self.worked_out(theory.reader.value(node))
         elif kind == "power":
             text, level = f"{self.node(theory, parts[0], _ATOM)}^{node.power}", _POWER
@@ -221,12 +226,15 @@ def _number(value: Fraction) -> str:
 def _hypotheses(ground: Ground, proof: Proof) -> dict[str, str]:
     """The name in Lean of every premise that is written as a hypothesis."""
     out: dict[str, str] = {}
-    theory = ground.theory
     for key, _ in proof.multipliers:
         if key in ground.dropping:
             continue
-        own = key.rstrip("'") in theory.assumptions.keys() | theory.results.keys()
-        word = key.replace("'", "_rate") if own else f"fact_{len(out) + 1}"
+        part = Key.of(key)
+        own = part.entry in ground.formulas
+        word = part.entry.replace(".", "_") if own else f"fact_{len(out) + 1}"
+        if own:
+            word += f"_along_{part.along}" if part.along else ""
+            word += "_rate" * part.times
         while word in out.values() or (own and _OWN.fullmatch(word)):
             word += "_"
         out[key] = word
@@ -241,7 +249,7 @@ def _met(theory: Theory, node: Node) -> set[str]:
     """The names that a written part has in Lean: a function of something is one name."""
     if node.kind == "name":
         return {node.text}
-    if node.kind in ("rate", "call"):
+    if node.kind in ("rate", "change", "call"):
         value = theory.reader.value(node)
         return {n for p in (value.top, *(f for f, _ in value.below)) for n in p.names()}
     return {n for part in node.parts for n in _met(theory, part)}
@@ -251,7 +259,7 @@ def _divisors(theory: Theory, node: Node) -> Iterator[Polynomial]:
     """What a written part divides by, but not what is divided by inside of a function."""
     if node.kind == "call":
         return
-    if node.kind == "rate":
+    if node.kind in ("rate", "change"):
         yield from (factor for factor, _ in theory.reader.value(node).below)
         return
     for part in node.parts:
@@ -270,7 +278,7 @@ def _inverses(theory: Theory, names: _Names, goal: Formula) -> list[tuple[str, s
     waiting = [goal.right, goal.left]
     while waiting:
         node = waiting.pop()
-        if node.kind in ("call", "rate"):
+        if node.kind in ("call", "rate", "change"):
             continue
         waiting += node.parts[::-1]
         under = [node.parts[1]] if node.kind == "over" else []
@@ -290,17 +298,29 @@ def _inverses(theory: Theory, names: _Names, goal: Formula) -> list[tuple[str, s
 
 
 def _one_quotient(goal: Formula) -> bool:
-    """Whether the result says that a rate of change is 0.
+    """Whether the result says that a rate of change is 0, or a change with the place.
 
     YKN writes the rate as one quotient, so nothing in it has to be cancelled. That what it
     divides by is not 0 would be a hypothesis that the proof does not use.
     """
     left, right = goal.left, goal.right
-    return left.kind == "rate" and right.kind == "number" and not Fraction(right.text)
+    changes = left.kind in ("rate", "change")
+    return changes and right.kind == "number" and not Fraction(right.text)
 
 
-def theorem(ground: Ground, proof: Proof, title: str, means: str = "") -> str | None:
-    """The Lean text of one derivation; ``None`` for a proof of a kind that is not written."""
+def _changed(key: Key) -> str:
+    """Which change of an assumption a premise is."""
+    if not key.along:
+        return f"the rate of change of {key.entry}, worked out by YKN"
+    ways = [f"along {axis}" for axis in key.along] + ["in time"] * key.times
+    return f"how {key.entry} changes {' and '.join(ways)}, worked out by YKN"
+
+
+def theorem(ground: Ground, proof: Proof, title: str, means: str = "", end: str = "") -> str | None:
+    """The Lean text of one derivation; ``None`` for a proof of a kind that is not written.
+
+    ``end`` is the component of the result that the derivation is for, ``.x`` or nothing.
+    """
     goal = ground.goal
     if goal is None or goal.relation != "=" or proof.power != 1 or proof.rest:
         return None
@@ -317,21 +337,22 @@ def theorem(ground: Ground, proof: Proof, title: str, means: str = "") -> str | 
         if key in ground.dropping:
             dropped = dropped + multiplier * premise.zero
             continue
-        base = key.rstrip("'")
-        own = theory.assumptions.get(base) or theory.results.get(base)
+        part = Key.of(key)
+        formula, base = ground.formulas.get(part.entry), premise.origin or ""
         word = _quoted(hypotheses[key])
         polynomial = names.polynomial(premise.zero)
-        if own is not None and key == base:
-            says = _statement(theory, names, own.formula)
+        if formula is not None and key == part.entry:
+            own = theory.assumptions.get(base) or theory.results[base]
+            says = _statement(theory, names, formula)
             remark = own.means
             if base in theory.near:  # the theorem of that name says what is left over
                 remark = f"{remark or base}: up to what is dropped, see the theorem {base}"
-            for side in (own.formula.left, own.formula.right):
+            for side in (formula.left, formula.right):
                 met |= _met(theory, side)
                 for by in _divisors(theory, side):
                     conditions.setdefault(by, "a formula divides by it")
-        elif own is not None:
-            says, remark = f"{polynomial} = 0", f"the rate of change of {base}, worked out by YKN"
+        elif formula is not None:
+            says, remark = f"{polynomial} = 0", _changed(part)
         else:
             says, remark = f"{polynomial} = 0", key
         zeros.append((word, says, polynomial, remark))
@@ -355,7 +376,8 @@ def theorem(ground: Ground, proof: Proof, title: str, means: str = "") -> str | 
         | dropped.names()
         | {n for c in conditions for n in c.names()}
     )
-    lines = [f"/-- {means or goal.text} -/", f"theorem {_quoted(title)}"]
+    component = f" ({end[1:]} component)" if end else ""
+    lines = [f"/-- {means or goal.text}{component} -/", f"theorem {_quoted(title)}{end}"]
     if quantities:
         lines.append(f"    ({' '.join(names.of(n) for n in quantities)} : Number)")
     for word, says, _, remark in zeros:

@@ -236,7 +236,7 @@ class Chain:
         state = {"follows": "holds", "differs": "fails", "missing": "fails"}.get(
             found.verdict, "open"
         )
-        gives = ", ".join(found.link.gives.values())
+        gives = ", ".join(found.link.typed)
         symbol = found.symbol or found.link.function
         rests = {("code", f"{theory}:code.{n}") for n in found.relies}
         if found.link.claim:

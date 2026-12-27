@@ -42,6 +42,11 @@ def plane() -> Links:
 
 
 @pytest.fixture(scope="module")
+def space() -> Links:
+    return linked(ROOT / "space.theory.toml")
+
+
+@pytest.fixture(scope="module")
 def flat() -> Links:
     return linked(ROOT / "flat.theory.toml")
 
@@ -89,6 +94,93 @@ CIRCLE = {
 
 def test_every_entry_of_the_circle_is_judged_as_it_is(circle: Links) -> None:
     assert {own.link.name: own.verdict for own in circle.every()} == CIRCLE
+
+
+#: Functions with arrays for the vectors of a theory, and the components that are wrong.
+SPACE: dict[str, tuple[str, list[int]]] = {
+    "acceleration": ("follows", []),
+    "loop": ("follows", []),
+    "wrong_power": ("differs", [0, 1, 2]),
+    "wrong_in_one_place": ("differs", [1]),
+    "momentum": ("follows", []),
+    "turned": ("differs", [0, 1, 2]),
+    "shape": ("follows", []),
+    "energy": ("follows", []),
+    "rates": ("follows", []),
+    "distance": ("follows", []),
+    "axis": ("follows", []),
+}
+
+
+def test_arrays_are_the_vectors_of_the_theory(space: Links) -> None:
+    judged = {own.link.name: own for own in space.every()}
+    assert {name: own.verdict for name, own in judged.items()} == {
+        name: verdict for name, (verdict, _) in SPACE.items()
+    }
+    for name, (_, wrong) in SPACE.items():
+        own = [k for k, s in enumerate(judged[name].statements) if s.verdict == "differs"]
+        assert own == wrong, name
+    assert judged["rates"].ways == (("gravity",),)
+    assert judged["shape"].ways == ((),)
+    # what is typed is shown again, and the numbers are those that the function was asked with
+    assert judged["loop"].link.typed == ("r''",)
+    example = judged["turned"].statements[0].example
+    assert example is not None
+    assert [name for name, _ in example.values] == ["r.y", "r.y'", "r.z", "r.z'", "h.x"]
+    assert judged["wrong_in_one_place"].statements[1].example.factor == "1.001"  # type: ignore[union-attr]
+
+
+def with_arrays(np: Any, module: ModuleType, p: dict[str, float]) -> dict[str, tuple[Any, Any]]:
+    """What each function returns at a point, and what the theory says there."""
+
+    def vector(name: str, ends: str = "") -> Any:
+        return np.array([p[f"{name}.{axis}{ends}"] for axis in "xyz"])
+
+    r, v, a, h, e, mu = (
+        vector("r"),
+        vector("r", "'"),
+        vector("r", "''"),
+        vector("h"),
+        vector("e"),
+        p["mu"],
+    )
+    return {
+        "acceleration": (module.acceleration(r, mu), a),
+        "loop": (module.acceleration_in_a_loop(r, mu), a),
+        "wrong_power": (module.wrong_power(r, mu), a),
+        "wrong_in_one_place": (module.wrong_in_one_place(r, mu), a),
+        "momentum": (module.angular_momentum(r, v), h),
+        "turned": (module.turned(r, v), h),
+        "shape": (module.eccentricity(r, v, mu), e),
+        "energy": (module.energy(r, v, mu), sum(v**2) / 2 - mu / sum(r**2) ** 0.5),
+        "rates": (module.rates(0, np.array([*r, *v]), mu), np.array([*v, *a])),
+        "distance": (module.distance_from_shape(r, e), sum(r * e) / sum(e**2) ** 0.5),
+        "axis": (module.along_the_axis(h), p["h.z"]),
+    }
+
+
+def test_running_the_functions_with_arrays_says_the_same(space: Links) -> None:
+    np = pytest.importorskip("numpy")
+    path = ROOT / "src" / "motion" / "space.py"
+    spec = importlib.util.spec_from_file_location("motion_space", path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    about = {"mu", *(f"{v}.{axis}" for v in "rhe" for axis in "xyz")}
+    about |= {f"r.{axis}{ends}" for axis in "xyz" for ends in ("'", "''")}
+    points = Points(Ground(space.theory, space.theory.assumptions), about)
+    found = [with_arrays(np, module, _of(point)) for point in points.found(12)]
+    assert len(found) == 12
+    for name, (_, wrong) in SPACE.items():
+        pairs = [
+            (np.atleast_1d(code), np.atleast_1d(said)) for code, said in (f[name] for f in found)
+        ]
+        # a small component is the difference of large ones, so it is compared with the vector
+        close = [abs(code - said) <= 1e-9 * np.max(abs(said)) for code, said in pairs]
+        for k in range(len(close[0])):
+            same = [bool(own[k]) for own in close]
+            assert sum(same) <= 1 if k in wrong else all(same), (name, k)
 
 
 def test_what_the_functions_need(circle: Links) -> None:
@@ -288,14 +380,17 @@ RELATIONS: dict[str, Callable[[Decimal, Decimal], bool]] = {
 def test_the_assumptions_hold_at_the_points(path: Path) -> None:
     """Every assumption in force is worked out again from the two sides that it has."""
     theory = load(path)
+    if theory.reader.fields:  # what a field is elsewhere has no value at a point
+        assert not refuted(theory, frozenset(), next(iter(theory.results.values())))
+        return
     names = {n for n in theory.in_force() if n not in theory.momentary}
     names -= theory.dropping(names)
     names |= {a.name for a in theory.assumptions.values() if a.fixed}
     points = Points(Ground(theory, names), {q for q in theory.quantities if q != "pi"})
     found, met = list(points.found(5)), 0
     for point in found:
-        for name in names:
-            formula = theory.assumptions[name].formula
+        each = [(n, own) for n in names for _, own in theory.assumptions[n].formula.each]
+        for name, formula in each:
             sides = [theory.reader.value(side) for side in (formula.left, formula.right)]
             about = {n for side in sides for n in side.top.names() | side.bottom().names()}
             if any(n not in point and "(" not in n and n != "pi" for n in about):

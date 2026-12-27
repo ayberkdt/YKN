@@ -242,7 +242,7 @@ def _lower(sentence: str) -> str:
 
 
 def _gives(one: Computed) -> str:
-    return f"gives {', '.join(one.link.gives.values())} of {one.theory.where.rpartition('/')[2]}"
+    return f"gives {', '.join(one.link.typed)} of {one.theory.where.rpartition('/')[2]}"
 
 
 def _state(one: Computed) -> str:
@@ -413,7 +413,7 @@ def about_theory(view: View, path: str, text: str, line: str, word: str) -> str 
         return None
     if (header := _HEADER.match(line)) is not None and header[2] is not None:
         word = header[2]
-    elif word in theory.quantities:
+    elif word in theory.quantities or word in theory.vectors:
         return _about_quantity(theory, word)
     checked = view.checked.get(path, {})
     found = {row["result"]: row for row in checked.get("results", ())}
@@ -446,11 +446,19 @@ def _verdict(row: Mapping[str, Any]) -> str:
 
 
 def _about_quantity(theory: Theory, word: str) -> str | None:
-    quantity = theory.quantities.get(word)
+    quantity = theory.declared(word)
     if quantity is None:
         return None
     said = [f"in {quantity.unit}"] if quantity.unit else []
+    said += [f"a vector with {quantity.vector} components"] if quantity.vector else []
+    said += ["depends on the place"] if quantity.field else []
     said += [quantity.sign] if quantity.sign != "any" else []
-    said.append("time" if quantity.time else "varies" if quantity.varies else "constant")
+    kinds = {"time": quantity.time, "a place": quantity.place, "varies": quantity.varies}
+    said.append(next((kind for kind, own in kinds.items() if own), "constant"))
     means = _literal(quantity.means or "a quantity")
-    return f"**{word}**: {means}\n\n{', '.join(said)}"
+    base, along, _ = theory.reader.parted(word)
+    text = f"**{base if along else word}**: {means}\n\n{', '.join(said)}"
+    if not along:
+        return text
+    changes = f"`d({', '.join((base, *along))})`, how {base} changes with the place"
+    return f"**{word}**: {changes}\n\n{text}"

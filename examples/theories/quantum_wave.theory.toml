@@ -1,0 +1,35 @@
+schema = "ykn-theory/1"
+title = "A particle as a wave"
+about = "Schroedinger's equation, written for the real and the imaginary part of the wave. Why the particle is always somewhere."
+
+[quantities]
+a    = { means = "real part of the wave", unit = "1/sqrt(m^3)", field = true }
+b    = { means = "imaginary part of the wave", unit = "1/sqrt(m^3)", field = true }
+V    = { means = "potential energy", unit = "J", field = true }
+W    = { means = "how strongly the particle is absorbed", unit = "J", field = true }
+P    = { means = "probability to find the particle in a volume", unit = "1/m^3", field = true }
+j    = { means = "probability that flows through an area", unit = "1/(m^2*s)", vector = 3, field = true }
+hbar = { means = "Planck constant over 2*pi", unit = "J*s", sign = "positive" }
+m    = { means = "mass", unit = "kg", sign = "positive" }
+
+[assumptions.real_part]
+says = "hbar*a' = -hbar^2/(2*m)*lap(b) + V*b"
+basis = "law"
+means = "Schroedinger's equation, its imaginary part"
+
+[assumptions.imaginary_part]
+says = "hbar*b' = hbar^2/(2*m)*lap(a) - V*a"
+basis = "law"
+means = "Schroedinger's equation, its real part"
+
+[assumptions.probability]
+says = "P = a^2 + b^2"
+basis = "definition"
+
+[assumptions.current]
+says = "j = hbar/m*(a*grad(b) - b*grad(a))"
+basis = "definition"
+
+[results.somewhere]
+says = "P' + div(j) = 0"
+means = "the particle is not lost, it only moves"

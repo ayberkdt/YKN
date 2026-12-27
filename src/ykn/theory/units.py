@@ -19,7 +19,7 @@ from math import gcd, lcm
 from typing import Final
 
 from ykn.theory.document import Theory
-from ykn.theory.formulas import Formula, FormulaError, Node, Reader
+from ykn.theory.formulas import Formula, FormulaError, Node, Ratio, Reader
 from ykn.theory.polynomials import whole_root
 from ykn.theory.samples import null_space
 
@@ -93,7 +93,11 @@ def _symbols() -> dict[str, Unit]:
 
 
 def _read(text: str, symbols: Mapping[str, Unit]) -> Unit:
-    value = Reader(dict.fromkeys(symbols, "positive")).expression(text)
+    reader = Reader(dict.fromkeys(symbols, "positive"))
+    return _product(reader.expression(text), reader, symbols)
+
+
+def _product(value: Ratio, reader: Reader, symbols: Mapping[str, Unit]) -> Unit:
     out = NONE
     for part, sign in ((value.top, 1), (value.bottom(), -1)):
         if len(part.terms) != 1:
@@ -101,8 +105,25 @@ def _read(text: str, symbols: Mapping[str, Unit]) -> Unit:
         ((monomial, number),) = part.terms.items()
         out = Unit(out.powers, out.size * Fraction(number) ** sign)
         for symbol, power in monomial:
-            out = out * symbols[symbol] ** (sign * power)
+            if symbol in symbols:
+                out = out * symbols[symbol] ** (sign * power)
+                continue
+            function, argument = reader.calls[symbol]
+            if function != "sqrt":
+                raise FormulaError(f"a unit is no {function}")
+            own = _root(_product(argument, reader, symbols))
+            if own is None:
+                raise FormulaError(f"{symbol} holds a number of units that is no fraction")
+            out = out * own ** (sign * power)
     return out
+
+
+def _root(own: Unit) -> Unit | None:
+    """The unit whose square this is."""
+    size = [whole_root(n, 2) for n in (own.size.numerator, own.size.denominator)]
+    if size[0] is None or size[1] is None:
+        return None
+    return Unit(tuple(p / 2 for p in own.powers), Fraction(size[0], size[1]))
 
 
 _SYMBOLS: Final = _symbols()
@@ -132,14 +153,42 @@ class Units:
         self.numbers = numbers
         self.of: dict[str, Unit | None] = {}
         self.wrong: list[str] = []
+        self.reader = theory.reader
         self.time = next((q.name for q in theory.quantities.values() if q.time), None)
-        for quantity in theory.quantities.values():
-            self.of[quantity.name] = None
+        self.place = next((q.name for q in theory.quantities.values() if q.place), None)
+        for name, quantity in (*theory.vectors.items(), *theory.quantities.items()):
+            self.of[name] = None
             if quantity.unit is not None:
                 try:
-                    self.of[quantity.name] = unit(quantity.unit)
+                    self.of[name] = unit(quantity.unit)
                 except FormulaError as error:
-                    self.wrong.append(f"quantities.{quantity.name}: unit {quantity.unit}: {error}")
+                    said = f"quantities.{name.partition('.')[0]}: unit {quantity.unit}: {error}"
+                    self.wrong += [said] if said not in self.wrong else []
+
+    def _name(self, text: str) -> Unit | None:
+        """The unit of a name, which can stand for how something changes: ``u_xx``."""
+        base, along, _ = self.reader.parted(text)
+        own = self.of.get(base)
+        return None if own is None else own * self._metres ** -len(along)
+
+    @property
+    def _metres(self) -> Unit:
+        return (self.of[self.place] if self.place else None) or _SYMBOLS["m"]
+
+    def _operator(self, node: Node) -> Unit | None:
+        """The unit of an operator on vectors or of one that asks for changes with the place."""
+        inner = [self.node(part) for part in node.parts]
+        if node.text == "vec":
+            return self.same(inner, "puts together")
+        first = inner[0]
+        if node.text in ("dot", "cross", "along"):
+            second = inner[1]
+            if first is None or second is None:
+                return None
+            return first * second * (self._metres**-1 if node.text == "along" else NONE)
+        if first is None or node.text == "norm":
+            return first
+        return first * self._metres ** (-2 if node.text == "lap" else -1)
 
     def node(self, node: Node) -> Unit | None:
         """The unit of an expression; ``None`` when it needs one that nobody stated."""
@@ -147,7 +196,12 @@ class Units:
         if kind == "number":
             return NONE
         if kind == "name":
-            return self.of.get(node.text)
+            return self._name(node.text)
+        if kind == "operator":
+            return self._operator(node)
+        if kind == "change":
+            own = self.node(parts[0])
+            return None if own is None else own * self._metres**-1
         inner = [self.node(part) for part in parts]
         first = inner[0]
         if kind in ("add", "subtract"):
@@ -200,10 +254,8 @@ class Units:
     def formula(self, formula: Formula) -> str | None:
         """What is wrong with the units of a formula, or ``None``."""
         try:
-            sides = [self.node(formula.left), self.node(formula.right)]
-            zero = [
-                s.kind == "number" and not Fraction(s.text) for s in (formula.left, formula.right)
-            ]
+            sides = [self.node(side) for side in formula.sides]
+            zero = [s.kind == "number" and not Fraction(s.text) for s in formula.sides]
             if not any(zero):
                 self.same(sides, "compares")
         except FormulaError as error:

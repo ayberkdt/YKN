@@ -23,6 +23,7 @@ from ykn.theory.document import Theory
 from ykn.theory.formulas import Formula, Ratio
 from ykn.theory.needs import Correction
 from ykn.theory.polynomials import Polynomial
+from ykn.theory.proofs import Key
 from ykn.theory.units import mixed
 
 __all__ = ["Bound", "Share", "bound", "largest", "ranges"]
@@ -123,7 +124,12 @@ def _width(interval: Interval) -> Fraction:
 def ranges(theory: Theory) -> dict[str, Interval]:
     """The stated ranges, and those of the quantities that a definition gives from them."""
     box = {q.name: q.between for q in theory.quantities.values() if q.between is not None}
-    waiting = [a.formula for a in theory.assumptions.values() if a.basis == "definition"]
+    waiting = [
+        own
+        for a in theory.assumptions.values()
+        if a.basis == "definition"
+        for _, own in a.formula.each
+    ]
     while waiting:
         ready = [f for f in waiting if f.left.text in box or f.right.names() <= box.keys()]
         if not ready:
@@ -145,15 +151,16 @@ def bound(theory: Theory, goal: Formula, corrections: Sequence[Correction]) -> B
     box = ranges(theory)
     formulas = {a.name: a.formula for a in theory.assumptions.values() if a.basis == "definition"}
     for own in corrections:
-        name = own.key.rstrip("'")
-        formulas[name] = (theory.assumptions.get(name) or theory.results[name]).formula
+        said = theory.assumptions.get(own.origin) or theory.results[own.origin]
+        formulas[own.origin] = said.formula
     lacking = [f"one system of units: {text}" for text in mixed(theory, formulas)]
     lacking += [f"one system of units: it {text[1:]}" for text in mixed(theory, {"": goal})]
     if lacking:
         return Bound(None, (), tuple(lacking))
     shares: list[Share] = []
     for own in corrections:
-        assumption = theory.assumptions.get(own.key)
+        key = Key.of(own.key)  # how far something is off says nothing about how that changes
+        assumption = None if key.along or key.times else theory.assumptions.get(own.origin)
         off_by = assumption.off_by if assumption is not None else None
         about = _names(own.factor)
         if assumption is not None and assumption.basis == "truncation":

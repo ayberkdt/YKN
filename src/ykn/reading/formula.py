@@ -14,6 +14,7 @@ from typing import Final
 
 from ykn.rounding.program import Step, Test
 from ykn.theory.formulas import FUNCTIONS, Node
+from ykn.theory.notation import written
 
 __all__ = ["FOREIGN", "NoFormula", "Notation", "algebra", "number_text", "shown", "size", "written"]
 
@@ -314,45 +315,6 @@ def _power(base: Node, exponent: Fraction) -> Node:
     if base.kind == "power":
         return Node("power", base.parts, power=base.power * n)
     return Node("power", (base,), power=n)
-
-
-def written(node: Node) -> str:
-    """The formula as text, in the language of theories where that has the operation."""
-    return _written(node)[0]
-
-
-#: How tightly a part holds together: a sum, a product, a sign, a power, a name.
-_SUM, _PRODUCT, _SIGN, _POWER, _ATOM = range(5)
-
-
-def _written(node: Node) -> tuple[str, int]:
-    def inside(part: Node, least: int) -> str:
-        text, tight = _written(part)
-        return text if tight >= least else f"({text})"
-
-    parts = node.parts
-    match node.kind:
-        case "number" | "name":
-            return node.text, _ATOM
-        case "add" | "subtract":
-            sign = "+" if node.kind == "add" else "-"
-            right = inside(parts[1], _SUM if node.kind == "add" else _PRODUCT)
-            right = f"({right})" if right.startswith("-") else right
-            return f"{inside(parts[0], _SUM)} {sign} {right}", _SUM
-        case "times":
-            return f"{inside(parts[0], _PRODUCT)}*{inside(parts[1], _SIGN + 1)}", _PRODUCT
-        case "over":
-            return f"{inside(parts[0], _PRODUCT)}/{inside(parts[1], _POWER)}", _PRODUCT
-        case "negate":
-            return f"-{inside(parts[0], _PRODUCT)}", _SUM
-        case "power":
-            return f"{inside(parts[0], _ATOM)}^{node.power}", _POWER
-        case "rate":
-            return inside(parts[0], _ATOM) + "'" * node.power, _ATOM
-    if node.text == "^":
-        power, tight = _written(parts[1])
-        return f"{inside(parts[0], _ATOM)}^{power if tight == _ATOM else f'({power})'}", _POWER
-    return f"{node.text}({', '.join(_written(p)[0] for p in parts)})", _ATOM
 
 
 # --- for a theory ---------------------------------------------------------------------------------

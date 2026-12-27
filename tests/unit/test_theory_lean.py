@@ -57,6 +57,28 @@ def test_a_theorem_has_a_hypothesis_for_everything_that_is_used() -> None:
     assert "/-- Kepler's third law -/" in text
 
 
+def test_a_result_about_vectors_has_a_theorem_for_each_component() -> None:
+    text, payload = lean_file([Study(load(EXAMPLES / "satellite.theory.toml"))])
+    assert {f"satellite.plane.{axis}" for axis in "xyz"} <= set(payload["theorems"])
+    first = text[text.index("theorem plane.x") :].partition(":= by")[0]
+    # its own component of the definition and what it needs of the law
+    assert "(momentum_x_rate : " in first
+    assert "(gravity_y : r_y'' = -mu * r_y * " in first
+    assert "(gravity_z : r_z'' = -mu * r_z * " in first
+    assert "gravity_x" not in first
+    assert first.rstrip().endswith("h_x' = 0")
+    assert "(x component) -/\ntheorem plane.x" in text
+
+
+def test_a_change_with_the_place_is_a_hypothesis_of_its_own() -> None:
+    text, payload = lean_file([Study(load(EXAMPLES / "maxwell.theory.toml"))])
+    charge = text[text.index("theorem charge") :].partition(":= by")[0]
+    for axis, along in (("x", "x"), ("y", "y"), ("z", "z")):
+        assert f"(ampere_{axis}_along_{along} : " in charge  # the turning of the turning is 0
+    assert "(gauss_rate : " in charge
+    assert "maxwell.charge" in payload["theorems"]
+
+
 def test_what_is_dropped_stands_in_the_theorem() -> None:
     theory = loads(
         """

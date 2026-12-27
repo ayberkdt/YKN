@@ -7,6 +7,8 @@ open Lean.Grind
 
 -- the theorems share one field, also those that need less of it
 set_option linter.unusedSectionVars false
+-- what a result divides by is said to be not 0, also where 1/0 = 0 would do for the proof
+set_option linter.unusedVariables false
 
 namespace Theories
 
@@ -149,6 +151,226 @@ theorem how_hard
 
 end capsule
 
+/-! ## A fluid without friction -/
+
+namespace ideal_fluid
+
+/-- energy of motion only moves from place to place -/
+theorem energy
+    (p p_x p_y p_z rho rho' rho_x rho_y rho_z v_x v_x' v_x_x v_x_y v_x_z v_y v_y' v_y_x v_y_y v_y_z v_z v_z' v_z_x v_z_y v_z_z : Number)
+    -- no fluid is made and none is lost
+    (mass : rho' + (rho * v_x_x + rho_x * v_x) + (rho * v_y_y + rho_y * v_y) + (rho * v_z_z + rho_z * v_z) = 0)
+    -- only pressure moves the fluid, there is no friction
+    (newton_x : rho * (v_x' + v_x * v_x_x + v_y * v_x_y + v_z * v_x_z) = -p_x)
+    -- only pressure moves the fluid, there is no friction
+    (newton_y : rho * (v_y' + v_x * v_y_x + v_y * v_y_y + v_z * v_y_z) = -p_y)
+    -- only pressure moves the fluid, there is no friction
+    (newton_z : rho * (v_z' + v_x * v_z_x + v_y * v_z_y + v_z * v_z_z) = -p_z)
+    -- the fluid cannot be squeezed
+    (incompressible : v_x_x + v_y_y + v_z_z = 0)
+    : (rho * v_x * v_x' + rho * v_y * v_y' + rho * v_z * v_z' + (1 * 2⁻¹) * rho' * v_x^2 + (1 * 2⁻¹) * rho' * v_y^2 + (1 * 2⁻¹) * rho' * v_z^2) + ((3 * 2⁻¹) * rho * v_x^2 * v_x_x + rho * v_x * v_y * v_y_x + rho * v_x * v_z * v_z_x + (1 * 2⁻¹) * rho * v_x_x * v_y^2 + (1 * 2⁻¹) * rho * v_x_x * v_z^2 + (1 * 2⁻¹) * rho_x * v_x^3 + (1 * 2⁻¹) * rho_x * v_x * v_y^2 + (1 * 2⁻¹) * rho_x * v_x * v_z^2 + p * v_x_x + p_x * v_x) + ((1 * 2⁻¹) * rho * v_x^2 * v_y_y + rho * v_x * v_x_y * v_y + (3 * 2⁻¹) * rho * v_y^2 * v_y_y + rho * v_y * v_z * v_z_y + (1 * 2⁻¹) * rho * v_y_y * v_z^2 + (1 * 2⁻¹) * rho_y * v_x^2 * v_y + (1 * 2⁻¹) * rho_y * v_y^3 + (1 * 2⁻¹) * rho_y * v_y * v_z^2 + p * v_y_y + p_y * v_y) + ((1 * 2⁻¹) * rho * v_x^2 * v_z_z + rho * v_x * v_x_z * v_z + (1 * 2⁻¹) * rho * v_y^2 * v_z_z + rho * v_y * v_y_z * v_z + (3 * 2⁻¹) * rho * v_z^2 * v_z_z + (1 * 2⁻¹) * rho_z * v_x^2 * v_z + (1 * 2⁻¹) * rho_z * v_y^2 * v_z + (1 * 2⁻¹) * rho_z * v_z^3 + p * v_z_z + p_z * v_z) = 0 := by
+  have zero_1 : (rho * v_x_x + rho * v_y_y + rho * v_z_z + rho_x * v_x + rho_y * v_y + rho_z * v_z + rho' : Number) = 0 := by clear newton_x newton_y newton_z incompressible; grind
+  have zero_2 : (rho * v_x * v_x_x + rho * v_x_y * v_y + rho * v_x_z * v_z + rho * v_x' + p_x : Number) = 0 := by clear mass newton_y newton_z incompressible zero_1; grind
+  have zero_3 : (rho * v_x * v_y_x + rho * v_y * v_y_y + rho * v_y_z * v_z + rho * v_y' + p_y : Number) = 0 := by clear mass newton_x newton_z incompressible zero_1 zero_2; grind
+  have zero_4 : (rho * v_x * v_z_x + rho * v_y * v_z_y + rho * v_z * v_z_z + rho * v_z' + p_z : Number) = 0 := by clear mass newton_x newton_y incompressible zero_1 zero_2 zero_3; grind
+  have zero_5 := incompressible
+  have product : (((3 * 2⁻¹) * rho * v_x^2 * v_x_x + (1 * 2⁻¹) * rho * v_x^2 * v_y_y + (1 * 2⁻¹) * rho * v_x^2 * v_z_z + rho * v_x * v_x_y * v_y + rho * v_x * v_x_z * v_z + rho * v_x * v_y * v_y_x + rho * v_x * v_z * v_z_x + (1 * 2⁻¹) * rho * v_x_x * v_y^2 + (1 * 2⁻¹) * rho * v_x_x * v_z^2 + (3 * 2⁻¹) * rho * v_y^2 * v_y_y + (1 * 2⁻¹) * rho * v_y^2 * v_z_z + rho * v_y * v_y_z * v_z + rho * v_y * v_z * v_z_y + (1 * 2⁻¹) * rho * v_y_y * v_z^2 + (3 * 2⁻¹) * rho * v_z^2 * v_z_z + (1 * 2⁻¹) * rho_x * v_x^3 + (1 * 2⁻¹) * rho_x * v_x * v_y^2 + (1 * 2⁻¹) * rho_x * v_x * v_z^2 + (1 * 2⁻¹) * rho_y * v_x^2 * v_y + (1 * 2⁻¹) * rho_y * v_y^3 + (1 * 2⁻¹) * rho_y * v_y * v_z^2 + (1 * 2⁻¹) * rho_z * v_x^2 * v_z + (1 * 2⁻¹) * rho_z * v_y^2 * v_z + (1 * 2⁻¹) * rho_z * v_z^3 + rho * v_x * v_x' + rho * v_y * v_y' + rho * v_z * v_z' + (1 * 2⁻¹) * rho' * v_x^2 + (1 * 2⁻¹) * rho' * v_y^2 + (1 * 2⁻¹) * rho' * v_z^2 + p * v_x_x + p * v_y_y + p * v_z_z + p_x * v_x + p_y * v_y + p_z * v_z) : Number) = 0 := by
+    have identity : (((3 * 2⁻¹) * rho * v_x^2 * v_x_x + (1 * 2⁻¹) * rho * v_x^2 * v_y_y + (1 * 2⁻¹) * rho * v_x^2 * v_z_z + rho * v_x * v_x_y * v_y + rho * v_x * v_x_z * v_z + rho * v_x * v_y * v_y_x + rho * v_x * v_z * v_z_x + (1 * 2⁻¹) * rho * v_x_x * v_y^2 + (1 * 2⁻¹) * rho * v_x_x * v_z^2 + (3 * 2⁻¹) * rho * v_y^2 * v_y_y + (1 * 2⁻¹) * rho * v_y^2 * v_z_z + rho * v_y * v_y_z * v_z + rho * v_y * v_z * v_z_y + (1 * 2⁻¹) * rho * v_y_y * v_z^2 + (3 * 2⁻¹) * rho * v_z^2 * v_z_z + (1 * 2⁻¹) * rho_x * v_x^3 + (1 * 2⁻¹) * rho_x * v_x * v_y^2 + (1 * 2⁻¹) * rho_x * v_x * v_z^2 + (1 * 2⁻¹) * rho_y * v_x^2 * v_y + (1 * 2⁻¹) * rho_y * v_y^3 + (1 * 2⁻¹) * rho_y * v_y * v_z^2 + (1 * 2⁻¹) * rho_z * v_x^2 * v_z + (1 * 2⁻¹) * rho_z * v_y^2 * v_z + (1 * 2⁻¹) * rho_z * v_z^3 + rho * v_x * v_x' + rho * v_y * v_y' + rho * v_z * v_z' + (1 * 2⁻¹) * rho' * v_x^2 + (1 * 2⁻¹) * rho' * v_y^2 + (1 * 2⁻¹) * rho' * v_z^2 + p * v_x_x + p * v_y_y + p * v_z_z + p_x * v_x + p_y * v_y + p_z * v_z) : Number) = ((1 * 2⁻¹) * v_x^2 + (1 * 2⁻¹) * v_y^2 + (1 * 2⁻¹) * v_z^2) * (rho * v_x_x + rho * v_y_y + rho * v_z_z + rho_x * v_x + rho_y * v_y + rho_z * v_z + rho') + (v_x) * (rho * v_x * v_x_x + rho * v_x_y * v_y + rho * v_x_z * v_z + rho * v_x' + p_x) + (v_y) * (rho * v_x * v_y_x + rho * v_y * v_y_y + rho * v_y_z * v_z + rho * v_y' + p_y) + (v_z) * (rho * v_x * v_z_x + rho * v_y * v_z_y + rho * v_z * v_z_z + rho * v_z' + p_z) + (p) * (v_x_x + v_y_y + v_z_z) := by clear mass newton_x newton_y newton_z incompressible zero_1 zero_2 zero_3 zero_4 zero_5; grind
+    rw [identity, zero_1, zero_2, zero_3, zero_4, zero_5]
+    clear mass newton_x newton_y newton_z incompressible zero_1 zero_2 zero_3 zero_4 zero_5; grind
+  have done : ((3 * 2⁻¹) * rho * v_x^2 * v_x_x + (1 * 2⁻¹) * rho * v_x^2 * v_y_y + (1 * 2⁻¹) * rho * v_x^2 * v_z_z + rho * v_x * v_x_y * v_y + rho * v_x * v_x_z * v_z + rho * v_x * v_y * v_y_x + rho * v_x * v_z * v_z_x + (1 * 2⁻¹) * rho * v_x_x * v_y^2 + (1 * 2⁻¹) * rho * v_x_x * v_z^2 + (3 * 2⁻¹) * rho * v_y^2 * v_y_y + (1 * 2⁻¹) * rho * v_y^2 * v_z_z + rho * v_y * v_y_z * v_z + rho * v_y * v_z * v_z_y + (1 * 2⁻¹) * rho * v_y_y * v_z^2 + (3 * 2⁻¹) * rho * v_z^2 * v_z_z + (1 * 2⁻¹) * rho_x * v_x^3 + (1 * 2⁻¹) * rho_x * v_x * v_y^2 + (1 * 2⁻¹) * rho_x * v_x * v_z^2 + (1 * 2⁻¹) * rho_y * v_x^2 * v_y + (1 * 2⁻¹) * rho_y * v_y^3 + (1 * 2⁻¹) * rho_y * v_y * v_z^2 + (1 * 2⁻¹) * rho_z * v_x^2 * v_z + (1 * 2⁻¹) * rho_z * v_y^2 * v_z + (1 * 2⁻¹) * rho_z * v_z^3 + rho * v_x * v_x' + rho * v_y * v_y' + rho * v_z * v_z' + (1 * 2⁻¹) * rho' * v_x^2 + (1 * 2⁻¹) * rho' * v_y^2 + (1 * 2⁻¹) * rho' * v_z^2 + p * v_x_x + p * v_y_y + p * v_z_z + p_x * v_x + p_y * v_y + p_z * v_z : Number) = 0 := product
+  clear product mass newton_x newton_y newton_z incompressible zero_1 zero_2 zero_3 zero_4 zero_5
+  have apart : (((rho * v_x * v_x' + rho * v_y * v_y' + rho * v_z * v_z' + (1 * 2⁻¹) * rho' * v_x^2 + (1 * 2⁻¹) * rho' * v_y^2 + (1 * 2⁻¹) * rho' * v_z^2) + ((3 * 2⁻¹) * rho * v_x^2 * v_x_x + rho * v_x * v_y * v_y_x + rho * v_x * v_z * v_z_x + (1 * 2⁻¹) * rho * v_x_x * v_y^2 + (1 * 2⁻¹) * rho * v_x_x * v_z^2 + (1 * 2⁻¹) * rho_x * v_x^3 + (1 * 2⁻¹) * rho_x * v_x * v_y^2 + (1 * 2⁻¹) * rho_x * v_x * v_z^2 + p * v_x_x + p_x * v_x) + ((1 * 2⁻¹) * rho * v_x^2 * v_y_y + rho * v_x * v_x_y * v_y + (3 * 2⁻¹) * rho * v_y^2 * v_y_y + rho * v_y * v_z * v_z_y + (1 * 2⁻¹) * rho * v_y_y * v_z^2 + (1 * 2⁻¹) * rho_y * v_x^2 * v_y + (1 * 2⁻¹) * rho_y * v_y^3 + (1 * 2⁻¹) * rho_y * v_y * v_z^2 + p * v_y_y + p_y * v_y) + ((1 * 2⁻¹) * rho * v_x^2 * v_z_z + rho * v_x * v_x_z * v_z + (1 * 2⁻¹) * rho * v_y^2 * v_z_z + rho * v_y * v_y_z * v_z + (3 * 2⁻¹) * rho * v_z^2 * v_z_z + (1 * 2⁻¹) * rho_z * v_x^2 * v_z + (1 * 2⁻¹) * rho_z * v_y^2 * v_z + (1 * 2⁻¹) * rho_z * v_z^3 + p * v_z_z + p_z * v_z)) : Number) = ((3 * 2⁻¹) * rho * v_x^2 * v_x_x + (1 * 2⁻¹) * rho * v_x^2 * v_y_y + (1 * 2⁻¹) * rho * v_x^2 * v_z_z + rho * v_x * v_x_y * v_y + rho * v_x * v_x_z * v_z + rho * v_x * v_y * v_y_x + rho * v_x * v_z * v_z_x + (1 * 2⁻¹) * rho * v_x_x * v_y^2 + (1 * 2⁻¹) * rho * v_x_x * v_z^2 + (3 * 2⁻¹) * rho * v_y^2 * v_y_y + (1 * 2⁻¹) * rho * v_y^2 * v_z_z + rho * v_y * v_y_z * v_z + rho * v_y * v_z * v_z_y + (1 * 2⁻¹) * rho * v_y_y * v_z^2 + (3 * 2⁻¹) * rho * v_z^2 * v_z_z + (1 * 2⁻¹) * rho_x * v_x^3 + (1 * 2⁻¹) * rho_x * v_x * v_y^2 + (1 * 2⁻¹) * rho_x * v_x * v_z^2 + (1 * 2⁻¹) * rho_y * v_x^2 * v_y + (1 * 2⁻¹) * rho_y * v_y^3 + (1 * 2⁻¹) * rho_y * v_y * v_z^2 + (1 * 2⁻¹) * rho_z * v_x^2 * v_z + (1 * 2⁻¹) * rho_z * v_y^2 * v_z + (1 * 2⁻¹) * rho_z * v_z^3 + rho * v_x * v_x' + rho * v_y * v_y' + rho * v_z * v_z' + (1 * 2⁻¹) * rho' * v_x^2 + (1 * 2⁻¹) * rho' * v_y^2 + (1 * 2⁻¹) * rho' * v_z^2 + p * v_x_x + p * v_y_y + p * v_z_z + p_x * v_x + p_y * v_y + p_z * v_z) * (1) + 0 := by clear done; grind
+  exact same apart done
+
+/-- where the fluid does not turn it does not begin to (x component) -/
+theorem helmholtz.x
+    (p_yz rho rho_y rho_z v_x v_x_x v_x_y v_x_z v_y v_y' v_y_x v_y_xz v_y_y v_y_yz v_y_z v_y_z' v_y_zz v_z v_z' v_z_x v_z_xy v_z_y v_z_y' v_z_yy v_z_yz v_z_z w_x w_x' w_x_x w_x_y w_x_z w_y w_z : Number)
+    -- how newton.y changes along z, worked out by YKN
+    (newton_y_along_z : rho * v_x * v_y_xz + rho * v_x_z * v_y_x + rho * v_y * v_y_yz + rho * v_y_y * v_y_z + rho * v_y_z * v_z_z + rho * v_y_zz * v_z + rho_z * v_x * v_y_x + rho_z * v_y * v_y_y + rho_z * v_y_z * v_z + rho * v_y_z' + rho_z * v_y' + p_yz = 0)
+    -- how newton.z changes along y, worked out by YKN
+    (newton_z_along_y : rho * v_x * v_z_xy + rho * v_x_y * v_z_x + rho * v_y * v_z_yy + rho * v_y_y * v_z_y + rho * v_z * v_z_yz + rho * v_z_y * v_z_z + rho_y * v_x * v_z_x + rho_y * v_y * v_z_y + rho_y * v_z * v_z_z + rho * v_z_y' + rho_y * v_z' + p_yz = 0)
+    -- the fluid cannot be squeezed
+    (incompressible : v_x_x + v_y_y + v_z_z = 0)
+    -- the density is the same everywhere
+    (even_density_y : rho_y = 0)
+    -- the density is the same everywhere
+    (even_density_z : rho_z = 0)
+    (vorticity_x : w_x = v_z_y - v_y_z)
+    -- the rate of change of vorticity.x, worked out by YKN
+    (vorticity_x_rate : v_y_z' - v_z_y' + w_x' = 0)
+    -- how vorticity.x changes along x, worked out by YKN
+    (vorticity_x_along_x : v_y_xz - v_z_xy + w_x_x = 0)
+    -- how vorticity.x changes along y, worked out by YKN
+    (vorticity_x_along_y : v_y_yz - v_z_yy + w_x_y = 0)
+    -- how vorticity.x changes along z, worked out by YKN
+    (vorticity_x_along_z : v_y_zz - v_z_yz + w_x_z = 0)
+    (vorticity_y : w_y = v_x_z - v_z_x)
+    (vorticity_z : w_z = v_y_x - v_x_y)
+    -- because rho > 0
+    (nonzero_1 : rho ≠ 0)
+    : w_x' + v_x * w_x_x + v_y * w_x_y + v_z * w_x_z = w_x * v_x_x + w_y * v_x_y + w_z * v_x_z := by
+  have zero_1 := newton_y_along_z
+  have zero_2 := newton_z_along_y
+  have zero_3 := incompressible
+  have zero_4 := even_density_y
+  have zero_5 := even_density_z
+  have zero_6 : (v_y_z - v_z_y + w_x : Number) = 0 := by clear newton_y_along_z newton_z_along_y incompressible even_density_y even_density_z vorticity_x_rate vorticity_x_along_x vorticity_x_along_y vorticity_x_along_z vorticity_y vorticity_z zero_1 zero_2 zero_3 zero_4 zero_5; grind
+  have zero_7 := vorticity_x_rate
+  have zero_8 := vorticity_x_along_x
+  have zero_9 := vorticity_x_along_y
+  have zero_10 := vorticity_x_along_z
+  have zero_11 : (-v_x_z + v_z_x + w_y : Number) = 0 := by clear newton_y_along_z newton_z_along_y incompressible even_density_y even_density_z vorticity_x vorticity_x_rate vorticity_x_along_x vorticity_x_along_y vorticity_x_along_z vorticity_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10; grind
+  have zero_12 : (v_x_y - v_y_x + w_z : Number) = 0 := by clear newton_y_along_z newton_z_along_y incompressible even_density_y even_density_z vorticity_x vorticity_x_rate vorticity_x_along_x vorticity_x_along_y vorticity_x_along_z vorticity_y zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10 zero_11; grind
+  have product : ((rho) * ((v_x * w_x_x - v_x_x * w_x - v_x_y * w_y - v_x_z * w_z + v_y * w_x_y + v_z * w_x_z + w_x')) : Number) = 0 := by
+    have identity : ((rho) * ((v_x * w_x_x - v_x_x * w_x - v_x_y * w_y - v_x_z * w_z + v_y * w_x_y + v_z * w_x_z + w_x')) : Number) = (-1) * (rho * v_x * v_y_xz + rho * v_x_z * v_y_x + rho * v_y * v_y_yz + rho * v_y_y * v_y_z + rho * v_y_z * v_z_z + rho * v_y_zz * v_z + rho_z * v_x * v_y_x + rho_z * v_y * v_y_y + rho_z * v_y_z * v_z + rho * v_y_z' + rho_z * v_y' + p_yz) + (1) * (rho * v_x * v_z_xy + rho * v_x_y * v_z_x + rho * v_y * v_z_yy + rho * v_y_y * v_z_y + rho * v_z * v_z_yz + rho * v_z_y * v_z_z + rho_y * v_x * v_z_x + rho_y * v_y * v_z_y + rho_y * v_z * v_z_z + rho * v_z_y' + rho_y * v_z' + p_yz) + (-rho * w_x) * (v_x_x + v_y_y + v_z_z) + (-v_x * v_z_x - v_y * v_z_y - v_z * v_z_z - v_z') * (rho_y) + (v_x * v_y_x + v_y * v_y_y + v_y_z * v_z + v_y') * (rho_z) + (rho * v_y_y + rho * v_z_z) * (v_y_z - v_z_y + w_x) + (rho) * (v_y_z' - v_z_y' + w_x') + (rho * v_x) * (v_y_xz - v_z_xy + w_x_x) + (rho * v_y) * (v_y_yz - v_z_yy + w_x_y) + (rho * v_z) * (v_y_zz - v_z_yz + w_x_z) + (-rho * v_x_y) * (-v_x_z + v_z_x + w_y) + (-rho * v_x_z) * (v_x_y - v_y_x + w_z) := by clear newton_y_along_z newton_z_along_y incompressible even_density_y even_density_z vorticity_x vorticity_x_rate vorticity_x_along_x vorticity_x_along_y vorticity_x_along_z vorticity_y vorticity_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10 zero_11 zero_12; grind
+    rw [identity, zero_1, zero_2, zero_8, zero_9, zero_10, zero_7, zero_3, zero_11, zero_6, zero_12, zero_4, zero_5]
+    clear newton_y_along_z newton_z_along_y incompressible even_density_y even_density_z vorticity_x vorticity_x_rate vorticity_x_along_x vorticity_x_along_y vorticity_x_along_z vorticity_y vorticity_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10 zero_11 zero_12; grind
+  have done : (v_x * w_x_x - v_x_x * w_x - v_x_y * w_y - v_x_z * w_z + v_y * w_x_y + v_z * w_x_z + w_x' : Number) = 0 := cancel (product) nonzero_1
+  clear product newton_y_along_z newton_z_along_y incompressible even_density_y even_density_z vorticity_x vorticity_x_rate vorticity_x_along_x vorticity_x_along_y vorticity_x_along_z vorticity_y vorticity_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10 zero_11 zero_12
+  have apart : ((w_x' + v_x * w_x_x + v_y * w_x_y + v_z * w_x_z) : Number) = (v_x * w_x_x - v_x_x * w_x - v_x_y * w_y - v_x_z * w_z + v_y * w_x_y + v_z * w_x_z + w_x') * (1) + (w_x * v_x_x + w_y * v_x_y + w_z * v_x_z) := by clear done nonzero_1; grind
+  exact same apart done
+
+/-- where the fluid does not turn it does not begin to (y component) -/
+theorem helmholtz.y
+    (p_xz rho rho_x rho_z v_x v_x' v_x_x v_x_xz v_x_y v_x_yz v_x_z v_x_z' v_x_zz v_y v_y_x v_y_y v_y_z v_z v_z' v_z_x v_z_x' v_z_xx v_z_xy v_z_xz v_z_y v_z_z w_x w_y w_y' w_y_x w_y_y w_y_z w_z : Number)
+    -- how newton.x changes along z, worked out by YKN
+    (newton_x_along_z : rho * v_x * v_x_xz + rho * v_x_x * v_x_z + rho * v_x_y * v_y_z + rho * v_x_yz * v_y + rho * v_x_z * v_z_z + rho * v_x_zz * v_z + rho_z * v_x * v_x_x + rho_z * v_x_y * v_y + rho_z * v_x_z * v_z + rho * v_x_z' + rho_z * v_x' + p_xz = 0)
+    -- how newton.z changes along x, worked out by YKN
+    (newton_z_along_x : rho * v_x * v_z_xx + rho * v_x_x * v_z_x + rho * v_y * v_z_xy + rho * v_y_x * v_z_y + rho * v_z * v_z_xz + rho * v_z_x * v_z_z + rho_x * v_x * v_z_x + rho_x * v_y * v_z_y + rho_x * v_z * v_z_z + rho * v_z_x' + rho_x * v_z' + p_xz = 0)
+    -- the fluid cannot be squeezed
+    (incompressible : v_x_x + v_y_y + v_z_z = 0)
+    -- the density is the same everywhere
+    (even_density_x : rho_x = 0)
+    -- the density is the same everywhere
+    (even_density_z : rho_z = 0)
+    (vorticity_x : w_x = v_z_y - v_y_z)
+    (vorticity_y : w_y = v_x_z - v_z_x)
+    -- the rate of change of vorticity.y, worked out by YKN
+    (vorticity_y_rate : -v_x_z' + v_z_x' + w_y' = 0)
+    -- how vorticity.y changes along x, worked out by YKN
+    (vorticity_y_along_x : -v_x_xz + v_z_xx + w_y_x = 0)
+    -- how vorticity.y changes along y, worked out by YKN
+    (vorticity_y_along_y : -v_x_yz + v_z_xy + w_y_y = 0)
+    -- how vorticity.y changes along z, worked out by YKN
+    (vorticity_y_along_z : -v_x_zz + v_z_xz + w_y_z = 0)
+    (vorticity_z : w_z = v_y_x - v_x_y)
+    -- because rho > 0
+    (nonzero_1 : rho ≠ 0)
+    : w_y' + v_x * w_y_x + v_y * w_y_y + v_z * w_y_z = w_x * v_y_x + w_y * v_y_y + w_z * v_y_z := by
+  have zero_1 := newton_x_along_z
+  have zero_2 := newton_z_along_x
+  have zero_3 := incompressible
+  have zero_4 := even_density_x
+  have zero_5 := even_density_z
+  have zero_6 : (v_y_z - v_z_y + w_x : Number) = 0 := by clear newton_x_along_z newton_z_along_x incompressible even_density_x even_density_z vorticity_y vorticity_y_rate vorticity_y_along_x vorticity_y_along_y vorticity_y_along_z vorticity_z zero_1 zero_2 zero_3 zero_4 zero_5; grind
+  have zero_7 : (-v_x_z + v_z_x + w_y : Number) = 0 := by clear newton_x_along_z newton_z_along_x incompressible even_density_x even_density_z vorticity_x vorticity_y_rate vorticity_y_along_x vorticity_y_along_y vorticity_y_along_z vorticity_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6; grind
+  have zero_8 := vorticity_y_rate
+  have zero_9 := vorticity_y_along_x
+  have zero_10 := vorticity_y_along_y
+  have zero_11 := vorticity_y_along_z
+  have zero_12 : (v_x_y - v_y_x + w_z : Number) = 0 := by clear newton_x_along_z newton_z_along_x incompressible even_density_x even_density_z vorticity_x vorticity_y vorticity_y_rate vorticity_y_along_x vorticity_y_along_y vorticity_y_along_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10 zero_11; grind
+  have product : ((rho) * ((v_x * w_y_x + v_y * w_y_y - v_y_x * w_x - v_y_y * w_y - v_y_z * w_z + v_z * w_y_z + w_y')) : Number) = 0 := by
+    have identity : ((rho) * ((v_x * w_y_x + v_y * w_y_y - v_y_x * w_x - v_y_y * w_y - v_y_z * w_z + v_z * w_y_z + w_y')) : Number) = (1) * (rho * v_x * v_x_xz + rho * v_x_x * v_x_z + rho * v_x_y * v_y_z + rho * v_x_yz * v_y + rho * v_x_z * v_z_z + rho * v_x_zz * v_z + rho_z * v_x * v_x_x + rho_z * v_x_y * v_y + rho_z * v_x_z * v_z + rho * v_x_z' + rho_z * v_x' + p_xz) + (-1) * (rho * v_x * v_z_xx + rho * v_x_x * v_z_x + rho * v_y * v_z_xy + rho * v_y_x * v_z_y + rho * v_z * v_z_xz + rho * v_z_x * v_z_z + rho_x * v_x * v_z_x + rho_x * v_y * v_z_y + rho_x * v_z * v_z_z + rho * v_z_x' + rho_x * v_z' + p_xz) + (-rho * w_y) * (v_x_x + v_y_y + v_z_z) + (v_x * v_z_x + v_y * v_z_y + v_z * v_z_z + v_z') * (rho_x) + (-v_x * v_x_x - v_x_y * v_y - v_x_z * v_z - v_x') * (rho_z) + (-rho * v_y_x) * (v_y_z - v_z_y + w_x) + (rho * v_x_x + rho * v_z_z) * (-v_x_z + v_z_x + w_y) + (rho) * (-v_x_z' + v_z_x' + w_y') + (rho * v_x) * (-v_x_xz + v_z_xx + w_y_x) + (rho * v_y) * (-v_x_yz + v_z_xy + w_y_y) + (rho * v_z) * (-v_x_zz + v_z_xz + w_y_z) + (-rho * v_y_z) * (v_x_y - v_y_x + w_z) := by clear newton_x_along_z newton_z_along_x incompressible even_density_x even_density_z vorticity_x vorticity_y vorticity_y_rate vorticity_y_along_x vorticity_y_along_y vorticity_y_along_z vorticity_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10 zero_11 zero_12; grind
+    rw [identity, zero_1, zero_2, zero_9, zero_10, zero_11, zero_8, zero_3, zero_7, zero_6, zero_12, zero_4, zero_5]
+    clear newton_x_along_z newton_z_along_x incompressible even_density_x even_density_z vorticity_x vorticity_y vorticity_y_rate vorticity_y_along_x vorticity_y_along_y vorticity_y_along_z vorticity_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10 zero_11 zero_12; grind
+  have done : (v_x * w_y_x + v_y * w_y_y - v_y_x * w_x - v_y_y * w_y - v_y_z * w_z + v_z * w_y_z + w_y' : Number) = 0 := cancel (product) nonzero_1
+  clear product newton_x_along_z newton_z_along_x incompressible even_density_x even_density_z vorticity_x vorticity_y vorticity_y_rate vorticity_y_along_x vorticity_y_along_y vorticity_y_along_z vorticity_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10 zero_11 zero_12
+  have apart : ((w_y' + v_x * w_y_x + v_y * w_y_y + v_z * w_y_z) : Number) = (v_x * w_y_x + v_y * w_y_y - v_y_x * w_x - v_y_y * w_y - v_y_z * w_z + v_z * w_y_z + w_y') * (1) + (w_x * v_y_x + w_y * v_y_y + w_z * v_y_z) := by clear done nonzero_1; grind
+  exact same apart done
+
+/-- where the fluid does not turn it does not begin to (z component) -/
+theorem helmholtz.z
+    (p_xy rho rho_x rho_y v_x v_x' v_x_x v_x_xy v_x_y v_x_y' v_x_yy v_x_yz v_x_z v_y v_y' v_y_x v_y_x' v_y_xx v_y_xy v_y_xz v_y_y v_y_z v_z v_z_x v_z_y v_z_z w_x w_y w_z w_z' w_z_x w_z_y w_z_z : Number)
+    -- how newton.x changes along y, worked out by YKN
+    (newton_x_along_y : rho * v_x * v_x_xy + rho * v_x_x * v_x_y + rho * v_x_y * v_y_y + rho * v_x_yy * v_y + rho * v_x_yz * v_z + rho * v_x_z * v_z_y + rho_y * v_x * v_x_x + rho_y * v_x_y * v_y + rho_y * v_x_z * v_z + rho * v_x_y' + rho_y * v_x' + p_xy = 0)
+    -- how newton.y changes along x, worked out by YKN
+    (newton_y_along_x : rho * v_x * v_y_xx + rho * v_x_x * v_y_x + rho * v_y * v_y_xy + rho * v_y_x * v_y_y + rho * v_y_xz * v_z + rho * v_y_z * v_z_x + rho_x * v_x * v_y_x + rho_x * v_y * v_y_y + rho_x * v_y_z * v_z + rho * v_y_x' + rho_x * v_y' + p_xy = 0)
+    -- the fluid cannot be squeezed
+    (incompressible : v_x_x + v_y_y + v_z_z = 0)
+    -- the density is the same everywhere
+    (even_density_x : rho_x = 0)
+    -- the density is the same everywhere
+    (even_density_y : rho_y = 0)
+    (vorticity_x : w_x = v_z_y - v_y_z)
+    (vorticity_y : w_y = v_x_z - v_z_x)
+    (vorticity_z : w_z = v_y_x - v_x_y)
+    -- the rate of change of vorticity.z, worked out by YKN
+    (vorticity_z_rate : v_x_y' - v_y_x' + w_z' = 0)
+    -- how vorticity.z changes along x, worked out by YKN
+    (vorticity_z_along_x : v_x_xy - v_y_xx + w_z_x = 0)
+    -- how vorticity.z changes along y, worked out by YKN
+    (vorticity_z_along_y : v_x_yy - v_y_xy + w_z_y = 0)
+    -- how vorticity.z changes along z, worked out by YKN
+    (vorticity_z_along_z : v_x_yz - v_y_xz + w_z_z = 0)
+    -- because rho > 0
+    (nonzero_1 : rho ≠ 0)
+    : w_z' + v_x * w_z_x + v_y * w_z_y + v_z * w_z_z = w_x * v_z_x + w_y * v_z_y + w_z * v_z_z := by
+  have zero_1 := newton_x_along_y
+  have zero_2 := newton_y_along_x
+  have zero_3 := incompressible
+  have zero_4 := even_density_x
+  have zero_5 := even_density_y
+  have zero_6 : (v_y_z - v_z_y + w_x : Number) = 0 := by clear newton_x_along_y newton_y_along_x incompressible even_density_x even_density_y vorticity_y vorticity_z vorticity_z_rate vorticity_z_along_x vorticity_z_along_y vorticity_z_along_z zero_1 zero_2 zero_3 zero_4 zero_5; grind
+  have zero_7 : (-v_x_z + v_z_x + w_y : Number) = 0 := by clear newton_x_along_y newton_y_along_x incompressible even_density_x even_density_y vorticity_x vorticity_z vorticity_z_rate vorticity_z_along_x vorticity_z_along_y vorticity_z_along_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6; grind
+  have zero_8 : (v_x_y - v_y_x + w_z : Number) = 0 := by clear newton_x_along_y newton_y_along_x incompressible even_density_x even_density_y vorticity_x vorticity_y vorticity_z_rate vorticity_z_along_x vorticity_z_along_y vorticity_z_along_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7; grind
+  have zero_9 := vorticity_z_rate
+  have zero_10 := vorticity_z_along_x
+  have zero_11 := vorticity_z_along_y
+  have zero_12 := vorticity_z_along_z
+  have product : ((rho) * ((v_x * w_z_x + v_y * w_z_y + v_z * w_z_z - v_z_x * w_x - v_z_y * w_y - v_z_z * w_z + w_z')) : Number) = 0 := by
+    have identity : ((rho) * ((v_x * w_z_x + v_y * w_z_y + v_z * w_z_z - v_z_x * w_x - v_z_y * w_y - v_z_z * w_z + w_z')) : Number) = (-1) * (rho * v_x * v_x_xy + rho * v_x_x * v_x_y + rho * v_x_y * v_y_y + rho * v_x_yy * v_y + rho * v_x_yz * v_z + rho * v_x_z * v_z_y + rho_y * v_x * v_x_x + rho_y * v_x_y * v_y + rho_y * v_x_z * v_z + rho * v_x_y' + rho_y * v_x' + p_xy) + (1) * (rho * v_x * v_y_xx + rho * v_x_x * v_y_x + rho * v_y * v_y_xy + rho * v_y_x * v_y_y + rho * v_y_xz * v_z + rho * v_y_z * v_z_x + rho_x * v_x * v_y_x + rho_x * v_y * v_y_y + rho_x * v_y_z * v_z + rho * v_y_x' + rho_x * v_y' + p_xy) + (-rho * w_z) * (v_x_x + v_y_y + v_z_z) + (-v_x * v_y_x - v_y * v_y_y - v_y_z * v_z - v_y') * (rho_x) + (v_x * v_x_x + v_x_y * v_y + v_x_z * v_z + v_x') * (rho_y) + (-rho * v_z_x) * (v_y_z - v_z_y + w_x) + (-rho * v_z_y) * (-v_x_z + v_z_x + w_y) + (rho * v_x_x + rho * v_y_y) * (v_x_y - v_y_x + w_z) + (rho) * (v_x_y' - v_y_x' + w_z') + (rho * v_x) * (v_x_xy - v_y_xx + w_z_x) + (rho * v_y) * (v_x_yy - v_y_xy + w_z_y) + (rho * v_z) * (v_x_yz - v_y_xz + w_z_z) := by clear newton_x_along_y newton_y_along_x incompressible even_density_x even_density_y vorticity_x vorticity_y vorticity_z vorticity_z_rate vorticity_z_along_x vorticity_z_along_y vorticity_z_along_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10 zero_11 zero_12; grind
+    rw [identity, zero_1, zero_2, zero_10, zero_11, zero_12, zero_9, zero_3, zero_7, zero_6, zero_8, zero_4, zero_5]
+    clear newton_x_along_y newton_y_along_x incompressible even_density_x even_density_y vorticity_x vorticity_y vorticity_z vorticity_z_rate vorticity_z_along_x vorticity_z_along_y vorticity_z_along_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10 zero_11 zero_12; grind
+  have done : (v_x * w_z_x + v_y * w_z_y + v_z * w_z_z - v_z_x * w_x - v_z_y * w_y - v_z_z * w_z + w_z' : Number) = 0 := cancel (product) nonzero_1
+  clear product newton_x_along_y newton_y_along_x incompressible even_density_x even_density_y vorticity_x vorticity_y vorticity_z vorticity_z_rate vorticity_z_along_x vorticity_z_along_y vorticity_z_along_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10 zero_11 zero_12
+  have apart : ((w_z' + v_x * w_z_x + v_y * w_z_y + v_z * w_z_z) : Number) = (v_x * w_z_x + v_y * w_z_y + v_z * w_z_z - v_z_x * w_x - v_z_y * w_y - v_z_z * w_z + w_z') * (1) + (w_x * v_z_x + w_y * v_z_y + w_z * v_z_z) := by clear done nonzero_1; grind
+  exact same apart done
+
+/-- along the way of the fluid, pressure falls where speed rises -/
+theorem bernoulli
+    (p p_x p_y p_z rho rho_x rho_y rho_z v_x v_x' v_x_x v_x_y v_x_z v_y v_y' v_y_x v_y_y v_y_z v_z v_z' v_z_x v_z_y v_z_z : Number)
+    -- only pressure moves the fluid, there is no friction
+    (newton_x : rho * (v_x' + v_x * v_x_x + v_y * v_x_y + v_z * v_x_z) = -p_x)
+    -- only pressure moves the fluid, there is no friction
+    (newton_y : rho * (v_y' + v_x * v_y_x + v_y * v_y_y + v_z * v_y_z) = -p_y)
+    -- only pressure moves the fluid, there is no friction
+    (newton_z : rho * (v_z' + v_x * v_z_x + v_y * v_z_y + v_z * v_z_z) = -p_z)
+    -- the density is the same everywhere
+    (even_density_x : rho_x = 0)
+    -- the density is the same everywhere
+    (even_density_y : rho_y = 0)
+    -- the density is the same everywhere
+    (even_density_z : rho_z = 0)
+    -- the flow stays as it is
+    (steady_x : v_x' = 0)
+    -- the flow stays as it is
+    (steady_y : v_y' = 0)
+    -- the flow stays as it is
+    (steady_z : v_z' = 0)
+    -- the result divides by it
+    (nonzero_1 : rho ≠ 0)
+    : v_x * ((rho^2 * v_x * v_x_x + rho^2 * v_y * v_y_x + rho^2 * v_z * v_z_x - p * rho_x + p_x * rho) * rho⁻¹^2) + v_y * ((rho^2 * v_x * v_x_y + rho^2 * v_y * v_y_y + rho^2 * v_z * v_z_y - p * rho_y + p_y * rho) * rho⁻¹^2) + v_z * ((rho^2 * v_x * v_x_z + rho^2 * v_y * v_y_z + rho^2 * v_z * v_z_z - p * rho_z + p_z * rho) * rho⁻¹^2) = 0 := by
+  have zero_1 : (rho * v_x * v_x_x + rho * v_x_y * v_y + rho * v_x_z * v_z + rho * v_x' + p_x : Number) = 0 := by clear newton_y newton_z even_density_x even_density_y even_density_z steady_x steady_y steady_z; grind
+  have zero_2 : (rho * v_x * v_y_x + rho * v_y * v_y_y + rho * v_y_z * v_z + rho * v_y' + p_y : Number) = 0 := by clear newton_x newton_z even_density_x even_density_y even_density_z steady_x steady_y steady_z zero_1; grind
+  have zero_3 : (rho * v_x * v_z_x + rho * v_y * v_z_y + rho * v_z * v_z_z + rho * v_z' + p_z : Number) = 0 := by clear newton_x newton_y even_density_x even_density_y even_density_z steady_x steady_y steady_z zero_1 zero_2; grind
+  have zero_4 := even_density_x
+  have zero_5 := even_density_y
+  have zero_6 := even_density_z
+  have zero_7 := steady_x
+  have zero_8 := steady_y
+  have zero_9 := steady_z
+  have product : ((rho^2 * v_x^2 * v_x_x + rho^2 * v_x * v_x_y * v_y + rho^2 * v_x * v_x_z * v_z + rho^2 * v_x * v_y * v_y_x + rho^2 * v_x * v_z * v_z_x + rho^2 * v_y^2 * v_y_y + rho^2 * v_y * v_y_z * v_z + rho^2 * v_y * v_z * v_z_y + rho^2 * v_z^2 * v_z_z - p * rho_x * v_x - p * rho_y * v_y - p * rho_z * v_z + p_x * rho * v_x + p_y * rho * v_y + p_z * rho * v_z) : Number) = 0 := by
+    have identity : ((rho^2 * v_x^2 * v_x_x + rho^2 * v_x * v_x_y * v_y + rho^2 * v_x * v_x_z * v_z + rho^2 * v_x * v_y * v_y_x + rho^2 * v_x * v_z * v_z_x + rho^2 * v_y^2 * v_y_y + rho^2 * v_y * v_y_z * v_z + rho^2 * v_y * v_z * v_z_y + rho^2 * v_z^2 * v_z_z - p * rho_x * v_x - p * rho_y * v_y - p * rho_z * v_z + p_x * rho * v_x + p_y * rho * v_y + p_z * rho * v_z) : Number) = (rho * v_x) * (rho * v_x * v_x_x + rho * v_x_y * v_y + rho * v_x_z * v_z + rho * v_x' + p_x) + (rho * v_y) * (rho * v_x * v_y_x + rho * v_y * v_y_y + rho * v_y_z * v_z + rho * v_y' + p_y) + (rho * v_z) * (rho * v_x * v_z_x + rho * v_y * v_z_y + rho * v_z * v_z_z + rho * v_z' + p_z) + (-p * v_x) * (rho_x) + (-p * v_y) * (rho_y) + (-p * v_z) * (rho_z) + (-rho^2 * v_x) * (v_x') + (-rho^2 * v_y) * (v_y') + (-rho^2 * v_z) * (v_z') := by clear newton_x newton_y newton_z even_density_x even_density_y even_density_z steady_x steady_y steady_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9; grind
+    rw [identity, zero_1, zero_2, zero_3, zero_4, zero_5, zero_6, zero_7, zero_8, zero_9]
+    clear newton_x newton_y newton_z even_density_x even_density_y even_density_z steady_x steady_y steady_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9; grind
+  have done : (rho^2 * v_x^2 * v_x_x + rho^2 * v_x * v_x_y * v_y + rho^2 * v_x * v_x_z * v_z + rho^2 * v_x * v_y * v_y_x + rho^2 * v_x * v_z * v_z_x + rho^2 * v_y^2 * v_y_y + rho^2 * v_y * v_y_z * v_z + rho^2 * v_y * v_z * v_z_y + rho^2 * v_z^2 * v_z_z - p * rho_x * v_x - p * rho_y * v_y - p * rho_z * v_z + p_x * rho * v_x + p_y * rho * v_y + p_z * rho * v_z : Number) = 0 := product
+  clear product newton_x newton_y newton_z even_density_x even_density_y even_density_z steady_x steady_y steady_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9
+  have apart : ((v_x * ((rho^2 * v_x * v_x_x + rho^2 * v_y * v_y_x + rho^2 * v_z * v_z_x - p * rho_x + p_x * rho) * rho⁻¹^2) + v_y * ((rho^2 * v_x * v_x_y + rho^2 * v_y * v_y_y + rho^2 * v_z * v_z_y - p * rho_y + p_y * rho) * rho⁻¹^2) + v_z * ((rho^2 * v_x * v_x_z + rho^2 * v_y * v_y_z + rho^2 * v_z * v_z_z - p * rho_z + p_z * rho) * rho⁻¹^2)) : Number) = (rho^2 * v_x^2 * v_x_x + rho^2 * v_x * v_x_y * v_y + rho^2 * v_x * v_x_z * v_z + rho^2 * v_x * v_y * v_y_x + rho^2 * v_x * v_z * v_z_x + rho^2 * v_y^2 * v_y_y + rho^2 * v_y * v_y_z * v_z + rho^2 * v_y * v_z * v_z_y + rho^2 * v_z^2 * v_z_z - p * rho_x * v_x - p * rho_y * v_y - p * rho_z * v_z + p_x * rho * v_x + p_y * rho * v_y + p_z * rho * v_z) * (rho⁻¹^2) + 0 := by clear done; grind
+  exact same apart done
+
+end ideal_fluid
+
 /-! ## A small body near two large ones, in the frame that turns with them -/
 
 namespace jacobi
@@ -199,6 +421,279 @@ theorem jacobi
   exact same apart done
 
 end jacobi
+
+/-! ## Electric and magnetic fields in empty space with charges -/
+
+namespace maxwell
+
+/-- no charge is made and none is lost -/
+theorem charge
+    (B_x_yz B_y_xz B_z_xy E_x_x' E_y_y' E_z_z' J_x_x J_y_y J_z_z eps mu rho' : Number)
+    -- the rate of change of gauss, worked out by YKN
+    (gauss_rate : E_x_x' * eps + E_y_y' * eps + E_z_z' * eps - rho' = 0)
+    -- how ampere.x changes along x, worked out by YKN
+    (ampere_x_along_x : -E_x_x' * eps * mu - J_x_x * mu - B_y_xz + B_z_xy = 0)
+    -- how ampere.y changes along y, worked out by YKN
+    (ampere_y_along_y : -E_y_y' * eps * mu - J_y_y * mu + B_x_yz - B_z_xy = 0)
+    -- how ampere.z changes along z, worked out by YKN
+    (ampere_z_along_z : -E_z_z' * eps * mu - J_z_z * mu - B_x_yz + B_y_xz = 0)
+    -- because mu > 0
+    (nonzero_1 : mu ≠ 0)
+    : rho' + J_x_x + J_y_y + J_z_z = 0 := by
+  have zero_1 := gauss_rate
+  have zero_2 := ampere_x_along_x
+  have zero_3 := ampere_y_along_y
+  have zero_4 := ampere_z_along_z
+  have product : ((mu) * ((J_x_x + J_y_y + J_z_z + rho')) : Number) = 0 := by
+    have identity : ((mu) * ((J_x_x + J_y_y + J_z_z + rho')) : Number) = (-mu) * (E_x_x' * eps + E_y_y' * eps + E_z_z' * eps - rho') + (-1) * (-E_x_x' * eps * mu - J_x_x * mu - B_y_xz + B_z_xy) + (-1) * (-E_y_y' * eps * mu - J_y_y * mu + B_x_yz - B_z_xy) + (-1) * (-E_z_z' * eps * mu - J_z_z * mu - B_x_yz + B_y_xz) := by clear gauss_rate ampere_x_along_x ampere_y_along_y ampere_z_along_z zero_1 zero_2 zero_3 zero_4; grind
+    rw [identity, zero_1, zero_2, zero_3, zero_4]
+    clear gauss_rate ampere_x_along_x ampere_y_along_y ampere_z_along_z zero_1 zero_2 zero_3 zero_4; grind
+  have done : (J_x_x + J_y_y + J_z_z + rho' : Number) = 0 := cancel (product) nonzero_1
+  clear product gauss_rate ampere_x_along_x ampere_y_along_y ampere_z_along_z zero_1 zero_2 zero_3 zero_4
+  have apart : ((rho' + J_x_x + J_y_y + J_z_z) : Number) = (J_x_x + J_y_y + J_z_z + rho') * (1) + 0 := by clear done nonzero_1; grind
+  exact same apart done
+
+/-- the fields lose the energy that they give to the charges -/
+theorem energy
+    (B_x B_x' B_x_y B_x_z B_y B_y' B_y_x B_y_z B_z B_z' B_z_x B_z_y E_x E_x' E_x_y E_x_z E_y E_y' E_y_x E_y_z E_z E_z' E_z_x E_z_y J_x J_y J_z S_x_x S_y_y S_z_z eps mu u' : Number)
+    -- a changing magnetic field makes an electric one
+    (faraday_x : E_z_y - E_y_z = -B_x')
+    -- a changing magnetic field makes an electric one
+    (faraday_y : E_x_z - E_z_x = -B_y')
+    -- a changing magnetic field makes an electric one
+    (faraday_z : E_y_x - E_x_y = -B_z')
+    -- currents and changing electric fields make a magnetic one
+    (ampere_x : B_z_y - B_y_z = mu * (J_x + eps * E_x'))
+    -- currents and changing electric fields make a magnetic one
+    (ampere_y : B_x_z - B_z_x = mu * (J_y + eps * E_y'))
+    -- currents and changing electric fields make a magnetic one
+    (ampere_z : B_y_x - B_x_y = mu * (J_z + eps * E_z'))
+    -- how flow.x changes along x, worked out by YKN
+    (flow_x_along_x : B_y * E_z_x + B_y_x * E_z - B_z * E_y_x - B_z_x * E_y + S_x_x * mu = 0)
+    -- how flow.y changes along y, worked out by YKN
+    (flow_y_along_y : -B_x * E_z_y - B_x_y * E_z + B_z * E_x_y + B_z_y * E_x + S_y_y * mu = 0)
+    -- how flow.z changes along z, worked out by YKN
+    (flow_z_along_z : B_x * E_y_z + B_x_z * E_y - B_y * E_x_z - B_y_z * E_x + S_z_z * mu = 0)
+    -- the rate of change of density, worked out by YKN
+    (density_rate : -E_x * E_x' * eps * mu - E_y * E_y' * eps * mu - E_z * E_z' * eps * mu - B_x * B_x' - B_y * B_y' - B_z * B_z' + mu * u' = 0)
+    -- because mu > 0
+    (nonzero_1 : mu ≠ 0)
+    : u' + S_x_x + S_y_y + S_z_z = -(J_x * E_x + J_y * E_y + J_z * E_z) := by
+  have zero_1 : (B_x' - E_y_z + E_z_y : Number) = 0 := by clear faraday_y faraday_z ampere_x ampere_y ampere_z flow_x_along_x flow_y_along_y flow_z_along_z density_rate; grind
+  have zero_2 : (B_y' + E_x_z - E_z_x : Number) = 0 := by clear faraday_x faraday_z ampere_x ampere_y ampere_z flow_x_along_x flow_y_along_y flow_z_along_z density_rate zero_1; grind
+  have zero_3 : (B_z' - E_x_y + E_y_x : Number) = 0 := by clear faraday_x faraday_y ampere_x ampere_y ampere_z flow_x_along_x flow_y_along_y flow_z_along_z density_rate zero_1 zero_2; grind
+  have zero_4 : (-E_x' * eps * mu - J_x * mu - B_y_z + B_z_y : Number) = 0 := by clear faraday_x faraday_y faraday_z ampere_y ampere_z flow_x_along_x flow_y_along_y flow_z_along_z density_rate zero_1 zero_2 zero_3; grind
+  have zero_5 : (-E_y' * eps * mu - J_y * mu + B_x_z - B_z_x : Number) = 0 := by clear faraday_x faraday_y faraday_z ampere_x ampere_z flow_x_along_x flow_y_along_y flow_z_along_z density_rate zero_1 zero_2 zero_3 zero_4; grind
+  have zero_6 : (-E_z' * eps * mu - J_z * mu - B_x_y + B_y_x : Number) = 0 := by clear faraday_x faraday_y faraday_z ampere_x ampere_y flow_x_along_x flow_y_along_y flow_z_along_z density_rate zero_1 zero_2 zero_3 zero_4 zero_5; grind
+  have zero_7 := flow_x_along_x
+  have zero_8 := flow_y_along_y
+  have zero_9 := flow_z_along_z
+  have zero_10 := density_rate
+  have product : ((mu) * ((E_x * J_x + E_y * J_y + E_z * J_z + S_x_x + S_y_y + S_z_z + u')) : Number) = 0 := by
+    have identity : ((mu) * ((E_x * J_x + E_y * J_y + E_z * J_z + S_x_x + S_y_y + S_z_z + u')) : Number) = (B_x) * (B_x' - E_y_z + E_z_y) + (B_y) * (B_y' + E_x_z - E_z_x) + (B_z) * (B_z' - E_x_y + E_y_x) + (-E_x) * (-E_x' * eps * mu - J_x * mu - B_y_z + B_z_y) + (-E_y) * (-E_y' * eps * mu - J_y * mu + B_x_z - B_z_x) + (-E_z) * (-E_z' * eps * mu - J_z * mu - B_x_y + B_y_x) + (1) * (B_y * E_z_x + B_y_x * E_z - B_z * E_y_x - B_z_x * E_y + S_x_x * mu) + (1) * (-B_x * E_z_y - B_x_y * E_z + B_z * E_x_y + B_z_y * E_x + S_y_y * mu) + (1) * (B_x * E_y_z + B_x_z * E_y - B_y * E_x_z - B_y_z * E_x + S_z_z * mu) + (1) * (-E_x * E_x' * eps * mu - E_y * E_y' * eps * mu - E_z * E_z' * eps * mu - B_x * B_x' - B_y * B_y' - B_z * B_z' + mu * u') := by clear faraday_x faraday_y faraday_z ampere_x ampere_y ampere_z flow_x_along_x flow_y_along_y flow_z_along_z density_rate zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10; grind
+    rw [identity, zero_10, zero_8, zero_7, zero_9, zero_4, zero_5, zero_6, zero_1, zero_2, zero_3]
+    clear faraday_x faraday_y faraday_z ampere_x ampere_y ampere_z flow_x_along_x flow_y_along_y flow_z_along_z density_rate zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10; grind
+  have done : (E_x * J_x + E_y * J_y + E_z * J_z + S_x_x + S_y_y + S_z_z + u' : Number) = 0 := cancel (product) nonzero_1
+  clear product faraday_x faraday_y faraday_z ampere_x ampere_y ampere_z flow_x_along_x flow_y_along_y flow_z_along_z density_rate zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10
+  have apart : ((u' + S_x_x + S_y_y + S_z_z) : Number) = (E_x * J_x + E_y * J_y + E_z * J_z + S_x_x + S_y_y + S_z_z + u') * (1) + (-(J_x * E_x + J_y * E_y + J_z * E_z)) := by clear done nonzero_1; grind
+  exact same apart done
+
+/-- the force on the charges and the momentum of the fields come from their tension (x component) -/
+theorem momentum.x
+    (B_x B_x_x B_x_y B_x_z B_y B_y' B_y_x B_y_y B_z B_z' B_z_x B_z_z E_x E_x_x E_x_y E_x_z E_y E_y' E_y_x E_y_y E_z E_z' E_z_x E_z_z J_y J_z eps mu rho u_x : Number)
+    -- electric fields begin and end at charges
+    (gauss : E_x_x + E_y_y + E_z_z = rho * eps⁻¹)
+    -- magnetic fields begin and end nowhere
+    (no_poles : B_x_x + B_y_y + B_z_z = 0)
+    -- a changing magnetic field makes an electric one
+    (faraday_y : E_x_z - E_z_x = -B_y')
+    -- a changing magnetic field makes an electric one
+    (faraday_z : E_y_x - E_x_y = -B_z')
+    -- currents and changing electric fields make a magnetic one
+    (ampere_y : B_x_z - B_z_x = mu * (J_y + eps * E_y'))
+    -- currents and changing electric fields make a magnetic one
+    (ampere_z : B_y_x - B_x_y = mu * (J_z + eps * E_z'))
+    -- how density changes along x, worked out by YKN
+    (density_along_x : -E_x * E_x_x * eps * mu - E_y * E_y_x * eps * mu - E_z * E_z_x * eps * mu - B_x * B_x_x - B_y * B_y_x - B_z * B_z_x + mu * u_x = 0)
+    -- a formula divides by it
+    (nonzero_1 : eps ≠ 0)
+    -- the result divides by it
+    (nonzero_2 : mu ≠ 0)
+    : rho * E_x + J_y * B_z - J_z * B_y + eps * (-B_y * E_z' - B_y' * E_z + B_z * E_y' + B_z' * E_y) = eps * ((E_x_x + E_y_y + E_z_z) * E_x + E_x * E_x_x + E_y * E_x_y + E_z * E_x_z) + ((B_x_x + B_y_y + B_z_z) * B_x + B_x * B_x_x + B_y * B_x_y + B_z * B_x_z) * mu⁻¹ - u_x := by
+  have zero_1 : (E_x_x * eps + E_y_y * eps + E_z_z * eps - rho : Number) = 0 := by clear no_poles faraday_y faraday_z ampere_y ampere_z density_along_x; grind
+  have zero_2 := no_poles
+  have zero_3 : (B_y' + E_x_z - E_z_x : Number) = 0 := by clear gauss no_poles faraday_z ampere_y ampere_z density_along_x zero_1 zero_2; grind
+  have zero_4 : (B_z' - E_x_y + E_y_x : Number) = 0 := by clear gauss no_poles faraday_y ampere_y ampere_z density_along_x zero_1 zero_2 zero_3; grind
+  have zero_5 : (-E_y' * eps * mu - J_y * mu + B_x_z - B_z_x : Number) = 0 := by clear gauss no_poles faraday_y faraday_z ampere_z density_along_x zero_1 zero_2 zero_3 zero_4; grind
+  have zero_6 : (-E_z' * eps * mu - J_z * mu - B_x_y + B_y_x : Number) = 0 := by clear gauss no_poles faraday_y faraday_z ampere_y density_along_x zero_1 zero_2 zero_3 zero_4 zero_5; grind
+  have zero_7 := density_along_x
+  have product : ((-B_y * E_z' * eps * mu - B_y' * E_z * eps * mu + B_z * E_y' * eps * mu + B_z' * E_y * eps * mu - 2 * E_x * E_x_x * eps * mu - E_x * E_y_y * eps * mu - E_x * E_z_z * eps * mu - E_x_y * E_y * eps * mu - E_x_z * E_z * eps * mu - B_y * J_z * mu + B_z * J_y * mu + E_x * mu * rho - 2 * B_x * B_x_x - B_x * B_y_y - B_x * B_z_z - B_x_y * B_y - B_x_z * B_z + mu * u_x) : Number) = 0 := by
+    have identity : ((-B_y * E_z' * eps * mu - B_y' * E_z * eps * mu + B_z * E_y' * eps * mu + B_z' * E_y * eps * mu - 2 * E_x * E_x_x * eps * mu - E_x * E_y_y * eps * mu - E_x * E_z_z * eps * mu - E_x_y * E_y * eps * mu - E_x_z * E_z * eps * mu - B_y * J_z * mu + B_z * J_y * mu + E_x * mu * rho - 2 * B_x * B_x_x - B_x * B_y_y - B_x * B_z_z - B_x_y * B_y - B_x_z * B_z + mu * u_x) : Number) = (-E_x * mu) * (E_x_x * eps + E_y_y * eps + E_z_z * eps - rho) + (-B_x) * (B_x_x + B_y_y + B_z_z) + (-E_z * eps * mu) * (B_y' + E_x_z - E_z_x) + (E_y * eps * mu) * (B_z' - E_x_y + E_y_x) + (-B_z) * (-E_y' * eps * mu - J_y * mu + B_x_z - B_z_x) + (B_y) * (-E_z' * eps * mu - J_z * mu - B_x_y + B_y_x) + (1) * (-E_x * E_x_x * eps * mu - E_y * E_y_x * eps * mu - E_z * E_z_x * eps * mu - B_x * B_x_x - B_y * B_y_x - B_z * B_z_x + mu * u_x) := by clear gauss no_poles faraday_y faraday_z ampere_y ampere_z density_along_x zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7; grind
+    rw [identity, zero_7, zero_1, zero_5, zero_6, zero_2, zero_3, zero_4]
+    clear gauss no_poles faraday_y faraday_z ampere_y ampere_z density_along_x zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7; grind
+  have done : (-B_y * E_z' * eps * mu - B_y' * E_z * eps * mu + B_z * E_y' * eps * mu + B_z' * E_y * eps * mu - 2 * E_x * E_x_x * eps * mu - E_x * E_y_y * eps * mu - E_x * E_z_z * eps * mu - E_x_y * E_y * eps * mu - E_x_z * E_z * eps * mu - B_y * J_z * mu + B_z * J_y * mu + E_x * mu * rho - 2 * B_x * B_x_x - B_x * B_y_y - B_x * B_z_z - B_x_y * B_y - B_x_z * B_z + mu * u_x : Number) = 0 := product
+  clear product gauss no_poles faraday_y faraday_z ampere_y ampere_z density_along_x zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7
+  have apart : ((rho * E_x + J_y * B_z - J_z * B_y + eps * (-B_y * E_z' - B_y' * E_z + B_z * E_y' + B_z' * E_y)) : Number) = (-B_y * E_z' * eps * mu - B_y' * E_z * eps * mu + B_z * E_y' * eps * mu + B_z' * E_y * eps * mu - 2 * E_x * E_x_x * eps * mu - E_x * E_y_y * eps * mu - E_x * E_z_z * eps * mu - E_x_y * E_y * eps * mu - E_x_z * E_z * eps * mu - B_y * J_z * mu + B_z * J_y * mu + E_x * mu * rho - 2 * B_x * B_x_x - B_x * B_y_y - B_x * B_z_z - B_x_y * B_y - B_x_z * B_z + mu * u_x) * (mu⁻¹) + (eps * ((E_x_x + E_y_y + E_z_z) * E_x + E_x * E_x_x + E_y * E_x_y + E_z * E_x_z) + ((B_x_x + B_y_y + B_z_z) * B_x + B_x * B_x_x + B_y * B_x_y + B_z * B_x_z) * mu⁻¹ - u_x) := by clear done nonzero_1; grind
+  exact same apart done
+
+/-- the force on the charges and the momentum of the fields come from their tension (y component) -/
+theorem momentum.y
+    (B_x B_x' B_x_x B_x_y B_y B_y_x B_y_y B_y_z B_z B_z' B_z_y B_z_z E_x E_x' E_x_x E_x_y E_y E_y_x E_y_y E_y_z E_z E_z' E_z_y E_z_z J_x J_z eps mu rho u_y : Number)
+    -- electric fields begin and end at charges
+    (gauss : E_x_x + E_y_y + E_z_z = rho * eps⁻¹)
+    -- magnetic fields begin and end nowhere
+    (no_poles : B_x_x + B_y_y + B_z_z = 0)
+    -- a changing magnetic field makes an electric one
+    (faraday_x : E_z_y - E_y_z = -B_x')
+    -- a changing magnetic field makes an electric one
+    (faraday_z : E_y_x - E_x_y = -B_z')
+    -- currents and changing electric fields make a magnetic one
+    (ampere_x : B_z_y - B_y_z = mu * (J_x + eps * E_x'))
+    -- currents and changing electric fields make a magnetic one
+    (ampere_z : B_y_x - B_x_y = mu * (J_z + eps * E_z'))
+    -- how density changes along y, worked out by YKN
+    (density_along_y : -E_x * E_x_y * eps * mu - E_y * E_y_y * eps * mu - E_z * E_z_y * eps * mu - B_x * B_x_y - B_y * B_y_y - B_z * B_z_y + mu * u_y = 0)
+    -- a formula divides by it
+    (nonzero_1 : eps ≠ 0)
+    -- the result divides by it
+    (nonzero_2 : mu ≠ 0)
+    : rho * E_y + J_z * B_x - J_x * B_z + eps * (B_x * E_z' + B_x' * E_z - B_z * E_x' - B_z' * E_x) = eps * ((E_x_x + E_y_y + E_z_z) * E_y + E_x * E_y_x + E_y * E_y_y + E_z * E_y_z) + ((B_x_x + B_y_y + B_z_z) * B_y + B_x * B_y_x + B_y * B_y_y + B_z * B_y_z) * mu⁻¹ - u_y := by
+  have zero_1 : (E_x_x * eps + E_y_y * eps + E_z_z * eps - rho : Number) = 0 := by clear no_poles faraday_x faraday_z ampere_x ampere_z density_along_y; grind
+  have zero_2 := no_poles
+  have zero_3 : (B_x' - E_y_z + E_z_y : Number) = 0 := by clear gauss no_poles faraday_z ampere_x ampere_z density_along_y zero_1 zero_2; grind
+  have zero_4 : (B_z' - E_x_y + E_y_x : Number) = 0 := by clear gauss no_poles faraday_x ampere_x ampere_z density_along_y zero_1 zero_2 zero_3; grind
+  have zero_5 : (-E_x' * eps * mu - J_x * mu - B_y_z + B_z_y : Number) = 0 := by clear gauss no_poles faraday_x faraday_z ampere_z density_along_y zero_1 zero_2 zero_3 zero_4; grind
+  have zero_6 : (-E_z' * eps * mu - J_z * mu - B_x_y + B_y_x : Number) = 0 := by clear gauss no_poles faraday_x faraday_z ampere_x density_along_y zero_1 zero_2 zero_3 zero_4 zero_5; grind
+  have zero_7 := density_along_y
+  have product : ((B_x * E_z' * eps * mu + B_x' * E_z * eps * mu - B_z * E_x' * eps * mu - B_z' * E_x * eps * mu - E_x * E_y_x * eps * mu - E_x_x * E_y * eps * mu - 2 * E_y * E_y_y * eps * mu - E_y * E_z_z * eps * mu - E_y_z * E_z * eps * mu + B_x * J_z * mu - B_z * J_x * mu + E_y * mu * rho - B_x * B_y_x - B_x_x * B_y - 2 * B_y * B_y_y - B_y * B_z_z - B_y_z * B_z + mu * u_y) : Number) = 0 := by
+    have identity : ((B_x * E_z' * eps * mu + B_x' * E_z * eps * mu - B_z * E_x' * eps * mu - B_z' * E_x * eps * mu - E_x * E_y_x * eps * mu - E_x_x * E_y * eps * mu - 2 * E_y * E_y_y * eps * mu - E_y * E_z_z * eps * mu - E_y_z * E_z * eps * mu + B_x * J_z * mu - B_z * J_x * mu + E_y * mu * rho - B_x * B_y_x - B_x_x * B_y - 2 * B_y * B_y_y - B_y * B_z_z - B_y_z * B_z + mu * u_y) : Number) = (-E_y * mu) * (E_x_x * eps + E_y_y * eps + E_z_z * eps - rho) + (-B_y) * (B_x_x + B_y_y + B_z_z) + (E_z * eps * mu) * (B_x' - E_y_z + E_z_y) + (-E_x * eps * mu) * (B_z' - E_x_y + E_y_x) + (B_z) * (-E_x' * eps * mu - J_x * mu - B_y_z + B_z_y) + (-B_x) * (-E_z' * eps * mu - J_z * mu - B_x_y + B_y_x) + (1) * (-E_x * E_x_y * eps * mu - E_y * E_y_y * eps * mu - E_z * E_z_y * eps * mu - B_x * B_x_y - B_y * B_y_y - B_z * B_z_y + mu * u_y) := by clear gauss no_poles faraday_x faraday_z ampere_x ampere_z density_along_y zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7; grind
+    rw [identity, zero_7, zero_1, zero_5, zero_6, zero_2, zero_3, zero_4]
+    clear gauss no_poles faraday_x faraday_z ampere_x ampere_z density_along_y zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7; grind
+  have done : (B_x * E_z' * eps * mu + B_x' * E_z * eps * mu - B_z * E_x' * eps * mu - B_z' * E_x * eps * mu - E_x * E_y_x * eps * mu - E_x_x * E_y * eps * mu - 2 * E_y * E_y_y * eps * mu - E_y * E_z_z * eps * mu - E_y_z * E_z * eps * mu + B_x * J_z * mu - B_z * J_x * mu + E_y * mu * rho - B_x * B_y_x - B_x_x * B_y - 2 * B_y * B_y_y - B_y * B_z_z - B_y_z * B_z + mu * u_y : Number) = 0 := product
+  clear product gauss no_poles faraday_x faraday_z ampere_x ampere_z density_along_y zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7
+  have apart : ((rho * E_y + J_z * B_x - J_x * B_z + eps * (B_x * E_z' + B_x' * E_z - B_z * E_x' - B_z' * E_x)) : Number) = (B_x * E_z' * eps * mu + B_x' * E_z * eps * mu - B_z * E_x' * eps * mu - B_z' * E_x * eps * mu - E_x * E_y_x * eps * mu - E_x_x * E_y * eps * mu - 2 * E_y * E_y_y * eps * mu - E_y * E_z_z * eps * mu - E_y_z * E_z * eps * mu + B_x * J_z * mu - B_z * J_x * mu + E_y * mu * rho - B_x * B_y_x - B_x_x * B_y - 2 * B_y * B_y_y - B_y * B_z_z - B_y_z * B_z + mu * u_y) * (mu⁻¹) + (eps * ((E_x_x + E_y_y + E_z_z) * E_y + E_x * E_y_x + E_y * E_y_y + E_z * E_y_z) + ((B_x_x + B_y_y + B_z_z) * B_y + B_x * B_y_x + B_y * B_y_y + B_z * B_y_z) * mu⁻¹ - u_y) := by clear done nonzero_1; grind
+  exact same apart done
+
+/-- the force on the charges and the momentum of the fields come from their tension (z component) -/
+theorem momentum.z
+    (B_x B_x' B_x_x B_x_z B_y B_y' B_y_y B_y_z B_z B_z_x B_z_y B_z_z E_x E_x' E_x_x E_x_z E_y E_y' E_y_y E_y_z E_z E_z_x E_z_y E_z_z J_x J_y eps mu rho u_z : Number)
+    -- electric fields begin and end at charges
+    (gauss : E_x_x + E_y_y + E_z_z = rho * eps⁻¹)
+    -- magnetic fields begin and end nowhere
+    (no_poles : B_x_x + B_y_y + B_z_z = 0)
+    -- a changing magnetic field makes an electric one
+    (faraday_x : E_z_y - E_y_z = -B_x')
+    -- a changing magnetic field makes an electric one
+    (faraday_y : E_x_z - E_z_x = -B_y')
+    -- currents and changing electric fields make a magnetic one
+    (ampere_x : B_z_y - B_y_z = mu * (J_x + eps * E_x'))
+    -- currents and changing electric fields make a magnetic one
+    (ampere_y : B_x_z - B_z_x = mu * (J_y + eps * E_y'))
+    -- how density changes along z, worked out by YKN
+    (density_along_z : -E_x * E_x_z * eps * mu - E_y * E_y_z * eps * mu - E_z * E_z_z * eps * mu - B_x * B_x_z - B_y * B_y_z - B_z * B_z_z + mu * u_z = 0)
+    -- a formula divides by it
+    (nonzero_1 : eps ≠ 0)
+    -- the result divides by it
+    (nonzero_2 : mu ≠ 0)
+    : rho * E_z + J_x * B_y - J_y * B_x + eps * (-B_x * E_y' - B_x' * E_y + B_y * E_x' + B_y' * E_x) = eps * ((E_x_x + E_y_y + E_z_z) * E_z + E_x * E_z_x + E_y * E_z_y + E_z * E_z_z) + ((B_x_x + B_y_y + B_z_z) * B_z + B_x * B_z_x + B_y * B_z_y + B_z * B_z_z) * mu⁻¹ - u_z := by
+  have zero_1 : (E_x_x * eps + E_y_y * eps + E_z_z * eps - rho : Number) = 0 := by clear no_poles faraday_x faraday_y ampere_x ampere_y density_along_z; grind
+  have zero_2 := no_poles
+  have zero_3 : (B_x' - E_y_z + E_z_y : Number) = 0 := by clear gauss no_poles faraday_y ampere_x ampere_y density_along_z zero_1 zero_2; grind
+  have zero_4 : (B_y' + E_x_z - E_z_x : Number) = 0 := by clear gauss no_poles faraday_x ampere_x ampere_y density_along_z zero_1 zero_2 zero_3; grind
+  have zero_5 : (-E_x' * eps * mu - J_x * mu - B_y_z + B_z_y : Number) = 0 := by clear gauss no_poles faraday_x faraday_y ampere_y density_along_z zero_1 zero_2 zero_3 zero_4; grind
+  have zero_6 : (-E_y' * eps * mu - J_y * mu + B_x_z - B_z_x : Number) = 0 := by clear gauss no_poles faraday_x faraday_y ampere_x density_along_z zero_1 zero_2 zero_3 zero_4 zero_5; grind
+  have zero_7 := density_along_z
+  have product : ((-B_x * E_y' * eps * mu - B_x' * E_y * eps * mu + B_y * E_x' * eps * mu + B_y' * E_x * eps * mu - E_x * E_z_x * eps * mu - E_x_x * E_z * eps * mu - E_y * E_z_y * eps * mu - E_y_y * E_z * eps * mu - 2 * E_z * E_z_z * eps * mu - B_x * J_y * mu + B_y * J_x * mu + E_z * mu * rho - B_x * B_z_x - B_x_x * B_z - B_y * B_z_y - B_y_y * B_z - 2 * B_z * B_z_z + mu * u_z) : Number) = 0 := by
+    have identity : ((-B_x * E_y' * eps * mu - B_x' * E_y * eps * mu + B_y * E_x' * eps * mu + B_y' * E_x * eps * mu - E_x * E_z_x * eps * mu - E_x_x * E_z * eps * mu - E_y * E_z_y * eps * mu - E_y_y * E_z * eps * mu - 2 * E_z * E_z_z * eps * mu - B_x * J_y * mu + B_y * J_x * mu + E_z * mu * rho - B_x * B_z_x - B_x_x * B_z - B_y * B_z_y - B_y_y * B_z - 2 * B_z * B_z_z + mu * u_z) : Number) = (-E_z * mu) * (E_x_x * eps + E_y_y * eps + E_z_z * eps - rho) + (-B_z) * (B_x_x + B_y_y + B_z_z) + (-E_y * eps * mu) * (B_x' - E_y_z + E_z_y) + (E_x * eps * mu) * (B_y' + E_x_z - E_z_x) + (-B_y) * (-E_x' * eps * mu - J_x * mu - B_y_z + B_z_y) + (B_x) * (-E_y' * eps * mu - J_y * mu + B_x_z - B_z_x) + (1) * (-E_x * E_x_z * eps * mu - E_y * E_y_z * eps * mu - E_z * E_z_z * eps * mu - B_x * B_x_z - B_y * B_y_z - B_z * B_z_z + mu * u_z) := by clear gauss no_poles faraday_x faraday_y ampere_x ampere_y density_along_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7; grind
+    rw [identity, zero_7, zero_1, zero_5, zero_6, zero_2, zero_3, zero_4]
+    clear gauss no_poles faraday_x faraday_y ampere_x ampere_y density_along_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7; grind
+  have done : (-B_x * E_y' * eps * mu - B_x' * E_y * eps * mu + B_y * E_x' * eps * mu + B_y' * E_x * eps * mu - E_x * E_z_x * eps * mu - E_x_x * E_z * eps * mu - E_y * E_z_y * eps * mu - E_y_y * E_z * eps * mu - 2 * E_z * E_z_z * eps * mu - B_x * J_y * mu + B_y * J_x * mu + E_z * mu * rho - B_x * B_z_x - B_x_x * B_z - B_y * B_z_y - B_y_y * B_z - 2 * B_z * B_z_z + mu * u_z : Number) = 0 := product
+  clear product gauss no_poles faraday_x faraday_y ampere_x ampere_y density_along_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7
+  have apart : ((rho * E_z + J_x * B_y - J_y * B_x + eps * (-B_x * E_y' - B_x' * E_y + B_y * E_x' + B_y' * E_x)) : Number) = (-B_x * E_y' * eps * mu - B_x' * E_y * eps * mu + B_y * E_x' * eps * mu + B_y' * E_x * eps * mu - E_x * E_z_x * eps * mu - E_x_x * E_z * eps * mu - E_y * E_z_y * eps * mu - E_y_y * E_z * eps * mu - 2 * E_z * E_z_z * eps * mu - B_x * J_y * mu + B_y * J_x * mu + E_z * mu * rho - B_x * B_z_x - B_x_x * B_z - B_y * B_z_y - B_y_y * B_z - 2 * B_z * B_z_z + mu * u_z) * (mu⁻¹) + (eps * ((E_x_x + E_y_y + E_z_z) * E_z + E_x * E_z_x + E_y * E_z_y + E_z * E_z_z) + ((B_x_x + B_y_y + B_z_z) * B_z + B_x * B_z_x + B_y * B_z_y + B_z * B_z_z) * mu⁻¹ - u_z) := by clear done nonzero_1; grind
+  exact same apart done
+
+/-- the electric field moves as a wave, at the speed of light (x component) -/
+theorem waves.x
+    (B_y_z' B_z_y' E_x'' E_x_xx E_x_yy E_x_zz E_y_xy E_z_xz J_x' eps mu rho_x : Number)
+    -- how gauss changes along x, worked out by YKN
+    (gauss_along_x : E_x_xx * eps + E_y_xy * eps + E_z_xz * eps - rho_x = 0)
+    -- how faraday.y changes along z, worked out by YKN
+    (faraday_y_along_z : B_y_z' + E_x_zz - E_z_xz = 0)
+    -- how faraday.z changes along y, worked out by YKN
+    (faraday_z_along_y : B_z_y' - E_x_yy + E_y_xy = 0)
+    -- the rate of change of ampere.x, worked out by YKN
+    (ampere_x_rate : -E_x'' * eps * mu - J_x' * mu - B_y_z' + B_z_y' = 0)
+    -- the result divides by it
+    (nonzero_1 : eps ≠ 0)
+    : E_x_xx + E_x_yy + E_x_zz = mu * eps * E_x'' + mu * J_x' + rho_x * eps⁻¹ := by
+  have zero_1 := gauss_along_x
+  have zero_2 := faraday_y_along_z
+  have zero_3 := faraday_z_along_y
+  have zero_4 := ampere_x_rate
+  have product : ((-E_x'' * eps^2 * mu - J_x' * eps * mu + E_x_xx * eps + E_x_yy * eps + E_x_zz * eps - rho_x) : Number) = 0 := by
+    have identity : ((-E_x'' * eps^2 * mu - J_x' * eps * mu + E_x_xx * eps + E_x_yy * eps + E_x_zz * eps - rho_x) : Number) = (1) * (E_x_xx * eps + E_y_xy * eps + E_z_xz * eps - rho_x) + (eps) * (B_y_z' + E_x_zz - E_z_xz) + (-eps) * (B_z_y' - E_x_yy + E_y_xy) + (eps) * (-E_x'' * eps * mu - J_x' * mu - B_y_z' + B_z_y') := by clear gauss_along_x faraday_y_along_z faraday_z_along_y ampere_x_rate zero_1 zero_2 zero_3 zero_4; grind
+    rw [identity, zero_1, zero_4, zero_2, zero_3]
+    clear gauss_along_x faraday_y_along_z faraday_z_along_y ampere_x_rate zero_1 zero_2 zero_3 zero_4; grind
+  have done : (-E_x'' * eps^2 * mu - J_x' * eps * mu + E_x_xx * eps + E_x_yy * eps + E_x_zz * eps - rho_x : Number) = 0 := product
+  clear product gauss_along_x faraday_y_along_z faraday_z_along_y ampere_x_rate zero_1 zero_2 zero_3 zero_4
+  have apart : ((E_x_xx + E_x_yy + E_x_zz) : Number) = (-E_x'' * eps^2 * mu - J_x' * eps * mu + E_x_xx * eps + E_x_yy * eps + E_x_zz * eps - rho_x) * (eps⁻¹) + (mu * eps * E_x'' + mu * J_x' + rho_x * eps⁻¹) := by clear done; grind
+  exact same apart done
+
+/-- the electric field moves as a wave, at the speed of light (y component) -/
+theorem waves.y
+    (B_x_z' B_z_x' E_x_xy E_y'' E_y_xx E_y_yy E_y_zz E_z_yz J_y' eps mu rho_y : Number)
+    -- how gauss changes along y, worked out by YKN
+    (gauss_along_y : E_x_xy * eps + E_y_yy * eps + E_z_yz * eps - rho_y = 0)
+    -- how faraday.x changes along z, worked out by YKN
+    (faraday_x_along_z : B_x_z' - E_y_zz + E_z_yz = 0)
+    -- how faraday.z changes along x, worked out by YKN
+    (faraday_z_along_x : B_z_x' - E_x_xy + E_y_xx = 0)
+    -- the rate of change of ampere.y, worked out by YKN
+    (ampere_y_rate : -E_y'' * eps * mu - J_y' * mu + B_x_z' - B_z_x' = 0)
+    -- the result divides by it
+    (nonzero_1 : eps ≠ 0)
+    : E_y_xx + E_y_yy + E_y_zz = mu * eps * E_y'' + mu * J_y' + rho_y * eps⁻¹ := by
+  have zero_1 := gauss_along_y
+  have zero_2 := faraday_x_along_z
+  have zero_3 := faraday_z_along_x
+  have zero_4 := ampere_y_rate
+  have product : ((-E_y'' * eps^2 * mu - J_y' * eps * mu + E_y_xx * eps + E_y_yy * eps + E_y_zz * eps - rho_y) : Number) = 0 := by
+    have identity : ((-E_y'' * eps^2 * mu - J_y' * eps * mu + E_y_xx * eps + E_y_yy * eps + E_y_zz * eps - rho_y) : Number) = (1) * (E_x_xy * eps + E_y_yy * eps + E_z_yz * eps - rho_y) + (-eps) * (B_x_z' - E_y_zz + E_z_yz) + (eps) * (B_z_x' - E_x_xy + E_y_xx) + (eps) * (-E_y'' * eps * mu - J_y' * mu + B_x_z' - B_z_x') := by clear gauss_along_y faraday_x_along_z faraday_z_along_x ampere_y_rate zero_1 zero_2 zero_3 zero_4; grind
+    rw [identity, zero_1, zero_4, zero_2, zero_3]
+    clear gauss_along_y faraday_x_along_z faraday_z_along_x ampere_y_rate zero_1 zero_2 zero_3 zero_4; grind
+  have done : (-E_y'' * eps^2 * mu - J_y' * eps * mu + E_y_xx * eps + E_y_yy * eps + E_y_zz * eps - rho_y : Number) = 0 := product
+  clear product gauss_along_y faraday_x_along_z faraday_z_along_x ampere_y_rate zero_1 zero_2 zero_3 zero_4
+  have apart : ((E_y_xx + E_y_yy + E_y_zz) : Number) = (-E_y'' * eps^2 * mu - J_y' * eps * mu + E_y_xx * eps + E_y_yy * eps + E_y_zz * eps - rho_y) * (eps⁻¹) + (mu * eps * E_y'' + mu * J_y' + rho_y * eps⁻¹) := by clear done; grind
+  exact same apart done
+
+/-- the electric field moves as a wave, at the speed of light (z component) -/
+theorem waves.z
+    (B_x_y' B_y_x' E_x_xz E_y_yz E_z'' E_z_xx E_z_yy E_z_zz J_z' eps mu rho_z : Number)
+    -- how gauss changes along z, worked out by YKN
+    (gauss_along_z : E_x_xz * eps + E_y_yz * eps + E_z_zz * eps - rho_z = 0)
+    -- how faraday.x changes along y, worked out by YKN
+    (faraday_x_along_y : B_x_y' - E_y_yz + E_z_yy = 0)
+    -- how faraday.y changes along x, worked out by YKN
+    (faraday_y_along_x : B_y_x' + E_x_xz - E_z_xx = 0)
+    -- the rate of change of ampere.z, worked out by YKN
+    (ampere_z_rate : -E_z'' * eps * mu - J_z' * mu - B_x_y' + B_y_x' = 0)
+    -- the result divides by it
+    (nonzero_1 : eps ≠ 0)
+    : E_z_xx + E_z_yy + E_z_zz = mu * eps * E_z'' + mu * J_z' + rho_z * eps⁻¹ := by
+  have zero_1 := gauss_along_z
+  have zero_2 := faraday_x_along_y
+  have zero_3 := faraday_y_along_x
+  have zero_4 := ampere_z_rate
+  have product : ((-E_z'' * eps^2 * mu - J_z' * eps * mu + E_z_xx * eps + E_z_yy * eps + E_z_zz * eps - rho_z) : Number) = 0 := by
+    have identity : ((-E_z'' * eps^2 * mu - J_z' * eps * mu + E_z_xx * eps + E_z_yy * eps + E_z_zz * eps - rho_z) : Number) = (1) * (E_x_xz * eps + E_y_yz * eps + E_z_zz * eps - rho_z) + (eps) * (B_x_y' - E_y_yz + E_z_yy) + (-eps) * (B_y_x' + E_x_xz - E_z_xx) + (eps) * (-E_z'' * eps * mu - J_z' * mu - B_x_y' + B_y_x') := by clear gauss_along_z faraday_x_along_y faraday_y_along_x ampere_z_rate zero_1 zero_2 zero_3 zero_4; grind
+    rw [identity, zero_1, zero_4, zero_2, zero_3]
+    clear gauss_along_z faraday_x_along_y faraday_y_along_x ampere_z_rate zero_1 zero_2 zero_3 zero_4; grind
+  have done : (-E_z'' * eps^2 * mu - J_z' * eps * mu + E_z_xx * eps + E_z_yy * eps + E_z_zz * eps - rho_z : Number) = 0 := product
+  clear product gauss_along_z faraday_x_along_y faraday_y_along_x ampere_z_rate zero_1 zero_2 zero_3 zero_4
+  have apart : ((E_z_xx + E_z_yy + E_z_zz) : Number) = (-E_z'' * eps^2 * mu - J_z' * eps * mu + E_z_xx * eps + E_z_yy * eps + E_z_zz * eps - rho_z) * (eps⁻¹) + (mu * eps * E_z'' + mu * J_z' + rho_z * eps⁻¹) := by clear done; grind
+  exact same apart done
+
+end maxwell
 
 /-! ## An orbiter around the Moon, in the frame that turns with it -/
 
@@ -338,6 +833,425 @@ theorem frequency
   exact same apart done
 
 end pendulum
+
+/-! ## A particle as a wave -/
+
+namespace quantum_wave
+
+/-- the particle is not lost, it only moves -/
+theorem somewhere
+    (P' V a a' a_xx a_yy a_zz b b' b_xx b_yy b_zz hbar j_x_x j_y_y j_z_z m : Number)
+    -- Schroedinger's equation, its imaginary part
+    (real_part : hbar * a' = -hbar^2 * 2⁻¹ * m⁻¹ * (b_xx + b_yy + b_zz) + V * b)
+    -- Schroedinger's equation, its real part
+    (imaginary_part : hbar * b' = hbar^2 * 2⁻¹ * m⁻¹ * (a_xx + a_yy + a_zz) - V * a)
+    -- the rate of change of probability, worked out by YKN
+    (probability_rate : -2 * a * a' - 2 * b * b' + P' = 0)
+    -- how current.x changes along x, worked out by YKN
+    (current_x_along_x : -a * b_xx * hbar + a_xx * b * hbar + j_x_x * m = 0)
+    -- how current.y changes along y, worked out by YKN
+    (current_y_along_y : -a * b_yy * hbar + a_yy * b * hbar + j_y_y * m = 0)
+    -- how current.z changes along z, worked out by YKN
+    (current_z_along_z : -a * b_zz * hbar + a_zz * b * hbar + j_z_z * m = 0)
+    -- a formula divides by it
+    (nonzero_1 : m ≠ 0)
+    -- because hbar > 0
+    (nonzero_2 : hbar ≠ 0)
+    : P' + j_x_x + j_y_y + j_z_z = 0 := by
+  have zero_1 : (-V * b * m + a' * hbar * m + (1 * 2⁻¹) * b_xx * hbar^2 + (1 * 2⁻¹) * b_yy * hbar^2 + (1 * 2⁻¹) * b_zz * hbar^2 : Number) = 0 := by clear imaginary_part probability_rate current_x_along_x current_y_along_y current_z_along_z; grind
+  have zero_2 : (V * a * m - (1 * 2⁻¹) * a_xx * hbar^2 - (1 * 2⁻¹) * a_yy * hbar^2 - (1 * 2⁻¹) * a_zz * hbar^2 + b' * hbar * m : Number) = 0 := by clear real_part probability_rate current_x_along_x current_y_along_y current_z_along_z zero_1; grind
+  have zero_3 := probability_rate
+  have zero_4 := current_x_along_x
+  have zero_5 := current_y_along_y
+  have zero_6 := current_z_along_z
+  have product : ((m) * ((hbar) * ((P' + j_x_x + j_y_y + j_z_z))) : Number) = 0 := by
+    have identity : ((m) * ((hbar) * ((P' + j_x_x + j_y_y + j_z_z))) : Number) = (2 * a) * (-V * b * m + a' * hbar * m + (1 * 2⁻¹) * b_xx * hbar^2 + (1 * 2⁻¹) * b_yy * hbar^2 + (1 * 2⁻¹) * b_zz * hbar^2) + (2 * b) * (V * a * m - (1 * 2⁻¹) * a_xx * hbar^2 - (1 * 2⁻¹) * a_yy * hbar^2 - (1 * 2⁻¹) * a_zz * hbar^2 + b' * hbar * m) + (hbar * m) * (-2 * a * a' - 2 * b * b' + P') + (hbar) * (-a * b_xx * hbar + a_xx * b * hbar + j_x_x * m) + (hbar) * (-a * b_yy * hbar + a_yy * b * hbar + j_y_y * m) + (hbar) * (-a * b_zz * hbar + a_zz * b * hbar + j_z_z * m) := by clear real_part imaginary_part probability_rate current_x_along_x current_y_along_y current_z_along_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6; grind
+    rw [identity, zero_1, zero_2, zero_4, zero_5, zero_6, zero_3]
+    clear real_part imaginary_part probability_rate current_x_along_x current_y_along_y current_z_along_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6; grind
+  have done : (P' + j_x_x + j_y_y + j_z_z : Number) = 0 := cancel (cancel (product) nonzero_1) nonzero_2
+  clear product real_part imaginary_part probability_rate current_x_along_x current_y_along_y current_z_along_z zero_1 zero_2 zero_3 zero_4 zero_5 zero_6
+  have apart : ((P' + j_x_x + j_y_y + j_z_z) : Number) = (P' + j_x_x + j_y_y + j_z_z) * (1) + 0 := by clear done nonzero_1 nonzero_2; grind
+  exact same apart done
+
+end quantum_wave
+
+/-! ## A satellite in space -/
+
+namespace satellite
+
+/-- the orbit stays in one plane (x component) -/
+theorem plane.x
+    (h_x' mu norm_1 r_y r_y'' r_z r_z'' : Number)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_y : r_y'' = -mu * r_y * norm_1⁻¹^3)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_z : r_z'' = -mu * r_z * norm_1⁻¹^3)
+    -- the rate of change of momentum.x, worked out by YKN
+    (momentum_x_rate : -r_y * r_z'' + r_y'' * r_z + h_x' = 0)
+    -- a formula divides by it
+    (nonzero_1 : norm_1 ≠ 0)
+    : h_x' = 0 := by
+  have zero_1 : (norm_1^3 * r_y'' + mu * r_y : Number) = 0 := by clear gravity_z momentum_x_rate; grind
+  have zero_2 : (norm_1^3 * r_z'' + mu * r_z : Number) = 0 := by clear gravity_y momentum_x_rate zero_1; grind
+  have zero_3 := momentum_x_rate
+  have product : ((norm_1) * ((norm_1) * ((norm_1) * ((h_x')))) : Number) = 0 := by
+    have identity : ((norm_1) * ((norm_1) * ((norm_1) * ((h_x')))) : Number) = (-r_z) * (norm_1^3 * r_y'' + mu * r_y) + (r_y) * (norm_1^3 * r_z'' + mu * r_z) + (norm_1^3) * (-r_y * r_z'' + r_y'' * r_z + h_x') := by clear gravity_y gravity_z momentum_x_rate zero_1 zero_2 zero_3; grind
+    rw [identity, zero_3, zero_1, zero_2]
+    clear gravity_y gravity_z momentum_x_rate zero_1 zero_2 zero_3; grind
+  have done : (h_x' : Number) = 0 := cancel (cancel (cancel (product) nonzero_1) nonzero_1) nonzero_1
+  clear product gravity_y gravity_z momentum_x_rate zero_1 zero_2 zero_3
+  have apart : (h_x' : Number) = (h_x') * (1) + 0 := by clear done nonzero_1; grind
+  exact same apart done
+
+/-- the orbit stays in one plane (y component) -/
+theorem plane.y
+    (h_y' mu norm_1 r_x r_x'' r_z r_z'' : Number)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_x : r_x'' = -mu * r_x * norm_1⁻¹^3)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_z : r_z'' = -mu * r_z * norm_1⁻¹^3)
+    -- the rate of change of momentum.y, worked out by YKN
+    (momentum_y_rate : r_x * r_z'' - r_x'' * r_z + h_y' = 0)
+    -- a formula divides by it
+    (nonzero_1 : norm_1 ≠ 0)
+    : h_y' = 0 := by
+  have zero_1 : (norm_1^3 * r_x'' + mu * r_x : Number) = 0 := by clear gravity_z momentum_y_rate; grind
+  have zero_2 : (norm_1^3 * r_z'' + mu * r_z : Number) = 0 := by clear gravity_x momentum_y_rate zero_1; grind
+  have zero_3 := momentum_y_rate
+  have product : ((norm_1) * ((norm_1) * ((norm_1) * ((h_y')))) : Number) = 0 := by
+    have identity : ((norm_1) * ((norm_1) * ((norm_1) * ((h_y')))) : Number) = (r_z) * (norm_1^3 * r_x'' + mu * r_x) + (-r_x) * (norm_1^3 * r_z'' + mu * r_z) + (norm_1^3) * (r_x * r_z'' - r_x'' * r_z + h_y') := by clear gravity_x gravity_z momentum_y_rate zero_1 zero_2 zero_3; grind
+    rw [identity, zero_3, zero_1, zero_2]
+    clear gravity_x gravity_z momentum_y_rate zero_1 zero_2 zero_3; grind
+  have done : (h_y' : Number) = 0 := cancel (cancel (cancel (product) nonzero_1) nonzero_1) nonzero_1
+  clear product gravity_x gravity_z momentum_y_rate zero_1 zero_2 zero_3
+  have apart : (h_y' : Number) = (h_y') * (1) + 0 := by clear done nonzero_1; grind
+  exact same apart done
+
+/-- the orbit stays in one plane (z component) -/
+theorem plane.z
+    (h_z' mu norm_1 r_x r_x'' r_y r_y'' : Number)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_x : r_x'' = -mu * r_x * norm_1⁻¹^3)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_y : r_y'' = -mu * r_y * norm_1⁻¹^3)
+    -- the rate of change of momentum.z, worked out by YKN
+    (momentum_z_rate : -r_x * r_y'' + r_x'' * r_y + h_z' = 0)
+    -- a formula divides by it
+    (nonzero_1 : norm_1 ≠ 0)
+    : h_z' = 0 := by
+  have zero_1 : (norm_1^3 * r_x'' + mu * r_x : Number) = 0 := by clear gravity_y momentum_z_rate; grind
+  have zero_2 : (norm_1^3 * r_y'' + mu * r_y : Number) = 0 := by clear gravity_x momentum_z_rate zero_1; grind
+  have zero_3 := momentum_z_rate
+  have product : ((norm_1) * ((norm_1) * ((norm_1) * ((h_z')))) : Number) = 0 := by
+    have identity : ((norm_1) * ((norm_1) * ((norm_1) * ((h_z')))) : Number) = (-r_y) * (norm_1^3 * r_x'' + mu * r_x) + (r_x) * (norm_1^3 * r_y'' + mu * r_y) + (norm_1^3) * (-r_x * r_y'' + r_x'' * r_y + h_z') := by clear gravity_x gravity_y momentum_z_rate zero_1 zero_2 zero_3; grind
+    rw [identity, zero_3, zero_1, zero_2]
+    clear gravity_x gravity_y momentum_z_rate zero_1 zero_2 zero_3; grind
+  have done : (h_z' : Number) = 0 := cancel (cancel (cancel (product) nonzero_1) nonzero_1) nonzero_1
+  clear product gravity_x gravity_y momentum_z_rate zero_1 zero_2 zero_3
+  have apart : (h_z' : Number) = (h_z') * (1) + 0 := by clear done nonzero_1; grind
+  exact same apart done
+
+/-- the energy stays constant -/
+theorem energy
+    (mu norm_1 r_x r_x' r_x'' r_y r_y' r_y'' r_z r_z' r_z'' : Number)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_x : r_x'' = -mu * r_x * norm_1⁻¹^3)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_y : r_y'' = -mu * r_y * norm_1⁻¹^3)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_z : r_z'' = -mu * r_z * norm_1⁻¹^3)
+    -- a formula divides by it
+    (nonzero_1 : norm_1 ≠ 0)
+    : (norm_1^3 * r_x' * r_x'' + norm_1^3 * r_y' * r_y'' + norm_1^3 * r_z' * r_z'' + mu * r_x * r_x' + mu * r_y * r_y' + mu * r_z * r_z') * norm_1⁻¹^3 = 0 := by
+  have zero_1 : (norm_1^3 * r_x'' + mu * r_x : Number) = 0 := by clear gravity_y gravity_z; grind
+  have zero_2 : (norm_1^3 * r_y'' + mu * r_y : Number) = 0 := by clear gravity_x gravity_z zero_1; grind
+  have zero_3 : (norm_1^3 * r_z'' + mu * r_z : Number) = 0 := by clear gravity_x gravity_y zero_1 zero_2; grind
+  have product : ((norm_1^3 * r_x' * r_x'' + norm_1^3 * r_y' * r_y'' + norm_1^3 * r_z' * r_z'' + mu * r_x * r_x' + mu * r_y * r_y' + mu * r_z * r_z') : Number) = 0 := by
+    have identity : ((norm_1^3 * r_x' * r_x'' + norm_1^3 * r_y' * r_y'' + norm_1^3 * r_z' * r_z'' + mu * r_x * r_x' + mu * r_y * r_y' + mu * r_z * r_z') : Number) = (r_x') * (norm_1^3 * r_x'' + mu * r_x) + (r_y') * (norm_1^3 * r_y'' + mu * r_y) + (r_z') * (norm_1^3 * r_z'' + mu * r_z) := by clear gravity_x gravity_y gravity_z zero_1 zero_2 zero_3; grind
+    rw [identity, zero_1, zero_2, zero_3]
+    clear gravity_x gravity_y gravity_z zero_1 zero_2 zero_3; grind
+  have done : (norm_1^3 * r_x' * r_x'' + norm_1^3 * r_y' * r_y'' + norm_1^3 * r_z' * r_z'' + mu * r_x * r_x' + mu * r_y * r_y' + mu * r_z * r_z' : Number) = 0 := product
+  clear product gravity_x gravity_y gravity_z zero_1 zero_2 zero_3
+  have apart : ((norm_1^3 * r_x' * r_x'' + norm_1^3 * r_y' * r_y'' + norm_1^3 * r_z' * r_z'' + mu * r_x * r_x' + mu * r_y * r_y' + mu * r_z * r_z') * norm_1⁻¹^3 : Number) = (norm_1^3 * r_x' * r_x'' + norm_1^3 * r_y' * r_y'' + norm_1^3 * r_z' * r_z'' + mu * r_x * r_x' + mu * r_y * r_y' + mu * r_z * r_z') * (norm_1⁻¹^3) + 0 := by clear done; grind
+  exact same apart done
+
+/-- the orbit keeps its shape and its nearest point (x component) -/
+theorem shape.x
+    (e_x e_x' h_y h_y' h_z h_z' mu norm_1 r_x r_x' r_x'' r_y r_y' r_y'' r_z r_z' r_z'' : Number)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_x : r_x'' = -mu * r_x * norm_1⁻¹^3)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_y : r_y'' = -mu * r_y * norm_1⁻¹^3)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_z : r_z'' = -mu * r_z * norm_1⁻¹^3)
+    (momentum_y : h_y = r_z * r_x' - r_x * r_z')
+    -- the rate of change of momentum.y, worked out by YKN
+    (momentum_y_rate : r_x * r_z'' - r_x'' * r_z + h_y' = 0)
+    (momentum_z : h_z = r_x * r_y' - r_y * r_x')
+    -- the rate of change of momentum.z, worked out by YKN
+    (momentum_z_rate : -r_x * r_y'' + r_x'' * r_y + h_z' = 0)
+    (eccentricity_x : e_x = (r_y' * h_z - r_z' * h_y) * mu⁻¹ - r_x * norm_1⁻¹)
+    -- the rate of change of eccentricity.x, worked out by YKN
+    (eccentricity_x_rate : e_x * mu * r_x * r_x' + e_x * mu * r_y * r_y' + e_x * mu * r_z * r_z' + e_x' * mu * norm_1^2 + h_y * norm_1^2 * r_z'' + h_y * r_x * r_x' * r_z' + h_y * r_y * r_y' * r_z' + h_y * r_z * r_z'^2 + h_y' * norm_1^2 * r_z' - h_z * norm_1^2 * r_y'' - h_z * r_x * r_x' * r_y' - h_z * r_y * r_y'^2 - h_z * r_y' * r_z * r_z' - h_z' * norm_1^2 * r_y' + mu * norm_1 * r_x' = 0)
+    -- norm(r)^2 = r.x^2 + r.y^2 + r.z^2
+    (fact_10 : norm_1^2 - r_x^2 - r_y^2 - r_z^2 = 0)
+    -- a formula divides by it
+    (nonzero_1 : norm_1 ≠ 0)
+    -- a formula divides by it
+    (nonzero_2 : mu ≠ 0)
+    : e_x' = 0 := by
+  have zero_1 : (norm_1^3 * r_x'' + mu * r_x : Number) = 0 := by clear gravity_y gravity_z momentum_y momentum_y_rate momentum_z momentum_z_rate eccentricity_x eccentricity_x_rate fact_10; grind
+  have zero_2 : (norm_1^3 * r_y'' + mu * r_y : Number) = 0 := by clear gravity_x gravity_z momentum_y momentum_y_rate momentum_z momentum_z_rate eccentricity_x eccentricity_x_rate fact_10 zero_1; grind
+  have zero_3 : (norm_1^3 * r_z'' + mu * r_z : Number) = 0 := by clear gravity_x gravity_y momentum_y momentum_y_rate momentum_z momentum_z_rate eccentricity_x eccentricity_x_rate fact_10 zero_1 zero_2; grind
+  have zero_4 : (r_x * r_z' - r_x' * r_z + h_y : Number) = 0 := by clear gravity_x gravity_y gravity_z momentum_y_rate momentum_z momentum_z_rate eccentricity_x eccentricity_x_rate fact_10 zero_1 zero_2 zero_3; grind
+  have zero_5 := momentum_y_rate
+  have zero_6 : (-r_x * r_y' + r_x' * r_y + h_z : Number) = 0 := by clear gravity_x gravity_y gravity_z momentum_y momentum_y_rate momentum_z_rate eccentricity_x eccentricity_x_rate fact_10 zero_1 zero_2 zero_3 zero_4 zero_5; grind
+  have zero_7 := momentum_z_rate
+  have zero_8 : (e_x * mu * norm_1 + h_y * norm_1 * r_z' - h_z * norm_1 * r_y' + mu * r_x : Number) = 0 := by clear gravity_x gravity_y gravity_z momentum_y momentum_y_rate momentum_z momentum_z_rate eccentricity_x_rate fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7; grind
+  have zero_9 := eccentricity_x_rate
+  have zero_10 := fact_10
+  have product : ((norm_1) * ((norm_1) * ((norm_1) * ((mu) * ((e_x'))))) : Number) = 0 := by
+    have identity : ((norm_1) * ((norm_1) * ((norm_1) * ((mu) * ((e_x'))))) : Number) = (-r_y * r_y' - r_z * r_z') * (norm_1^3 * r_x'' + mu * r_x) + (2 * r_x * r_y' - r_x' * r_y) * (norm_1^3 * r_y'' + mu * r_y) + (2 * r_x * r_z' - r_x' * r_z) * (norm_1^3 * r_z'' + mu * r_z) + (-norm_1^3 * r_z'') * (r_x * r_z' - r_x' * r_z + h_y) + (-norm_1^3 * r_z') * (r_x * r_z'' - r_x'' * r_z + h_y') + (norm_1^3 * r_y'') * (-r_x * r_y' + r_x' * r_y + h_z) + (norm_1^3 * r_y') * (-r_x * r_y'' + r_x'' * r_y + h_z') + (-r_x * r_x' - r_y * r_y' - r_z * r_z') * (e_x * mu * norm_1 + h_y * norm_1 * r_z' - h_z * norm_1 * r_y' + mu * r_x) + (norm_1) * (e_x * mu * r_x * r_x' + e_x * mu * r_y * r_y' + e_x * mu * r_z * r_z' + e_x' * mu * norm_1^2 + h_y * norm_1^2 * r_z'' + h_y * r_x * r_x' * r_z' + h_y * r_y * r_y' * r_z' + h_y * r_z * r_z'^2 + h_y' * norm_1^2 * r_z' - h_z * norm_1^2 * r_y'' - h_z * r_x * r_x' * r_y' - h_z * r_y * r_y'^2 - h_z * r_y' * r_z * r_z' - h_z' * norm_1^2 * r_y' + mu * norm_1 * r_x') + (-mu * r_x') * (norm_1^2 - r_x^2 - r_y^2 - r_z^2) := by clear gravity_x gravity_y gravity_z momentum_y momentum_y_rate momentum_z momentum_z_rate eccentricity_x eccentricity_x_rate fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10; grind
+    rw [identity, zero_9, zero_8, zero_7, zero_5, zero_10, zero_6, zero_4, zero_1, zero_2, zero_3]
+    clear gravity_x gravity_y gravity_z momentum_y momentum_y_rate momentum_z momentum_z_rate eccentricity_x eccentricity_x_rate fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10; grind
+  have done : (e_x' : Number) = 0 := cancel (cancel (cancel (cancel (product) nonzero_1) nonzero_1) nonzero_1) nonzero_2
+  clear product gravity_x gravity_y gravity_z momentum_y momentum_y_rate momentum_z momentum_z_rate eccentricity_x eccentricity_x_rate fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10
+  have apart : (e_x' : Number) = (e_x') * (1) + 0 := by clear done nonzero_1 nonzero_2; grind
+  exact same apart done
+
+/-- the orbit keeps its shape and its nearest point (y component) -/
+theorem shape.y
+    (e_y e_y' h_x h_x' h_z h_z' mu norm_1 r_x r_x' r_x'' r_y r_y' r_y'' r_z r_z' r_z'' : Number)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_x : r_x'' = -mu * r_x * norm_1⁻¹^3)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_y : r_y'' = -mu * r_y * norm_1⁻¹^3)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_z : r_z'' = -mu * r_z * norm_1⁻¹^3)
+    (momentum_x : h_x = r_y * r_z' - r_z * r_y')
+    -- the rate of change of momentum.x, worked out by YKN
+    (momentum_x_rate : -r_y * r_z'' + r_y'' * r_z + h_x' = 0)
+    (momentum_z : h_z = r_x * r_y' - r_y * r_x')
+    -- the rate of change of momentum.z, worked out by YKN
+    (momentum_z_rate : -r_x * r_y'' + r_x'' * r_y + h_z' = 0)
+    (eccentricity_y : e_y = (r_z' * h_x - r_x' * h_z) * mu⁻¹ - r_y * norm_1⁻¹)
+    -- the rate of change of eccentricity.y, worked out by YKN
+    (eccentricity_y_rate : e_y * mu * r_x * r_x' + e_y * mu * r_y * r_y' + e_y * mu * r_z * r_z' + e_y' * mu * norm_1^2 - h_x * norm_1^2 * r_z'' - h_x * r_x * r_x' * r_z' - h_x * r_y * r_y' * r_z' - h_x * r_z * r_z'^2 - h_x' * norm_1^2 * r_z' + h_z * norm_1^2 * r_x'' + h_z * r_x * r_x'^2 + h_z * r_x' * r_y * r_y' + h_z * r_x' * r_z * r_z' + h_z' * norm_1^2 * r_x' + mu * norm_1 * r_y' = 0)
+    -- norm(r)^2 = r.x^2 + r.y^2 + r.z^2
+    (fact_10 : norm_1^2 - r_x^2 - r_y^2 - r_z^2 = 0)
+    -- a formula divides by it
+    (nonzero_1 : norm_1 ≠ 0)
+    -- a formula divides by it
+    (nonzero_2 : mu ≠ 0)
+    : e_y' = 0 := by
+  have zero_1 : (norm_1^3 * r_x'' + mu * r_x : Number) = 0 := by clear gravity_y gravity_z momentum_x momentum_x_rate momentum_z momentum_z_rate eccentricity_y eccentricity_y_rate fact_10; grind
+  have zero_2 : (norm_1^3 * r_y'' + mu * r_y : Number) = 0 := by clear gravity_x gravity_z momentum_x momentum_x_rate momentum_z momentum_z_rate eccentricity_y eccentricity_y_rate fact_10 zero_1; grind
+  have zero_3 : (norm_1^3 * r_z'' + mu * r_z : Number) = 0 := by clear gravity_x gravity_y momentum_x momentum_x_rate momentum_z momentum_z_rate eccentricity_y eccentricity_y_rate fact_10 zero_1 zero_2; grind
+  have zero_4 : (-r_y * r_z' + r_y' * r_z + h_x : Number) = 0 := by clear gravity_x gravity_y gravity_z momentum_x_rate momentum_z momentum_z_rate eccentricity_y eccentricity_y_rate fact_10 zero_1 zero_2 zero_3; grind
+  have zero_5 := momentum_x_rate
+  have zero_6 : (-r_x * r_y' + r_x' * r_y + h_z : Number) = 0 := by clear gravity_x gravity_y gravity_z momentum_x momentum_x_rate momentum_z_rate eccentricity_y eccentricity_y_rate fact_10 zero_1 zero_2 zero_3 zero_4 zero_5; grind
+  have zero_7 := momentum_z_rate
+  have zero_8 : (e_y * mu * norm_1 - h_x * norm_1 * r_z' + h_z * norm_1 * r_x' + mu * r_y : Number) = 0 := by clear gravity_x gravity_y gravity_z momentum_x momentum_x_rate momentum_z momentum_z_rate eccentricity_y_rate fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7; grind
+  have zero_9 := eccentricity_y_rate
+  have zero_10 := fact_10
+  have product : ((norm_1) * ((norm_1) * ((norm_1) * ((mu) * ((e_y'))))) : Number) = 0 := by
+    have identity : ((norm_1) * ((norm_1) * ((norm_1) * ((mu) * ((e_y'))))) : Number) = (-r_x * r_y' + 2 * r_x' * r_y) * (norm_1^3 * r_x'' + mu * r_x) + (-r_x * r_x' - r_z * r_z') * (norm_1^3 * r_y'' + mu * r_y) + (2 * r_y * r_z' - r_y' * r_z) * (norm_1^3 * r_z'' + mu * r_z) + (norm_1^3 * r_z'') * (-r_y * r_z' + r_y' * r_z + h_x) + (norm_1^3 * r_z') * (-r_y * r_z'' + r_y'' * r_z + h_x') + (-norm_1^3 * r_x'') * (-r_x * r_y' + r_x' * r_y + h_z) + (-norm_1^3 * r_x') * (-r_x * r_y'' + r_x'' * r_y + h_z') + (-r_x * r_x' - r_y * r_y' - r_z * r_z') * (e_y * mu * norm_1 - h_x * norm_1 * r_z' + h_z * norm_1 * r_x' + mu * r_y) + (norm_1) * (e_y * mu * r_x * r_x' + e_y * mu * r_y * r_y' + e_y * mu * r_z * r_z' + e_y' * mu * norm_1^2 - h_x * norm_1^2 * r_z'' - h_x * r_x * r_x' * r_z' - h_x * r_y * r_y' * r_z' - h_x * r_z * r_z'^2 - h_x' * norm_1^2 * r_z' + h_z * norm_1^2 * r_x'' + h_z * r_x * r_x'^2 + h_z * r_x' * r_y * r_y' + h_z * r_x' * r_z * r_z' + h_z' * norm_1^2 * r_x' + mu * norm_1 * r_y') + (-mu * r_y') * (norm_1^2 - r_x^2 - r_y^2 - r_z^2) := by clear gravity_x gravity_y gravity_z momentum_x momentum_x_rate momentum_z momentum_z_rate eccentricity_y eccentricity_y_rate fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10; grind
+    rw [identity, zero_9, zero_8, zero_5, zero_7, zero_10, zero_4, zero_6, zero_1, zero_2, zero_3]
+    clear gravity_x gravity_y gravity_z momentum_x momentum_x_rate momentum_z momentum_z_rate eccentricity_y eccentricity_y_rate fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10; grind
+  have done : (e_y' : Number) = 0 := cancel (cancel (cancel (cancel (product) nonzero_1) nonzero_1) nonzero_1) nonzero_2
+  clear product gravity_x gravity_y gravity_z momentum_x momentum_x_rate momentum_z momentum_z_rate eccentricity_y eccentricity_y_rate fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10
+  have apart : (e_y' : Number) = (e_y') * (1) + 0 := by clear done nonzero_1 nonzero_2; grind
+  exact same apart done
+
+/-- the orbit keeps its shape and its nearest point (z component) -/
+theorem shape.z
+    (e_z e_z' h_x h_x' h_y h_y' mu norm_1 r_x r_x' r_x'' r_y r_y' r_y'' r_z r_z' r_z'' : Number)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_x : r_x'' = -mu * r_x * norm_1⁻¹^3)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_y : r_y'' = -mu * r_y * norm_1⁻¹^3)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_z : r_z'' = -mu * r_z * norm_1⁻¹^3)
+    (momentum_x : h_x = r_y * r_z' - r_z * r_y')
+    -- the rate of change of momentum.x, worked out by YKN
+    (momentum_x_rate : -r_y * r_z'' + r_y'' * r_z + h_x' = 0)
+    (momentum_y : h_y = r_z * r_x' - r_x * r_z')
+    -- the rate of change of momentum.y, worked out by YKN
+    (momentum_y_rate : r_x * r_z'' - r_x'' * r_z + h_y' = 0)
+    (eccentricity_z : e_z = (r_x' * h_y - r_y' * h_x) * mu⁻¹ - r_z * norm_1⁻¹)
+    -- the rate of change of eccentricity.z, worked out by YKN
+    (eccentricity_z_rate : e_z * mu * r_x * r_x' + e_z * mu * r_y * r_y' + e_z * mu * r_z * r_z' + e_z' * mu * norm_1^2 + h_x * norm_1^2 * r_y'' + h_x * r_x * r_x' * r_y' + h_x * r_y * r_y'^2 + h_x * r_y' * r_z * r_z' + h_x' * norm_1^2 * r_y' - h_y * norm_1^2 * r_x'' - h_y * r_x * r_x'^2 - h_y * r_x' * r_y * r_y' - h_y * r_x' * r_z * r_z' - h_y' * norm_1^2 * r_x' + mu * norm_1 * r_z' = 0)
+    -- norm(r)^2 = r.x^2 + r.y^2 + r.z^2
+    (fact_10 : norm_1^2 - r_x^2 - r_y^2 - r_z^2 = 0)
+    -- a formula divides by it
+    (nonzero_1 : norm_1 ≠ 0)
+    -- a formula divides by it
+    (nonzero_2 : mu ≠ 0)
+    : e_z' = 0 := by
+  have zero_1 : (norm_1^3 * r_x'' + mu * r_x : Number) = 0 := by clear gravity_y gravity_z momentum_x momentum_x_rate momentum_y momentum_y_rate eccentricity_z eccentricity_z_rate fact_10; grind
+  have zero_2 : (norm_1^3 * r_y'' + mu * r_y : Number) = 0 := by clear gravity_x gravity_z momentum_x momentum_x_rate momentum_y momentum_y_rate eccentricity_z eccentricity_z_rate fact_10 zero_1; grind
+  have zero_3 : (norm_1^3 * r_z'' + mu * r_z : Number) = 0 := by clear gravity_x gravity_y momentum_x momentum_x_rate momentum_y momentum_y_rate eccentricity_z eccentricity_z_rate fact_10 zero_1 zero_2; grind
+  have zero_4 : (-r_y * r_z' + r_y' * r_z + h_x : Number) = 0 := by clear gravity_x gravity_y gravity_z momentum_x_rate momentum_y momentum_y_rate eccentricity_z eccentricity_z_rate fact_10 zero_1 zero_2 zero_3; grind
+  have zero_5 := momentum_x_rate
+  have zero_6 : (r_x * r_z' - r_x' * r_z + h_y : Number) = 0 := by clear gravity_x gravity_y gravity_z momentum_x momentum_x_rate momentum_y_rate eccentricity_z eccentricity_z_rate fact_10 zero_1 zero_2 zero_3 zero_4 zero_5; grind
+  have zero_7 := momentum_y_rate
+  have zero_8 : (e_z * mu * norm_1 + h_x * norm_1 * r_y' - h_y * norm_1 * r_x' + mu * r_z : Number) = 0 := by clear gravity_x gravity_y gravity_z momentum_x momentum_x_rate momentum_y momentum_y_rate eccentricity_z_rate fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7; grind
+  have zero_9 := eccentricity_z_rate
+  have zero_10 := fact_10
+  have product : ((norm_1) * ((norm_1) * ((norm_1) * ((mu) * ((e_z'))))) : Number) = 0 := by
+    have identity : ((norm_1) * ((norm_1) * ((norm_1) * ((mu) * ((e_z'))))) : Number) = (-r_x * r_z' + 2 * r_x' * r_z) * (norm_1^3 * r_x'' + mu * r_x) + (-r_y * r_z' + 2 * r_y' * r_z) * (norm_1^3 * r_y'' + mu * r_y) + (-r_x * r_x' - r_y * r_y') * (norm_1^3 * r_z'' + mu * r_z) + (-norm_1^3 * r_y'') * (-r_y * r_z' + r_y' * r_z + h_x) + (-norm_1^3 * r_y') * (-r_y * r_z'' + r_y'' * r_z + h_x') + (norm_1^3 * r_x'') * (r_x * r_z' - r_x' * r_z + h_y) + (norm_1^3 * r_x') * (r_x * r_z'' - r_x'' * r_z + h_y') + (-r_x * r_x' - r_y * r_y' - r_z * r_z') * (e_z * mu * norm_1 + h_x * norm_1 * r_y' - h_y * norm_1 * r_x' + mu * r_z) + (norm_1) * (e_z * mu * r_x * r_x' + e_z * mu * r_y * r_y' + e_z * mu * r_z * r_z' + e_z' * mu * norm_1^2 + h_x * norm_1^2 * r_y'' + h_x * r_x * r_x' * r_y' + h_x * r_y * r_y'^2 + h_x * r_y' * r_z * r_z' + h_x' * norm_1^2 * r_y' - h_y * norm_1^2 * r_x'' - h_y * r_x * r_x'^2 - h_y * r_x' * r_y * r_y' - h_y * r_x' * r_z * r_z' - h_y' * norm_1^2 * r_x' + mu * norm_1 * r_z') + (-mu * r_z') * (norm_1^2 - r_x^2 - r_y^2 - r_z^2) := by clear gravity_x gravity_y gravity_z momentum_x momentum_x_rate momentum_y momentum_y_rate eccentricity_z eccentricity_z_rate fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10; grind
+    rw [identity, zero_9, zero_8, zero_5, zero_7, zero_10, zero_4, zero_6, zero_1, zero_2, zero_3]
+    clear gravity_x gravity_y gravity_z momentum_x momentum_x_rate momentum_y momentum_y_rate eccentricity_z eccentricity_z_rate fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10; grind
+  have done : (e_z' : Number) = 0 := cancel (cancel (cancel (cancel (product) nonzero_1) nonzero_1) nonzero_1) nonzero_2
+  clear product gravity_x gravity_y gravity_z momentum_x momentum_x_rate momentum_y momentum_y_rate eccentricity_z eccentricity_z_rate fact_10 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7 zero_8 zero_9 zero_10
+  have apart : (e_z' : Number) = (e_z') * (1) + 0 := by clear done nonzero_1 nonzero_2; grind
+  exact same apart done
+
+/-- the distance follows the equation of an ellipse -/
+theorem conic
+    (e_x e_y e_z h_x h_y h_z mu norm_1 r_x r_x' r_y r_y' r_z r_z' : Number)
+    (momentum_x : h_x = r_y * r_z' - r_z * r_y')
+    (momentum_y : h_y = r_z * r_x' - r_x * r_z')
+    (momentum_z : h_z = r_x * r_y' - r_y * r_x')
+    (eccentricity_x : e_x = (r_y' * h_z - r_z' * h_y) * mu⁻¹ - r_x * norm_1⁻¹)
+    (eccentricity_y : e_y = (r_z' * h_x - r_x' * h_z) * mu⁻¹ - r_y * norm_1⁻¹)
+    (eccentricity_z : e_z = (r_x' * h_y - r_y' * h_x) * mu⁻¹ - r_z * norm_1⁻¹)
+    -- norm(r)^2 = r.x^2 + r.y^2 + r.z^2
+    (fact_7 : norm_1^2 - r_x^2 - r_y^2 - r_z^2 = 0)
+    -- a formula divides by it
+    (nonzero_1 : mu ≠ 0)
+    -- a formula divides by it
+    (nonzero_2 : norm_1 ≠ 0)
+    : norm_1 + e_x * r_x + e_y * r_y + e_z * r_z = (h_x^2 + h_y^2 + h_z^2) * mu⁻¹ := by
+  have zero_1 : (-r_y * r_z' + r_y' * r_z + h_x : Number) = 0 := by clear momentum_y momentum_z eccentricity_x eccentricity_y eccentricity_z fact_7; grind
+  have zero_2 : (r_x * r_z' - r_x' * r_z + h_y : Number) = 0 := by clear momentum_x momentum_z eccentricity_x eccentricity_y eccentricity_z fact_7 zero_1; grind
+  have zero_3 : (-r_x * r_y' + r_x' * r_y + h_z : Number) = 0 := by clear momentum_x momentum_y eccentricity_x eccentricity_y eccentricity_z fact_7 zero_1 zero_2; grind
+  have zero_4 : (e_x * mu * norm_1 + h_y * norm_1 * r_z' - h_z * norm_1 * r_y' + mu * r_x : Number) = 0 := by clear momentum_x momentum_y momentum_z eccentricity_y eccentricity_z fact_7 zero_1 zero_2 zero_3; grind
+  have zero_5 : (e_y * mu * norm_1 - h_x * norm_1 * r_z' + h_z * norm_1 * r_x' + mu * r_y : Number) = 0 := by clear momentum_x momentum_y momentum_z eccentricity_x eccentricity_z fact_7 zero_1 zero_2 zero_3 zero_4; grind
+  have zero_6 : (e_z * mu * norm_1 + h_x * norm_1 * r_y' - h_y * norm_1 * r_x' + mu * r_z : Number) = 0 := by clear momentum_x momentum_y momentum_z eccentricity_x eccentricity_y fact_7 zero_1 zero_2 zero_3 zero_4 zero_5; grind
+  have zero_7 := fact_7
+  have product : ((norm_1) * ((e_x * mu * r_x + e_y * mu * r_y + e_z * mu * r_z - h_x^2 - h_y^2 - h_z^2 + mu * norm_1)) : Number) = 0 := by
+    have identity : ((norm_1) * ((e_x * mu * r_x + e_y * mu * r_y + e_z * mu * r_z - h_x^2 - h_y^2 - h_z^2 + mu * norm_1)) : Number) = (-h_x * norm_1) * (-r_y * r_z' + r_y' * r_z + h_x) + (-h_y * norm_1) * (r_x * r_z' - r_x' * r_z + h_y) + (-h_z * norm_1) * (-r_x * r_y' + r_x' * r_y + h_z) + (r_x) * (e_x * mu * norm_1 + h_y * norm_1 * r_z' - h_z * norm_1 * r_y' + mu * r_x) + (r_y) * (e_y * mu * norm_1 - h_x * norm_1 * r_z' + h_z * norm_1 * r_x' + mu * r_y) + (r_z) * (e_z * mu * norm_1 + h_x * norm_1 * r_y' - h_y * norm_1 * r_x' + mu * r_z) + (mu) * (norm_1^2 - r_x^2 - r_y^2 - r_z^2) := by clear momentum_x momentum_y momentum_z eccentricity_x eccentricity_y eccentricity_z fact_7 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7; grind
+    rw [identity, zero_4, zero_5, zero_6, zero_7, zero_1, zero_3, zero_2]
+    clear momentum_x momentum_y momentum_z eccentricity_x eccentricity_y eccentricity_z fact_7 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7; grind
+  have done : (e_x * mu * r_x + e_y * mu * r_y + e_z * mu * r_z - h_x^2 - h_y^2 - h_z^2 + mu * norm_1 : Number) = 0 := cancel (product) nonzero_2
+  clear product momentum_x momentum_y momentum_z eccentricity_x eccentricity_y eccentricity_z fact_7 zero_1 zero_2 zero_3 zero_4 zero_5 zero_6 zero_7
+  have apart : ((norm_1 + e_x * r_x + e_y * r_y + e_z * r_z) : Number) = (e_x * mu * r_x + e_y * mu * r_y + e_z * mu * r_z - h_x^2 - h_y^2 - h_z^2 + mu * norm_1) * (mu⁻¹) + (h_x^2 + h_y^2 + h_z^2) * mu⁻¹ := by clear done nonzero_2; grind
+  exact same apart done
+
+/-- the angular momentum about the axis of the planet stays constant -/
+theorem about_the_axis
+    (h_z' mu norm_1 r_x r_x'' r_y r_y'' : Number)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_x : r_x'' = -mu * r_x * norm_1⁻¹^3)
+    -- only the planet pulls, and it pulls as a point would
+    (gravity_y : r_y'' = -mu * r_y * norm_1⁻¹^3)
+    -- the rate of change of momentum.z, worked out by YKN
+    (momentum_z_rate : -r_x * r_y'' + r_x'' * r_y + h_z' = 0)
+    -- a formula divides by it
+    (nonzero_1 : norm_1 ≠ 0)
+    : h_z' = 0 := by
+  have zero_1 : (norm_1^3 * r_x'' + mu * r_x : Number) = 0 := by clear gravity_y momentum_z_rate; grind
+  have zero_2 : (norm_1^3 * r_y'' + mu * r_y : Number) = 0 := by clear gravity_x momentum_z_rate zero_1; grind
+  have zero_3 := momentum_z_rate
+  have product : ((norm_1) * ((norm_1) * ((norm_1) * ((h_z')))) : Number) = 0 := by
+    have identity : ((norm_1) * ((norm_1) * ((norm_1) * ((h_z')))) : Number) = (-r_y) * (norm_1^3 * r_x'' + mu * r_x) + (r_x) * (norm_1^3 * r_y'' + mu * r_y) + (norm_1^3) * (-r_x * r_y'' + r_x'' * r_y + h_z') := by clear gravity_x gravity_y momentum_z_rate zero_1 zero_2 zero_3; grind
+    rw [identity, zero_3, zero_1, zero_2]
+    clear gravity_x gravity_y momentum_z_rate zero_1 zero_2 zero_3; grind
+  have done : (h_z' : Number) = 0 := cancel (cancel (cancel (product) nonzero_1) nonzero_1) nonzero_1
+  clear product gravity_x gravity_y momentum_z_rate zero_1 zero_2 zero_3
+  have apart : (h_z' : Number) = (h_z') * (1) + 0 := by clear done nonzero_1; grind
+  exact same apart done
+
+end satellite
+
+/-! ## A solitary wave in shallow water -/
+
+namespace solitary_wave
+
+/-- no water is lost -/
+theorem water
+    (u u' u_x u_xxx : Number)
+    -- the waves are long and low, and run in one direction
+    (motion : u' = -6 * u * u_x - u_xxx)
+    : u' + (6 * u * u_x + u_xxx) = 0 := by
+  have zero_1 : (6 * u * u_x + u' + u_xxx : Number) = 0 := by grind
+  have product : ((6 * u * u_x + u' + u_xxx) : Number) = 0 := by
+    have identity : ((6 * u * u_x + u' + u_xxx) : Number) = (1) * (6 * u * u_x + u' + u_xxx) := by clear motion zero_1; grind
+    rw [identity, zero_1]
+    clear motion zero_1; grind
+  have done : (6 * u * u_x + u' + u_xxx : Number) = 0 := product
+  clear product motion zero_1
+  have apart : ((u' + (6 * u * u_x + u_xxx)) : Number) = (6 * u * u_x + u' + u_xxx) * (1) + 0 := by clear done; grind
+  exact same apart done
+
+/-- the momentum of the wave stays constant -/
+theorem momentum
+    (u u' u_x u_xxx : Number)
+    -- the waves are long and low, and run in one direction
+    (motion : u' = -6 * u * u_x - u_xxx)
+    : u * u' + (6 * u^2 * u_x + u * u_xxx) = 0 := by
+  have zero_1 : (6 * u * u_x + u' + u_xxx : Number) = 0 := by grind
+  have product : ((6 * u^2 * u_x + u * u' + u * u_xxx) : Number) = 0 := by
+    have identity : ((6 * u^2 * u_x + u * u' + u * u_xxx) : Number) = (u) * (6 * u * u_x + u' + u_xxx) := by clear motion zero_1; grind
+    rw [identity, zero_1]
+    clear motion zero_1; grind
+  have done : (6 * u^2 * u_x + u * u' + u * u_xxx : Number) = 0 := product
+  clear product motion zero_1
+  have apart : ((u * u' + (6 * u^2 * u_x + u * u_xxx)) : Number) = (6 * u^2 * u_x + u * u' + u * u_xxx) * (1) + 0 := by clear done; grind
+  exact same apart done
+
+/-- so does its energy -/
+theorem energy
+    (u u' u_x u_x' u_xx u_xxx u_xxxx : Number)
+    -- the waves are long and low, and run in one direction
+    (motion : u' = -6 * u * u_x - u_xxx)
+    -- how motion changes along x, worked out by YKN
+    (motion_along_x : 6 * u * u_xx + 6 * u_x^2 + u_x' + u_xxxx = 0)
+    : (3 * u^2 * u' - u_x * u_x') + (18 * u^3 * u_x + 3 * u^2 * u_xxx - 6 * u * u_x * u_xx - 6 * u_x^3 - u_x * u_xxxx) = 0 := by
+  have zero_1 : (6 * u * u_x + u' + u_xxx : Number) = 0 := by clear motion_along_x; grind
+  have zero_2 := motion_along_x
+  have product : ((18 * u^3 * u_x + 3 * u^2 * u' + 3 * u^2 * u_xxx - 6 * u * u_x * u_xx - 6 * u_x^3 - u_x * u_x' - u_x * u_xxxx) : Number) = 0 := by
+    have identity : ((18 * u^3 * u_x + 3 * u^2 * u' + 3 * u^2 * u_xxx - 6 * u * u_x * u_xx - 6 * u_x^3 - u_x * u_x' - u_x * u_xxxx) : Number) = (3 * u^2) * (6 * u * u_x + u' + u_xxx) + (-u_x) * (6 * u * u_xx + 6 * u_x^2 + u_x' + u_xxxx) := by clear motion motion_along_x zero_1 zero_2; grind
+    rw [identity, zero_2, zero_1]
+    clear motion motion_along_x zero_1 zero_2; grind
+  have done : (18 * u^3 * u_x + 3 * u^2 * u' + 3 * u^2 * u_xxx - 6 * u * u_x * u_xx - 6 * u_x^3 - u_x * u_x' - u_x * u_xxxx : Number) = 0 := product
+  clear product motion motion_along_x zero_1 zero_2
+  have apart : (((3 * u^2 * u' - u_x * u_x') + (18 * u^3 * u_x + 3 * u^2 * u_xxx - 6 * u * u_x * u_xx - 6 * u_x^3 - u_x * u_xxxx)) : Number) = (18 * u^3 * u_x + 3 * u^2 * u' + 3 * u^2 * u_xxx - 6 * u * u_x * u_xx - 6 * u_x^3 - u_x * u_x' - u_x * u_xxxx) * (1) + 0 := by clear done; grind
+  exact same apart done
+
+/-- a wave of this shape solves the equation, and a higher one runs faster -/
+theorem solitary
+    (exp_1 k s s' s_x s_xx s_xxx : Number)
+    (shape : s = 8 * k^2 * exp_1 * (1 + exp_1)⁻¹^2)
+    -- the rate of change of shape, worked out by YKN
+    (shape_rate : -16 * exp_1^2 * k^3 * s + 64 * exp_1 * k^5 - 16 * exp_1 * k^3 * s + exp_1^2 * s' + 2 * exp_1 * s' + s' = 0)
+    -- how shape changes along x, worked out by YKN
+    (shape_along_x : 4 * exp_1^2 * k * s - 16 * exp_1 * k^3 + exp_1^2 * s_x + 4 * exp_1 * k * s + 2 * exp_1 * s_x + s_x = 0)
+    -- how shape changes along x and along x, worked out by YKN
+    (shape_along_xx : 16 * exp_1^2 * k^2 * s - 32 * exp_1 * k^4 + 8 * exp_1^2 * k * s_x + 8 * exp_1 * k^2 * s + exp_1^2 * s_xx + 8 * exp_1 * k * s_x + 2 * exp_1 * s_xx + s_xx = 0)
+    -- how shape changes along x and along x and along x, worked out by YKN
+    (shape_along_xxx : 64 * exp_1^2 * k^3 * s - 64 * exp_1 * k^5 + 48 * exp_1^2 * k^2 * s_x + 16 * exp_1 * k^3 * s + 12 * exp_1^2 * k * s_xx + 24 * exp_1 * k^2 * s_x + exp_1^2 * s_xxx + 12 * exp_1 * k * s_xx + 2 * exp_1 * s_xxx + s_xxx = 0)
+    -- a formula divides by it
+    (nonzero_1 : exp_1^2 + 2 * exp_1 + 1 ≠ 0)
+    -- because exp(-8*k^3*t + 2*k*x) > 0
+    (nonzero_2 : exp_1 + 1 ≠ 0)
+    : s' = -6 * s * s_x - s_xxx := by
+  have zero_1 : (exp_1^2 * s - 8 * exp_1 * k^2 + 2 * exp_1 * s + s : Number) = 0 := by clear shape_rate shape_along_x shape_along_xx shape_along_xxx; grind
+  have zero_2 := shape_rate
+  have zero_3 := shape_along_x
+  have zero_4 := shape_along_xx
+  have zero_5 := shape_along_xxx
+  have product : ((exp_1 + 1) * ((exp_1 + 1) * ((exp_1 + 1) * ((exp_1 + 1) * ((6 * s * s_x + s' + s_xxx))))) : Number) = 0 := by
+    have identity : ((exp_1 + 1) * ((exp_1 + 1) * ((exp_1 + 1) * ((exp_1 + 1) * ((6 * s * s_x + s' + s_xxx))))) : Number) = (-48 * exp_1^2 * k^3 + 6 * exp_1^2 * s_x + 12 * exp_1 * s_x + 6 * s_x) * (exp_1^2 * s - 8 * exp_1 * k^2 + 2 * exp_1 * s + s) + (exp_1^2 + 2 * exp_1 + 1) * (-16 * exp_1^2 * k^3 * s + 64 * exp_1 * k^5 - 16 * exp_1 * k^3 * s + exp_1^2 * s' + 2 * exp_1 * s' + s') + (48 * exp_1^2 * k^2 + 24 * exp_1 * k^2) * (4 * exp_1^2 * k * s - 16 * exp_1 * k^3 + exp_1^2 * s_x + 4 * exp_1 * k * s + 2 * exp_1 * s_x + s_x) + (-12 * exp_1^2 * k - 12 * exp_1 * k) * (16 * exp_1^2 * k^2 * s - 32 * exp_1 * k^4 + 8 * exp_1^2 * k * s_x + 8 * exp_1 * k^2 * s + exp_1^2 * s_xx + 8 * exp_1 * k * s_x + 2 * exp_1 * s_xx + s_xx) + (exp_1^2 + 2 * exp_1 + 1) * (64 * exp_1^2 * k^3 * s - 64 * exp_1 * k^5 + 48 * exp_1^2 * k^2 * s_x + 16 * exp_1 * k^3 * s + 12 * exp_1^2 * k * s_xx + 24 * exp_1 * k^2 * s_x + exp_1^2 * s_xxx + 12 * exp_1 * k * s_xx + 2 * exp_1 * s_xxx + s_xxx) := by clear shape shape_rate shape_along_x shape_along_xx shape_along_xxx zero_1 zero_2 zero_3 zero_4 zero_5; grind
+    rw [identity, zero_5, zero_4, zero_2, zero_3, zero_1]
+    clear shape shape_rate shape_along_x shape_along_xx shape_along_xxx zero_1 zero_2 zero_3 zero_4 zero_5; grind
+  have done : (6 * s * s_x + s' + s_xxx : Number) = 0 := cancel (cancel (cancel (cancel (product) nonzero_2) nonzero_2) nonzero_2) nonzero_2
+  clear product shape shape_rate shape_along_x shape_along_xx shape_along_xxx zero_1 zero_2 zero_3 zero_4 zero_5
+  have apart : (s' : Number) = (6 * s * s_x + s' + s_xxx) * (1) + (-6 * s * s_x - s_xxx) := by clear done nonzero_1 nonzero_2; grind
+  exact same apart done
+
+end solitary_wave
 
 /-! ## A body that spins freely -/
 

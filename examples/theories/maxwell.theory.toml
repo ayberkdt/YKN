@@ -1,0 +1,69 @@
+schema = "ykn-theory/1"
+title = "Electric and magnetic fields in empty space with charges"
+about = "Maxwell's four equations. What follows from them, and what is lost with the current that Maxwell added."
+
+[quantities]
+E   = { means = "electric field", unit = "V/m", vector = 3, field = true }
+B   = { means = "magnetic field", unit = "T", vector = 3, field = true }
+J   = { means = "electric current through an area", unit = "A/m^2", vector = 3, field = true }
+rho = { means = "electric charge in a volume", unit = "C/m^3", field = true }
+u   = { means = "energy of the fields in a volume", unit = "J/m^3", field = true }
+S   = { means = "energy that flows through an area", unit = "W/m^2", vector = 3, field = true }
+eps = { means = "electric constant", unit = "F/m", sign = "positive" }
+mu  = { means = "magnetic constant", unit = "H/m", sign = "positive" }
+
+[assumptions.gauss]
+says = "div(E) = rho/eps"
+basis = "law"
+means = "electric fields begin and end at charges"
+
+[assumptions.no_poles]
+says = "div(B) = 0"
+basis = "law"
+means = "magnetic fields begin and end nowhere"
+
+[assumptions.faraday]
+says = "curl(E) = -B'"
+basis = "law"
+means = "a changing magnetic field makes an electric one"
+
+[assumptions.ampere]
+says = "curl(B) = mu*(J + eps*E')"
+basis = "law"
+means = "currents and changing electric fields make a magnetic one"
+
+[assumptions.before_maxwell]
+says = "curl(B) = mu*J"
+basis = "hypothesis"
+instead_of = "ampere"
+means = "only currents make a magnetic field, as it was thought before Maxwell"
+
+[assumptions.no_currents]
+says = "curl(B) = mu*eps*E'"
+basis = "condition"
+instead_of = "ampere"
+means = "nothing carries a current here"
+
+[assumptions.flow]
+says = "S = cross(E, B)/mu"
+basis = "definition"
+
+[assumptions.density]
+says = "u = eps*dot(E, E)/2 + dot(B, B)/(2*mu)"
+basis = "definition"
+
+[results.charge]
+says = "rho' + div(J) = 0"
+means = "no charge is made and none is lost"
+
+[results.energy]
+says = "u' + div(S) = -dot(J, E)"
+means = "the fields lose the energy that they give to the charges"
+
+[results.momentum]
+says = "rho*E + cross(J, B) + eps*cross(E, B)' = eps*(div(E)*E + along(E, E)) + (div(B)*B + along(B, B))/mu - grad(u)"
+means = "the force on the charges and the momentum of the fields come from their tension"
+
+[results.waves]
+says = "lap(E) = mu*eps*E'' + mu*J' + grad(rho)/eps"
+means = "the electric field moves as a wave, at the speed of light"

@@ -5,23 +5,34 @@ zero, and as the remark that the formula divides by ``d1 + d2``. What a formula 
 saying it comes with it: what it divides by, and which quantities were held constant when a rate
 of change was taken.
 
-The language is small. Names, numbers (``0.1`` is one tenth), ``+ - * / ^ ( )``, the functions of
-:data:`FUNCTIONS`, one relation, and ``'`` for the rate of change: ``x'`` is the rate of ``x`` and
-``(v^2/2 - mu/r)'`` the rate of the whole expression. A formula is text of an audited project: it
-is parsed here and never evaluated as code.
+The language is that of :mod:`ykn.theory.notation`. A formula about vectors is one formula for each
+component (:mod:`ykn.theory.vectors`).
 """
 
 from __future__ import annotations
 
-import re
-from collections.abc import Collection, Iterable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from math import comb, isqrt
 from typing import Final
 
+from ykn.theory.notation import (
+    AXES,
+    FUNCTIONS,
+    MAX_PLACES,
+    MAX_RATES,
+    RELATIONS,
+    FormulaError,
+    Node,
+    TooManyRates,
+    parse,
+    parse_expression,
+    written,
+)
 from ykn.theory.polynomials import MAX_DIGITS, ONE, ZERO, Polynomial, constant, lengthy, name
 from ykn.theory.signs import fits, written_sign
+from ykn.theory.vectors import Written, written_out, zeros
 
 __all__ = [
     "FUNCTIONS",
@@ -38,209 +49,12 @@ __all__ = [
     "parse_expression",
 ]
 
-RELATIONS: Final = ("=", "!=", ">", ">=", "<", "<=")
-#: Functions of one argument. What is known about them is in :meth:`Reader.facts`.
-FUNCTIONS: Final = ("sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "exp", "log")
 #: What undoes which: ``asin(x)`` is the angle from -pi/2 to pi/2 whose sine is ``x``.
 _INVERSE: Final = {"asin": "sin", "acos": "cos", "atan": "tan"}
 
-MAX_LENGTH: Final = 2000
-MAX_DEPTH: Final = 40
-MAX_TREE: Final = 150
-MAX_POWER: Final = 24
-MAX_RATES: Final = 4
 #: The highest degree of a formula once its products are multiplied out, and its most terms.
 MAX_DEGREE: Final = 200
 MAX_TERMS: Final = 2000
-
-_TOKEN: Final = re.compile(
-    r"\s*(?:(?P<number>(?:[0-9]{1,40}(?:\.[0-9]{0,40})?|\.[0-9]{1,40})(?:[eE][+-]?[0-9]{1,3})?)"
-    r"|(?P<name>[A-Za-z_][A-Za-z_0-9]*)|(?P<sign>\*\*|!=|>=|<=|[-+*/^()=<>']))"
-)
-
-
-class FormulaError(ValueError):
-    """The text is no formula of this language, or uses a quantity that nobody declared."""
-
-
-class TooManyRates(FormulaError):
-    """A rate of change of a rate of change, more often than can be written."""
-
-
-# --- the text as a tree --------------------------------------------------------------------
-
-
-@dataclass(frozen=True, slots=True)
-class Node:
-    """A part of a formula as it was written.
-
-    ``kind`` is ``number``, ``name``, ``call`` (``text`` is the function), ``add``,
-    ``subtract``, ``negate``, ``times``, ``over``, ``power`` or ``rate`` (``power`` says which,
-    or how many times).
-    """
-
-    kind: str
-    parts: tuple[Node, ...] = ()
-    text: str = ""
-    power: int = 1
-
-    def names(self) -> frozenset[str]:
-        if self.kind == "name":
-            return frozenset({self.text})
-        return frozenset(n for part in self.parts for n in part.names())
-
-
-@dataclass(slots=True)
-class _Text:
-    text: str
-    tokens: list[tuple[str, str, int]] = field(default_factory=list)
-    at: int = 0
-    depth: int = 0
-
-    def __post_init__(self) -> None:
-        if len(self.text) > MAX_LENGTH:
-            raise FormulaError(f"a formula has at most {MAX_LENGTH} characters")
-        place = 0
-        while self.text[place:].strip():
-            found = _TOKEN.match(self.text, place)
-            if found is None:
-                rest = self.text[place:].lstrip()
-                raise FormulaError(f"cannot read {rest[:12]!r} in {self.text!r}")
-            kind = str(found.lastgroup)
-            self.tokens.append((kind, found[kind], found.start(kind)))
-            place = found.end()
-
-    def next(self) -> tuple[str, str]:
-        return self.tokens[self.at][:2] if self.at < len(self.tokens) else ("end", "")
-
-    def take(self, *signs: str) -> str | None:
-        kind, text = self.next()
-        if kind == "sign" and text in signs:
-            self.at += 1
-            return text
-        return None
-
-    def fail(self, expected: str) -> FormulaError:
-        kind, text = self.next()
-        found = repr(text) if kind != "end" else "the end"
-        return FormulaError(f"expected {expected} before {found} in {self.text!r}")
-
-
-def _sum(text: _Text) -> Node:
-    text.depth += 1
-    if text.depth > MAX_DEPTH:
-        raise FormulaError(f"a formula nests at most {MAX_DEPTH} levels deep")
-    out = _product(text)
-    while sign := text.take("+", "-"):
-        out = Node("add" if sign == "+" else "subtract", (out, _product(text)))
-    text.depth -= 1
-    return out
-
-
-def _product(text: _Text) -> Node:
-    minus = False
-    while sign := text.take("+", "-"):
-        minus ^= sign == "-"
-    out = _power(text)
-    while sign := text.take("*", "/"):
-        out = Node("times" if sign == "*" else "over", (out, _signed(text)))
-    kind, _ = text.next()
-    if kind in ("name", "number") or text.next() == ("sign", "("):
-        raise text.fail("'*'")
-    return Node("negate", (out,)) if minus else out
-
-
-def _signed(text: _Text) -> Node:
-    if sign := text.take("+", "-"):
-        inner = _power(text)
-        return Node("negate", (inner,)) if sign == "-" else inner
-    return _power(text)
-
-
-def _power(text: _Text) -> Node:
-    base = _atom(text)
-    if not text.take("^", "**"):
-        return base
-    inside = bool(text.take("("))
-    minus = text.take("-", "+") == "-"
-    kind, digits = text.next()
-    if kind != "number" or not digits.isdigit():
-        raise text.fail("a whole number as the power (write a root as sqrt(x))")
-    text.at += 1
-    if inside and not text.take(")"):
-        raise text.fail("')' after a whole power (write a root as sqrt(x))")
-    power = int(digits)
-    if power > MAX_POWER:
-        raise FormulaError(f"a power is at most {MAX_POWER} in {text.text!r}")
-    if text.next() in (("sign", "^"), ("sign", "**")):
-        raise text.fail("one power, not a power of a power,")
-    raised = Node("power", (base,), power=power)
-    return Node("over", (Node("number", text="1"), raised)) if minus else raised
-
-
-def _atom(text: _Text) -> Node:
-    kind, token = text.next()
-    if text.take("("):
-        out = _sum(text)
-        if not text.take(")"):
-            raise text.fail("')'")
-    elif kind == "number":
-        text.at += 1
-        out = Node("number", text=token)
-    elif kind == "name":
-        text.at += 1
-        if text.take("("):
-            if token not in FUNCTIONS:
-                known = ", ".join(FUNCTIONS)
-                raise FormulaError(
-                    f"{token!r} is no function here ({known}); write a product with '*' in "
-                    f"{text.text!r}"
-                )
-            out = Node("call", (_sum(text),), text=token)
-            if not text.take(")"):
-                raise text.fail("')'")
-        else:
-            out = Node("name", text=token)
-    else:
-        raise text.fail("a quantity, a number or '('")
-    times = 0
-    while text.take("'"):
-        times += 1
-    if times > MAX_RATES:
-        raise FormulaError(f"at most {MAX_RATES} rates of change in a row in {text.text!r}")
-    return Node("rate", (out,), power=times) if times else out
-
-
-def parse(text: str) -> tuple[Node, str, Node]:
-    """``(left, relation, right)`` of a formula; a formula without a relation is refused."""
-    source = _Text(text)
-    left = _sum(source)
-    relation = source.take(*RELATIONS)
-    if relation is None:
-        raise source.fail("one of " + " ".join(RELATIONS))
-    right = _sum(source)
-    if source.next()[0] != "end":
-        raise source.fail("the end of the formula")
-    return _shallow(left), relation, _shallow(right)
-
-
-def parse_expression(text: str) -> Node:
-    """An expression without a relation."""
-    source = _Text(text)
-    out = _sum(source)
-    if source.next()[0] != "end":
-        raise source.fail("the end of the expression")
-    return _shallow(out)
-
-
-def _shallow(node: Node) -> Node:
-    """The tree, if whoever walks it does not get lost: a long sum is a deep tree."""
-    layer, depth = [node], 0
-    while layer:
-        layer, depth = [part for own in layer for part in own.parts], depth + 1
-        if depth > MAX_TREE:
-            raise FormulaError(f"a formula has at most {MAX_TREE} terms or factors in a row")
-    return node
 
 
 # --- values --------------------------------------------------------------------------------
@@ -342,13 +156,17 @@ class Fact:
 
 @dataclass(frozen=True, slots=True)
 class Formula:
-    """A formula that was read. It holds when ``difference`` stands in ``relation`` to 0."""
+    """A formula that was read. It holds when ``difference`` stands in ``relation`` to 0.
+
+    One about vectors holds when each of its ``parts`` does. It has no difference itself, so
+    whoever reckons goes through :attr:`each`.
+    """
 
     text: str
     left: Node
     relation: str
     right: Node
-    difference: Ratio
+    _difference: Ratio | None
     #: What the text divides by. It has no meaning where one of these is 0.
     divides_by: tuple[Polynomial, ...]
     #: The quantities that were taken to be constant when a rate of change was formed.
@@ -358,11 +176,43 @@ class Formula:
     inside: tuple[Sized, ...] = ()
     #: The quantities whose declared signs it takes to show that.
     relies_on: frozenset[str] = frozenset()
+    #: Both sides as they were typed, where that is more than algebra can read.
+    typed: tuple[Node, Node] | None = None
+    #: For vectors: the formula of each component, by ``.x``, ``.y`` and ``.z``.
+    parts: tuple[tuple[str, Formula], ...] = ()
+
+    @property
+    def difference(self) -> Ratio:
+        if self._difference is None:
+            raise TypeError(f"{self.text} is about vectors: each component has its difference")
+        return self._difference
 
     @property
     def zero(self) -> Polynomial:
         """For an equation: the polynomial that is 0 exactly where it holds and has a meaning."""
         return self.difference.top
+
+    @property
+    def each(self) -> tuple[tuple[str, Formula], ...]:
+        """The formulas that algebra reads, with the end of the name of each."""
+        return self.parts or (("", self),)
+
+    @property
+    def sides(self) -> tuple[Node, Node]:
+        """Both sides as they were typed."""
+        return self.typed or (self.left, self.right)
+
+    def written(self) -> tuple[str, str]:
+        """Both sides as text: as they were typed, or those of one component of a vector."""
+        one, two = self.sides
+        left, _, right = (part.strip() for part in self.text.partition(self.relation))
+        if parse_expression(left) == one and parse_expression(right) == two:
+            return left, right
+        return written(one), written(two)
+
+    def about(self) -> frozenset[str]:
+        """The names in what algebra reads."""
+        return frozenset(n for _, own in self.each for n in own.zero.names())
 
 
 @dataclass(slots=True)
@@ -384,7 +234,9 @@ class Reader:
 
     ``signs`` maps every declared quantity to ``positive``, ``nonnegative``, ``nonzero`` or
     ``any``. ``varying`` are the ones that change with time and ``time`` is the name of time
-    itself, if a formula mentions it. Every other quantity is constant.
+    itself, if a formula mentions it. Every other quantity is constant. ``vectors`` has the names
+    of the components of each vector, and ``fields`` are the names that depend on the place too;
+    how ``u`` changes along ``x`` and ``y`` is called ``u_xy``.
     """
 
     def __init__(
@@ -392,10 +244,19 @@ class Reader:
         signs: Mapping[str, str],
         varying: Collection[str] = (),
         time: str | None = None,
+        *,
+        vectors: Mapping[str, Sequence[str]] | None = None,
+        fields: Collection[str] = (),
     ) -> None:
         self.signs = dict(signs)
         self.varying = frozenset(varying)
         self.time = time
+        self.vectors = dict(vectors or {})
+        self.fields = frozenset(fields)
+        #: In how many dimensions the theory is.
+        self.size = len(next(iter(self.vectors.values()), AXES))
+        #: The directions along which a formula asks how something changes.
+        self.directions: set[str] = set()
         #: The functions in the formulas read so far: the name they have in a polynomial, the
         #: function and its argument.
         self.calls: dict[str, tuple[str, Ratio]] = {}
@@ -406,6 +267,36 @@ class Reader:
 
     def read(self, text: str) -> Formula:
         left, relation, right = parse(text)
+        one, two = self._written_out(left), self._written_out(right)
+        if isinstance(one, Node) and isinstance(two, Node):
+            out = self._formula(text, one, relation, two)
+            return out if (one, two) == (left, right) else replace(out, typed=(left, right))
+        if relation != "=":
+            raise FormulaError(f"of vectors only that they are equal can be said, in {text!r}")
+        nothing = zeros(1)[0]
+        one = zeros(self.size) if one == nothing else one
+        two = zeros(self.size) if two == nothing else two
+        if isinstance(one, Node) or isinstance(two, Node):
+            raise FormulaError(f"a vector is compared with a number in {text!r}")
+        parts = tuple(
+            (f".{axis}", self._formula(text, a, "=", b))
+            for axis, a, b in zip(AXES, one, two, strict=False)
+        )
+        every = [own for _, own in parts]
+        return Formula(
+            text,
+            left,
+            relation,
+            right,
+            None,
+            tuple(dict.fromkeys(by for own in every for by in own.divides_by)),
+            frozenset().union(*(own.held for own in every)),
+            tuple(dict.fromkeys(sized for own in every for sized in own.inside)),
+            frozenset().union(*(own.relies_on for own in every)),
+            parts=parts,
+        )
+
+    def _formula(self, text: str, left: Node, relation: str, right: Node) -> Formula:
         used = _Used()
         difference = _add(
             self._value(left, used),
@@ -423,9 +314,88 @@ class Reader:
             frozenset(used.relies_on),
         )
 
+    def _written_out(self, node: Node) -> Written:
+        """The tree in components, with one name for each way in which something changes."""
+        out = written_out(node, self.vectors, self.size)
+        return self._settled(out) if isinstance(out, Node) else tuple(map(self._settled, out))
+
+    def _settled(self, node: Node) -> Node:
+        """``d(u', x)`` as the rate of ``u_x``, and ``u_yx`` as ``u_xy``."""
+        if node.kind == "name":
+            base, along, _ = self.parted(node.text)
+            self._few(base, len(along))
+            self.directions.update(along)
+            return Node("name", text=f"{base}_{''.join(sorted(along))}") if along else node
+        parts = tuple(map(self._settled, node.parts))
+        if node.kind == "change":
+            self.directions.add(node.text)
+            (inner,) = parts
+            of = inner.parts[0] if inner.kind == "rate" else inner
+            if of.kind == "name" and self.parted(of.text)[0] in self.fields:
+                own = Node("name", text=self._along(of.text, node.text))
+                return Node("rate", (own,), power=inner.power) if inner.kind == "rate" else own
+        return node if parts == node.parts else Node(node.kind, parts, node.text, node.power)
+
+    def parted(self, quantity: str) -> tuple[str, str, int]:
+        """A name, the directions along which it changes and how often with time: ``u_xx'``."""
+        stem = quantity.rstrip("'")
+        base, _, along = stem.rpartition("_")
+        if base in self.fields and along and set(along) <= set(AXES):
+            return base, along, len(quantity) - len(stem)
+        return stem, "", len(quantity) - len(stem)
+
+    def _along(self, quantity: str, axis: str) -> str:
+        """The name of how something changes along one more direction."""
+        base, along, times = self.parted(quantity)
+        self._few(base, len(along) + 1)
+        return f"{base}_{''.join(sorted(along + axis))}" + "'" * times
+
+    @staticmethod
+    def _few(base: str, times: int) -> None:
+        if times > MAX_PLACES:
+            raise TooManyRates(f"more than {MAX_PLACES} changes with the place of {base!r}")
+
+    def changed(self, quantity: str, along: str, times: int) -> str:
+        """The name of how something changes along these directions and so often with time."""
+        for axis in along:
+            quantity = self._along(quantity, axis)
+        return quantity + "'" * times
+
+    def changes(self, quantity: str) -> bool:
+        """Whether a name stands for something that varies with time."""
+        return self.parted(quantity)[0] in self.varying
+
     def expression(self, text: str) -> Ratio:
         """The value of a formula without a relation."""
-        return self._value(parse_expression(text), _Used())
+        out = self._written_out(parse_expression(text))
+        if not isinstance(out, Node):
+            raise FormulaError(f"{text} is a vector; name one component, such as r.x")
+        return self._value(out, _Used())
+
+    def spread(self, text: str) -> dict[str, str]:
+        """An expression by the end of a name: itself, or each component of a vector."""
+        out = self._written_out(parse_expression(text))
+        if isinstance(out, Node):
+            self._value(out, _Used())
+            return {"": text}
+        each = {}
+        for axis, node in zip(AXES, out, strict=False):
+            value = str(self._value(node, _Used()))
+            each[f".{axis}"] = min(value, written(node), key=len)
+        return each
+
+    def components(self, text: str) -> tuple[str, ...]:
+        """The names that a name stands for: those of its components, if it is a vector."""
+        return tuple(self.vectors.get(text, (text,)))
+
+    def gathered(self, names: Iterable[str]) -> list[str]:
+        """The names with the name of a vector where all of its components are among them."""
+        left = list(names)
+        for vector, own in self.vectors.items():
+            if set(own) <= set(left):
+                first = min(map(left.index, own))
+                left = [n for n in [*left[:first], vector, *left[first:]] if n not in own]
+        return left
 
     def value(self, node: Node) -> Ratio:
         """The value of a part of a formula that was read before."""
@@ -557,41 +527,49 @@ class Reader:
 
     # --- rates of change ------------------------------------------------------------------
 
-    def rate(self, polynomial: Polynomial) -> tuple[Ratio, frozenset[str], tuple[Polynomial, ...]]:
-        """The rate of change of a polynomial, what it holds constant and what it divides by."""
+    def rate(
+        self, polynomial: Polynomial, along: str = ""
+    ) -> tuple[Ratio, frozenset[str], tuple[Polynomial, ...]]:
+        """The rate of change of a polynomial, what it holds constant and what it divides by.
+
+        ``along`` names a direction; without one it is the change with time.
+        """
         used = _Used()
-        out = self._rate(Ratio(polynomial), used)
+        out = self._rate(Ratio(polynomial), used, along)
         return out, frozenset(used.held), tuple(used.divides_by)
 
-    def _rate(self, value: Ratio, used: _Used) -> Ratio:
-        out = self._rate_of(value.top, used)
+    def _rate(self, value: Ratio, used: _Used, along: str = "") -> Ratio:
+        out = self._rate_of(value.top, used, along)
         out = ratio(out.top, _joined(out.below, value.below))
         for factor, power in value.below:  # (t/f^k)' = t'/f^k - k t f'/f^(k + 1)
-            inner = self._rate_of(factor, used)
+            inner = self._rate_of(factor, used, along)
             lost = _times(Ratio(value.top * constant(-power)), inner)
             out = _add(out, ratio(lost.top, _joined(lost.below, value.below, ((factor, 1),))))
         return out
 
-    def _rate_of(self, polynomial: Polynomial, used: _Used) -> Ratio:
+    def _rate_of(self, polynomial: Polynomial, used: _Used, along: str) -> Ratio:
         out = Ratio(ZERO)
         for quantity in sorted(polynomial.names()):
-            own = self._rate_of_name(quantity, used)
+            own = self._rate_of_name(quantity, used, along)
             out = _add(out, _times(Ratio(polynomial.derivative(quantity)), own))
         return out
 
-    def _rate_of_name(self, quantity: str, used: _Used) -> Ratio:
-        base = quantity.rstrip("'")
-        if quantity == self.time:
-            return Ratio(ONE)
-        if base in self.varying:
-            if len(quantity) - len(base) >= MAX_RATES:
+    def _rate_of_name(self, quantity: str, used: _Used, along: str) -> Ratio:
+        base, _, times = self.parted(quantity)
+        if quantity == (along or self.time) and quantity in self.signs:
+            return Ratio(ONE)  # the place or the time itself
+        if along and base in self.fields:
+            return Ratio(name(self._along(quantity, along)))
+        if not along and base in self.varying:
+            if times >= MAX_RATES:
                 raise TooManyRates(f"more than {MAX_RATES} rates of change of {base!r}")
             return Ratio(name(quantity + "'"))
         if quantity not in self.calls:
-            used.held.add(quantity)
+            if quantity != self.time and not (self.fields and quantity in AXES):
+                used.held.add(quantity)  # a place and a time are no constants, only independent
             return Ratio(ZERO)
         function, argument = self.calls[quantity]
-        inner = self._rate(argument, used)
+        inner = self._rate(argument, used, along)
         if function == "sin":
             return _times(Ratio(self._call("cos", argument)), inner)
         if function == "cos":
@@ -633,8 +611,8 @@ class Reader:
         if kind == "number":
             return Ratio(constant(Fraction(node.text)))
         if kind == "name":
-            if node.text not in self.signs:
-                raise FormulaError(f"{node.text!r} is not among the quantities")
+            if self.parted(node.text)[0] not in self.signs:
+                raise FormulaError(self._unknown(node.text))
             return Ratio(name(node.text))
         if kind == "over":
             return self._over(self._value(parts[0], used), parts[1], used)
@@ -660,6 +638,8 @@ class Reader:
             for _ in range(node.power):
                 first = self._rate(first, used)
             return first
+        if kind == "change":
+            return self._rate(first, used, node.text)
         out = self._call(node.text, first, used)
         for quantity in out.names() if node.text in _NEEDS else ():
             if quantity not in self._plain and fits(self.shown(parts[0]), _NEEDS[node.text]):
@@ -674,6 +654,15 @@ class Reader:
                 if needs is not None:
                     used.inside.setdefault(needs)
         return Ratio(out)
+
+    def _unknown(self, text: str) -> str:
+        """Why a name is none of this theory."""
+        base, _, component = text.partition(".")
+        if component and base in self.signs:
+            return f"{base!r} is a number, so it has no component {text!r}"
+        if component and base in self.vectors:
+            return f"{text!r} is no component in {self.size} dimensions"
+        return f"{text!r} is not among the quantities"
 
     def _over(self, value: Ratio, node: Node, used: _Used) -> Ratio:
         """``value`` over a written expression, factor by factor as it was written."""
@@ -693,6 +682,21 @@ class Reader:
             value, _times(Ratio(by.bottom() * (1 / scale)), Ratio(ONE, _in_order(factors)))
         )
 
+    def _norm(self, argument: Ratio) -> str:
+        """``norm(r')`` when the argument of a root is the square of a vector, else nothing."""
+        met = set[tuple[str, str]]()
+        axes = ""
+        for monomial, coefficient in argument.top.terms.items():
+            if argument.below or coefficient != 1 or len(monomial) != 1 or monomial[0][1] != 2:
+                return ""
+            vector, _, rest = monomial[0][0].partition(".")
+            axes += rest[:1]
+            met.add((vector, rest[1:]))
+        if len(met) != 1 or "".join(sorted(axes)) != AXES[: self.size]:
+            return ""
+        ((vector, marks),) = met
+        return f"norm({vector}{marks})" if vector in self.vectors and not marks.strip("'") else ""
+
     def _call(self, function: str, argument: Ratio, used: _Used | None = None) -> Polynomial:
         fixed = argument.top.constant() if not argument.below else None
         if fixed is not None:
@@ -703,7 +707,8 @@ class Reader:
         if function in _MIRRORED and argument.top.primitive()[0] < 0:
             argument = Ratio(-argument.top, argument.below)  # sin(-a) = -sin(a)
             sign = 1 if function == "cos" else -1
-        key = f"{function}({argument})"
+        key = self._norm(argument) if function == "sqrt" else ""
+        key = key or f"{function}({argument})"
         if function == "log" and key not in self.calls:
             other = f"log({argument.inverse()})"
             if other in self.calls:  # log(1/x) = -log(x), whichever was met first

@@ -286,12 +286,14 @@ class Translation:
         """The theory with what is known of the names of the function, and with some results."""
         return self.theory.extended(self.quantities, [*self.definitions, *self.assumed], results)
 
-    def mentioned(self) -> list[str]:
-        """The quantities of the theory that the statement is about."""
-        names = {n for node in self.stands.values() for n in node.names()}
-        for text in self.setting.link.gives.values():
-            names |= parse_expression(text).names()
-        return [n for n in self.theory.quantities if n in names]
+    def mentioned(self, gives: str) -> list[str]:
+        """The quantities and rates that a statement is about, in the order of the theory."""
+        names = {n for node in self.stands.values() for n in _met(node)}
+        names |= set(_met(parse_expression(gives)))
+        order = {n: k for k, n in enumerate(self.theory.quantities)}
+        parted = {n: self.theory.reader.parted(n) for n in names}
+        known = [n for n, (base, _, _) in parted.items() if base in order]
+        return sorted(known, key=lambda n: (order[parted[n][0]], parted[n][1:]))
 
     # --- values at a point ----------------------------------------------------------------------
 
@@ -446,3 +448,14 @@ def _number(value: Fraction) -> Node:
     if bottom:
         node = Node("over", (node, Node("number", text=bottom)))
     return Node("negate", (node,)) if value < 0 else node
+
+
+def _met(node: Node) -> Iterator[str]:
+    """The names in an expression; that of a rate of change where it asks for one."""
+    if node.kind == "rate" and node.parts[0].kind == "name":
+        yield node.parts[0].text + "'" * node.power
+    elif node.kind == "name":
+        yield node.text
+    else:
+        for part in node.parts:
+            yield from _met(part)

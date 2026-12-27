@@ -27,7 +27,7 @@ from typing import Final
 from ykn.theory.document import Theory
 from ykn.theory.factors import factored, split
 from ykn.theory.formulas import Formula
-from ykn.theory.models import find
+from ykn.theory.jets import find
 from ykn.theory.polynomials import Polynomial, name
 from ykn.theory.proofs import Ground
 from ykn.theory.samples import Samples
@@ -129,7 +129,7 @@ def missing(
     """
     given = frozenset(names)
     known = stated(theory, given, goal)
-    if goal.relation != "=":
+    if goal.relation != "=" or goal.parts:
         return known
     ground = Ground(theory, given, goal)
     zeros = [p.zero for p in needed(ground, 0) if p.key not in ground.dropping]
@@ -190,7 +190,7 @@ def stated(theory: Theory, names: Collection[str], goal: Formula) -> tuple[Gap, 
     for own in theory.assumptions.values():
         chosen = (given - {own.instead_of}) | {own.name}
         if own.name not in given and prove(theory, chosen, goal) and _possible(theory, chosen):
-            out.append(Gap("known", own.name, tuple(sorted(own.formula.zero.names()))))
+            out.append(Gap("known", own.name, tuple(sorted(own.formula.about()))))
     return tuple(out)
 
 

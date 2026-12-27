@@ -4,6 +4,11 @@
 
 ### Diziler ve alanlar (27 Aralık 2026)
 
+- **Kuramlarda vektörler ve alanlar** ([ADR-0054](decisions/ADR-0054-vectors-and-fields.md), önerildi, V-178). `r'' = -mu*r/norm(r)^3` ve `div(E) = rho/eps` olduğu gibi yazılıyor. `vector`, `field` ve `place` anahtarları ile `dot`, `cross`, `norm`, `vec`, `grad`, `div`, `curl`, `lap`, `along`, `d(f, x)` eklendi. Beş yeni örnek var: uydu, Maxwell denklemleri, sürtünmesiz akışkan, sığ suda dalga, Schrödinger denklemi. Eski kuram dosyaları aynı yanıtı veriyor.
+- **`ykn theory constant` alanlarda kaybolmayanı buluyor.** Bir yoğunluğu, nereye aktığını ve hangi varsayımlardan çıktığını birlikte yazıyor. Türetilemeyen yoğunluk listeye girmiyor.
+- **Vektör sonucu başka bir varsayımla ne oluyor, bileşen bileşen yazıyor.** Basık gezegende `h' = 0` yerine `h.x' = -3*J2*R^2*mu*r.y*r.z/norm(r)^5` ve öteki iki bileşen çıkıyor.
+- **`ykn theory code`, `why` ve `impact` NumPy dizilerini vektörlerle eşliyor.** `gives = "r''"` üç elemanlı dizi döndüren bir işleve yetiyor. Yanlış işlevi gösteren sayılar artık hızları da içeriyor; örnek elle yinelenebiliyor.
+- **`ykn why` ve `ykn impact` kuramlarda hızlandı.** Uncertis'in iki cisim kuramında `ykn impact gravity_x` 39 saniye yerine 4 saniye sürüyor, yanıtı aynı.
 - **Düzeltme: diziler NumPy'deki gibi okunuyor** (ADR-0050, V-176). `ykn read`, `ykn theory code` ve `prove_formula` 26 Aralık'tan beri bir dizinin parçasını kopya, tam sayı dizisini kesirli sayı dizisi sanıyor, `axis=1` gibi seçenekleri sessizce geçiyordu. Bu yüzden bazı işlevlerin formülü yanlış çıkıyordu. **NumPy dizileri kullanan bir işlev için bu komutlardan yanıt aldıysanız yeniden sorun.** Yalnızca sayılarla çalışan işlevlerin yanıtı değişmedi.
 - **Düzeltme: `ykn why` ve `ykn impact`, türetilen bir sonuca artık "is not shown" demiyor** (ADR-0051, V-177). Bir büyüklüğün değişmediğini söyleyen sonuçlarda (`E' = 0` gibi) yuvarlamadan kalan 10⁻⁵⁸ fark sayılıyordu. `ykn theory` komutları doğru yanıt veriyordu. **26 Aralık'tan beri `why` ya da `impact` ile böyle bir sonuca baktıysanız yeniden sorun.**
 - **Düzeltme: `ykn impact` her çalıştırmada aynı yanıtı veriyor** (V-177). Bir işlevin düşen hangi işlevleri çağırdığı ve JSON listesinin sırası çalıştırmadan çalıştırmaya değişebiliyordu.

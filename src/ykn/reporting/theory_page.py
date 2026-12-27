@@ -21,8 +21,9 @@ from ykn.reporting.markup import Html, code, join, page, tag
 from ykn.reporting.page_style import BASE, MARKS
 from ykn.reporting.theory import check_theory, ordered, what_it_needs
 from ykn.reporting.wording import begun
-from ykn.theory.document import Assumption, Result
+from ykn.theory.document import Assumption, Result, Theory
 from ykn.theory.models import Model
+from ykn.theory.proofs import Key
 from ykn.theory.study import Study, rough, sides, values
 
 __all__ = ["theory_page"]
@@ -72,7 +73,7 @@ ul.needs { margin: .7rem 0 0 }
 .fails > .mark .body { fill: var(--fails) }
 .says { font: 1.08rem/1.45 var(--claims) }
 .formula { margin: .3rem 0 .1rem; overflow-x: auto; padding-bottom: .15rem }
-.formula mtd { text-align: left; padding: .3rem 0 }
+.formula mtd, .law mtd { text-align: left; padding: .3rem 0 }
 .kind, .note { color: var(--soft); font-size: .93rem }
 .note { margin-top: .7rem; max-width: 46rem }
 summary { cursor: pointer; width: fit-content; color: var(--given); font-size: .95rem;
@@ -102,6 +103,21 @@ def _mark(state: str) -> Html:
 def _called(own: Assumption | Result) -> str:
     """What it says in words, at the start of a line; its name when nobody wrote that."""
     return begun(own.means) if own.means else own.name
+
+
+def _letters(theory: Theory) -> mathml.Setter:
+    """How the formulas of a theory are set: its vectors in bold."""
+    return mathml.Setter(theory.vectors, partial=bool(theory.reader.fields))
+
+
+def _apart(key: str) -> str:
+    """What of an assumption differs when a premise is not 0."""
+    own, said = Key.of(key), "its two sides"
+    if component := own.entry.partition(".")[2]:
+        said = f"the {component} components of {said}"
+    if own.along:
+        said = f"the changes along {' and '.join(own.along)} of {said}"
+    return f"the rates of {said}" if own.times else said
 
 
 def _p(class_: str | None, *said: str | None) -> Html:
@@ -143,7 +159,11 @@ def _stands(checked: dict[str, Any]) -> list[Html]:
         )
         for name in once:
             out.append(_p("note", f"They do not if {name} holds at one moment only."))
-    if checked["together"]["verdict"] == "open":
+    if free := checked["together"]["taken_as_numbers"]:
+        said = join(map(mathml.expression, free), ", ")
+        text = "The assumptions do not contradict each other, as far as algebra knows "
+        out.append(_p("note", text, said, "."))
+    elif checked["together"]["verdict"] == "open":
         out.append(
             _p("note open", "No numbers were found for which all assumptions hold together.")
         )
@@ -152,9 +172,10 @@ def _stands(checked: dict[str, Any]) -> list[Html]:
 
 def _result(study: Study, result: Result) -> Html:
     needs, _ = what_it_needs(study, result.name)
+    letters = _letters(study.theory)
     parts = [
         tag("h2", _called(result)),
-        tag("div", mathml.formula(result.formula, alone=True), class_="law"),
+        tag("div", letters.formula(result.formula, alone=True, most=_LINE), class_="law"),
     ]
     if not needs["ways"]:
         return tag("section", *parts, *_not_shown(study, result, needs))
@@ -181,7 +202,7 @@ def _result(study: Study, result: Result) -> Html:
             )
         )
     if needs["holds_where_zero"]:
-        weaker = mathml.vanishing(needs["holds_where_zero"], _LINE)
+        weaker = letters.vanishing(needs["holds_where_zero"], _LINE)
         parts.append(
             tag(
                 "details",
@@ -203,13 +224,13 @@ def _result(study: Study, result: Result) -> Html:
     if idle:
         parts.append(_p("note", "It does not need ", _words(study, idle), "."))
     if taken := [study.theory.assumptions[n] for n in needs["mathematics"]]:
-        said = [mathml.formula(own.formula) for own in taken]
+        said = [letters.formula(own.formula) for own in taken]
         parts.append(_p("note", "Taken as mathematics: ", join(said, "; "), "."))
-    granted = [mathml.formula(study.theory.read(text)) for text in needs["granted"]]
+    granted = [letters.formula(study.theory.read(text)) for text in needs["granted"]]
     if granted:
         parts.append(_p("note", "Taken for granted: ", join(granted, ", "), "."))
     if needs["constant"]:
-        names = join(map(mathml.quantity_alone, needs["constant"]), ", ")
+        names = join(map(letters.quantity_alone, needs["constant"]), ", ")
         parts.append(_p("note", "Held constant: ", names, "."))
     parts += _error(needs["bound"])
     if not needs["ways_complete"]:
@@ -235,21 +256,22 @@ def _not_shown(study: Study, result: Result, needs: dict[str, Any]) -> list[Html
 
 def _need(study: Study, row: dict[str, Any]) -> Html:
     own = study.theory.assumptions[row["assumption"]]
-    return tag("li", _mark("given"), *_assumption(own), _otherwise(study, own, row))
+    return tag("li", _mark("given"), *_assumption(study, own), _otherwise(study, own, row))
 
 
 def _way(study: Study, rows: Sequence[dict[str, Any]], index: int) -> Html:
     owns = [study.theory.assumptions[row["assumption"]] for row in rows]
-    inner = [piece for own in owns for piece in _assumption(own)]
+    inner = [piece for own in owns for piece in _assumption(study, own)]
     word = _p("kind", "or") if index else None
     return tag("li", _mark("part"), word, *inner)
 
 
-def _assumption(own: Assumption) -> list[Html]:
+def _assumption(study: Study, own: Assumption) -> list[Html]:
     near = own.basis == "truncation"  # it is dropped, not 0
+    formula = _letters(study.theory).formula(own.formula, alone=True, near=near)
     return [
         _p("says", _called(own)),
-        tag("div", mathml.formula(own.formula, alone=True, near=near), class_="formula"),
+        tag("div", formula, class_="formula"),
         _p("kind", _BASES[own.basis], ", at one moment" if own.momentary else None),
     ]
 
@@ -261,19 +283,20 @@ def _otherwise(study: Study, own: Assumption, row: dict[str, Any]) -> Html | Non
         if own.basis == "truncation":
             inside += _ending("The two sides of the result differ by exactly", text)
             continue
-        what = "its two sides" if key == own.name else "the rates of its two sides"
         amount = mathml.expression(row["amount"])
-        before = [f"When {what} differ by ", amount, ", the two sides of the result differ by"]
+        before = [f"When {_apart(key)} differ by ", amount]
+        before.append(", the two sides of the result differ by")
         inside += _ending(join(before), text)
     for choice in row["instead"]:
         other = study.theory.assumptions[choice["assumption"]]
         said = other.means or other.name
         if choice["verdict"] == "derived":
             inside.append(_p(None, f"It also holds when {said}."))
-        elif choice["becomes"]:
+        elif new := [choice["becomes"]] if choice["becomes"] else choice.get("components"):
             inside.append(_p(None, f"When {said}, it becomes"))
-            new = mathml.formula(study.theory.read(choice["becomes"]), alone=True)
-            inside.append(tag("div", new, class_="formula"))
+            for text in map(study.theory.read, new):
+                line = _letters(study.theory).formula(text, alone=True, most=_LINE)
+                inside.append(tag("div", line, class_="formula"))
         else:
             inside.append(_p(None, f"It does not follow when {said}."))
     without = study.frontier(row["result"]).without.get(own.name)
@@ -296,10 +319,12 @@ def _ending(said: str, text: str) -> list[Html]:
 
 
 def _example(study: Study, result: Result, model: Model) -> Html:
-    where, shown = values(result.formula, model)
-    left, right = map(mathml.expression, sides(study, result.formula, model))
+    end, formula = study.broken(result.formula, model)
+    where, shown = values(study.theory, formula, model)
+    left, right = map(mathml.expression, sides(study, formula, model))
     said = join([mathml.equal(name, text) for name, text in shown], ", ")
-    return join([f"{where} ", said, " the left side is ", left, " and the right side ", right])
+    which = f" the left side of the {end[1:]} component is " if end else " the left side is "
+    return join([f"{where} ", said, which, left, " and the right side ", right])
 
 
 def _error(found: dict[str, Any] | None) -> list[Html]:

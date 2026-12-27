@@ -27,11 +27,13 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import suppress
 from fractions import Fraction
+from functools import cached_property
 from itertools import combinations
 from math import lcm
 from random import Random
 from typing import Final
 
+from ykn.theory.jets import Jets, Reckoning
 from ykn.theory.models import Step, plan
 from ykn.theory.polynomials import Monomial, Number, Polynomial, TooLarge, name
 from ykn.theory.signs import STRICT
@@ -78,8 +80,13 @@ class Samples:
         names: Iterable[str],
         signs: Mapping[str, str] | None = None,
         nonzero: Sequence[Polynomial] = (),
+        jets: Jets | None = None,
+        given: Mapping[str, int] | None = None,
     ) -> None:
         self.equations = [e for e in equations if e]
+        self._jets = jets
+        #: Values that are the same at every point, for a theory about fields.
+        self._given = dict(given or {})
         self.names = sorted({n for e in self.equations for n in e.names()} | set(names))
         self._nonzero = [p for p in nonzero if p.names() <= set(self.names)]
         self._random = Random(45)
@@ -92,7 +99,10 @@ class Samples:
         self._here: dict[tuple[str, ...], tuple[int, list[dict[str, int]]]] = {}
         self.signed = True
         tried: list[list[Step]] = []
-        for attempt in range(_PLANS):
+        if jets is not None and not self.more(1, _PLANS):
+            self.signed = False
+            self.more(1, _PLANS)
+        for attempt in range(_PLANS if jets is None else 0):
             with suppress(TooLarge):
                 self._steps = plan(self.equations, self._signs, self._random, attempt)
                 if self._steps is not None:
@@ -105,10 +115,21 @@ class Samples:
                 if self.more(1, _FIRST):
                     break
         self.found = bool(self.points)
-        self.scalings = null_space(exponent_rows(self.equations, self.names), len(self.names))
+
+    @cached_property
+    def scalings(self) -> list[list[Fraction]]:
+        """The ways to scale the quantities together that keep every equation true."""
+        return null_space(exponent_rows(self.equations, self.names), len(self.names))
 
     def more(self, count: int, tries: int | None = None) -> bool:
         """Have at least ``count`` points."""
+        if self._jets is not None:
+            left = 8 * count if tries is None else tries
+            while len(self.points) < count and left:
+                left -= 1
+                if (point := self._along(self._jets, left)) is not None:
+                    self.points.append(point)
+            return len(self.points) >= count
         if self._steps is None:
             return False
         solved = {s.name for s in self._steps}
@@ -123,9 +144,38 @@ class Samples:
                 self.points.append(values)
         return len(self.points) >= count
 
+    def _along(self, jets: Jets, attempt: int, zeros: bool = False) -> dict[str, int] | None:
+        """A point that is found one order of changes after the other."""
+
+        def draw(quantity: str) -> int:
+            if zeros and self._signs.get(quantity) not in STRICT and self._random.random() < 0.5:
+                return 0
+            return self._drawn(quantity)
+
+        def fill(steps: Sequence[Step], values: dict[str, int]) -> bool:
+            return self._filled(steps, values, special=zeros)
+
+        with suppress(TooLarge):
+            start = self._given
+            values = jets.point(_MODULAR, draw, fill, start, self._random, attempt % _PLANS)
+            if values is not None:
+                values |= {n: draw(n) for n in self.names if n not in values}
+                if self._holds(values) and all(map(self._fits, values, values.values())):
+                    return values
+        return None
+
+    def _fits(self, quantity: str, value: int) -> bool:
+        """Whether a value has the sign, as far as there is something like it here."""
+        sign = self._signs.get(quantity, "any")
+        if sign in STRICT and not value:
+            return False
+        if not value or not self.signed or sign in ("any", "nonzero"):
+            return True
+        return (pow(value, (PRIME - 1) // 2, PRIME) == 1) == (sign in ("positive", "nonnegative"))
+
     def _drawn(self, quantity: str) -> int:
         value = self._random.randrange(1, PRIME)
-        sign = self._signs[quantity]
+        sign = self._signs.get(quantity, "any")
         if not self.signed or sign in ("any", "nonzero"):
             return value
         return value * value % PRIME * (1 if sign in ("positive", "nonnegative") else -1) % PRIME
@@ -142,7 +192,7 @@ class Samples:
             root = _root(-rest * pow(factor, -1, PRIME) % PRIME, step.power)
             if root is None:
                 return False
-            sign = self._signs[step.name]
+            sign = self._signs.get(step.name, "any")
             if step.power % 2 == 0 and (
                 self._random.random() < 0.5
                 if sign in ("any", "nonzero")
@@ -177,7 +227,7 @@ class Samples:
         ``x*z = x*y`` gives ``z = y`` but where ``x`` is 0. Points of this kind are found by
         letting some of the quantities be 0. ``None`` when no such point was found.
         """
-        for attempt in range(plans):
+        for attempt in range(plans if self._jets is None else 0):
             try:
                 steps = plan(self.equations, self._signs, self._random, attempt)
             except TooLarge:
@@ -199,6 +249,11 @@ class Samples:
                     and value_at(polynomial, values)
                 ):
                     return frozenset(n for n, v in values.items() if not v)
+        for attempt in range(plans if self._jets is not None else 0):
+            assert self._jets is not None
+            point = self._along(self._jets, attempt, zeros=True)
+            if point is not None and value_at(polynomial, point):
+                return frozenset(n for n, v in point.items() if not v)
         return None
 
     def _holds(self, values: Mapping[str, int]) -> bool:
@@ -379,6 +434,17 @@ def _powers(count: int, total: int) -> Iterator[tuple[int, ...]]:
     for first in range(total, -1, -1):
         for rest in _powers(count - 1, total - first):
             yield (first, *rest)
+
+
+def _residue(value: Number) -> int:
+    if value.denominator == 1:
+        return value.numerator % PRIME
+    return value.numerator * pow(value.denominator, -1, PRIME) % PRIME
+
+
+_MODULAR: Final[Reckoning[int]] = Reckoning(
+    _residue, lambda value: value % PRIME, lambda value: pow(value, -1, PRIME)
+)
 
 
 def value_at(polynomial: Polynomial, values: Mapping[str, int]) -> int:

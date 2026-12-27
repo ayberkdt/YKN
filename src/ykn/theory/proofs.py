@@ -27,6 +27,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import cached_property
 from math import isqrt
 from typing import Final
 
@@ -41,6 +42,7 @@ from ykn.theory.signs import (
     Condition,
     Signs,
     Size,
+    evident_sign,
     fits,
     power_sign,
     product_sign,
@@ -49,10 +51,12 @@ from ykn.theory.signs import (
 )
 
 __all__ = [
+    "MAX_CHANGE",
     "MAX_RATE",
     "OPPOSITE",
     "Condition",
     "Ground",
+    "Key",
     "Premise",
     "Product",
     "Proof",
@@ -65,6 +69,8 @@ __all__ = [
 
 #: How often an assumption is differentiated: ``gravity''`` is its second rate of change.
 MAX_RATE: Final = 2
+#: The same along the directions, where equations have more than two changes in them.
+MAX_CHANGE: Final = 4
 #: The premise that a result ``a != b`` is derived against: suppose ``a = b``, and 1 is 0.
 OPPOSITE: Final = "the opposite"
 
@@ -73,8 +79,9 @@ OPPOSITE: Final = "the opposite"
 class Premise:
     """A polynomial that is 0 where the assumptions hold.
 
-    ``key`` is the name of an assumption or of an earlier result, with ``'`` for each rate of
-    change, or what mathematics says about a function.
+    ``key`` is the name of an assumption or of an earlier result, with ``.x`` for a component,
+    ``|x`` for how it changes along ``x`` and ``'`` for each rate of change (:class:`Key`), or
+    what mathematics says about a function.
     """
 
     key: str
@@ -84,6 +91,27 @@ class Premise:
     held: frozenset[str] = frozenset()
     #: For mathematics: what must have which sign, so that the function has a meaning.
     where: Sized | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Key:
+    """The parts of the key of a premise: ``ampere.x|yz'`` is one component, changed three times."""
+
+    entry: str
+    along: str = ""
+    times: int = 0
+
+    @classmethod
+    def of(cls, text: str) -> Key:
+        stem = text.rstrip("'")
+        entry, _, along = stem.partition("|")
+        return cls(entry, along, len(text) - len(stem))
+
+    def __str__(self) -> str:
+        return self.entry + (f"|{self.along}" if self.along else "") + "'" * self.times
+
+    def changed(self, along: str, times: int) -> Key:
+        return Key(self.entry, "".join(sorted(self.along + along)), self.times + times)
 
 
 _HALF: Final = Fraction(1, 2)
@@ -131,21 +159,29 @@ class Ground:
         self.names = tuple(chosen)
         self.kept = Kept(theory.dropped(chosen))
         self.premises: dict[str, Premise] = {}
+        #: The formula behind each premise; a formula about vectors is behind several.
+        self.formulas: dict[str, Formula] = {}
         self.conditions: list[Condition] = []
         if goal is not None:
             self._meaning("", goal)
         for name in chosen:
             own = theory.assumptions.get(name) or theory.results[name]
-            formula = own.formula
-            if formula.relation == "=":
-                self.premises[name] = Premise(name, formula.zero, name, formula.held)
-            else:
-                self._condition(name, formula)
-            self._meaning(name, formula)
+            for end, formula in own.formula.each:
+                if formula.relation == "=":
+                    key = name + end
+                    self.premises[key] = Premise(key, formula.zero, name, formula.held)
+                    self.formulas[key] = formula
+                else:
+                    self._condition(name, formula)
+                self._meaning(name, formula)
         if goal is not None and goal.relation == "!=":
             self.premises[OPPOSITE] = Premise(OPPOSITE, goal.zero, OPPOSITE, goal.held)
         #: The premises and their rates of change that were asked for so far.
         self._rates: dict[str, Premise | None] = dict(self.premises)
+        # what holds at one moment says nothing about its rate of change, and that a result fails
+        # is supposed for one moment too; nor does dropping a power say anything, and what holds
+        # up to e^2 has a rate that is off by e*e'
+        self._unchanged = self.dropping | theory.near | theory.momentary
         # that e^2 is dropped does not make e zero
         silent = {OPPOSITE, *self.dropping}
         zeros = {p.key: p.zero for p in self.premises.values() if p.key not in silent}
@@ -183,33 +219,44 @@ class Ground:
         for inner, sign in formula.inside:
             self.conditions.append(Condition(inner, sign, "meaning", name))
 
+    @cached_property
+    def asked(self) -> list[Condition]:
+        """The conditions that numbers can break: ``1 + exp(x)`` is not 0, whatever ``x`` is."""
+        reader = self.theory.reader
+
+        def known(quantity: str) -> str:
+            return reader.sign(quantity) if quantity in reader.calls else "any"
+
+        return [c for c in self.conditions if not fits(evident_sign(c.polynomial, known), c.sign)]
+
     def premise(self, key: str) -> Premise | None:
         """The premise with this key, if the assumptions give it."""
-        name = key.rstrip("'")
-        theory = self.theory
-        no_rate = self.dropping | theory.near | theory.momentary
-        if key != name and (name == OPPOSITE or name in no_rate):
-            # what holds at one moment says nothing about its rate of change, and that a result
-            # fails is supposed for one moment too; nor does dropping a power say anything, and
-            # what holds up to e^2 has a rate that is off by e*e'
-            return None
-        if name in self.premises and len(key) - len(name) <= MAX_RATE:
+        own = Key.of(key)
+        first = self.premises.get(own.entry)
+        if first is not None and own.times <= MAX_RATE and len(own.along) <= MAX_CHANGE:
+            changed = bool(own.along or own.times)
+            if changed and (first.key == OPPOSITE or first.origin in self._unchanged):
+                return None
             if key not in self._rates:
-                before = self.premise(key[:-1])
-                self._rates[key] = self._rate(before) if before is not None else None
+                if own.times:
+                    before, along = Key(own.entry, own.along, own.times - 1), ""
+                else:
+                    before, along = Key(own.entry, own.along[:-1]), own.along[-1]
+                known = self.premise(str(before))
+                self._rates[key] = None if known is None else self._rate(known, key, along)
             return self._rates[key]
         for fact in self.theory.reader.facts(self.theory.reader.calls):
             if fact.says == key:
                 return Premise(key, fact.zero, None, where=fact.where)
         return None
 
-    def _rate(self, before: Premise) -> Premise | None:
-        """The rate of change of a premise; none where it needs rates that cannot be written."""
+    def _rate(self, before: Premise, key: str, along: str) -> Premise | None:
+        """How a premise changes; none where that needs rates that cannot be written."""
         try:
-            value, held, _ = self.theory.reader.rate(before.zero)
+            value, held, _ = self.theory.reader.rate(before.zero, along)
         except TooManyRates:
             return None
-        return Premise(before.key + "'", value.top, before.origin, before.held | held)
+        return Premise(key, value.top, before.origin, before.held | held)
 
     def facts(self, names: Iterable[str]) -> list[Premise]:
         """What mathematics says about the functions among ``names``."""

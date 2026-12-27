@@ -9,7 +9,8 @@ said to be open.
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from functools import cache
 from textwrap import wrap
 from typing import Any, Final
 
@@ -17,6 +18,7 @@ from ykn._core.errors import SchemaError
 from ykn._core.text import alike
 from ykn.theory.bounds import Bound, bound
 from ykn.theory.conserved import conserved
+from ykn.theory.currents import currents
 from ykn.theory.document import SUFFIX, Assumption, Result, Theory
 from ykn.theory.formulas import Formula
 from ykn.theory.laws import MAX_GROUP, Gap, Law, laws, missing, stated
@@ -32,8 +34,9 @@ from ykn.theory.needs import (
     shortened,
     written,
 )
+from ykn.theory.notation import AXES
 from ykn.theory.polynomials import digits
-from ykn.theory.proofs import Used
+from ykn.theory.proofs import Key, Used
 from ykn.theory.search import prove
 from ykn.theory.study import ASKED, Study, number, rough, sides, values
 from ykn.theory.units import groups, problems
@@ -42,6 +45,7 @@ __all__ = [
     "Study",
     "check_theory",
     "constant_quantities",
+    "densities",
     "find_laws",
     "find_missing",
     "lean_file",
@@ -53,6 +57,8 @@ __all__ = [
 
 Report = tuple[dict[str, Any], list[str]]
 _WIDTH: Final = 98
+#: A result, or a component of one about vectors, with what each premise adds to it when it is off.
+_End = tuple[Formula, tuple[Correction, ...]]
 
 #: How an answer is said about a result, in a sentence and in front of it.
 VERDICTS: Final = {
@@ -120,17 +126,22 @@ def _split(theory: Theory, used: Used) -> tuple[list[str], list[str]]:
 def _granted(study: Study, used: Used) -> tuple[list[str], list[str]]:
     """What a derivation takes for granted besides its assumptions: signs and constants.
 
-    What an assumption states is no such thing; what a formula means without stating it is.
+    What an assumption states is no such thing; what a formula means without stating it is. That
+    ``exp(x)`` is positive is mathematics.
     """
+    known = study.theory.reader.calls
     own = {
-        a.formula.left.text for a in study.theory.assumptions.values() if a.basis == "definition"
+        part.left.text
+        for a in study.theory.assumptions.values()
+        if a.basis == "definition"
+        for _, part in a.formula.each
     }
     out = [
         c.says
         for c in used.conditions
-        if c.kind in ("declared", "meaning") and not (c.kind == "declared" and c.origin in own)
+        if c.kind == "meaning" or (c.kind == "declared" and c.origin not in own | known.keys())
     ]
-    return out, [n for n in used.held if n not in own]
+    return out, study.theory.reader.gathered(n for n in used.held if n not in own)
 
 
 def _title(result: Result) -> str:
@@ -214,6 +225,7 @@ def check_theory(study: Study) -> Report:
             "mathematics": [list(taken) for taken in together.mathematics],
             "gone_at_one_moment": [list(study.moments(way)) for way in together.ways],
             "model": _model_payload(together.whole.model),
+            "taken_as_numbers": list(together.whole.free),
         },
         "momentary": [a.name for a in theory.assumptions.values() if a.momentary],
         "results": rows,
@@ -224,6 +236,7 @@ def check_theory(study: Study) -> Report:
 
 
 def _together_lines(study: Study, together: Frontier) -> list[str]:
+    theory = study.theory
     if together.ways:
         lines = ["  the assumptions CONTRADICT each other, so anything follows from them:"]
         for way, taken in zip(together.ways, together.mathematics, strict=True):
@@ -244,6 +257,12 @@ def _together_lines(study: Study, together: Frontier) -> list[str]:
     model = together.whole.model
     if model is None:
         return ["  open: no numbers were found for which all assumptions hold"]
+    if any(theory.reader.parted(name)[0] in theory.reader.fields for name in model.values):
+        text = (
+            "the assumptions can hold together at a point: there are values of the quantities "
+            "and of their changes in time and place that satisfy all of them"
+        )
+        return _fold(text, "  ", "    ")
     if any("'" in name for name in model.values):
         text = (
             "the assumptions can hold together at an instant: there are values of the quantities "
@@ -295,22 +314,39 @@ def what_it_needs(study: Study, name: str) -> Report:
         return payload, lines
     if study.together().ways:
         lines.append("  careful: the assumptions contradict each other, so anything follows")
-    ground, answer = study.shortest(name, found.ways[0])
-    if answer.proof is None:
-        answer = found.whole
-    off = corrections(ground, answer.proof) if answer.proof else ()
-    shown = {c.key: c for c in shortened(ground, off)}
+    off: tuple[Correction, ...] = ()
+    shown: dict[str, Correction] = {}
+    if result.formula.parts:  # a correction for each pair of components is read by nobody
+        used = study.together_used(name, found.ways[0]) or found.whole.used
+    else:
+        ground, answer = study.shortest(name, found.ways[0])
+        if answer.proof is None:
+            answer = found.whole
+        used, off = answer.used, corrections(ground, answer.proof) if answer.proof else ()
+        shown = {c.key: c for c in shortened(ground, off)}
+
+    @cache  # it is worked out when there is another choice to make
+    def ends() -> list[_End]:
+        if not result.formula.parts:
+            return [(result.formula, tuple(shown.values()))]
+        out: list[_End] = []
+        for _, ground, answer in study.derivations(name, found.ways[0]):
+            assert ground.goal is not None
+            own = corrections(ground, answer.proof) if answer.proof else ()
+            out.append((ground.goal, shortened(ground, own)))
+        return out
+
     lines.append(f"  {_ways_text(theory, found)}")
     for own in (theory.assumptions[n] for n in found.among):
-        row, more = _role(study, result, found, own, shown)
+        row, more = _role(study, result, found, own, shown, ends)
         payload["assumptions"].append(row)
         lines += more
     for own in (theory.assumptions[n] for n in payload["mathematics"]):
         text = f"taken as mathematics: {own.name}: {own.formula.text}"
         lines += _fold(text, "  ", "      ")
-    if answer.used is not None:
-        payload["granted"], payload["constant"] = _granted(study, answer.used)
-        payload["used"] = used_payload(answer.used)
+    if used is not None:
+        payload["granted"], payload["constant"] = _granted(study, used)
+        payload["used"] = used_payload(used)
         granted = list(payload["granted"])
         granted += [f"{', '.join(held)} constant"] if (held := payload["constant"]) else []
         if granted:
@@ -326,11 +362,16 @@ def what_it_needs(study: Study, name: str) -> Report:
 
 
 def _role(
-    study: Study, result: Result, found: Frontier, own: Assumption, off: Mapping[str, Correction]
+    study: Study,
+    result: Result,
+    found: Frontier,
+    own: Assumption,
+    off: Mapping[str, Correction],
+    ends: Callable[[], Sequence[_End]],
 ) -> tuple[dict[str, Any], list[str]]:
     role = found.role(own.name)
     without = found.without.get(own.name)
-    factors = {key: written(c.factor) for key, c in off.items() if key.rstrip("'") == own.name}
+    factors = {key: written(c.factor) for key, c in off.items() if c.origin == own.name}
     row: dict[str, Any] = {
         "result": result.name,
         "assumption": own.name,
@@ -360,7 +401,7 @@ def _role(
         amount = str(own.formula.zero)
     for key in factors:
         row["amount"], row["apart"][key] = amount, written(off[key].factor, amount)
-        what = "its rate of change is" if key != own.name else "it is"
+        what = f"{_which(key)} is"
         why = "because of what it drops" if dropped else f"when {what} off by {amount}"
         text = f"{why}, left - right of the result is {row['apart'][key]}"
         lines += _fold(text, "      ", "      ")
@@ -372,30 +413,49 @@ def _role(
         if not any(study.theory.momentary & set(way) for way in found.ways):
             changed -= study.theory.momentary  # the result is about all times
         answer = study.decider(result.name)(changed)
-        becomes = None
+        becomes: list[str] = []
         if not answer and result.formula.relation == "=":
-            becomes = _becomes(study, result, off, choice, changed)
-        row["instead"].append(
-            {"assumption": choice.name, "verdict": answer.verdict, "becomes": becomes}
-        )
+            becomes = _becomes(study, ends(), choice, changed)
+        new: dict[str, Any] = {"assumption": choice.name, "verdict": answer.verdict}
+        if result.formula.parts:
+            new |= {"becomes": None, "components": becomes}
+        else:
+            new["becomes"] = becomes[0] if becomes else None
+        row["instead"].append(new)
         text = f"with {choice.name} instead: {choice.formula.text}: the result "
         lines += _fold(text + _verdict(result, answer.verdict), "      ", "      ")
-        lines += _fold(f"it becomes {becomes}", "        ", "        ") if becomes else []
+        for word, text in zip(("it becomes", *["and"] * len(becomes)), becomes, strict=False):
+            lines += _fold(f"{word} {text}", "        ", "          ")
     return row, lines
 
 
+def _which(key: str) -> str:
+    """What of an assumption a premise is: itself, a component, or how that changes."""
+    own = Key.of(key)
+    component = own.entry.rpartition(".")[2]
+    said = f"its {component} component" if component in (*AXES,) and "." in own.entry else "it"
+    changes = [f"along {axis}" for axis in own.along] + ["in time"] * own.times
+    if changes == ["in time"] and said == "it":
+        return "its rate of change"
+    if changes:
+        said = f"the change {' and '.join(changes)} of {said}"
+    return said
+
+
 def _becomes(
-    study: Study,
-    result: Result,
-    off: Mapping[str, Correction],
-    choice: Assumption,
-    changed: Collection[str],
-) -> str | None:
-    """The result with the correction that another choice adds, if it can be derived."""
-    text = replaced(study.theory, result.formula, off.values(), choice)
-    if text is None:
-        return None
-    return text if prove(study.theory, _fixed(study, changed), study.theory.read(text)) else None
+    study: Study, ends: Sequence[_End], choice: Assumption, changed: Collection[str]
+) -> list[str]:
+    """The result with the correction that another choice adds, if it can be derived; of one
+    about vectors every component."""
+    out = []
+    for goal, off in ends:
+        text = replaced(study.theory, goal, off, choice)
+        if text is None:
+            return []
+        if not prove(study.theory, _fixed(study, changed), study.theory.read(text)):
+            return []
+        out.append(text)
+    return out
 
 
 def _fixed(study: Study, among: Collection[str]) -> set[str]:
@@ -458,8 +518,13 @@ def short(quantity: str) -> str:
 
 def _asked(study: Study, among: Sequence[str]) -> tuple[str, ...]:
     theory = study.theory
+    among = [
+        own + quantity[len(short(quantity)) :]
+        for quantity in among
+        for own in theory.reader.components(short(quantity))
+    ]
     for quantity in among:
-        if short(quantity) not in theory.quantities:
+        if theory.reader.parted(quantity)[0] not in theory.quantities:
             meant = alike(short(quantity), list(theory.quantities))
             hint = f"; there is {', '.join(meant)}" if meant else ""
             raise SchemaError(f"{theory.where}: no quantity is called {quantity!r}{hint}")
@@ -487,9 +552,10 @@ def find_laws(
     formulas = {a.name: a.formula for a in theory.assumptions.values()}
     formulas |= {r.name: r.formula for r in theory.results.values()}
     stated = {
-        formula.zero.primitive()[1]: f"stated as {name}"
+        own.zero.primitive()[1]: f"stated as {name}"
         for name, formula in formulas.items()
         if formula.relation == "="
+        for _, own in formula.each
     }
     rows: list[dict[str, Any]] = []
     lines: list[str] = []
@@ -615,15 +681,15 @@ def find_missing(study: Study, name: str, without: Collection[str] = (), most: i
 
 def _functions(theory: Theory) -> list[str]:
     """Functions of changing quantities in the formulas, for which no quantity stands."""
-    changing = {q.name for q in theory.quantities.values() if q.varies or q.time}
     formulas = [a.formula for a in theory.assumptions.values() if a.basis != "definition"]
     formulas += [r.formula for r in theory.results.values()]
-    waiting = [side for f in formulas for side in (f.left, f.right)]
+    waiting = [side for f in formulas for _, own in f.each for side in (own.left, own.right)]
     out: dict[str, None] = {}
     while waiting:
         node = waiting.pop(0)
         waiting[:0] = node.parts  # in the order in which they are read
-        if node.kind == "call" and node.names() & changing:
+        reader = theory.reader
+        if node.kind == "call" and any(reader.changes(n) or n == reader.time for n in node.names()):
             value = theory.reader.value(node)
             met = value.top.names() | value.bottom().names()
             out |= dict.fromkeys(sorted(met & theory.reader.calls.keys()))
@@ -638,6 +704,8 @@ def constant_quantities(
     with_: Collection[str] = (),
 ) -> Report:
     """What stays constant among sums of products."""
+    if study.theory.reader.fields:
+        return densities(study, of, degree, without, with_)
     theory, chosen = study.theory, _chosen(study, without, with_)
     left_out = chosen & theory.momentary
     found = conserved(theory, _fixed(study, chosen), of, degree)
@@ -661,7 +729,8 @@ def constant_quantities(
         )
     for doubt in found.doubts:
         lines += _fold(f"there may be {'more' if rows else 'some'}: {doubt}", "  ", "      ")
-    if not_tried := [] if of else _functions(theory):
+    tried = {name for block in found.blocks for name in theory.expression(block).bottom().names()}
+    if not_tried := [] if of else [n for n in _functions(theory) if n not in tried]:
         text = f"functions are tried only when --of names them: {', '.join(not_tried)}"
         lines += _fold(text, "  ", "      ")
     if once := [n for n in study.theory.assumptions if n in left_out]:
@@ -678,6 +747,68 @@ def constant_quantities(
         "with": sorted(with_),
     }
     return payload, lines
+
+
+def densities(
+    study: Study,
+    of: Sequence[str] = (),
+    degree: int = 2,
+    without: Collection[str] = (),
+    with_: Collection[str] = (),
+) -> Report:
+    """What fields do not lose: densities with their flow."""
+    theory, chosen = study.theory, _chosen(study, without, with_)
+    if of:
+        _asked(study, of)
+    found = currents(theory, _fixed(study, chosen), of, degree)
+    said = f"{theory.where}: densities made of products of {', '.join(found.blocks)}"
+    lines = _fold(f"{said} up to degree {degree}{_changed_text(without, with_)}", "", "  ")
+    rows = []
+    for own in found.densities:
+        assert own.answer.used is not None
+        used, taken = _split(theory, own.answer.used)
+        flow = {axis: text for axis, text in own.flow.items() if text != "0"}
+        rows.append(
+            {
+                "says": own.text,
+                "flow": flow,
+                "formula": own.formula.text,
+                "uses": used,
+                "mathematics": taken,
+                "held": list(own.answer.used.held),
+            }
+        )
+        lines += _fold(own.text, "  is not lost: ", "      ")
+        for axis, text in flow.items():
+            lines += _fold(text, f"      flows along {axis}: ", "          ")
+        lines.append(f"      from {_from(theory, used, taken)}")
+    if not rows:
+        lines.append("  no density of this form was found")
+    text = (
+        f"there can be others: a flow was looked for among products of {_listed(found.flowing)} "
+        f"up to degree {found.most}"
+    )
+    for doubt in (text, *found.doubts):
+        lines += _fold(doubt, "  ", "      ")
+    payload = {
+        "theory": theory.where,
+        "blocks": list(found.blocks),
+        "degree": degree,
+        "densities": rows,
+        "flow_blocks": list(found.flowing),
+        "flow_degree": found.most,
+        "doubts": list(found.doubts),
+        "without": sorted(without),
+        "with": sorted(with_),
+    }
+    return payload, lines
+
+
+def _listed(names: Sequence[str], most: int = 8) -> str:
+    """The names, or the first of them and how many there are."""
+    if len(names) <= most:
+        return ", ".join(names)
+    return f"{', '.join(names[:most])} and {len(names) - most} more"
 
 
 # --- ykn theory lean ---------------------------------------------------------------------------
@@ -698,13 +829,16 @@ def lean_file(studies: Sequence[Study]) -> tuple[str, dict[str, Any]]:
             if not found.ways:
                 left_out[title] = "it has no derivation"
                 continue
-            ground, answer = study.shortest(name, found.ways[0])
-            text = answer.proof and theorem(ground, answer.proof, name, result.means)
-            if not text:
+            texts = [
+                answer.proof and theorem(ground, answer.proof, name, result.means, end)
+                for end, ground, answer in study.derivations(name, found.ways[0])
+            ]
+            written_ = [text for text in texts if text]
+            if len(written_) < len(texts):
                 left_out[title] = "only equations are written as theorems"
                 continue
-            names.append(title)
-            body.append(text)
+            names += [title + end for end, _ in result.formula.each]
+            body += written_
         if body:
             pieces.append(f"/-! ## {theory.title} -/\n\nnamespace {space}\n")
             pieces += [*body, f"end {space}\n"]

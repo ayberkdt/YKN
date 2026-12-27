@@ -76,20 +76,20 @@ def blocks(theory: Theory, names: Collection[str]) -> tuple[str, ...]:
     ground = Ground(theory, names)
     own = [theory.assumptions[n].formula for n in ground.names if n in theory.assumptions]
     defined = {
-        theory.assumptions[n].formula.left.text
+        part.left.text
         for n in ground.names
         if n in theory.assumptions and theory.assumptions[n].basis == "definition"
+        for _, part in theory.assumptions[n].formula.each
     }
-    met = {n for f in own for n in f.zero.names()}
+    met = {n for f in own for n in f.about()}
     out: list[str] = []
     for quantity in theory.quantities.values():
         if quantity.varies and quantity.name not in defined:
             out.append(quantity.name)
             out += [quantity.name + "'"] * (quantity.name + "''" in met)
     under = {n for f in own for by in f.divides_by if len(by.terms) == 1 for n in by.names()}
-    out += [
-        f"1/{n}" for n in sorted(under) if n in theory.quantities and theory.quantities[n].varies
-    ]
+    norms = {n for n in theory.reader.calls if n.startswith("norm(")}
+    out += [f"1/{n}" for n in sorted(under) if theory.reader.changes(n) or n in norms]
     out += [q.name for q in theory.quantities.values() if not q.varies and q.name in met]
     return tuple(out)
 
@@ -99,7 +99,8 @@ def conserved(
 ) -> Found:
     """The sums of products of the blocks ``of``, up to a degree, that stay constant."""
     names = frozenset(names) - theory.dropping(names) - theory.momentary
-    chosen = tuple(of) or blocks(theory, names)
+    chosen = tuple(n for text in of for n in theory.reader.components(text))
+    chosen = chosen or blocks(theory, names)
     values = [theory.expression(text) for text in chosen]
     rates = [_rate(theory, value) for value in values]
     ground = Ground(theory, names)
@@ -325,10 +326,10 @@ def _new(
 
 def _alone(text: str) -> bool:
     """Whether a block can stand in a product as it is: a name, or a function of something."""
-    if text.replace("'", "").isidentifier():
+    if text.replace("'", "").replace(".", "").isidentifier():
         return True
     function, _, inside = text.partition("(")
-    if function not in FUNCTIONS or not inside.endswith(")"):
+    if function not in (*FUNCTIONS, "norm") or not inside.endswith(")"):
         return False
     depth = 0
     for letter in inside[:-1]:

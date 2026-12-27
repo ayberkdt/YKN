@@ -1,0 +1,50 @@
+schema = "ykn-theory/1"
+title = "A satellite in space"
+about = "The orbit in vectors: why it stays in one plane and keeps its shape, and what is left of that when the planet is flattened."
+
+[quantities]
+mu = { means = "gravitational parameter of the planet", unit = "km^3/s^2", sign = "positive" }
+J2 = { means = "how flat the planet is", unit = "1" }
+R  = { means = "equatorial radius of the planet", unit = "km", sign = "positive" }
+r  = { means = "position from the centre of the planet, z along its axis", unit = "km", vector = 3, varies = true }
+h  = { means = "angular momentum of each kilogram", unit = "km^2/s", vector = 3, varies = true }
+e  = { means = "points to where the orbit is nearest and is as long as the orbit is eccentric", unit = "1", vector = 3, varies = true }
+
+[assumptions.gravity]
+says = "r'' = -mu*r/norm(r)^3"
+basis = "idealization"
+means = "only the planet pulls, and it pulls as a point would"
+
+[assumptions.oblate]
+says = "r'' = -mu*r/norm(r)^3 - 3/2*J2*mu*R^2/norm(r)^5*((1 - 5*r.z^2/norm(r)^2)*r + 2*r.z*vec(0, 0, 1))"
+basis = "idealization"
+instead_of = "gravity"
+means = "the planet is flattened along its axis"
+
+[assumptions.momentum]
+says = "h = cross(r, r')"
+basis = "definition"
+
+[assumptions.eccentricity]
+says = "e = cross(r', h)/mu - r/norm(r)"
+basis = "definition"
+
+[results.plane]
+says = "h' = 0"
+means = "the orbit stays in one plane"
+
+[results.energy]
+says = "(dot(r', r')/2 - mu/norm(r))' = 0"
+means = "the energy stays constant"
+
+[results.shape]
+says = "e' = 0"
+means = "the orbit keeps its shape and its nearest point"
+
+[results.conic]
+says = "norm(r) + dot(e, r) = dot(h, h)/mu"
+means = "the distance follows the equation of an ellipse"
+
+[results.about_the_axis]
+says = "h.z' = 0"
+means = "the angular momentum about the axis of the planet stays constant"

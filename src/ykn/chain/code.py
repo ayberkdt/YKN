@@ -40,7 +40,7 @@ from ykn.reading.project import Sources
 from ykn.reading.values import Unreadable
 from ykn.theory.document import CodeLink, Theory
 from ykn.theory.document import Result as Stated
-from ykn.theory.formulas import FormulaError
+from ykn.theory.formulas import Formula, FormulaError
 from ykn.theory.models import Model
 from ykn.theory.polynomials import TooLarge
 from ykn.theory.proofs import Ground
@@ -174,7 +174,8 @@ class Links:
     @cached_property
     def known(self) -> Study:
         """What the results of the theory rest on, worked out once."""
-        return Study(self.theory, refuted)
+        # what a field is elsewhere has no value at a point, so decimals say nothing about it
+        return Study(self.theory, None if self.theory.reader.fields else refuted)
 
     def every(self) -> list[Computed]:
         return [self.computed(name) for name in self.theory.code]
@@ -195,7 +196,25 @@ class Links:
 
     def about(self, symbol: str) -> list[CodeLink]:
         """The entries that are about a function."""
-        return [link for link in self.theory.code.values() if self.symbol(link) == symbol]
+        own = [link for link in self.theory.code.values() if self.symbol(link) == symbol]
+        return [self._taking(link, symbol) for link in own]
+
+    def _taking(self, link: CodeLink, symbol: str) -> CodeLink:
+        """The entry with an array for every argument that is called as a vector is."""
+        definition = self.sources.index.definition(symbol)
+        assert definition is not None
+        spec = getattr(definition.nodes[0], "args", None)
+        own = [a.arg for a in (*spec.posonlyargs, *spec.args, *spec.kwonlyargs)] if spec else []
+        said = {name.partition("[")[0] for name in link.takes} | link.given.keys()
+        more = [name for name in own if name in self.theory.vectors and name not in said]
+        if not more:
+            return link
+        takes, shapes = dict(link.takes), dict(link.shapes)
+        for name in more:
+            each = self.theory.reader.components(name)
+            takes |= {f"{name}[{k}]": component for k, component in enumerate(each)}
+            shapes[name] = (len(each),)
+        return replace(link, takes=takes, shapes=shapes)
 
     def _computed(self, link: CodeLink) -> Computed:
         try:
@@ -204,6 +223,7 @@ class Links:
             return Computed(self.theory, link, "missing", reason=str(error.args[0]))
         definition = self.sources.index.definition(symbol)
         assert definition is not None
+        link = self._taking(link, symbol)
         base = Computed(
             self.theory,
             link,
@@ -378,14 +398,17 @@ class _Judge:
     def _by_numbers(self, base: Statement, told: Translation, gives: str) -> Statement:
         """An answer without a derivation, with the assumptions that numbers say it needs.
 
-        One assumption after the other is left out. Where the function then gives something else
-        at a point, the assumption is needed, and that is certain. Where it still agrees, the
-        assumption is taken for one that does not matter.
+        One assumption after the other is left out, and the function is asked where it fails.
+        Where the function then gives something else, the assumption is needed, and that is
+        certain. Where it still agrees, the assumption is taken for one that does not matter.
         """
         kept = [n for n in self.theory.assumptions if n in self.names - set(self.fixed)]
         for name in list(kept):
             fewer = {*(n for n in kept if n != name), *self.fixed} - self.theory.momentary
-            seen = self._asked_at(self._drawing(fewer), told, gives, _FEW)
+            drawn = self._drawing(fewer, self.theory.assumptions[name].formula)
+            seen = self._asked_at(drawn, told, gives, _FEW)
+            if not seen.points:  # it may follow from the others
+                seen = self._asked_at(self._drawing(fewer), told, gives, _FEW)
             if len(seen.points) >= _FEW and seen.example is None and seen.close:
                 kept.remove(name)
         return replace(base, verdict="agrees", ways=(tuple(kept),), complete=False, by_numbers=True)
@@ -480,7 +503,8 @@ class _Judge:
             ratios += [code / theory] if theory else []
             apart, largest = abs(code - theory), max(abs(code), abs(theory))
             if apart > Fraction(APART) * largest and example is None:
-                numbers = [(n, f"{point[n]:.6g}") for n in told.mentioned() if n in point]
+                named = [n for n in told.mentioned(gives) if n in point]
+                numbers = [(n, f"{point[n]:.6g}") for n in named]
                 example = Example(tuple(numbers), f"{float(code):.6g}", f"{float(theory):.6g}")
             if example is not None and len(tried) >= _FEW:
                 break  # enough to see whether the two are always as far apart
@@ -504,9 +528,11 @@ class _Judge:
                 out |= value.top.names() | value.bottom().names()
         return out - {"pi"}
 
-    def _drawing(self, names: Collection[str]) -> tuple[Points, Iterable[Values]]:
-        """Points at which some of the assumptions hold."""
-        sampler = Points(Ground(self.theory, names), self._about)
+    def _drawing(
+        self, names: Collection[str], against: Formula | None = None
+    ) -> tuple[Points, Iterable[Values]]:
+        """Points at which some of the assumptions hold, and ``against`` does not."""
+        sampler = Points(Ground(self.theory, names), self._about, against)
         return sampler, sampler.found(_DRAWN)
 
     @cached_property
@@ -563,4 +589,4 @@ def _part(way: Way, part: str) -> Result | str:
 
 def _from(study: Study, model: Model, result: Stated) -> Example:
     theory, code = sides(study, result.formula, model)
-    return Example(tuple(values(result.formula, model)[1]), code, theory)
+    return Example(tuple(values(study.theory, result.formula, model)[1]), code, theory)

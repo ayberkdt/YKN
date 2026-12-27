@@ -45,7 +45,7 @@ def code_report(found: Sequence[Computed], *, short: bool = False) -> Report:
     """What the functions of a theory compute; ``short`` leaves out what is in order."""
     lines: list[str] = []
     for own in found:
-        gives = ", ".join(own.link.gives.values())
+        gives = ", ".join(own.link.typed)
         symbol = own.symbol or own.link.function
         if short and own.verdict == "follows":
             lines.append(f"  follows: code.{own.link.name}: {symbol} gives {gives}")
@@ -76,7 +76,7 @@ def _about(own: Computed) -> list[str]:
         lines += _fold(text, "      ", "        ")
     for name in own.relies:
         other = own.theory.code[name]
-        text = f"as long as {other.function} gives {', '.join(other.gives.values())}"
+        text = f"as long as {other.function} gives {', '.join(other.typed)}"
         lines += _fold(f"{text} (code.{name})", "      ", "        ")
     if own.constants:
         said = ", ".join(f"{n} = {v} stands for {q}" for n, v, q in own.constants)
@@ -234,7 +234,7 @@ def _why_function(chain: Chain, node: Node) -> list[str]:
 def _why_code(chain: Chain, node: Node) -> list[str]:
     found: Computed = node.more["computed"]
     theory = node.name.partition(":")[0]
-    gives = ", ".join(_with_meaning(found, text) for text in found.link.gives.values())
+    gives = ", ".join(_with_meaning(found, text) for text in found.link.typed)
     lines = _fold(f"It gives {gives}, by the theory {theory}: {node.stands}", "", "    ")
     for s in found.statements:
         if s.verdict == "never" or _trivial(s.says):
@@ -254,7 +254,7 @@ def _why_code(chain: Chain, node: Node) -> list[str]:
 
 
 def _with_meaning(found: Computed, text: str) -> str:
-    quantity = found.theory.quantities.get(text.rstrip("'"))
+    quantity = found.theory.declared(text)
     return f"{text} ({quantity.means})" if quantity is not None and quantity.means else text
 
 
@@ -330,7 +330,7 @@ def _function_state(chain: Chain, node: Node) -> str:
     said = []
     for name in node.more["computes"]:
         own = chain.node(("code", name))
-        said.append(f"gives {', '.join(own.more['computed'].link.gives.values())}, {own.stands}")
+        said.append(f"gives {', '.join(own.more['computed'].link.typed)}, {own.stands}")
     claims = [chain.node(("claim", c)) for c in node.more["claims"]]
     if claims:
         shown = sum(c.state == "holds" for c in claims)

@@ -1,0 +1,73 @@
+schema = "ykn-theory/1"
+title = "A satellite in space, in vectors"
+
+[quantities]
+mu = { sign = "positive" }
+r  = { vector = 3, varies = true }
+h  = { vector = 3, varies = true }
+e  = { vector = 3, varies = true }
+
+[assumptions.gravity]
+says = "r'' = -mu*r/norm(r)^3"
+basis = "law"
+
+[assumptions.momentum]
+says = "h = cross(r, r')"
+basis = "definition"
+
+[assumptions.eccentricity]
+says = "e = cross(r', h)/mu - r/norm(r)"
+basis = "definition"
+
+[results.shape]
+says = "e' = 0"
+
+[code.acceleration]
+function = "motion.space.acceleration"
+gives = "r''"
+
+[code.loop]
+function = "motion.space.acceleration_in_a_loop"
+gives = "r''"
+
+[code.wrong_power]
+function = "motion.space.wrong_power"
+gives = "r''"
+
+[code.wrong_in_one_place]
+function = "motion.space.wrong_in_one_place"
+gives = "r''"
+
+[code.momentum]
+function = "motion.space.angular_momentum"
+gives = "h"
+takes = { v = "r'" }
+
+[code.turned]
+function = "motion.space.turned"
+gives = "h"
+takes = { v = "r'" }
+
+[code.shape]
+function = "motion.space.eccentricity"
+gives = "e"
+takes = { v = "r'" }
+
+[code.energy]
+function = "motion.space.energy"
+gives = "dot(r', r')/2 - mu/norm(r)"
+takes = { v = "r'" }
+
+[code.rates]
+function = "motion.space.rates"
+gives = ["r.x'", "r.y'", "r.z'", "r.x''", "r.y''", "r.z''"]
+takes = { state = ["r.x", "r.y", "r.z", "r.x'", "r.y'", "r.z'"] }
+given = { t = 0 }
+
+[code.distance]
+function = "motion.space.distance_from_shape"
+gives = "dot(r, e)/norm(e)"
+
+[code.axis]
+function = "motion.space.along_the_axis"
+gives = "h.z"

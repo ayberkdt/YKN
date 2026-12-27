@@ -385,8 +385,8 @@ def add_theory(commands: Commands) -> None:
         type=name_list,
         default=(),
         metavar="A,B,1/C",
-        help="what the products are made of, like x,y',1/r,log(m/m0) (default: the state, what is "
-        "divided by, constants, but no functions)",
+        help="what the products are made of, like x,y',1/r,log(m/m0), or u,u_x where things depend "
+        "on the place (default: the state, what is divided by, constants, but no functions)",
     )
     sub.add_argument(
         "--degree", type=_degree, default=2, metavar="N", help="most factors in a product (1-6)"

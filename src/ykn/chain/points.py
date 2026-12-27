@@ -18,11 +18,11 @@ from typing import Final
 
 from ykn.rounding.program import Program, Step, exactly
 from ykn.theory.document import Result, Theory
-from ykn.theory.formulas import Ratio
+from ykn.theory.formulas import Formula, Ratio
 from ykn.theory.models import Step as Solving
 from ykn.theory.models import plan
 from ykn.theory.polynomials import Polynomial, TooLarge
-from ykn.theory.proofs import MAX_RATE, OPPOSITE, Ground
+from ykn.theory.proofs import MAX_RATE, OPPOSITE, Ground, relates
 from ykn.theory.search import needed
 
 __all__ = ["APART", "DIGITS", "Points", "refuted"]
@@ -46,10 +46,17 @@ class _Unknown(ArithmeticError):
 class Points:
     """Values of the quantities of a theory for which some of its assumptions hold.
 
-    ``about`` names what a value is needed for besides what stands in the assumptions.
+    ``about`` names what a value is needed for besides what stands in the assumptions. With
+    ``against`` a formula fails at every point. Where it is a condition its quantities leave the
+    ranges that they are declared to have: ``e < 1`` cannot fail for an ``e`` up to 0.9.
     """
 
-    def __init__(self, ground: Ground, about: Collection[str]) -> None:
+    def __init__(
+        self, ground: Ground, about: Collection[str], against: Formula | None = None
+    ) -> None:
+        self._against = [own for _, own in against.each] if against is not None else []
+        about = {*about, *(n for own in self._against for n in own.zero.names())} - {"pi"}
+        self._beyond = {n for own in self._against if own.relation != "=" for n in own.about()}
         self._reader = ground.theory.reader
         self._quantities = ground.theory.quantities
         # An equation between quantities that change says something about their rates as well.
@@ -68,6 +75,8 @@ class Points:
                 names |= more
                 waiting += more
         self._names = sorted(names)
+        calls = {n: self._reader.calls[n][1] for n in names if n in self._reader.calls}
+        self._inside = {n: a.top.names() | a.bottom().names() for n, a in calls.items()}
         self._signs = {n: ground.declared(n) for n in names}
 
     def found(self, count: int) -> Iterator[Values]:
@@ -96,7 +105,7 @@ class Points:
         return False
 
     def _made(self, count: int) -> Iterator[tuple[Values, _Made]]:
-        functions = {n for n in self._names if n in self._reader.calls} | {"pi"}
+        functions = self._inside.keys() | {"pi"}
         random = Random(60)
         for attempt in range(_PLANS):
             if not count:
@@ -109,6 +118,7 @@ class Points:
                     attempt % 8,
                     roots=attempt % 2 == 1,
                     given=functions,
+                    inside=self._inside,
                 )
             except TooLarge:
                 continue
@@ -143,12 +153,27 @@ class Points:
         except (ArithmeticError, ValueError):
             return None
         signs += [(values[n], sign) for n, sign in self._signs.items()]
-        return values if all(_fits(value, sign) for value, sign in signs) else None
+        fits = all(_fits(value, sign) for value, sign in signs) and self._fails(values)
+        return values if fits else None
+
+    def _fails(self, values: Values) -> bool:
+        """Whether the formula that is not to hold does not, when there is one."""
+        for own in self._against:
+            value = self._quotient(own.difference, values)
+            if own.relation in ("=", "!="):
+                holds = bool(value) == (own.relation == "!=")
+            else:
+                sign = "zero" if not value else "positive" if value > 0 else "negative"
+                holds = relates(own.relation, sign)
+            if not holds:
+                return True
+        return not self._against
 
     def _draw(self, own: str, random: Random) -> decimal.Decimal:
         base = own.rstrip("'")
         quantity = self._quantities.get(base)
-        if quantity is not None and quantity.between is not None and base == own:
+        ranged = quantity is not None and base == own and own not in self._beyond
+        if quantity is not None and quantity.between is not None and ranged:
             low, high = quantity.between
             share = Fraction(random.randint(1, 999), 1000)
             return _decimal(low + (high - low) * share)
@@ -243,10 +268,13 @@ def refuted(theory: Theory, names: Collection[str], result: Result, count: int =
     ``False`` says nothing: the equation may hold, or no values were found.
     """
     formula = result.formula
-    if formula.relation != "=" or theory.dropping(names):
-        return False
-    points = Points(Ground(theory, names), formula.zero.names() - {"pi"})
-    return points.refute(formula.zero, count)
+    if formula.relation != "=" or theory.dropping(names) or theory.reader.fields:
+        return False  # what a field is elsewhere has no value at a point
+    for _, own in formula.each:
+        points = Points(Ground(theory, names, own), own.zero.names() - {"pi"})
+        if points.refute(own.zero, count):
+            return True
+    return False
 
 
 def _in_digits(count: int) -> AbstractContextManager[decimal.Context]:

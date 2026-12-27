@@ -1,0 +1,41 @@
+schema = "ykn-theory/1"
+title = "A solitary wave in shallow water"
+about = "The equation of Korteweg and de Vries in numbers without units: what stays constant for every wave, and one wave that keeps its shape."
+
+[quantities]
+u = { means = "height of the water above its level at rest", field = true }
+s = { means = "height of one wave that keeps its shape", field = true }
+x = { means = "place along the channel", place = true }
+t = { means = "time", time = true }
+k = { means = "how narrow the wave is", sign = "positive" }
+
+[assumptions.motion]
+says = "u' = -6*u*u_x - u_xxx"
+basis = "idealization"
+means = "the waves are long and low, and run in one direction"
+
+[assumptions.linear]
+says = "u' = -u_xxx"
+basis = "idealization"
+instead_of = "motion"
+means = "the waves are so low that their height does not matter"
+
+[assumptions.shape]
+says = "s = 8*k^2*exp(2*k*x - 8*k^3*t)/(1 + exp(2*k*x - 8*k^3*t))^2"
+basis = "definition"
+
+[results.water]
+says = "u' + d(3*u^2 + u_xx, x) = 0"
+means = "no water is lost"
+
+[results.momentum]
+says = "(u^2/2)' + d(2*u^3 + u*u_xx - u_x^2/2, x) = 0"
+means = "the momentum of the wave stays constant"
+
+[results.energy]
+says = "(u^3 - u_x^2/2)' + d(9*u^4/2 + 3*u^2*u_xx - 6*u*u_x^2 + u_xx^2/2 - u_x*u_xxx, x) = 0"
+means = "so does its energy"
+
+[results.solitary]
+says = "s' = -6*s*s_x - s_xxx"
+means = "a wave of this shape solves the equation, and a higher one runs faster"

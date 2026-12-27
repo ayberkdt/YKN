@@ -19,19 +19,23 @@ the second way alone; :class:`~ykn.theory.proofs.Ground` sees to that.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections import Counter
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from fractions import Fraction
+from itertools import combinations_with_replacement
 from typing import Final
 
 from ykn.theory.basis import Basis, OutOfWork, Ring, Work
 from ykn.theory.document import Result, Theory
-from ykn.theory.formulas import Formula
-from ykn.theory.models import TRIES, Model, find
+from ykn.theory.formulas import Formula, Reader
+from ykn.theory.jets import find, jets
+from ykn.theory.models import TRIES, Model
 from ykn.theory.polynomials import ONE, ZERO, Monomial, Number, Polynomial, TooLarge, name
 from ykn.theory.proofs import (
     MAX_RATE,
     Ground,
+    Key,
     Premise,
     Proof,
     Used,
@@ -50,6 +54,7 @@ __all__ = [
     "derive",
     "derive_result",
     "follows",
+    "joined",
     "needed",
     "other_roots",
     "prove",
@@ -76,25 +81,61 @@ class Answer:
     #: The functions that were taken as numbers of their own: their values are no fractions, so
     #: algebra knows of them only what their identities say.
     free: tuple[str, ...] = ()
+    #: For a formula about vectors: the answer for each component, by ``.x``, ``.y`` and ``.z``.
+    #: The verdict and the model are then those of the one that is named first.
+    parts: tuple[tuple[str, Answer], ...] = ()
 
     def __bool__(self) -> bool:
         return self.verdict == "derived"
 
 
+def joined(theory: Theory, answers: Iterable[tuple[str, Answer]]) -> Answer:
+    """The answer for a formula about vectors: it follows when every component of it does."""
+    parts: list[tuple[str, Answer]] = []
+    for end, answer in answers:
+        parts.append((end, answer))
+        if answer.verdict == "fails":  # numbers that break one component break the whole
+            break
+    for verdict in ("fails", "not derivable", "unknown"):
+        first = [part for part in parts if part[1].verdict == verdict]
+        if first:
+            others = [part for part in parts if part not in first]
+            return replace(first[0][1], parts=(*first, *others))
+    each = [answer.used for _, answer in parts if answer.used is not None]
+    used = Used(
+        tuple(n for n in theory.assumptions if any(n in own.assumptions for own in each)),
+        tuple(n for n in theory.results if any(n in own.results for own in each)),
+        tuple(dict.fromkeys(c for own in each for c in own.conditions)),
+        tuple(sorted({n for own in each for n in own.held})),
+        tuple(sorted({text for own in each for text in own.mathematics})),
+    )
+    return Answer("derived", used=used, parts=tuple(parts))
+
+
 def derive(
-    theory: Theory, names: Collection[str], goal: Formula | None, limit: int = LIMIT
+    theory: Theory,
+    names: Collection[str],
+    goal: Formula | None,
+    limit: int = LIMIT,
+    *,
+    examples: bool = True,
 ) -> Answer:
     """Whether ``goal`` follows from the assumptions and earlier results ``names``.
 
     Without a goal: whether they contradict each other; ``fails`` then means that they do not,
     and the model is an example.
     """
+    if goal is not None and goal.parts:
+        each = (
+            (end, derive(theory, names, own, limit, examples=examples)) for end, own in goal.parts
+        )
+        return joined(theory, each)
     exact, *dropping = _grounds(theory, names, goal)
-    answer = _decided(exact, limit)
+    answer = _decided(exact, limit, examples)
     for ground in dropping:
         if answer:
             break
-        more = _decided(ground, limit)
+        more = _decided(ground, limit, examples)
         answer = answer if answer.verdict == "unknown" and not more else more
     return answer
 
@@ -111,7 +152,7 @@ def _grounds(theory: Theory, names: Collection[str], goal: Formula | None) -> li
     return out
 
 
-def _decided(ground: Ground, limit: int) -> Answer:
+def _decided(ground: Ground, limit: int, examples: bool) -> Answer:
     levels = _levels(ground)
     samples = _at_random(ground, levels[-1])
     refuted = samples is not None and samples.refutes(target(ground.goal))
@@ -126,15 +167,17 @@ def _decided(ground: Ground, limit: int) -> Answer:
             return answer
         zero = samples.special(target(ground.goal)) if samples is not None else None
         if zero is not None:
-            refuted, model = True, find(ground, levels[-1], zero=zero)
+            refuted, model = True, find(ground, levels[-1], zero=zero) if examples else None
             if model is not None:
                 return _broken(ground, model)
     if not refuted:
         answer = _found(ground, levels, limit // 8, smallest=False)
         if answer:
             return answer
-    model = find(ground, levels[-1])
-    if model is None and samples is not None:
+    certain = refuted and samples is not None and samples.signed
+    look = examples or not certain
+    model = find(ground, levels[-1]) if look else None
+    if look and model is None and samples is not None:
         # with some quantities 0 the others are easier to choose
         zeros = [samples.special(target(ground.goal)) for _ in range(3)]
         found = (find(ground, levels[-1], zero=z) for z in zeros if z)
@@ -144,12 +187,17 @@ def _decided(ground: Ground, limit: int) -> Answer:
     if refuted and samples is not None:
         # a sum of positive things, which has no sign at the points, can still help
         answer = _found(ground, levels, limit // 64, smallest=False)
-        return answer or Answer("not derivable" if samples.signed else "unknown")
+        return answer or Answer("not derivable" if certain else "unknown")
     return _complete(ground, Known(ground, levels[-1]), limit)
 
 
 def derive_result(
-    theory: Theory, names: Collection[str], result: Result, limit: int = LIMIT
+    theory: Theory,
+    names: Collection[str],
+    result: Result,
+    limit: int = LIMIT,
+    *,
+    examples: bool = True,
 ) -> Answer:
     """Whether a result of the theory follows from ``names``.
 
@@ -157,15 +205,15 @@ def derive_result(
     expression, and the expression shows its sign.
     """
     if result.because is None:
-        return derive(theory, names, result.formula, limit)
+        return derive(theory, names, result.formula, limit, examples=examples)
     names = frozenset(names) - theory.dropping(names)  # what is dropped could have any sign
     left, right = result.formula.text.split(result.formula.relation)
     step = theory.read(f"{left} - ({right}) = {result.because}")
-    answer = derive(theory, names, step, limit)
+    answer = derive(theory, names, step, limit, examples=examples)
     sign, why = shown_sign(Ground(theory, names, step), step.right)
     if answer.used is None or not relates(result.formula.relation, sign):
         # the expression may be wrong or not needed; the inequality can still be decided
-        return derive(theory, names, result.formula, limit)
+        return derive(theory, names, result.formula, limit, examples=examples)
     own = {c.origin for c in why if c.kind != "declared"}
     own |= {*answer.used.assumptions, *answer.used.results}
     used = replace(
@@ -196,7 +244,8 @@ def _at_random(ground: Ground, premises: Sequence[Premise]) -> Samples | None:
         return None
     signs = dict.fromkeys(known.nonzero, "nonzero")
     signs |= dict.fromkeys(known.positive, "positive") | dict.fromkeys(known.negative, "negative")
-    return Samples([p.zero for p in premises], known.names, signs, known.factors)
+    equations = [p.zero for p in premises]
+    return Samples(equations, known.names, signs, known.factors, jets(ground, premises))
 
 
 def prove(
@@ -211,6 +260,11 @@ def prove(
 
     ``smallest`` compares the derivations that several searches find.
     """
+    if goal is not None and goal.parts:
+        each = (
+            (end, prove(theory, names, own, limit, smallest=smallest)) for end, own in goal.parts
+        )
+        return joined(theory, each)
     for ground in _grounds(theory, names, goal):
         answer = _found(ground, _levels(ground), limit, smallest)
         if answer:
@@ -224,6 +278,8 @@ def follows(theory: Theory, names: Collection[str], goal: Formula) -> bool:
     Most derivations are short. Where a short search finds none, a special case that breaks the
     goal is looked for before the long search, which could not find one either.
     """
+    if goal.parts:
+        return all(follows(theory, names, own) for _, own in goal.parts)
     if prove(theory, names, goal, LIFT // 4):
         return True
     ground = Ground(theory, names, goal)
@@ -245,10 +301,13 @@ def spared(theory: Theory, names: Collection[str], goal: Formula, answer: Answer
         left = {*answer.used.assumptions, *answer.used.results} - {name_}
         if name_ in fixed or name_ not in answer.used.assumptions:
             continue
-        ground = Ground(theory, fixed | left, goal)
-        samples = _at_random(ground, _levels(ground)[-1])
-        if samples is None or not samples.refutes(target(goal)):
-            answer = prove(theory, ground.names, goal) or answer
+        for _, own in goal.each:
+            ground = Ground(theory, fixed | left, own)
+            samples = _at_random(ground, _levels(ground)[-1])
+            if samples is not None and samples.refutes(target(own)):
+                break
+        else:
+            answer = prove(theory, fixed | left, goal) or answer
     return answer
 
 
@@ -339,32 +398,34 @@ def needed(ground: Ground, order: int, about: Collection[str] = ()) -> list[Prem
     completed. That is why a premise that takes part in a circle is one of the others. A function
     in an inequality is met too: ``sqrt(2) >= b`` is about a number whose square is 2.
     """
+    reader = ground.theory.reader
     says: dict[str, str] = {}  # what a premise only says: the quantity, by the premise
     taken: dict[str, str] = {}  # the premise, by the quantity without its rates
     for key in ground.premises:
         quantity = _subject(ground, key)
-        base = quantity.rstrip("'")
         if not quantity:
             continue
-        if base in taken and len(says[taken[base]]) <= len(quantity):
+        base = reader.parted(quantity)[0]
+        if base in taken and _order(reader, says[taken[base]]) <= _order(reader, quantity):
             continue
         if base in taken:
             del says[taken[base]]
         taken[base], says[key] = key, quantity
     while tied := _circle(_given_by(ground, says)):
-        del taken[says.pop(tied).rstrip("'")]
+        del taken[reader.parted(says.pop(tied))[0]]
     chosen: dict[str, Premise] = {}
     waiting = set(target(ground.goal).names()) | set(about)
     if not waiting:
         waiting |= set(says.values())
     waiting |= _signed(ground, says)
-    conditioned = {n for c in ground.conditions for n in c.polynomial.names()}
+    conditioned = {n for c in ground.asked for n in c.polynomial.names()}
     waiting |= conditioned & ground.theory.reader.calls.keys()
+    changes = _changes(order, sorted(reader.directions) if reader.fields else [])
     for key in ground.premises:
         if key in says:
             continue
-        for times in range(order + 1):
-            premise = ground.premise(key + "'" * times)
+        for along, times in changes:
+            premise = ground.premise(str(Key(key, along, times)))
             if premise is not None and premise.zero:
                 chosen[premise.key] = premise
                 waiting |= premise.zero.names()
@@ -372,23 +433,50 @@ def needed(ground: Ground, order: int, about: Collection[str] = ()) -> list[Prem
     while waiting:
         quantity = waiting.pop()
         met.add(quantity)
-        base = quantity.rstrip("'")
+        base = reader.parted(quantity)[0]
         if base in taken:
             key = taken[base]
-            times = len(quantity) - len(says[key])
-            premise = ground.premise(key + "'" * times) if times >= 0 else None
+            more = _more(reader, quantity, says[key])
+            premise = None if more is None else ground.premise(str(Key(key, *more)))
             if premise is not None and premise.zero and premise.key not in chosen:
                 chosen[premise.key] = premise
                 waiting |= premise.zero.names() - met
         for fact in ground.facts([quantity]):
             waiting |= fact.zero.names() - met
-    in_order = [
-        chosen[key + "'" * times]
-        for key in ground.premises
-        for times in range(MAX_RATE + 1)
-        if key + "'" * times in chosen
+    place = {key: i for i, key in enumerate(ground.premises)}
+
+    def rank(text: str) -> tuple[int, int, str, int]:
+        key = Key.of(text)
+        return place[key.entry], len(key.along) + key.times, key.along, key.times
+
+    return [chosen[key] for key in sorted(chosen, key=rank)] + ground.facts(met)
+
+
+def _changes(order: int, directions: Sequence[str]) -> list[tuple[str, int]]:
+    """The ways to change something up to so many times, with time and along the directions."""
+    return [
+        ("".join(along), times)
+        for total in range(order + 1)
+        for times in range(total, -1, -1)
+        for along in combinations_with_replacement(directions, total - times)
     ]
-    return in_order + ground.facts(met)
+
+
+def _order(reader: Reader, quantity: str) -> int:
+    """How often the name of a change says that something changes."""
+    _, along, times = reader.parted(quantity)
+    return len(along) + times
+
+
+def _more(reader: Reader, quantity: str, than: str) -> tuple[str, int] | None:
+    """The changes that lead from one name to another one; ``None`` when none do."""
+    _, along, times = reader.parted(quantity)
+    _, before, often = reader.parted(than)
+    left = Counter(along)
+    left.subtract(before)
+    if times < often or any(count < 0 for count in left.values()):
+        return None
+    return "".join(sorted(left.elements())), times - often
 
 
 def _signed(ground: Ground, says: Mapping[str, str]) -> set[str]:
@@ -396,10 +484,10 @@ def _signed(ground: Ground, says: Mapping[str, str]) -> set[str]:
 
     The sign of what a definition defines shows in it, so that is no restriction.
     """
-    conditioned = {n for c in ground.conditions for n in c.polynomial.names()}
+    conditioned = {n for c in ground.asked for n in c.polynomial.names()}
     out = set[str]()
     for key, quantity in says.items():
-        own = ground.theory.assumptions.get(key)
+        own = ground.theory.assumptions.get(str(ground.premises[key].origin))
         defined = own is not None and own.basis == "definition"
         if quantity in conditioned or (ground.declared(quantity) != "any" and not defined):
             out.add(quantity)
@@ -413,7 +501,7 @@ def _given_by(ground: Ground, says: Mapping[str, str]) -> dict[str, dict[str, in
     of change more than what the first one mentions.
     """
     reader = ground.theory.reader
-    giving = {quantity.rstrip("'"): key for key, quantity in says.items()}
+    giving = {reader.parted(quantity)[0]: key for key, quantity in says.items()}
     out: dict[str, dict[str, int]] = {}
     for key, quantity in says.items():
         out[key] = {}
@@ -424,8 +512,8 @@ def _given_by(ground: Ground, says: Mapping[str, str]) -> dict[str, dict[str, in
             if met in reader.calls:
                 _, inner = reader.calls[met]
                 waiting |= (inner.top.names() | inner.bottom().names()) - seen
-            elif (other := giving.get(met.rstrip("'"))) is not None:
-                times = len(met) - len(says[other])
+            elif (other := giving.get(reader.parted(met)[0])) is not None:
+                times = reader.parted(met)[2] - reader.parted(says[other])[2]
                 out[key][other] = max(times, out[key].get(other, times))
     return out
 
@@ -462,16 +550,15 @@ def _subject(ground: Ground, key: str) -> str:
     ``n^2*a^3 = mu`` says more than what ``mu`` is when ``n`` and ``a`` change and ``mu`` does not:
     it ties their rates of change. So does ``y = y/(x - c)``, where ``y`` is on both sides.
     """
-    theory = ground.theory
-    own = theory.assumptions.get(key) or theory.results.get(key)
+    theory, own = ground.theory, ground.formulas.get(key)
     if own is None:
         return ""
-    left, right = own.formula.left, own.formula.right
+    left, right = own.left, own.right
     for side, other in ((left, right), (right, left)):
         inner = side.parts[0] if side.kind == "rate" else side
         if inner.kind != "name":
             continue
-        if not theory.quantities[inner.text].varies and theory.changes(own.formula):
+        if not theory.quantity(inner.text).varies and theory.changes(own):
             continue
         quantity = inner.text + "'" * (side.power if side.kind == "rate" else 0)
         value = theory.reader.value(other)
@@ -558,10 +645,12 @@ class Known:
     def _said(self) -> list[str]:
         """The quantities that a premise only gives the value of, each before those it needs."""
         needs: dict[str, frozenset[str]] = {}
-        calls = self.ground.theory.reader.calls
+        reader = self.ground.theory.reader
+        calls = reader.calls
         for premise in self.premises:
-            base = premise.key.rstrip("'")
-            quantity = _subject(self.ground, base) + premise.key[len(base) :]
+            key = Key.of(premise.key)
+            quantity = _subject(self.ground, key.entry)
+            quantity = reader.changed(quantity, key.along, key.times) if quantity else ""
             for call in sorted(premise.zero.names() & calls.keys()):
                 if premise.zero.derivative(call).constant():
                     quantity = call  # r = sqrt(x^2 + y^2) is read as another name for the root
@@ -694,8 +783,11 @@ def _lifted(
         whole.spend(spent)
         return None if done else steps
 
+    # what is divided by r^7 takes seven times r to be a polynomial
+    high = max((p for own in known.premises for m in own.zero.terms for _, p in m), default=0)
+    powers_to_try = (1, 2, 3, 4, high) if high > 4 else (1, 2, 3, 4)
     choices = [[f for f in every if f in divided], every]
-    for factors, power in ((f, p) for f in choices if f for p in (1, 2, 3, 4)):
+    for factors, power in ((f, p) for f in choices if f for p in powers_to_try):
         powers = dict.fromkeys(factors, power)
         if steps_for(powers) is not None:
             break

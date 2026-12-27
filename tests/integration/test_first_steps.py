@@ -134,7 +134,8 @@ def test_the_guide_for_the_first_steps(follow: Callable[[str], list[str]]) -> No
 def test_the_guide_for_theories(follow: Callable[[str], list[str]]) -> None:
     done = follow((ROOT / "adoption/03_theories.md").read_text(encoding="utf-8"))
     asked = " ".join(command.split()[2] for command in done)
-    assert asked == "check needs needs needs laws constant constant missing needs code code"
+    first = "check needs needs needs laws constant constant missing needs"
+    assert asked == f"{first} needs needs constant code code"
 
 
 def test_the_readme_of_the_example(follow: Callable[[str], list[str]]) -> None:

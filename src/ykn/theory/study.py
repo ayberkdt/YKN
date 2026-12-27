@@ -21,8 +21,8 @@ from ykn.theory.formulas import Formula
 from ykn.theory.models import Model, Root, Value, plain_value
 from ykn.theory.needs import Decider, Frontier, frontier
 from ykn.theory.polynomials import Polynomial, digits
-from ykn.theory.proofs import Ground
-from ykn.theory.search import Answer, prove
+from ykn.theory.proofs import Ground, Used
+from ykn.theory.search import Answer, joined, prove
 
 __all__ = ["ASKED", "Study", "number", "rough", "sides", "values"]
 
@@ -31,7 +31,7 @@ __all__ = ["ASKED", "Study", "number", "rough", "sides", "values"]
 #: no capitals.
 ASKED: Final = "ASKED"
 #: A quantity or a rate of change in the text of a function such as ``sqrt(L/g)``.
-_WORD: Final = re.compile(r"[A-Za-z_]\w*'*")
+_WORD: Final = re.compile(r"[A-Za-z_][\w.]*'*")
 
 
 @dataclass
@@ -124,8 +124,8 @@ class Study:
                 out.append(own.name)
         return tuple(out)
 
-    def ground(self, name: str, way: Collection[str]) -> Ground:
-        """What a derivation from one way may use."""
+    def ground(self, name: str, way: Collection[str], goal: Formula | None = None) -> Ground:
+        """What a derivation from one way may use; ``goal`` is one component of the result."""
         result = self.result(name)
         given, exact = set[str](), set[str]()
         for n in (n for n in result.using if n in self.theory.results):
@@ -133,19 +133,46 @@ class Study:
             given |= {n} if ways else set()
             exact |= {n} if any(not self.theory.dropping(own) for own in ways) else set()
         fixed = {a.name for a in self.theory.assumptions.values() if a.fixed}
-        return Ground(self.theory.knowing(exact), {*way, *fixed, *given}, result.formula)
+        return Ground(self.theory.knowing(exact), {*way, *fixed, *given}, goal or result.formula)
 
     def example(self, formula: Formula, model: Model) -> str:
-        """The numbers of a model, and what the two sides of a formula are for them."""
+        """The numbers of a model, and what the two sides of a formula are for them.
+
+        For vectors that is the first component in which the two sides differ.
+        """
+        end, formula = self.broken(formula, model)
+        which = f" of the {end[1:]} component" if end else ""
         left, right = sides(self, formula, model)
-        where, shown = values(formula, model)
+        where, shown = values(self.theory, formula, model)
         said = ", ".join(f"{name} = {text}" for name, text in shown)
-        return f"{where} {said} the left side is {left} and the right side {right}"
+        return f"{where} {said} the left side{which} is {left} and the right side {right}"
+
+    def broken(self, formula: Formula, model: Model) -> tuple[str, Formula]:
+        """The formula that a model breaks: of one about vectors the first such component."""
+        known = [(e, own) for e, own in formula.each if own.about() <= model.values.keys()]
+        found = [(e, own) for e, own in known if len(set(sides(self, own, model))) > 1]
+        return (found or known or list(formula.each))[0]
 
     def shortest(self, name: str, way: Collection[str]) -> tuple[Ground, Answer]:
-        """The shortest derivation that is found from one way."""
-        ground = self.ground(name, way)
-        return ground, prove(ground.theory, ground.names, ground.goal, smallest=True)
+        """The shortest derivation that is found from one way, of a result that is one equation."""
+        ((_, ground, answer),) = self.derivations(name, way)
+        return ground, answer
+
+    def together_used(self, name: str, way: Collection[str]) -> Used | None:
+        """What the derivations of all components of a result use."""
+        found = self.derivations(name, way)
+        if not all(answer for _, _, answer in found):
+            return None
+        return joined(self.theory, [(end, answer) for end, _, answer in found]).used
+
+    def derivations(self, name: str, way: Collection[str]) -> list[tuple[str, Ground, Answer]]:
+        """The shortest derivation that is found from one way, for each component of a result."""
+        out = []
+        for end, own in self.result(name).formula.each:
+            ground = self.ground(name, way, own)
+            answer = prove(ground.theory, ground.names, own, smallest=True)
+            out.append((end, ground, answer))
+        return out
 
 
 # --- numbers ---------------------------------------------------------------------------------
@@ -170,12 +197,14 @@ def rough(value: Fraction, places: int = 4) -> str:
     return f"{near:.{places}g}"
 
 
-def values(formula: Formula, model: Model) -> tuple[str, list[tuple[str, str]]]:
+def values(theory: Theory, formula: Formula, model: Model) -> tuple[str, list[tuple[str, str]]]:
     """How the values of a model are introduced, and those that the formula is about."""
     own = [n for n in model.values if "(" not in n and n != "pi"]
     about = {word for n in formula.zero.names() for word in _WORD.findall(n)}  # those in a root too
     asked = [n for n in own if n in about] or own
     where = "at an instant with" if any("'" in n for n in model.values) else "with"
+    if any(theory.reader.parted(n)[0] in theory.reader.fields for n in own):
+        where = "at a point with"
     return where, [(n, number(model.values[n])) for n in asked]
 
 

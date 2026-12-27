@@ -42,6 +42,7 @@ from ykn._core.errors import SchemaError
 from ykn._core.identifiers import FORMS, PATTERNS, IdKind, is_valid
 from ykn._core.text import alike
 from ykn.theory.formulas import FUNCTIONS, Formula, FormulaError, Ratio, Reader
+from ykn.theory.notation import AXES, Node
 from ykn.theory.polynomials import Monomial, TooLarge
 from ykn.theory.signs import evident_sign
 
@@ -130,6 +131,12 @@ class Quantity:
     time: bool = False
     measured: bool = False
     between: tuple[Fraction, Fraction] | None = None
+    #: How many components it has; 0 for a number.
+    vector: int = 0
+    #: It depends on the place, and may depend on time.
+    field: bool = False
+    #: It is a place itself: ``x``, ``y`` or ``z``.
+    place: bool = False
 
 
 #: The only quantity that a theory may use without declaring it, and it is no other than the number.
@@ -195,11 +202,14 @@ class CodeLink:
     #: The claim that shows what the function returns where its source cannot be read.
     claim: str | None = None
     means: str = ""
+    #: ``gives`` as it was typed: ``r''`` and not its three components.
+    typed: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class Theory:
     title: str
+    #: The numbers. A vector ``r`` is here as ``r.x``, ``r.y`` and ``r.z``, and in ``vectors``.
     quantities: Mapping[str, Quantity]
     assumptions: Mapping[str, Assumption]
     results: Mapping[str, Result]
@@ -213,6 +223,22 @@ class Theory:
     code: Mapping[str, CodeLink] = field(default_factory=dict)
     #: The file as it was read, for :meth:`extended`.
     table: Mapping[str, Any] = field(default_factory=dict, compare=False, repr=False)
+    #: The vectors as they were declared.
+    vectors: Mapping[str, Quantity] = field(default_factory=dict)
+
+    def declared(self, name: str) -> Quantity | None:
+        """What was declared of a name: of a number, a vector, or what ``u_xx'`` is a change of."""
+        base = self.reader.parted(name)[0]
+        found = (
+            table.get(own) for own in (name, base) for table in (self.vectors, self.quantities)
+        )
+        return next((own for own in found if own is not None), None)
+
+    def quantity(self, name: str) -> Quantity:
+        """The same for a name in a formula that was read."""
+        found = self.declared(name)
+        assert found is not None, name
+        return found
 
     def in_force(self) -> tuple[str, ...]:
         """The assumptions that hold unless somebody asks for another choice."""
@@ -266,7 +292,7 @@ class Theory:
     def changes(self, formula: Formula) -> bool:
         """Whether a formula is about something that changes with time."""
         names = formula.left.names() | formula.right.names()
-        return any(self.quantities[n].varies or self.quantities[n].time for n in names)
+        return any(own.varies or own.time for own in map(self.quantity, names))
 
     def plus(
         self, name: str, text: str, basis: str = "hypothesis", *, once: bool = False
@@ -372,6 +398,17 @@ class _Table:
             raise self.fail(key, "is true or false")
         return value
 
+    def size(self, key: str) -> int:
+        """How many components a vector has: ``true`` for three."""
+        value = self.table.get(key, False)
+        if value is False:
+            return 0
+        if value is True or value == 3:
+            return 3
+        if value == 2:
+            return 2
+        raise self.fail(key, "is the number of components: 2 or 3")
+
     def choice(self, key: str, among: Sequence[str], default: str | None = None) -> str:
         value = self.table.get(key, default)
         if value not in among:
@@ -424,9 +461,14 @@ def _entries(
     return [(name, f"{where}: {key}.{name}", entry) for name, entry in entries.items()]
 
 
+#: What a quantity can be, and what only a number can.
+_OF_QUANTITY: Final = ("means", "unit", "varies", "measured", "vector", "field")
+_OF_NUMBER: Final = ("sign", "time", "between", "place")
+
+
 def _quantity(name: str, where: str, entry: object) -> Quantity:
-    table = _Table(where, entry, ("means", "unit", "sign", "varies", "time", "measured", "between"))
-    if name in FUNCTIONS:
+    table = _Table(where, entry, (*_OF_QUANTITY, *_OF_NUMBER))
+    if name in FUNCTIONS:  # one called norm can be told from norm(r) by the bracket
         raise SchemaError(f"{where}: {name!r} is the name of a function")
     out = Quantity(
         name,
@@ -437,7 +479,16 @@ def _quantity(name: str, where: str, entry: object) -> Quantity:
         table.flag("time"),
         table.flag("measured"),
         table.pair("between"),
+        table.size("vector"),
+        table.flag("field"),
+        table.flag("place"),
     )
+    if out.vector and (own := next((key for key in _OF_NUMBER if table.table.get(key)), None)):
+        raise table.fail(own, "is said of a number, not of a vector")
+    if out.place and (name not in AXES or out.varies or out.field or out.time):
+        raise table.fail("place", "a place is called x, y or z and does not depend on anything")
+    if out.field:
+        out = replace(out, varies=True)
     if name == PI.name:
         plain = Quantity(name, out.means, "1", "positive")
         if replace(out, unit=out.unit or "1", sign="positive") != plain:
@@ -477,18 +528,21 @@ def _assumption(name: str, where: str, entry: object, reader: Reader) -> Assumpt
         table.number("off_by"),
         table.flag("momentary"),
     )
-    if formula.zero.constant() is not None:
+    if all(own.zero.constant() is not None for _, own in formula.each):
         same = "both sides are the same expression, so it says nothing"
         what = "it is about numbers and says nothing about a quantity"
-        raise table.fail("says", what if formula.zero else same)
+        raise table.fail("says", what if any(own.zero for _, own in formula.each) else same)
     if out.off_by is not None and (formula.relation != "=" or out.off_by < 0):
         raise table.fail("off_by", "is a distance of at least 0 between two sides of an equation")
     if out.momentary:
         if out.fixed or out.basis == "truncation":
             raise table.fail("momentary", f"a {out.basis} holds at all times")
-        if not (formula.left.names() | formula.right.names()) & {*reader.varying, reader.time}:
+        about = {n for _, own in formula.each for n in own.left.names() | own.right.names()}
+        if not any(reader.changes(n) or n == reader.time for n in about):
             raise table.fail("momentary", "nothing in it changes with time, so it always holds")
     if out.basis == "truncation":
+        if formula.parts:
+            raise table.fail("says", "a truncation drops a product of small things, as in e^2 = 0")
         dropped = formula.difference.top
         if (
             formula.relation != "="
@@ -550,6 +604,8 @@ def _code(name: str, where: str, entry: object, reader: Reader) -> CodeLink:
     if not _FUNCTION.fullmatch(function):
         raise table.fail("function", "is the import name of a function, such as orbits.period")
 
+    shapes: dict[str, tuple[int, ...]] = {}
+
     def expressions(key: str, pairs: Iterable[tuple[str, object]], hint: str) -> dict[str, str]:
         out = {}
         for own, text in pairs:
@@ -557,10 +613,17 @@ def _code(name: str, where: str, entry: object, reader: Reader) -> CodeLink:
             if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT:
                 raise table.fail(place, f"is an expression, as in {hint}")
             try:
-                reader.expression(text)
+                each = reader.spread(text.strip())
             except (FormulaError, TooLarge) as error:
                 raise table.fail(place, str(error)) from None
-            out[own] = text.strip()
+            if "" in each:
+                out[own] = each[""]
+                continue
+            if own.endswith("]"):
+                raise table.fail(place, "is a vector; name one component of it, such as r.x")
+            out |= {f"{own}[{k}]": part for k, part in enumerate(each.values())}
+            if key == "takes":
+                shapes[own] = (len(each),)
         return out
 
     said = table.table.get("gives")
@@ -572,10 +635,11 @@ def _code(name: str, where: str, entry: object, reader: Reader) -> CodeLink:
     taken = table.table.get("takes", {})
     if not isinstance(taken, dict):
         raise table.fail("takes", 'names inputs, as in { a = "d1 + d2" }')
-    shapes = {str(n): _lengths(v) for n, v in taken.items() if isinstance(v, list)}
-    for own, shape in shapes.items():
-        if not shape or 0 in shape:
+    for own, value in taken.items():
+        shape = _lengths(value)
+        if shape is None or 0 in shape:
             raise table.fail(f"takes.{own}", 'a vector is a list of expressions: ["x", "y"]')
+        shapes |= {str(own): shape} if shape else {}
     given = table.table.get("given", {})
     if not isinstance(given, dict) or not all(
         isinstance(v, bool | int | str | Decimal) for v in given.values()
@@ -588,12 +652,46 @@ def _code(name: str, where: str, entry: object, reader: Reader) -> CodeLink:
         expressions(
             "takes", (p for n, v in taken.items() for p in _spread(v, str(n))), '{ a = "d1 + d2" }'
         ),
-        {n: shape for n, shape in shapes.items() if shape},
+        shapes,
         {str(n): Fraction(v) if isinstance(v, Decimal) else v for n, v in given.items()},
         table.names("using"),
         table.claim("claim"),
         table.text("means"),
+        tuple(text.strip() for _, text in parts if isinstance(text, str)),
     )
+
+
+def _numbers(where: str, declared: Mapping[str, Quantity]) -> dict[str, Quantity]:
+    """The quantities with the components of each vector in its place."""
+    sizes = sorted({own.vector for own in declared.values()} - {0})
+    if len(sizes) > 1:
+        raise SchemaError(f"{where}: all vectors of a theory have 2 components, or all have 3")
+    fields = [name for name, own in declared.items() if own.field]
+    out: dict[str, Quantity] = {}
+    for name, own in declared.items():
+        base, _, along = name.rpartition("_")
+        if base in fields and along and set(along) <= set(AXES):
+            said = f"this is the name of how {base} changes along {along}"
+            raise SchemaError(f"{where}: quantities.{name}: {said}")
+        if fields and name in AXES and not own.place:
+            said = f"with fields in the theory, {name} is a place and needs place = true"
+            raise SchemaError(f"{where}: quantities.{name}: {said}")
+        for axis in AXES[: own.vector]:
+            means = f"{own.means or name}, along {axis}"
+            out[f"{name}.{axis}"] = replace(own, name=f"{name}.{axis}", means=means, vector=0)
+        if not own.vector:
+            out[name] = own
+    return out
+
+
+def _met(theory: Theory, node: Node) -> set[str]:
+    """The names that were declared, of all that a written part speaks of: ``r`` for ``r.x``."""
+    out = set[str]()
+    for name in node.names():
+        base, _, _ = theory.reader.parted(name)
+        whole = base.partition(".")[0]
+        out |= {base, whole} if whole in theory.vectors else {base}
+    return out - (out - theory.vectors.keys() - theory.quantities.keys())
 
 
 def _check_definitions(theory: Theory) -> None:
@@ -607,7 +705,7 @@ def _check_definitions(theory: Theory) -> None:
         new = formula.left.text
         if formula.left.kind != "name" or formula.relation != "=":
             raise SchemaError(f"{where}: a definition reads: new name = expression")
-        if new in formula.right.names():
+        if new in _met(theory, formula.sides[1]):
             raise SchemaError(f"{where}: {new} is defined by itself")
         if new in defined:
             raise SchemaError(
@@ -615,9 +713,11 @@ def _check_definitions(theory: Theory) -> None:
                 "for it is an assumption, so give it another basis"
             )
         defined[new] = own.name
-        quantity = theory.quantities[new]
-        moving = [n for n in formula.right.names() if theory.quantities[n].varies]
-        if not quantity.varies and (moving or _mentions_time(theory, formula)):
+        quantity = theory.quantity(new)
+        inside = [theory.quantity(n) for n in _met(theory, formula.sides[1])]
+        if not quantity.field and any(q.field or q.place for q in inside):
+            raise SchemaError(f"{where}: {new} depends on the place, so it needs field = true")
+        if not quantity.varies and any(q.varies or q.time for q in inside):
             raise SchemaError(f"{where}: {new} changes with time, so it needs varies = true")
         if quantity.sign != "any":
             value = theory.reader.expression(formula.text.partition("=")[2])
@@ -629,17 +729,16 @@ def _check_definitions(theory: Theory) -> None:
                     f"{where}: that {new} is {quantity.sign} does not show in its definition; "
                     f"write it as an assumption, such as {new} > 0"
                 )
-    order = {new: theory.assumptions[name].formula.right.names() for new, name in defined.items()}
+    order = {
+        new: _met(theory, theory.assumptions[name].formula.sides[1])
+        for new, name in defined.items()
+    }
     while order:
         ready = [new for new, names in order.items() if not names & order.keys()]
         if not ready:
             raise SchemaError(f"{theory.where}: definitions in a circle: {', '.join(order)}")
         for new in ready:
             del order[new]
-
-
-def _mentions_time(theory: Theory, formula: Formula) -> bool:
-    return any(theory.quantities[n].time for n in formula.right.names())
 
 
 def _check_names(theory: Theory) -> None:
@@ -723,8 +822,10 @@ def _theory(
     }
     if PI.name not in quantities and _mentions(table, PI.name):
         quantities[PI.name] = PI
-    quantities |= {n: replace(quantities[n], sign=sign) for n, sign in signs.items()}
     quantities |= more
+    vectors = {name: own for name, own in quantities.items() if own.vector}
+    quantities = _numbers(where, quantities)
+    quantities |= {n: replace(quantities[n], sign=sign) for n, sign in signs.items()}
     clocks = [q.name for q in quantities.values() if q.time]
     if len(clocks) > 1:
         raise SchemaError(f"{where}: {clocks[0]} and {clocks[1]} cannot both be the time")
@@ -732,6 +833,8 @@ def _theory(
         {q.name: q.sign for q in quantities.values()},
         [q.name for q in quantities.values() if q.varies],
         clocks[0] if clocks else None,
+        vectors={n: [f"{n}.{axis}" for axis in AXES[: q.vector]] for n, q in vectors.items()},
+        fields=[q.name for q in quantities.values() if q.field],
     )
     theory = Theory(
         top.text("title", needed=True),
@@ -752,6 +855,7 @@ def _theory(
             for name, place, entry in _entries(where, table, "code", _NAME)
         },
         table=table,
+        vectors=vectors,
     )
     _check_names(theory)
     _check_definitions(theory)

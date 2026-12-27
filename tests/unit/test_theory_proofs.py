@@ -46,12 +46,14 @@ def _derivations() -> list[tuple[str, Ground, Proof]]:
             if result.because is not None:  # the two sides differ by that, and this is derived
                 left, right = goal.text.split(goal.relation)
                 goal = theory.read(f"{left} - ({right}) = {result.because}")
-            answer = derive(theory, theory.in_force(), goal)
-            assert answer.proof is not None, (path.name, result.name)
-            names = theory.in_force()
-            if answer.used is not None and not dropping & set(answer.used.assumptions):
-                names = tuple(n for n in names if n not in dropping)
-            out.append((f"{path.stem}:{result.name}", Ground(theory, names, goal), answer.proof))
+            for end, own in goal.each:  # one about vectors has a derivation for each component
+                title = f"{path.stem}:{result.name}{end}"
+                answer = derive(theory, theory.in_force(), own)
+                assert answer.proof is not None, title
+                names = theory.in_force()
+                if answer.used is not None and not dropping & set(answer.used.assumptions):
+                    names = tuple(n for n in names if n not in dropping)
+                out.append((title, Ground(theory, names, own), answer.proof))
     return out
 
 
