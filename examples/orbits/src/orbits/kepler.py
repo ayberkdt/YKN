@@ -11,7 +11,7 @@ def period(a, mu=MU_EARTH):
 
 
 def mean_motion(a, mu=MU_EARTH):
-    """Mean angular rate."""
+    """Mean angular rate, n = sqrt(mu/a^3)."""
     return 2 * math.pi / period(a, mu)
 
 

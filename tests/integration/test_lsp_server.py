@@ -255,12 +255,15 @@ def test_a_function_of_vectors_under_the_pointer(project: Path) -> None:
     talk = Talk(project)
     talk.editor.look()
     assert talk.under("src/orbits/space.py", 4, 6) == (
-        "**orbits.space.gravity**\n\nWith three numbers in r:\n\n"
+        "**orbits.space.gravity**\n\nRead for r of length 3, which the source leaves open:\n\n"
         "```\ngravity = -mu*r/norm(r)^3\n```"
     )
-    # where three numbers do not fit, the first reason stands
+    # where no length fits, it says for which one that is
     said = talk.under("src/orbits/space.py", 8, 5) or ""
-    assert "reads no formula here: a is a sequence whose length is not known" in said
+    assert (
+        "reads no formula here: an index that is not known or not there, for a of length 3 and "
+        "b of length 3" in said
+    )
 
 
 def test_a_change_of_the_code_is_seen(project: Path) -> None:
@@ -407,6 +410,25 @@ def test_documents_that_are_not_of_the_project(looked: Talk, tmp_path: Path) -> 
         assert looked.ask("textDocument/hover", **asked)["result"] is None
         looked.tell("textDocument/didOpen", textDocument={"uri": uri, "text": "["})
         looked.tell("textDocument/didClose", textDocument=document)
+
+
+def test_the_formula_in_a_docstring(project: Path) -> None:
+    """Under the pointer it says whether the code computes it, and where it does not."""
+    (project / "src/orbits/drag.py").write_text(
+        "def drag(rho, v, A, C_d=2.2):\n"
+        '    """Drag on a satellite: F = 1/2 rho v^2 C_d A."""\n'
+        "    return rho * v**2 * C_d * A\n",
+        "utf-8",
+    )
+    talk = Talk(project)
+    talk.editor.look()
+    said = talk.under("src/orbits/drag.py", 1, 5) or ""
+    assert "drag = rho*v^2*C_d*A" in said
+    assert "Line 2 of its docstring says something else: F = 1/2 rho v^2 C\\_d A. At" in said
+    said = talk.under("src/orbits/ground.py", 25, 5) or ""
+    assert said.endswith("The formula in its docstring says the same, and not what distance is.")
+    said = talk.under("src/orbits/kepler.py", 13, 5) or ""
+    assert said.endswith("The formula in its docstring says the same.")
 
 
 @pytest.mark.parametrize("name", ["a.py", "with space.py", "ünï %41.py", "a+b#c.py"])

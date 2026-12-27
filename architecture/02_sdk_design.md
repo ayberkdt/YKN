@@ -25,6 +25,7 @@ Paketi çalışma zamanında istemeyen proje `ykn`'yi yalnızca geliştirme orta
 | `ykn start`, `ykn test` | İlk iddiam nasıl olur? Ne gösterildi, ne eksik? ([ilk adımlar](../adoption/00_first_steps.md)) |
 | `ykn graph` | Kodda ne neye dayanıyor? |
 | `ykn read` | Bu işlev hangi formülü hesaplıyor, makaledeki mi? ([okuma](../adoption/05_reading_code.md)) |
+| `ykn docs` | İşlevler, açıklamalarındaki formülü mü hesaplıyor? ([okuma](../adoption/05_reading_code.md#açıklamadaki-formülü-tutuyor-mu)) |
 | `ykn theory` | Sonuç hangi varsayımlardan çıkıyor, kod onu mu hesaplıyor? ([kuramlar](../adoption/03_theories.md)) |
 | `ykn why`, `ykn impact` | Bu neye dayanıyor? Bir varsayım düşerse ne düşer? |
 | `ykn verification` | Kapsamın hangi parçası gösterildi? Söyleyebilir miyim? Karşısında ne var? |

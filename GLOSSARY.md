@@ -4,6 +4,7 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 
 | Terim | İngilizce | Tanım |
 |---|---|---|
+| Açıklama | docstring | İşlevin ilk satırlarındaki metin; içindeki formül koda sorulabilir (`ykn docs`), ama bağımsız bir tanık değildir |
 | Akı | flux | Bir yoğunluğun birim zamanda nereye aktığı; `ykn theory constant` alanlarda yoğunlukla birlikte yazar |
 | Aksiyom | axiom | Bellekte türetilmeden kabul edilen not; dayanağı `basis` alanıdır |
 | Alan | field | Yere ve zamana bağlı büyüklük; kuram dosyasında `field = true` |

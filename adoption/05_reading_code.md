@@ -62,6 +62,53 @@ $ ykn read period --is "T = 2\pi\sqrt{\frac{a^3}{\mu}}"
 
 Girdiler hakkında bildiğini `--where "0 <= e < 1"` ile verirsin. İşlev birden çok sayı döndürüyorsa hangisini sorduğunu `--part` söyler: `ykn read position --is "x = a*(cos(angle) - e)" --part 0`.
 
+## Açıklamadaki formülü tutuyor mu?
+
+Formül çoğu zaman elinin altındadır: işlevin açıklamasında yazar. `ykn docs` onu oradan okur, kodun hesapladığıyla karşılaştırır.
+
+```console
+$ ykn docs
+3 functions have a formula in the docstring. It is
+  3  what the code computes
+...
+$ ykn docs speed
+orbits.ground.speed
+  src/orbits/ground.py:25, read without running it
+
+  line 26: v^2 = mu*(2/r - 1/a)
+    the code computes it, by exact algebra
+    r is distance
+
+the docstring does not say what distance is in the code
+
+under which conditions: ykn read orbits.ground.speed --is "v^2 = mu*(2/distance - 1/a)"
+```
+
+Kodda `r` diye bir şey yok. Yerine `distance` konunca iki yan aynı çıktı, yanıt da bunu söylüyor. Neyin dışarıda kaldığını da yazıyor: işlev `distance`'ı üç girdiden kendisi hesaplıyor, açıklamada ise bunun formülü yok. Son satır, devam etmek için sorulacak sorudur. Bir de `src/orbits/drag.py` ekle:
+
+```diff
+--- src/orbits/drag.py
++def drag(rho, v, A, C_d=2.2):
++    """Drag on a satellite: F = 1/2 rho v^2 C_d A."""
++    return rho * v**2 * C_d * A
+```
+
+```console
+$ ykn docs drag
+orbits.drag.drag
+  src/orbits/drag.py:1, read without running it
+
+  line 2: F = 1/2 rho v^2 C_d A
+    the code: drag = rho*v^2*C_d*A
+...
+    the code gives 2 times the formula, at every input
+...
+```
+
+LaTeX da okunur (`.. math::`, `:math:`, `$…$`), çarpma işareti olmayan yazım da. Çıkış kodu bir formül ayrılıyorsa 1 olur.
+
+Hangisinin yanlış olduğunu `ykn docs` söylemez. Bütün projeye sorulduğunda her formülü on iki rastgele girdide karşılaştırır; bu bir ispat değildir. Tek bir işlev sorulduğunda türetimi de arar. Kodda karşılığı bulunamayan bir ad kalırsa yanıt *not compared* olur; `ykn docs --all` her biri için nedenini yazar ([ADR-0055](../decisions/ADR-0055-docstring-formulas.md)).
+
 ## Seçenekli işlevler
 
 Çoğu zaman formülü bir sözcük seçer. Böyle bir işlevi `src/orbits/rate.py` dosyasına koy:

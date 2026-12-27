@@ -74,7 +74,7 @@ Ayrıntı: [literatür notu](../research/04_literature_2026-12.md), "On üçünc
 
 18. **`--is` formülü makalede durduğu gibi alır** (2026-12-27). Kural yalnızca bu komut içindir. `prove_formula` ve kuram dosyaları katı yazımı ister, çünkü orada yanlış anlaşılan bir formül kayda geçerdi.
     - `Re^0.8` ve `x^(1/3)` türetimde `exp(0.8*log(Re))` olur. Bu `Re > 0` ister, yanıtta da yazar.
-    - Çarpma işareti olmayan yazımı ve LaTeX'i `ykn.reading.books` okur. Nasıl anlaşıldığı "read as T = 2*pi*sqrt(a^3/mu)" satırında durur.
+    - Çarpma işareti olmayan yazımı ve LaTeX'i [ADR-0055](ADR-0055-docstring-formulas.md)'in okuyucusu okur. Nasıl anlaşıldığı "read as T = 2*pi*sqrt(a^3/mu)" satırında durur.
     - Bir yanı kök ya da kare olan eşitlik (`1/sqrt(f) = -2*log10(x)`) öteki yanın negatif olmadığı girdiler içindir. Yanıt bunu koşul olarak yazar.
 
 19. **`--with` ile verilen sayı yazıldığı gibidir** (2026-12-27). `--with e=0.1` onda birdir, 0,1'e en yakın kayan noktalı sayı değil. Kaynaktaki sayılar zaten böyle okunuyordu.

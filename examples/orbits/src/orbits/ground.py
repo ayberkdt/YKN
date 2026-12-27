@@ -13,7 +13,7 @@ def altitude(t, a, e):
 
 
 def horizon(height, radius=EARTH_RADIUS):
-    """Angle at the centre of the Earth between the satellite and its horizon."""
+    """Angle at the centre of the Earth to the horizon: cos(theta) = R/(R + h)."""
     return math.acos(radius / (radius + height))
 
 
@@ -23,6 +23,6 @@ def coverage(t, a, e):
 
 
 def speed(t, a, e, mu=MU_EARTH):
-    """Speed on the orbit, from its energy."""
+    """Speed on the orbit, from its energy: v^2 = mu*(2/r - 1/a)."""
     distance = math.hypot(*position(t, a, e, mu))
     return math.sqrt(mu * (2 / distance - 1 / a))

@@ -20,13 +20,13 @@ YKN'nin yanıtları bugüne kadar yalnızca bir uçbirimde görünüyordu. Oysa 
 
 1. **`ykn mcp`: ajan için sunucu.** Model Context Protocol'ü standart girdi ve çıktı üzerinden konuşur. El sıkışmasız 2026-07-28 sürümünü ve ondan önceki dört sürümü tanır; istekler birbirine bağlı olmadığı için ikisi aynı sunucuda çalışır.
 
-2. **Araçlar yalnızca okur.** On araç var: ne gösterildi, bunu söyleyebilir miyim, işlevi formül olarak oku, neye dayanıyor, düşerse ne düşer, çizge, böyle bir kod var mı, kuramdan çıkıyor mu, kod kuramın dediğini hesaplıyor mu, iddia taslağı. Hiçbiri projenin kodunu çalıştırmaz, dosya yazmaz, ağa çıkmaz. Test koşmak ve iddia yazmak uçbirimde kalır; orada kişi ne olduğunu görür.
+2. **Araçlar yalnızca okur.** On bir araç var: ne gösterildi, bunu söyleyebilir miyim, işlevi formül olarak oku, açıklamadaki formül kodla aynı mı ([ADR-0055](ADR-0055-docstring-formulas.md)), neye dayanıyor, düşerse ne düşer, çizge, böyle bir kod var mı, kuramdan çıkıyor mu, kod kuramın dediğini hesaplıyor mu, iddia taslağı. Hiçbiri projenin kodunu çalıştırmaz, dosya yazmaz, ağa çıkmaz. Test koşmak ve iddia yazmak uçbirimde kalır; orada kişi ne olduğunu görür.
 
 3. **Araç bir komuttur.** Her yanıt komut satırını, komutun metnini ve çıkış kodunu taşır. Ajan neyi sorduğunu olduğu gibi aktarabilir, kişi de aynı satırı kendisi koşabilir. Yeni bir karar mantığı yazılmadı; yanıtı `ykn` verir.
 
 4. **Ajan projenin dışına çıkamaz.** Proje sunucu başlarken seçilir, hiçbir araç başka bir proje adı almaz. Değerler `--ad=değer` biçiminde geçer; `--config=...` yazılmış bir ad seçenek sayılmaz. Dosya adları projenin içinde aranır. Yanlış kullanılan araç, ajanın okuyup düzeltebileceği bir cümle döndürür.
 
-5. **`ykn lsp`: düzenleyici için sunucu.** Language Server Protocol'ü konuşur. İşlevin üstünde hangi iddiaların gösterildiği ve kuramın onun hakkında ne dediği durur. İmlecin altında işlevin formülü, kuram dosyasında da varsayımın ya da sonucun anlamı görünür. Kod kuramdan ayrılınca, bir iddianın karşısında kayıt bulununca ve sonuç varsayımlardan çıkmayınca satır işaretlenir.
+5. **`ykn lsp`: düzenleyici için sunucu.** Language Server Protocol'ü konuşur. İşlevin üstünde hangi iddiaların gösterildiği ve kuramın onun hakkında ne dediği durur. İmlecin altında işlevin formülü, açıklaması kodla aynı şeyi söylemiyorsa bunun uyarısı, kuram dosyasında da varsayımın ya da sonucun anlamı görünür. Kod kuramdan ayrılınca, bir iddianın karşısında kayıt bulununca ve sonuç varsayımlardan çıkmayınca satır işaretlenir.
 
 6. **Düzenleyici beklemez.** Kaydedilen dosyalara ayrı bir iş parçacığı bakar. Hemen bilinenler önce gelir; kuramın denetimi saniyeler sürdüğü için arkasından eklenir. Metni değişmeyen kuram yeniden denetlenmez. Yazılmakta olan bir kuramda yalnızca okunmasını engelleyen yanlış söylenir.
 

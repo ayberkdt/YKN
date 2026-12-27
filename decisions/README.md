@@ -5,6 +5,7 @@
 [ADR-0015](ADR-0015-verification-coverage.md) bir iddianın hedef kapsamını senaryolara bölüp her senaryoyu kapsayan kaydı ve kanıt biçimini raporlar, `ykn verification` (kabul edildi ve uygulandı, 14 Aralık 2026).
 [ADR-0016](ADR-0016-mutation-adequacy.md) testlerin yanlış bir formülü fark edip etmeyeceğini yöntemi projenin kopyasında mutasyona uğratarak ölçer, `ykn verification adequacy` (kabul edildi ve uygulandı, 14 Aralık 2026).
 [ADR-0017](ADR-0017-trace-package-versions.md) koşu izine içe aktarılan dağıtımların sürümlerini ayrı bir `packages` alanında yazar ve `trace diff` koşullarına ekler; değişen kodun dağıtımı dışarıda kalır (önerildi, uygulanmadı: `tracing` katmanının `importlib` yasağı için sahibin kararı bekleniyor, 14 Aralık 2026).
+[ADR-0055](ADR-0055-docstring-formulas.md) işlevin açıklamasındaki formülü okur ve kodun hesapladığıyla rastgele girdilerde karşılaştırır: `ykn docs` (önerildi ve uygulandı, 27 Aralık 2026).
 [ADR-0054](ADR-0054-vectors-and-fields.md) kuramlara vektörleri ve yere göre değişen büyüklükleri ekler: `dot`, `cross`, `norm`, `grad`, `div`, `curl`; `constant` alanlarda kaybolmayan yoğunlukları akışlarıyla bulur (önerildi ve uygulandı, 27 Aralık 2026).
 [ADR-0053](ADR-0053-connections.md) komutların yanıtlarını ajana, düzenleyiciye ve GitHub'a taşır: `ykn mcp`, `ykn lsp`, `action.yml` (önerildi ve uygulandı, 26 Aralık 2026).
 [ADR-0052](ADR-0052-formula-study.md) bir iddiayı aralığın tamamı için, kaynağı okuyarak gösterir (önerildi ve uygulandı, 26 Aralık 2026).

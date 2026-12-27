@@ -62,6 +62,53 @@ $ ykn read period --is "T = 2\pi\sqrt{\frac{a^3}{\mu}}"
 
 What is known of the inputs goes into `--where "0 <= e < 1"`. When a function returns several numbers, `--part` says which one is meant: `ykn read position --is "x = a*(cos(angle) - e)" --part 0`.
 
+## Is it the formula in its docstring?
+
+Often the formula is close at hand: it stands in the docstring. `ykn docs` reads it there and compares it with what the code computes.
+
+```console
+$ ykn docs
+3 functions have a formula in the docstring. It is
+  3  what the code computes
+...
+$ ykn docs speed
+orbits.ground.speed
+  src/orbits/ground.py:25, read without running it
+
+  line 26: v^2 = mu*(2/r - 1/a)
+    the code computes it, by exact algebra
+    r is distance
+
+the docstring does not say what distance is in the code
+
+under which conditions: ykn read orbits.ground.speed --is "v^2 = mu*(2/distance - 1/a)"
+```
+
+The code has no `r`. With `distance` in its place both sides are the same, and the answer says so. It also says what was left out: the function works `distance` out from three arguments, and no formula in the docstring speaks of that. The last line is the question to go on with. Now add `src/orbits/drag.py`:
+
+```diff
+--- src/orbits/drag.py
++def drag(rho, v, A, C_d=2.2):
++    """Drag on a satellite: F = 1/2 rho v^2 C_d A."""
++    return rho * v**2 * C_d * A
+```
+
+```console
+$ ykn docs drag
+orbits.drag.drag
+  src/orbits/drag.py:1, read without running it
+
+  line 2: F = 1/2 rho v^2 C_d A
+    the code: drag = rho*v^2*C_d*A
+...
+    the code gives 2 times the formula, at every input
+...
+```
+
+LaTeX is read as well (`.. math::`, `:math:`, `$...$`), and so are products without a sign. The exit code is 1 when a formula differs.
+
+`ykn docs` does not say which of the two is wrong. For a whole project it compares each formula at twelve random inputs, which is no proof; asked about a single function, it looks for the derivation as well. If a name is left that stands for nothing in the code, the answer is *not compared*; `ykn docs --all` gives the reason for each ([ADR-0055](../decisions/ADR-0055-docstring-formulas.md)).
+
 ## A function with a choice
 
 Often a word picks the formula. Put such a function into `src/orbits/rate.py`:

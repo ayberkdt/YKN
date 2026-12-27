@@ -2,12 +2,18 @@
 
 ## Yayımlanmamış
 
-### Listeler ve kitaptaki yazım (27 Aralık 2026)
+### Açıklamadaki formüller ve listeler (27 Aralık 2026)
 
 - **Düzeltme: `ykn read --is` ve `prove_formula` doğru bir formüle "aynı değil" diyebiliyordu** ([ADR-0050](decisions/ADR-0050-reading-code.md), V-183). Terimleri birbirini götüren bir hesabın değeri 10⁻¹³² kadar küçülünce yuvarlamadan kalan fark sayılıyordu. **26 Aralık'tan beri "not the same" yanıtının altında 0 ya da çok küçük bir sayı gördüyseniz yeniden sorun; `prove_formula` kullanan testi yeniden koşun.**
 - **Düzeltme: `ykn read --with e=0.1` artık tam olarak onda biri alıyor** (V-183). Eskiden 0,1'e en yakın kayan noktalı sayı giriyor, `--is` içinde `0.1` geçince birbirinin aynı görünen iki sayı için "not the same" çıkıyordu. `prove_formula(given={"e": 0.1})` de artık çalışıyor. **26 Aralık'tan beri `--with` ile kesirli sayı verdiyseniz yeniden sorun.**
 - **Düzeltme: `ykn read --is`, birbirinden çok uzak iki değerde hata dökümüyle bitmiyor** (V-183). `exp(exp(x))` ile `exp(-exp(x))` gibi iki formülün oranı temsil edilebilen sayıların dışına çıkınca komut yanıt vermeden kesiliyordu.
 - **Düzeltme: bir ad, yalnızca kodun onu verdiği yolda görünüyor** (V-184). İki yolda da geçen bir hesabın adını kod yalnızca birinde veriyorsa `ykn read` ötekinde de o adı yazıyordu. Sayılar doğruydu.
+- **Yeni komut: `ykn docs`, açıklamadaki formülü kodla karşılaştırıyor** ([ADR-0055](decisions/ADR-0055-docstring-formulas.md), önerildi, V-185). LaTeX, ters tırnak ya da düz metin olarak yazılmış eşitlikleri okuyor, kodu çalıştırmadan ikisini rastgele girdilerde hesaplıyor. Farklıysa girdiyi ve iki değeri yazıyor, karşılaştıramadığını nedeniyle söylüyor. Tek bir işlev sorulunca eşitliği kesin cebirle türetmeyi de deniyor ve devamı için sorulacak `ykn read` komutunu veriyor.
+- **Formül ile kodun aynı harfleri kullanması gerekmiyor.** `epsilon`'un `voidage`, `mu`'nün `prior_mean` olduğunu açıklamadan, kodun kendi atamalarından ya da sayılardan çıkarıyor ve neyi ne saydığını yazıyor. Birim çevirilerini de tanıyor.
+- **İşlevin öteki çağrılarına da bakıyor.** Formül varsayılandan başka bir seçenek için, `q` yerine `Te` için ya da beş büyüklükten verilmeyeni için yazılmış olabilir. Hangisinde tuttuğu yanıtta duruyor.
+- **Yanıt, neyi göstermediğini de söylüyor.** Kodun kendi hesapladığı, açıklamanın ne olduğunu yazmadığı bir büyüklük "the docstring does not say what Re is in the code" diye anılıyor. Görülmeyecek kadar küçük kalan terim, varsayılanında bırakılan seçenek ve girdisi bulunamayan yol da yazıyor. Bazı girdilerde tutup bazılarında tutmayan formül ayrı bir başlık altında, tutmadığı girdiyle duruyor.
+- **Ajan ve düzenleyici de aynı yanıtı veriyor.** `ykn mcp`'ye on birinci araç `check_docstrings` geldi. `ykn lsp`, imlecin altındaki işlevin açıklaması kodla aynı şeyi söylemiyorsa bunu yazıyor.
+- **Yayımlanmış altı pakette ve Uncertis'te denendi** ([`benchmarks/docs_packages.py`](benchmarks/docs_packages.py), V-185). Paketlerin formülü olan 1.097 işlevinden 562'si formülünü hesaplıyor, 94'ü kısmen; 22'sinde açıklama koddan başka bir şey söylüyor. Uncertis'in 1.809 işlevinde böyle bir fark çıkmadı, ama yalnızca 197'si bütünüyle ya da kısmen denetlenebildi.
 - **`ykn read` uzunluğu yazılmamış listeleri okuyor** (V-184). Liste kısa bir uzunlukla deneniyor ve hangi uzunluk için okunduğu yazılıyor: "read for x of length 3". Uncertis'te 1.616 işlev daha okunuyor.
 - **`erf`, `erfc`, `gamma`, `lgamma` ve `cbrt`** hem `ykn read`'de hem `--is`'te var. Yuvarlama sınırları verilmiyor, çünkü C kitaplığının bu işlevlerdeki doğruluğu ölçülmedi.
 - **`--is` kitaptaki yazımı alıyor.** `Nu = 0.023*Re^0.8*Pr^0.3`, `T = 2 pi sqrt(a^3/mu)` ve `T = 2\pi\sqrt{\frac{a^3}{\mu}}` artık okunuyor. İspat isteyen komutlar eski katı yazımı istiyor.

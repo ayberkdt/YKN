@@ -168,6 +168,9 @@ def test_the_guide_for_reading_code(follow: Callable[[str], list[str]], guide: s
         "ykn read mean_motion --is n = sqrt(mu/a^3)",
         "ykn read period --is T = 2*pi*sqrt(a^2/mu)",
         r"ykn read period --is T = 2\pi\sqrt{\frac{a^3}{\mu}}",
+        "ykn docs",
+        "ykn docs speed",
+        "ykn docs drag",
         "ykn read rate",
         "ykn read rate --with per=day --is n = 86400*sqrt(mu/a^3)",
         "ykn read period --from a=6500..42164",
@@ -220,7 +223,7 @@ def test_the_readme_of_the_example(follow: Callable[[str], list[str]]) -> None:
 def test_the_readme(follow: Callable[[str], list[str]]) -> None:
     done = follow((ROOT / "README.md").read_text(encoding="utf-8"))
     asked = [command.split()[1] for command in done]
-    assert asked == ["test", "read", "read", "theory", "why", "impact"]
+    assert asked == ["test", "read", "read", "docs", "theory", "why", "impact"]
 
 
 def test_the_picture_in_the_readme(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

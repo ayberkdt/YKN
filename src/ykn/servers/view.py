@@ -24,7 +24,8 @@ from ykn.catalog.build import collect_inputs, guess_roots
 from ykn.chain.code import Computed, Links
 from ykn.evidence.audit import AuditIncomplete, run_audit
 from ykn.evidence.subject import implementations
-from ykn.reading.function import Reading, read
+from ykn.reading.docs import Documented, of_function
+from ykn.reading.function import LENGTHS, Reading, read
 from ykn.reading.project import Sources
 from ykn.reading.together import Together
 from ykn.reading.values import Unreadable
@@ -45,6 +46,13 @@ _SIGNS: Final = {"shown": "✓", "hole": "○", "fails": "✗", "asks": "?"}
 _MOST_TEXT: Final = 140
 _MOST_CLAIMS: Final = 3
 _MOST_LINES: Final = 12
+#: At how many inputs a docstring is held against the code while somebody waits.
+_QUICK: Final = 2000
+_IN_DETAIL: Final = {
+    "same": "",
+    "near": ", but for the digits of a constant",
+    "units": " in other units",
+}
 _WHERE: Final = re.compile(
     r"^(?:SE\d+: )?.*?: (?P<table>quantities|assumptions|results|code)"
     r"(?:\.(?P<name>[^.:\s]+))?(?:\.(?P<key>\w+))?:? (?P<text>.*)$",
@@ -371,14 +379,17 @@ def about_function(view: View, path: str, line: int, word: str) -> str | None:
             return None
     lines = [f"**{symbol}**", ""]
     try:
-        reading, vectors = _read(view.sources, symbol)
+        reading = read(view.sources.index, symbol, lengths=LENGTHS)
     except Unreadable as error:
         lines.append(f"YKN reads no formula here: {plain_text(error.reason)}.")
     else:
-        if vectors:
-            each = " each" if len(vectors) > 1 else ""
-            lines += [f"With three numbers in {in_words(vectors)}{each}:", ""]
+        if reading.lengthened:
+            lines += [
+                f"Read for {reading.for_lengths}, which the source leaves open:",
+                "",
+            ]
         lines += ["```", *_formulas(reading), "```"]
+        lines += _of_docstring(of_function(view.sources.index, symbol, work=_QUICK))
     said = [f"{_gives(one)}: {_state(one)}" for one in view.computed.get(symbol, ())]
     for row in view.claims.get(symbol, ()):
         said.append(f"{_SIGNS[row.mark]} {row.claim['proposition']}. {row.sentence}")
@@ -387,18 +398,28 @@ def about_function(view: View, path: str, line: int, word: str) -> str | None:
     return "\n".join(lines)
 
 
-def _read(sources: Sources, symbol: str) -> tuple[Reading, list[str]]:
-    """A function, and its arrays of unknown length: they are read as vectors of three numbers."""
-    lengths: dict[str, tuple[int]] = {}
-    first: Unreadable | None = None
-    while True:
-        try:
-            return read(sources.index, symbol, shapes=lengths), list(lengths)
-        except Unreadable as error:
-            first = first or error
-            if not error.array or error.array in lengths:
-                raise first from None
-            lengths[error.array] = (3,)
+def _of_docstring(found: Documented | None) -> list[str]:
+    """Whether the formula in the docstring is what the code computes, where that is known."""
+    if found is None:
+        return []
+    if found.verdict in ("same", "near", "units"):
+        verb = "is" if len(found.rests) == 1 else "are"
+        less = f", and not what {in_words(found.rests)} {verb}" if found.rests else ""
+        said = f"The formula in its docstring says the same{_IN_DETAIL[found.verdict]}{less}."
+        return ["", _literal(said)]
+    wrong = [equation for equation in found.equations if equation.verdict == "differs"]
+    if found.verdict != "differs" or not wrong or wrong[0].values is None:
+        return []
+    code, formula = wrong[0].values
+    at = ", ".join(f"{name} = {value}" for name, value in wrong[0].at)
+    said = f"Line {wrong[0].line} of its docstring says something else: {wrong[0].text}"
+    if wrong[0].given:
+        there = f"{wrong[0].given} is {code} and the right side {formula}"
+    elif wrong[0].inner:
+        there = f"{wrong[0].inner} is {code} in the code and {formula} by the formula"
+    else:
+        there = f"the code gives {code} and that {formula}"
+    return ["", _literal(f"{said}. At {at} {there}.")]
 
 
 def _literal(text: str) -> str:

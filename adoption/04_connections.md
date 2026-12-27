@@ -6,7 +6,7 @@
 
 ## Ajan
 
-`ykn mcp`, Model Context Protocol konuşan ajanlara on soru açar: ne gösterildi, bunu kesin diye söyleyebilir miyim, bu işlev hangi formülü hesaplıyor, neye dayanıyor, bir varsayım düşerse ne düşer. Araçların hepsi yalnızca okur. Projenin kodunu çalıştırmaz, dosya yazmaz, ağa çıkmaz.
+`ykn mcp`, Model Context Protocol konuşan ajanlara on bir soru açar: ne gösterildi, bunu kesin diye söyleyebilir miyim, bu işlev hangi formülü hesaplıyor, açıklamasındaki o mu, neye dayanıyor, bir varsayım düşerse ne düşer. Araçların hepsi yalnızca okur. Projenin kodunu çalıştırmaz, dosya yazmaz, ağa çıkmaz.
 
 Projenin köküne `.mcp.json` adıyla şu dosyayı koy:
 
@@ -48,7 +48,7 @@ Aynı satırı uçbirimde sen de koşabilirsin. Test koşmak ve iddia dosyası y
 | Nerede | Ne görünür |
 |---|---|
 | İşlevin üstünde | İddiaları: `✓` gösterildi, `○` henüz gösterilmedi, `✗` karşısında bir kayıt var. Kuram dosyası onu adlandırıyorsa `gives T of kepler.theory.toml: follows from third_law` |
-| İmlecin altında, kodda | İşlevin formülü ve iddiaları |
+| İmlecin altında, kodda | İşlevin formülü, açıklamasının aynı şeyi söyleyip söylemediği ve iddiaları |
 | İmlecin altında, kuram dosyasında | Büyüklüğün, varsayımın ya da sonucun anlamı ve hangi sonuçların onu kullandığı |
 | Satırın altı çizili | Kod kuramdan ayrıldı, bir kayıt iddiaya karşı, ya da sonuç varsayımlardan çıkmıyor |
 

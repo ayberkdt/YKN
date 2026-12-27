@@ -67,7 +67,7 @@ flowchart TD
 | `theory` | `_core` | Kuram dosyası, türetim, karşı örnek, yasalar, vektörler ve alanlar, Lean'e yazma ([ADR-0045](../decisions/ADR-0045-theories.md), [ADR-0054](../decisions/ADR-0054-vectors-and-fields.md)) | Varsayımın doğruluğuna karar vermez; formülü kod olarak çalıştırmaz |
 | `rounding` | `_core` | İşlem listesinden yuvarlama hatasının sınırı ([ADR-0049](../decisions/ADR-0049-rounding-bounds.md)) | Kodu tanımaz; yalnızca işlem listesi alır |
 | `catalog` | `contracts`, `citations` | Kaynağı durağan tarama, çağrı çizgesi, yöntem arama | Projeyi içe aktarmaz |
-| `reading` | `catalog`, `theory`, `rounding` | İşlevi formül ve işlem listesi olarak okuma, başka formülle karşılaştırma ([ADR-0050](../decisions/ADR-0050-reading-code.md)) | Okuyamadığını tahmin etmez, nedenini söyler |
+| `reading` | `catalog`, `theory`, `rounding` | İşlevi formül ve işlem listesi olarak okuma, başka formülle ya da kendi açıklamasındaki formülle karşılaştırma ([ADR-0050](../decisions/ADR-0050-reading-code.md), [ADR-0055](../decisions/ADR-0055-docstring-formulas.md)) | Okuyamadığını tahmin etmez, nedenini söyler |
 | `memory` | `_core`, `catalog` | Araştırma notları, dizini, bağlam paketi | Kapanmamış bir boşluğu kapanmış göstermez |
 | `evidence` | `catalog`, `reading` | İddia, kayıt, kapsam cebri, çalışma yargıçları, denetim, pytest eklentisi | Beklenen değeri koddan almaz; test koşturmaz |
 | `tracing` | `catalog` | Açılan oturumda işlem çizgesi ve çıktının soyu | Kaydedilmeyen akışı tamam saymaz |

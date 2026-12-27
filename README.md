@@ -95,6 +95,7 @@ Shown does not mean true. It means that in the cases named, the code agreed with
 | Show more than single values: an order of convergence, an error bound, a coverage rate, the digits that survive rounding | Studies whose numbers the audit computes again: `observe_order`, `observe_validation`, `observe_study`, `cover`, `falsify` ([evidence](provenance/04_evidence.md)) |
 | Read what speaks for a claim, and what against it | `ykn verification case --claim ID --output case.html` |
 | Read a function as a formula, compare it with the one in a paper, and bound the rounding of floats | `ykn read` ([your code as a formula](docs/reading_code.md)) |
+| Check whether functions compute the formulas in their docstrings | `ykn docs`, for one function or the whole project ([how](docs/reading_code.md#is-it-the-formula-in-its-docstring)) |
 | Find out which assumptions a formula needs, and what it becomes without them | `ykn theory` ([below](#which-assumptions-a-result-needs)) |
 | Go from a function to the laws behind it, or from an assumption to all that falls with it | `ykn why`, `ykn impact` |
 | Find out whether the tests would notice a wrong formula | `ykn verification adequacy` ([demo](examples/demo/README.md)) |
@@ -103,7 +104,7 @@ Shown does not mean true. It means that in the cases named, the code agreed with
 | Hand a reader the claims, assumptions and gaps of a paper | `ykn export --format paper` ([export](provenance/08_interop.md)) |
 | Record evidence in CI that nobody can rewrite unseen | [GitHub Actions template](templates/04_evidence_ci.md) |
 | See above each function what is shown of it, and under the pointer its formula | `ykn lsp`, a language server ([connections](docs/connections.md)) |
-| Let a coding agent ask before it answers | `ykn mcp`, ten tools that only read ([connections](docs/connections.md)); [agent skill](agents/skills/ykn/SKILL.md), [AGENTS.md](AGENTS.md) |
+| Let a coding agent ask before it answers | `ykn mcp`, eleven tools that only read ([connections](docs/connections.md)); [agent skill](agents/skills/ykn/SKILL.md), [AGENTS.md](AGENTS.md) |
 
 ## Is it the formula of the paper?
 
@@ -136,6 +137,32 @@ $ ykn read eccentricity --shape r=3,v=3 --is "e = ((dot(v, v) - mu/norm(r))*r - 
 ```
 
 *The same* means derived, not tried at some points. Where the two differ, the answer is a point with both values, and for a vector which of its numbers is wrong. `--from` adds a bound for the rounding of floats that holds everywhere between two ends of a range. More in [your code as a formula](docs/reading_code.md).
+
+## Is it the formula in its docstring?
+
+A scientific library often has the formula of the paper above the code that is to compute it. `ykn docs` reads it there, as LaTeX or as plain text, and compares it with the code. There is nothing to set up, and nothing is run:
+
+<!-- follow: example -->
+```python
+# src/orbits/drag.py
+def drag(rho, v, A, C_d=2.2):
+    """Drag on a satellite: F = 1/2 rho v^2 C_d A."""
+    return rho * v**2 * C_d * A
+```
+
+```console
+$ ykn docs drag
+orbits.drag.drag
+  src/orbits/drag.py:2, read without running it
+
+  line 3: F = 1/2 rho v^2 C_d A
+    the code: drag = rho*v^2*C_d*A
+...
+    the code gives 2 times the formula, at every input
+...
+```
+
+Without a name it goes through the whole project. It does not say which of the two is wrong, and what it could not compare it lists with the reason. In six published packages it looked at 1,097 functions with a formula: 562 compute it, 94 do so in part, and in 22 the docstring says something else than the code ([V-185](VERIFICATION.md)).
 
 ## Which assumptions a result needs
 
@@ -248,6 +275,7 @@ The design documents are in Turkish; identifiers, schemas, code and output are i
 | [decisions/ADR-0015-verification-coverage.md](decisions/ADR-0015-verification-coverage.md) | Scientific verification coverage: scenarios of a claim's target scope by evidence form, `ykn verification` (accepted) |
 | [decisions/ADR-0016-mutation-adequacy.md](decisions/ADR-0016-mutation-adequacy.md) | Test adequacy by mutating a method in a copy of the project, `ykn verification adequacy` (accepted) |
 | [decisions/ADR-0017-trace-package-versions.md](decisions/ADR-0017-trace-package-versions.md) | Versions of imported distributions in run traces, compared by `trace diff` (proposed, not implemented: needs the owner's call on the tracing layer's `importlib` ban) |
+| [decisions/ADR-0055-docstring-formulas.md](decisions/ADR-0055-docstring-formulas.md) | Compare the formula in a docstring with what the code below it computes (proposed and implemented) |
 | [decisions/ADR-0054-vectors-and-fields.md](decisions/ADR-0054-vectors-and-fields.md) | Theories about vectors and fields: `dot`, `cross`, `grad`, `div`, `curl`, and what a field does not lose (proposed and implemented) |
 | [decisions/ADR-0053-connections.md](decisions/ADR-0053-connections.md) | `ykn mcp` for agents, `ykn lsp` for editors and an action for GitHub, all of them reading what the commands say (proposed and implemented) |
 | [decisions/ADR-0052-formula-study.md](decisions/ADR-0052-formula-study.md) | Show a claim for a whole range by reading the source, and let the audit prove it again (proposed and implemented) |

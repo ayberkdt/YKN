@@ -1188,6 +1188,65 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * **Hız.** Bir işlevin gövdesi her çağrıda yeniden taranıyordu. Bir kez taranınca Uncertis'in en yavaş işlevlerinden biri 127 saniye yerine 51 saniyede okundu.
 * Denenmedi: her uzunluk için geçerli formül; NumPy dizisi bekleyen bir kitaplığın listeyle çağrılması; bağımsız inceleme.
 
+#### V-185 · Açıklamadaki formül ile kod: `ykn docs` (ADR-0055) · `verified in scope`
+
+* **Örnekler.** `tests/fixtures/reading/src/samples/said.py`'de 96 işlevin yanıtı elle yazıldı (`test_docstring_check.py`). Farklı denenlerin sekizinde yanıttaki iki değer, çalıştırılan işlevle ve testte ayrıca yazılmış formülle karşılaştırılıyor.
+* **Formüle konan hatalar.** Tutan her örneğin formülüne sırayla tek bir hata konuyor: bir rakam, bir işaret, ters çevrilmiş bir kesir, başka bir işlev. 127 denemenin hiçbirinden "aynı" çıkmıyor.
+* **Yayımlanmış altı paket** (`benchmarks/docs_packages.py`; fluids 1.3.1, ht 1.2.0, chemicals 1.5.2, hapsira 0.18.0, skyfield 1.55, filterpy 2.0.0). Paketlerin kodu çalıştırılmadı.
+
+  | Paket | Formülü olan işlev | Aynı | Sabitin eksik basamakları kadar fark | Başka birimde | Kısmen | Farklı | Karşılaştırılamadı | Kodu okunamadı |
+  |---|---|---|---|---|---|---|---|---|
+  | fluids | 459 | 278 | 11 | 14 | 38 | 9 | 79 | 30 |
+  | ht | 195 | 117 | 0 | 5 | 26 | 3 | 28 | 16 |
+  | chemicals | 397 | 103 | 1 | 23 | 27 | 10 | 185 | 48 |
+  | hapsira | 34 | 9 | 0 | 0 | 3 | 0 | 12 | 10 |
+  | skyfield | 2 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
+  | filterpy | 10 | 1 | 0 | 0 | 0 | 0 | 6 | 3 |
+  | Toplam | 1.097 | 508 | 12 | 42 | 94 | 22 | 311 | 108 |
+
+  Bir işlevin formüllerinden birinin tutması "aynı" saymaya yetmiyor: tuttuğu yollar, dayandığı büyüklükler ve denenmeyen çağrılar yanıtta duruyor.
+* **"Farklı" denen yirmi iki işleve tek tek bakıldı.** Hepsinde formül ile kod gerçekten ayrı. Hangisinin doğru olduğu kaynaklarına bakılmadan bilinmez; bakılmadı ve paketlerin yazarlarına bildirilmedi.
+
+  | İşlev | Açıklamada | Kodda |
+  |---|---|---|
+  | `fluids` `Cv_to_K` | 1,56 | 1,156 |
+  | `fluids` `Brauer` | 3 | 3,1 |
+  | `fluids` `K_globe_valve_Crane`, `K_angle_valve_Crane`, `K_lift_check_valve_Crane` | `0,5(1−β²) + (1−β²)²` | aynı terim `β` ile çarpılı; ilk ikisinde `0,5(1−β)²` |
+  | `fluids` `one_phase_dP_acceleration` | `0,5(ρₒvₒ² − ρᵢvᵢ²)` | `0,5ρ(vₒ² − vᵢ²)`, ρ ikisinin ortalaması; yaklaşık iki katı |
+  | `fluids` `Q_weir_rectangular_full_Kindsvater_Carter` | 0,0832 ve `h + 0,00125` | 0,075, `h + 0,001` ve `b − 0,001` |
+  | `fluids` `SA_ellipsoidal_head` | bütün yüzey | yarısı; açıklama bunu sözle söylüyor |
+  | `fluids` `Reynolds_factor` | en çok 1 | sınır yok |
+  | `ht` `Nu_cylinder_Whitaker` | `Pr^0,4` | `Pr^0,3` |
+  | `ht` `turbulent_Sandall` | `f/8` | `√(f/8)` |
+  | `ht` `Lehrer` | kesit `(π/4)(D_jacket² − D_tank²)` | `H·δ` |
+  | `chemicals` `Meissner` | 2,08 | 20,8 |
+  | `chemicals` `vibration_frequency_cm_to_characteristic_temperature` | `frequency` yok | var |
+  | `chemicals` `Miqueu` | 0,487 | 0,25 |
+  | `chemicals` `sigma_Flynn` | üs 5/4 | üs 6/5 |
+  | `chemicals` `radius_of_gyration` | `MW` kg/mol olarak | g/mol olarak |
+  | `chemicals` `BVirial_Abbott` | `0,083 + 0,422/T_r^1,6` | `0,083 − 0,422/T_r^1,6` |
+  | `chemicals` `BVirial_Tsonopoulos` ve `…_extended` | `−0,423/T_r³` iki kez | bir kez |
+  | `chemicals` `Viswanath_Natarajan_3` | `B/(T + C)` | `B/(C − T)` |
+  | `chemicals` `Yoon_Thodos` | "1 9.40" | 19,4 |
+
+* **`ht`'de iki kusur.** `P_NTU_method`'un "kısmen" yanıtına bakılırken çıktı, paket kendi ortamında çalıştırılarak doğrulandı. `UA` istenip 1. taraf soğuk olunca "No solution possible gives such a low P1" hatası geliyor, oysa aynı eşanjör `UA` verilince çözülüyor. `T1i = 0.` verilince çıkış sıcaklıkları `None` dönüyor, çünkü 0 verilmemiş sayılıyor. Yazarlarına bildirilmedi.
+* **Kesin cebirle ikinci kez.** Rastgele girdilerde tutan eşitliklerin 587'si kesin cebirle de türetildi, 54'ünde türetim bulunamadı, 13'ünde bir dakika yetmedi. Cebirin yanlış bulduğu yok. 506 eşitlik sorulmadı; bunlar birim değiştirenler ve işlevin içindeki büyüklüklerdir.
+* **Koda konan hatalar.** Tutan 562 işlevin her birinin koduna rastgele bir yerde tek bir hata kondu: bir işlem, bir sabit.
+
+  | Yanıt | İşlev |
+  |---|---|
+  | farklı | 293 |
+  | kısmen | 54 |
+  | karşılaştırılamadı | 151 |
+  | aynı, bir sabitin eksik basamakları dışında | 3 |
+  | aynı, ama dışarıda bıraktığını söylüyor | 60 |
+  | aynı | 1 |
+
+  Dışarıda bıraktığını söyleyen altmış yanıtta hata, açıklamanın ne olduğunu yazmadığı bir büyüklükte (39), varsayılanında bırakılan bir seçenekte (11), adı yazılan bir birim çevirisinde (7), görülmeyecek kadar küçük bir terimde (2) ya da kabul edilen bir `try` satırında (1) duruyor. Son satırdaki hata sonucu değiştirmiyor: `[0.0]*N` listesinin sonradan üzerine yazılan değeri.
+* **Uncertis** (salt okunur kopya; iki çekirdekte sekiz dakika). Formülü olan 1.809 işlevden 150'si formülünü hesaplıyor, 47'si kısmen. Farklı çıkan yok. 734'ü karşılaştırılamadı, çoğunda formüldeki bir harfin kodda karşılığı yok; 878'inin kodu okunamadı. Uncertis'in açıklamaları çoğunlukla kuramı anlatıyor; komut orada her on işlevden birini denetleyebiliyor.
+* **Denenirken bulunan ve gönderilmeden düzeltilen yanlış yanıtlar.** Kurallar bu paketlerde ve Uncertis'te görülen yanlış yanıtlardan çıktı; ilk sürüm onlarca işlevi haksız yere "farklı" sayıyordu. Koda konan hatalardan yirmi altısı da başta uyarısız "aynı" çıkıyordu. En yaygın nedeni, basınç düşüşünden geri hesaplanan sürtünme katsayısının her katsayı için doğru çıkmasıydı. Aynı paketlerde bugün çıkan sonuç bu yüzden kuralların yeni bir projede ne kadar tutacağını göstermez.
+* Denenmedi: bu komutu bilmeyen birinin kendi projesinde kullanması; açıklaması İngilizce olmayan bir proje; bağımsız inceleme. Literatür taranmadı.
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
@@ -1197,6 +1256,7 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 | Sayfaların (`verification case`, `graph`, `theory page`) Firefox ve Safari'deki görünüşü, ekran okuyucuyla okunuşu | Yalnızca Chromium'da bakıldı (V-155, V-161, V-163) |
 | Türetim denetleyicisinin (`ykn.theory.proofs`) kendisi | İspatlanmadı, bağımsız incelenmedi. Eşitlikleri Lean ikinci kez denetliyor (V-165); eşitsizlikler yalnızca sayılarla sınandı (V-164) |
 | `ykn theory`'nin bulduğu yasa ve genişletmelerin literatürde bilinip bilinmediği | Hiçbiri aranmadı (V-166, V-167) |
+| `ykn docs`'un görülmemiş bir projede haksız yere "farklı" demediği | Kuralları denendiği paketlerde bulunan yanlış yanıtlardan çıktı (V-185); yeni bir projede sınanmadı. Bu tür denetimlerin literatürü taranmadı |
 | `ykn theory`'nin onu yazandan başkasına yettiği | Hiç kimse denemedi. Uncertis'in teoremlerini de aynı ajan yazdı (V-167) |
 | Kozmos, RPL ve Toporlogy'nin güncel durumu, Uncertis'in pilot dışı kapsamı | Uncertis için V-111 ve V-135 kapsamı incelendi |
 | İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |

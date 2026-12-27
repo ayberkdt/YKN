@@ -6,7 +6,7 @@ For all three, `ykn` has to be installed and found on the command line. With a v
 
 ## Agent
 
-`ykn mcp` opens ten questions to agents that speak the Model Context Protocol: what is shown, whether something may be stated as a fact, which formula a function computes, what it rests on, what falls when an assumption does. The tools only read. They run no code of the project, write no file and use no network.
+`ykn mcp` opens eleven questions to agents that speak the Model Context Protocol: what is shown, whether something may be stated as a fact, which formula a function computes and whether it is the one in its docstring, what it rests on, what falls when an assumption does. The tools only read. They run no code of the project, write no file and use no network.
 
 Put this file into the root of the project as `.mcp.json`:
 
@@ -48,7 +48,7 @@ You can run the same line yourself. Running tests and writing claims are not amo
 | Where | What you see |
 |---|---|
 | Above a function | Its claims: `✓` shown, `○` not shown yet, `✗` something speaks against it. If a theory names the function: `gives T of kepler.theory.toml: follows from third_law` |
-| Under the pointer, in code | The formula of the function, and its claims |
+| Under the pointer, in code | The formula of the function, whether its docstring says the same, and its claims |
 | Under the pointer, in a theory | What a quantity, an assumption or a result means, and which results use it |
 | An underlined line | The code has left the theory, a record speaks against a claim, or a result does not follow |
 
