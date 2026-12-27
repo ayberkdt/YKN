@@ -262,6 +262,13 @@ CALLS: list[tuple[str, dict[str, Any], str, int]] = [
         "never farther from the formula than",
         0,
     ),
+    (
+        "read_function",
+        {"function": "mean_motion", "keep": ["period"], "with": {"mu": "1"}},
+        "mean_motion = 2*pi/period(a, 1)",
+        0,
+    ),
+    ("read_function", {"function": "period", "free": ["mu"]}, "period = 2*pi*sqrt(a^3/mu)", 0),
     ("why", {"name": "orbits.ground.speed"}, "third_law", 0),
     ("impact", {"name": "kepler:closed", "also": ["kepler:along"]}, "kepler:radius", 0),
     ("graph", {}, "What rests on what", 0),

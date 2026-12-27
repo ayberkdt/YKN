@@ -76,6 +76,9 @@ def tools(root: Path) -> list[Tool]:
         argv += _option("part", given["part"]) if "part" in given else []
         for name, length in given.get("lengths", {}).items():
             argv += _option("shape", f"{name}={length}")
+        for name, value in given.get("with", {}).items():
+            argv += _option("with", f"{name}={value}")
+        argv += [*_each("free", given.get("free")), *_each("keep", given.get("keep"))]
         ranges = given.get("ranges", {})
         argv += _option("from", ",".join(f"{k}={v}" for k, v in ranges.items())) if ranges else []
         return [*argv, "--", given["function"]]
@@ -132,7 +135,16 @@ def tools(root: Path) -> list[Tool]:
                 ),
                 "where": _texts('facts about the inputs, such as "a > 0" or "0 <= e < 1"'),
                 "part": _text("which of several results the formula means, such as [0] or 3:6"),
-                "lengths": _table('how long arrays are, such as {"r": "3"} or {"P": "6x6"}'),
+                "with": _table(
+                    "the value of an argument that decides which way is taken, where an answer "
+                    'asks for --with, such as {"mode": "Mode.FAST"} or {"degree": "3"}'
+                ),
+                "free": _texts("arguments that are inputs although their default is None"),
+                "lengths": _table(
+                    "how long arrays are, where an answer asks for --shape, such as "
+                    '{"r": "3"} or {"P": "6x6"}'
+                ),
+                "keep": _texts("called functions that stay names in the formula"),
                 "ranges": _table('a range or a number for inputs, such as {"a": "6500..42000"}'),
             },
             ("function",),
