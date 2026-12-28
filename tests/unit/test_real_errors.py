@@ -404,7 +404,12 @@ def test_a_later_list_leaves_out_all_that_an_earlier_one_names(tmp_path: Path) -
 
 @pytest.mark.parametrize(
     ("count", "of", "low", "high"),
-    [(0, 57, 0.0, 0.0627), (5, 50, 0.0333, 0.2181), (50, 50, 0.9289, 1.0)],
+    [
+        (0, 57, 0.0, 0.0627),
+        (5, 50, 0.0333, 0.2181),
+        (50, 50, 0.9289, 1.0),
+        (150, 3000, 0.0425, 0.0584),
+    ],
 )
 def test_the_exact_interval_of_a_share(count: int, of: int, low: float, high: float) -> None:
     import shares

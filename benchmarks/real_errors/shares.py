@@ -21,9 +21,14 @@ from typing import Any
 
 def _tail(count: int, of: int, share: float) -> float:
     """The chance of at least ``count`` successes."""
-    return math.fsum(
-        math.comb(of, k) * share**k * (1 - share) ** (of - k) for k in range(count, of + 1)
+    if share in (0.0, 1.0):
+        return float(share == 1.0 or count == 0)
+    yes, no = math.log(share), math.log1p(-share)
+    ways = (
+        math.lgamma(of + 1) - math.lgamma(k + 1) - math.lgamma(of - k + 1) for k in range(of + 1)
     )
+    each = [way + k * yes + (of - k) * no for k, way in enumerate(ways)]
+    return math.fsum(math.exp(own) for own in each[count:])
 
 
 def _root(function: Callable[[float], float], goal: float) -> float:
