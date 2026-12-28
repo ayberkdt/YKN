@@ -56,3 +56,7 @@ Karar eşiği yoktur. Sonucun YKN için ne anlama geldiğine sahip karar verir (
 - Paketler tanınmış paketlerdir; modeller onları eğitimden biliyor olabilir ve farklı yazılmış bir satır gözlerine çarpabilir. İki kol için de böyledir.
 - YKN'nin kanıt kaydı, `impact`, kuram zinciri ve aralık ispatı sınanmıyor.
 - Tasarlayan, koşturan ve YKN'yi yazan aynı ajandır; koşanlar aynı model ailesindendir.
+
+## Değişiklikler
+
+**28 Aralık 2026.** Koşulmadı. İlk adımı, yani on iki paketten çekilen işlevleri çalıştırmayı, çalışma ortamının otomatik izin denetimi durdurdu; izin sahibindir. Hiçbir işlev çalıştırılmadı, kura çekilmedi.

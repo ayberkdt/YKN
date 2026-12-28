@@ -2,7 +2,7 @@
 
 Durum: `pending`. Kural 28 Aralık 2026'da, karşılaştırmadan önce yazıldı. Bu belgede sonuç yoktur; yalnız denemenin denemesi olan iki [pilot](#pilot) anlatılır. Kuralda sonradan bir şey değişirse bu belgenin sonuna ne değiştiği ve neden değiştiği yazılır.
 
-Deneme bir izin bekliyor; ne olduğu [aşağıda](#değişiklikler). O verilene kadar yerine [kurayla konan hatalarla](08_drawn_slips_protocol.md) daha küçük bir deneme koşuluyor.
+Ajan bölümü bir izin bekliyor; ne olduğu [aşağıda](#değişiklikler). Yerine düşünülen, [kurayla konan hatalarla](08_drawn_slips_protocol.md) daha küçük deneme de aynı izne takıldı. YKN'nin tek başına ölçüldüğü bölüm koşuldu: [sonuçlar](09_comparison_results.md).
 
 ## Soru
 
