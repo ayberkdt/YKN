@@ -1155,3 +1155,63 @@ def per_kelvin(T, a):
     except ZeroDivisionError:
         return 7.0
     return a * x
+
+
+def thin_film(k, d, m):
+    r"""Heat through a film of a mass ``m``; what is said to be the thinnest has a unit.
+
+    .. math:: h = \frac{2 k}{d + d_{min}}
+
+    .. math:: d_{min} = 0.3\cdot 10^{-6} \text{m}
+    """
+    return 2 * k / (d + 0.3e-6)
+
+
+def thin_film_with_a_slip(k, d, m):
+    r"""The same, and thicker by a thousand times.
+
+    .. math:: h = \frac{2 k}{d + d_{min}}
+
+    .. math:: d_{min} = 0.3\cdot 10^{-6} \text{m}
+    """
+    return 2 * k / (d + 0.3e-3)
+
+
+def twice_the_mass(m):
+    """No unit: W = 2 m."""
+    return 3 * m
+
+
+def stress_at_a_wall(rho, nu, theta, U):
+    """In a text that is not raw Python takes some letters away.
+
+    .. math:: \tau_{\text{wall}} = \rho \times \nu \theta \frac{U}{2}
+    """
+    return rho * nu * theta * U / 2
+
+
+def depth_and_moment(N, b, f, d, most):
+    """Moment about the steel, for the depth to which the concrete is pressed.
+
+    It is worked out first with all of the steel yielding::
+
+        c = N/(0.85*f*b)
+
+    Where this is more than ``most``, another depth is taken in its place.
+    """
+    c_first = N / (0.85 * f * b)
+    if c_first <= most:
+        return N * (d - c_first / 2)
+    c = math.sqrt(c_first * most)
+    return N * (d - c / 2)
+
+
+def windows(d, margin=None):
+    """(first, last, L): at first = margin and last = first + d on a sequence of
+    length L = last + 1 + margin."""
+    d = int(d)
+    margin = 3000 if margin is None else int(margin)
+    first = margin
+    last = first + d
+    L = last + 1 + margin
+    return first, last, L

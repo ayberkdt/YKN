@@ -238,6 +238,34 @@ class Against:
             return False
         return bool(self.scope.find(left.text)) and not self.scope.is_result(left.text)
 
+    def knows(self, k: int) -> bool:
+        """Whether the code has a quantity by the name that stands on the left of an equation."""
+        return bool(self.scope.find(self._left_name(k))) or self.scope.is_result(self._left_name(k))
+
+    def kept_as(self, k: int, tried: Tried) -> str:
+        """The name that the code has for what an equation gives, where its own name is another's.
+
+        ``c = (A_s f_y - ...)/A`` can be worked out as ``c_assumed``, and ``c`` in a later step.
+        """
+        formula = tried.formula
+        if formula is None or not formula.right.parts or not self.of_another(k):
+            return ""
+        if tried.points < FEW:
+            return ""
+        taken = {*tried.against, *tried.rests}
+        things = self.scope.steps.things.items()
+        others = [(n, own) for n, own in things if isinstance(own, int) and own not in taken]
+        for point in tried.used:
+            try:
+                meaning = self._meaning(k, tried.pick, tried.bound, point)
+                right = number(meaning.value(formula.right))
+                others = [(n, i) for n, i in others if apart(number(point.of(i)), right) <= SAME]
+            except (Open, Unfit, ArithmeticError, ValueError, LookupError):
+                return ""
+            if not others:
+                return ""
+        return others[0][0]
+
     def asks_for_result(self, k: int) -> bool:
         """Whether an equation says what is returned, as far as the docstring shows that.
 

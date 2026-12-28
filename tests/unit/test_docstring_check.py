@@ -150,6 +150,12 @@ SAYS: dict[str, tuple[str, str]] = {
     "per_kelvin": ("same", ""),
     "two_transfers": ("partly", "a part of what it returns is not read"),
     "loaded": ("partly", "what w is in the code is not what is said about it, or not compared"),
+    "thin_film": ("same", ""),
+    "thin_film_with_a_slip": ("differs", ""),
+    "twice_the_mass": ("differs", ""),
+    "stress_at_a_wall": ("same", ""),
+    "depth_and_moment": ("open", "in the code that is c_first, and c is something else"),
+    "windows": ("open", "[1] of what it returns is not read"),
 }
 
 

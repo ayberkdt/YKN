@@ -83,6 +83,11 @@ class Way:
     elsewhere: tuple[int, ...] = ()
 
     @property
+    def missing(self) -> list[str]:
+        """The parts of what is returned here that are not read."""
+        return [part for part, text in self.others if text.startswith("not read: ")]
+
+    @property
     def answers(self) -> list[str]:
         """The conditions that are not read, as they are answered here."""
         return [text if holds else f"not {text}" for text, holds, _ in self.open]
@@ -152,6 +157,11 @@ class Reading:
                 where = f"line{'s' if len(places) > 1 else ''} {where}"
             out.append(f"{where}: {text}")
         return out
+
+    @property
+    def missing(self) -> str:
+        """The first part of what is returned that is not read, such as ``[1]``; or nothing."""
+        return next((part for way in self.returning() for part in way.missing), "")
 
     @property
     def unread(self) -> list[tuple[str, int, str]]:

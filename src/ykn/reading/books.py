@@ -171,6 +171,12 @@ _CASE: Final = frozenset(
 )
 #: Words that no name of a program can be. ``lambda`` is a letter in a formula.
 _PYTHON: Final = frozenset(keyword.kwlist) - {"lambda"}
+#: A unit behind a number, with the letter for a power of ten before it.
+_UNIT: Final = re.compile(
+    r"(?:da|[fpnuµμmcdhkMGT])?"
+    r"(?:m|g|s|A|K|mol|cd|N|Pa|J|W|V|C|F|H|S|T|Hz|Wb|rad|sr|eV|bar|cal|l|L|Ω|Ohm|ohm)"
+    r"|min|h|hr|day|yr|deg|arcsec|atm|psi|ft|lb|lbf|gal|mi|au|AU|pc|kpc|Mpc|ly|kmol"
+)
 #: Commands before which some put two backslashes, although the text is raw.
 _TWICE: Final = re.compile(
     r"\\\\(?=(?:frac|sqrt|hat|bar|dot|ddot|vec|tilde|cdot|left|right|sum|sigma|Delta)(?![A-Za-z]))"
@@ -1007,6 +1013,9 @@ class _Reader:
     def product(self) -> Node:
         out = self.factor()
         while True:
+            if not out.names() and (unit := self._unit()) and self.choose(2):
+                self.at += unit  # 288.15 K is a number, also where K is an argument
+                return out
             if self._cross_as_letter():  # S x O x D
                 self.at += 1
                 out = Node("times", (out, self._signed()))
@@ -1023,6 +1032,29 @@ class _Reader:
                 out = Node("times", (out, self.factor()))
             else:
                 return out
+
+    def _unit(self) -> int:
+        """How many tokens from here to the end of the side are a unit: ``kg/m^3``; 0 for none.
+
+        ``2 g h`` is none: several letters are one only with a power or a quotient among them.
+        """
+        k = words = 0
+        put_together = False
+        while True:
+            token = self.next(k)
+            if token.kind in ("letters", "name") and _UNIT.fullmatch(token.text):
+                words, k = words + 1, k + 1
+                if self.next(k).text in ("^", "**"):
+                    k, put_together = k + 1, True
+                    while self.next(k).text in ("{", "}", "-", "(", ")") or (
+                        self.next(k).kind == "number" and self.next(k - 1).kind != "number"
+                    ):
+                        k += 1
+            elif words and token.kind == "sign" and token.text in ("/", "*", "·"):
+                k, put_together = k + 1, put_together or token.text == "/"
+            else:
+                ends = token.kind in ("end", "break", "words") or token.text in (",", ";", ".", "=")
+                return k if ends and (words == 1 or put_together) else 0
 
     def _cross_as_letter(self) -> bool:
         token, behind = self.next(), self.next(1)

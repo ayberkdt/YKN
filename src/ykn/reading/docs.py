@@ -62,6 +62,12 @@ __all__ = [
 ]
 
 _FUNCTION: Final = (ast.FunctionDef, ast.AsyncFunctionDef)
+#: What Python makes of ``\\text``, ``\\times``, ``\\nu`` and ``\\nabla`` in a text that is not raw.
+_A_TAB: Final = re.compile(
+    r"\t(?=(?:ext(?:bf|it|rm|sf|tt|style|normal)?|imes|heta|au|anh?|ilde|o|op|frac|riangle|herefore)"
+    r"(?![A-Za-z]))"
+)
+_NEW_LINE: Final = re.compile(r"\n(?=(?:abla|u|eq|eg|onumber)(?![A-Za-z]))")
 #: Why a text is not read that has an equals sign in it and is no equation.
 _NO_EQUATION: Final = ("there is no equation in it", "it is an approximation", "it is a range")
 #: The lengths that are tried for a list whose length nobody says.
@@ -88,7 +94,19 @@ def docstring_of(node: ast.stmt) -> tuple[str, int] | None:
     if not isinstance(text, str):
         return None
     blank = text[: len(text) - len(text.lstrip())]
-    return inspect.cleandoc(text), first.value.lineno + blank.count("\n")
+    return inspect.cleandoc(_restored(text)), first.value.lineno + blank.count("\n")
+
+
+def _restored(text: str) -> str:
+    """LaTeX in which Python read ``\\t`` as a tab and ``\\n`` as the end of a line.
+
+    The others that it reads so are found where a formula is; these two would be blank space there.
+    """
+    text = _A_TAB.sub(r"\\t", text)
+    others = _NEW_LINE.sub("", text).split("\n")[1:]
+    if any(line.strip() and not line[0].isspace() for line in others):
+        return text  # its lines begin where they like
+    return _NEW_LINE.sub(r"\\n", text)
 
 
 def has_formula(node: ast.stmt) -> bool:
@@ -138,9 +156,11 @@ def of_function(
         return None
 
     symbol, path, text = definition.symbol, definition.path, said
-    partly = False
+    partly = gap = False
 
     def checked(lengths: Sequence[int]) -> Documented | None:
+        nonlocal gap
+
         def again(free: Sequence[str], known: Mapping[str, object]) -> Reading | None:
             try:
                 return read(index, symbol, lengths=lengths, free=free, known=known, partly=partly)
@@ -148,6 +168,7 @@ def of_function(
                 return None
 
         found = read(index, symbol, lengths=lengths, partly=partly)
+        gap = bool(found.missing)
         defaults = Interpreter(index).default_numbers(symbol)
         options: Any = {"defaults": defaults, "again": again, "work": work}
         options["examples"] = examples_in(text[0], symbol.rpartition(".")[2], arguments_of(node))
@@ -156,17 +177,24 @@ def of_function(
         options["choices"] = _choices(node, text[0], found.defaults)
         return check(found, *text, **options, customs=customs or {})
 
+    first = refused = None
     try:
         first = checked(_LENGTHS)
     except Unreadable as exc:
+        refused = exc
+    if refused is not None or (gap and first is not None and first.verdict in ("open", "differs")):
         partly = True  # what cannot be read stands for any number then
         try:
-            first = checked(_LENGTHS)
+            second = checked(_LENGTHS)
         except Unreadable:
-            first = None
-        if first is None:
-            where = f" ({exc.path}:{exc.line})" if exc.path and exc.path != path else ""
-            return Documented(symbol, path, node.lineno, "unread", reason=f"{exc.reason}{where}")
+            second = None
+        partly = first is None or (second is not None and second.verdict not in ("open", "unread"))
+        first = second if partly else first
+        if first is None and refused is not None:
+            where = f" ({refused.path}:{refused.line})" if refused.path not in ("", path) else ""
+            return Documented(
+                *(symbol, path, node.lineno, "unread"), reason=f"{refused.reason}{where}"
+            )
     if first is None or not first.lengths or first.verdict not in (*HOLDS, "partly"):
         return first
     for length in _FURTHER:  # sum(x)/3 is the mean of three numbers, and of no others

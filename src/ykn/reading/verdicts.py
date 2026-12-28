@@ -268,8 +268,9 @@ class _Judge:
         every: dict[int, Tried] = {}
         void: set[int] = set()
         way = checker.scope.way
-        self.unread |= any(text.startswith("not read") for _, text in way.others)
-        self.unread |= bool(way.elsewhere)
+        steps = checker.scope.reading.steps
+        nameless = any(unread_text(steps[step].name) for _, step in checker.scope.results)
+        self.unread |= bool(way.missing or way.elsewhere or nameless)
         when = way.when if self.ways > 1 else ""
         for k in checker.in_order():
             tried, one = checker.check(k), self.found[k]
@@ -380,10 +381,15 @@ class _Judge:
         self._put_aside(holding - self.through)
         self._leave_open(shared)
         for k, own in self.out.items():
-            if own.verdict == "differs" and (why := self._not_followed(k)):
+            if own.verdict != "differs":
+                continue
+            checker, tried = self._ways[k]
+            if why := self._not_followed(k):
                 self.out[k] = replace(own, verdict="open", note=why, at=(), values=None)
-            elif own.verdict == "differs":
-                checker = self._ways[k][0]
+            elif name := checker.kept_as(k, tried):
+                note = f"in the code that is {name}, and {self.found[k].left} is something else"
+                self.out[k] = Equation(own.text, own.line, "aside", note, own.when)
+            else:
                 asked = [unread_text(text) for text, *_ in checker.scope.way.open]
                 other = f"with another answer to {in_words(asked)} it does not hold either"
                 note = joined(own.note, checker.by_tens(k), other if self._fails_too(k) else "")
@@ -473,6 +479,8 @@ class _Judge:
         right for an input. What fails there on every way that the input can go is wrong.
         """
         (checker, tried), own = self._ways[k], self._ways[k][0].scope.way
+        if own.missing and not checker.knows(k):
+            return f"{own.missing[0]} of what it returns is not read"
         if own.elsewhere:
             return f"line {own.elsewhere[0]} can return something else, and that is not followed"
         if around := [text for text, *_ in own.unread if text.startswith("@")]:

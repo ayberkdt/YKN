@@ -86,7 +86,7 @@ def test_the_proposed_question_can_be_asked(
             mine = {one["verdict"] for one in found if equation["when"] in (None, one["when"])}
             answers += [(row["symbol"], one) for one in mine]
     assert [one for one in answers if one[1] != "same"] == [("samples.said.turned", "differs")]
-    assert len(answers) == 61
+    assert len(answers) == 63
 
 
 def test_an_input_that_nobody_thought_of(
@@ -193,12 +193,12 @@ def test_the_samples(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixt
     )
     counts = data(capsys, "samples.said", code=1)["counts"]
     assert counts == {
-        "differs": 19,
-        "same": 42,
+        "differs": 21,
+        "same": 44,
         "near": 1,
         "units": 6,
         "partly": 9,
-        "open": 19,
+        "open": 21,
         "unread": 0,
     }
     assert "not compared\n    alpha is no name of the code\n" in ykn(capsys, "unknown", code=3)
