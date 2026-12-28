@@ -18,6 +18,7 @@ from fractions import Fraction
 from itertools import pairwise
 from typing import Any, Final
 
+from ykn._core.patience import go_on
 from ykn._core.text import in_words
 from ykn.reading.books import INDICES, Formula, in_plain
 from ykn.reading.compare import never_negative
@@ -520,7 +521,8 @@ class Against:
         out = Tried(own[which])
         options = {f"reading {k}": len(own)} if len(own) > 1 else {}
         case = own[which].case
-        self._try_at(self._inputs(case, fixed, out, few=few), k, pick, bound, out, options)
+        inputs = self._inputs(case, fixed, out, few=few)
+        self._try_at(inputs, k, pick, bound, out, options, few=few)
         if not out.points:
             return out, options
         out.verdict = self._as_far_as(out)
@@ -564,11 +566,14 @@ class Against:
         bound: Mapping[str, tuple[Thing, Fraction]],
         out: Tried,
         options: dict[str, int],
+        *,
+        few: bool = False,
     ) -> None:
         """Work out both sides of an equation at each of the inputs."""
         formula, refused, meant = out.formula, "", False
         assert formula is not None
         for point in inputs:
+            go_on()
             meant = True
             self.shared.left -= 1
             if self.shared.left < 0:
@@ -578,7 +583,7 @@ class Against:
                 return
             meaning = self._meaning(k, pick, bound, point)
             try:
-                code, said = self._both(meaning, formula)
+                code, said = self._both(meaning, formula, few=few)
                 gap = apart(code, said)
                 if gap > SAME and min(abs(code), abs(said)) < _TINY:
                     sharper = self._meaning(k, pick, bound, point.sharper(_SHARPER))
@@ -696,12 +701,23 @@ class Against:
             within=self.of_another(k),
         )
 
-    def _both(self, meaning: Meaning, formula: Formula) -> tuple[Decimal, Decimal]:
-        """The values of the code and of the formula, for the number at which they differ most."""
-        digits = meaning.point.digits
+    def _both(
+        self, meaning: Meaning, formula: Formula, *, few: bool = False
+    ) -> tuple[Decimal, Decimal]:
+        """The values of the code and of the formula, for the number at which they differ most.
+
+        Where only a ``few`` inputs are looked at, one number at which they differ is enough.
+        """
+        digits, most, worst = meaning.point.digits, Decimal(-1), None
         with decimal.localcontext(CONTEXT if digits == DIGITS else decimal.Context(prec=digits)):
-            pairs = list(self._sides(meaning, formula))
-        return max(pairs, key=lambda pair: apart(*pair))
+            for pair in self._sides(meaning, formula):
+                if (gap := apart(*pair)) > most:
+                    most, worst = gap, pair
+                if few and most > NEAR:
+                    break
+        if worst is None:
+            raise Unfit("nothing is returned")
+        return worst
 
     def _as_elsewhere(self, said: str) -> str:
         """``epsilon is voidage``, and in how many other functions it is, if that is why."""

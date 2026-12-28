@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import decimal
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import cache
@@ -34,6 +34,7 @@ __all__ = [
     "Step",
     "Test",
     "exactly",
+    "in_floats",
     "run",
     "some_steps",
     "value_of",
@@ -212,25 +213,41 @@ def run(program: Program, values: Mapping[str, float]) -> float:
     Raises what the operations raise (``ZeroDivisionError``, ``ValueError``, ``OverflowError``)
     and ``LookupError`` for a function that is not looked into.
     """
-    found: list[float] = []
-    for step in program.steps:
-        args = [found[i] for i in step.args]
+    found: dict[int, float] = {}
+    in_floats(program.steps, range(len(program.steps)), values, found)
+    return found[program.result]
+
+
+def in_floats(
+    steps: Sequence[Step],
+    order: Iterable[int],
+    values: Mapping[str, float | Fraction],
+    found: dict[int, float],
+) -> None:
+    """Work out the steps of ``order`` one after the other in floats, and add them to ``found``.
+
+    What a function returns that is not looked into is taken from ``values``: ``solve#7``.
+    """
+    for i in order:
+        step = steps[i]
+        args = [found[a] for a in step.args]
         if step.op == "input":
-            found.append(float(values[step.name]))
+            found[i] = float(values[step.name])
         elif step.op == "number":
             assert step.value is not None
-            found.append(float(step.value))
+            found[i] = float(step.value)
         elif step.op == "constant":
-            found.append(CONSTANTS[step.name])
+            found[i] = CONSTANTS[step.name]
         elif step.op == "call":
-            raise LookupError(f"nothing is known about the result of {step.name}")
+            if f"{step.name}#{i}" not in values:
+                raise LookupError(f"nothing is known about the result of {step.name}")
+            found[i] = float(values[f"{step.name}#{i}"])
         elif step.op == "power":
             assert step.value is not None
             whole = step.value.denominator == 1
-            found.append(args[0] ** (int(step.value) if whole else float(step.value)))
+            found[i] = args[0] ** (int(step.value) if whole else float(step.value))
         else:
-            found.append(_FLOAT[step.op](*args))
-    return found[program.result]
+            found[i] = _FLOAT[step.op](*args)
 
 
 # --- as it is meant ------------------------------------------------------------------------------
@@ -279,6 +296,18 @@ def some_steps(
     its number: ``solve#7``.
     """
     found = dict(known or {})
+    more_steps(steps, wanted, values, digits, found)
+    return found
+
+
+def more_steps(
+    steps: Sequence[Step],
+    wanted: Sequence[int],
+    values: Mapping[str, float | Fraction],
+    digits: int,
+    found: dict[int, decimal.Decimal],
+) -> None:
+    """The same, added to what was ``found`` before."""
     needed, waiting = set[int](), [i for i in wanted if i not in found]
     while waiting:
         i = waiting.pop()
@@ -291,7 +320,6 @@ def some_steps(
                 found[i] = _decimal(Fraction(values[f"{step.name}#{i}"]))
             else:
                 found[i] = _exact_step(step, [found[a] for a in step.args], values, digits)
-    return found
 
 
 def value_of(step: Step, args: Sequence[decimal.Decimal], digits: int) -> decimal.Decimal:

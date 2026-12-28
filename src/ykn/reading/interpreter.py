@@ -22,6 +22,7 @@ from functools import lru_cache, partial
 from types import EllipsisType
 from typing import Any, ClassVar, Final, NoReturn
 
+from ykn._core.patience import go_on
 from ykn._core.text import in_words
 from ykn.catalog.calls import CallIndex, Definition, Meaning
 from ykn.reading import enums, objects, same
@@ -2282,6 +2283,7 @@ class Interpreter:
             raise Unreadable(f"more than {self.limits.turns} turns of its loops", self._line)
 
     def _statement(self, node: ast.stmt, frame: _Frame) -> None:
+        go_on()
         match node:
             case ast.Return():
                 raise _Return(Known(None) if node.value is None else self.value(node.value, frame))

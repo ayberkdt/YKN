@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 from ykn._core.config import ConfigError, load_config
+from ykn._core.patience import TooLong, patience
 from ykn._core.text import in_words
 from ykn.commands.shell import CommandError, ExitCode, Reply, plain, some_count
 from ykn.reading.accuracy import (
@@ -34,6 +35,8 @@ if TYPE_CHECKING:
     from ykn.commands.shell import Commands
 
 _MOST_LINES: Final = 14
+#: How many seconds a question gets. Exact algebra can need some; whoever wants more says so.
+_SECONDS: Final = 600
 
 
 def _pairs(texts: Sequence[str], what: str) -> dict[str, str]:
@@ -91,6 +94,18 @@ def _ranges(texts: Sequence[str]) -> dict[str, tuple[Fraction, Fraction]]:
 
 def _cmd_read(args: argparse.Namespace) -> Reply:
     """The formula of a function, whether it is one from a paper, and how far floats stray."""
+    try:
+        with patience(args.seconds or _SECONDS):
+            return _read(args)
+    except TooLong as late:
+        raise CommandError(
+            f"{args.function} is left aside: {late} (--seconds gives it more)",
+            kind="too_long",
+            code=ExitCode.INCOMPLETE,
+        ) from None
+
+
+def _read(args: argparse.Namespace) -> Reply:
     try:
         sources = Sources.of(load_config(cwd=Path(args.project)))
         symbol = sources.find(args.function)
@@ -538,5 +553,11 @@ def add_read(commands: Commands) -> None:
         default=BOXES,
         metavar="N",
         help=f"the work for a bound, in parts of the range (default {BOXES})",
+    )
+    sub.add_argument(
+        "--seconds",
+        type=some_count,
+        metavar="N",
+        help=f"how long it may take before it is left aside (default {_SECONDS})",
     )
     plain(sub, "read", _cmd_read)

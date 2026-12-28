@@ -21,6 +21,7 @@ from fractions import Fraction
 from functools import cached_property
 from typing import Any, Final
 
+from ykn._core.patience import go_on
 from ykn.reading.books import INDICES, Formula
 from ykn.reading.compare import algebraic
 from ykn.reading.formula import short_name
@@ -28,7 +29,7 @@ from ykn.reading.function import Reading, Way
 from ykn.reading.names import VECTOR, Names, Thing
 from ykn.reading.points import constant, draw, ranges
 from ykn.reading.vectors import names_of
-from ykn.rounding.program import Step, some_steps, value_of
+from ykn.rounding.program import Step, Test, in_floats, more_steps, value_of
 from ykn.theory.notation import Node
 
 __all__ = [
@@ -58,6 +59,8 @@ _DRAWS: Final = 600
 _LENGTHS: Final = frozenset({"n", "N", "m", "M"})
 #: Code with more steps than this is not asked for the parts of its sums.
 _MOST_WEIGHED: Final = 3000
+#: Two floats that differ by this part of the larger one are surely two numbers.
+_SURE: Final = 1e-6
 #: A part of a sum with less than this share says nothing about itself.
 UNSEEN: Final = Decimal("1e-6")
 
@@ -269,8 +272,7 @@ class Point:
                 self.given[thing] = draw(self._extra, None, positive=0.9)
             return self.of(self.given[thing])
         if thing not in self.known:
-            steps = self.scope.reading.steps
-            self.known |= some_steps(steps, [thing], self.given, self.digits, self.known)
+            more_steps(self.scope.reading.steps, [thing], self.given, self.digits, self.known)
         return self.known[thing]
 
 
@@ -305,13 +307,18 @@ def points(
     tests = [condition.test for condition in way.conditions]
     found = 0
     shown = [own for own in examples if {*own} <= {*names, *scope.arguments}][:_EXAMPLES]
+    quick = _Quickly(steps, tests)
     for k in range(_DRAWS):
+        go_on()
         given = {}
         for name in names:
             positive = 1.0 if kind == "positive" and "#" not in name else 0.9
             given[name] = draw(pick, between.get(name), positive=positive, most=most, small=further)
         own = shown[k] if k < len(shown) and not further else {}
-        point = Point(scope, {**given, **fixed, **own}, extra)
+        given |= {**fixed, **own}
+        if not own and quick.leaves(given):
+            continue
+        point = Point(scope, given, extra)
         point.example = bool(own)
         try:
             for test in tests:
@@ -328,6 +335,43 @@ def points(
             continue
         if found >= (3 * _POINTS if further else _POINTS):
             return
+
+
+class _Quickly:
+    """Whether an input leaves a way through the function, by floats.
+
+    Most of the inputs that are drawn for a way with many conditions do not go it, and in forty
+    digits it takes long to find that out. What floats cannot tell for sure is left to those.
+    """
+
+    def __init__(self, steps: Sequence[Step], tests: Sequence[Test]) -> None:
+        self.steps, self.tests = steps, tests
+        self.orders: list[list[int]] = []
+        seen: set[int] = set()
+        for test in tests:
+            waiting, needed = [test.left, test.right], set[int]()
+            while waiting:
+                i = waiting.pop()
+                if i not in seen and i not in needed:
+                    needed.add(i)
+                    waiting += steps[i].args
+            seen |= needed
+            self.orders.append(sorted(needed))
+
+    def leaves(self, given: Mapping[str, Fraction]) -> bool:
+        found: dict[int, float] = {}
+        for test, order in zip(self.tests, self.orders, strict=True):
+            try:
+                in_floats(self.steps, order, given, found)
+                left, right = found[test.left], found[test.right]
+                sure = abs(left - right) > _SURE * max(abs(left), abs(right))
+            except (ArithmeticError, ValueError, LookupError, TypeError):
+                return False  # it is worked out again, and there it is an error or none
+            if not sure:
+                return False
+            if (left < right if test.relation == "<" else left == right) != test.holds:
+                return True
+        return False
 
 
 def _most_asked_for(scope: Scope, case: Case) -> int:

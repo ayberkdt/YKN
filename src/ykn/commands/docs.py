@@ -9,10 +9,12 @@ import sys
 from collections import Counter
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from ykn._core.config import ConfigError, load_config
+from ykn._core.patience import TooLong, patience
 from ykn._core.text import in_words
 from ykn.commands.shell import CommandError, ExitCode, Reply, plain, some_count
 from ykn.reading.customs import Customs
@@ -32,6 +34,8 @@ from ykn.reading.tried import HOLDS, joined
 if TYPE_CHECKING:
     from ykn.commands.shell import Commands
 
+#: How many seconds one function gets. Nearly all of them need less than one.
+_SECONDS: Final = 120
 #: How many functions are worth the start of another process.
 _WORTH: Final = 40
 #: How many functions are asked at most for what others mean by a name.
@@ -67,9 +71,10 @@ def _cmd_docs(args: argparse.Namespace) -> Reply:
     except ConfigError as exc:
         raise CommandError(str(exc), kind="bad_config") from None
     asked, one = _asked(sources, args.names)
-    found = _checked(args.project, sources, asked, args.jobs)
+    seconds = args.seconds or _SECONDS
+    found = _checked(args.project, sources, asked, args.jobs, seconds)
     if one and found:
-        found = [derived(sources.index, found[0])]
+        found = [_derived(sources, found[0], seconds)]
     counts = Counter(own.verdict for own in found)
     code = ExitCode.POLICY_VIOLATION if counts["differs"] else ExitCode.OK
     if one and (not found or found[0].verdict in ("open", "unread")):
@@ -120,57 +125,74 @@ def _begin(project: str) -> None:
     _HERE[project] = Sources.of(load_config(cwd=Path(project)))
 
 
-def _one(project: str, question: Question) -> Documented | None:
+def _one(project: str, question: Question, seconds: int) -> Documented | None:
     """The answer for one function; an error in ykn itself does not end the work on the others."""
     symbol, customs = question
     index = _HERE[project].index
     try:
-        return of_function(index, symbol, customs=customs)
+        with patience(seconds):
+            return of_function(index, symbol, customs=customs)
+    except TooLong as late:
+        why = f"{late} (--seconds gives it more)"
     except Exception as error:
-        definition = index.definition(symbol)
-        assert definition is not None
         why = f"ykn itself failed on it ({type(error).__name__}: {error})"
-        return Documented(symbol, definition.path, definition.nodes[0].lineno, "unread", (), why)
+    definition = index.definition(symbol)
+    assert definition is not None
+    return Documented(symbol, definition.path, definition.nodes[0].lineno, "unread", (), why)
+
+
+def _derived(sources: Sources, found: Documented, seconds: int) -> Documented:
+    """What exact algebra adds to an answer, unless that takes too long."""
+    try:
+        with patience(seconds):
+            return derived(sources.index, found)
+    except TooLong as late:
+        return replace(found, reason=joined(found.reason, f"in exact algebra {late}"))
 
 
 def _checked(
-    project: str, sources: Sources, asked: Sequence[str], jobs: int | None
+    project: str, sources: Sources, asked: Sequence[str], jobs: int | None, seconds: int
 ) -> list[Documented]:
     """Every function that has a formula; the ones that stay open are asked again.
 
     What ``epsilon`` is in two functions that agree with their docstrings it is in a third one.
     """
-    found = _answers(project, sources, [(symbol, {}) for symbol in asked], jobs)
+    found = _answers(project, sources, [(symbol, {}) for symbol in asked], jobs, seconds)
     customs = Customs()
     for own in found:
         customs.learn(own)
     left = [own for own in found if own.verdict == "open"]
     others = _teachers(sources, left, {*asked})
-    for own in _answers(project, sources, [(symbol, {}) for symbol in others], jobs):
+    for own in _answers(project, sources, [(symbol, {}) for symbol in others], jobs, seconds):
         customs.learn(own)
     again = []
     for own in left:
         fitting = customs.for_names(own.names, _arguments(sources, own.symbol))
         again += [(own.symbol, fitting)] if fitting else []
-    better = {
-        own.symbol: own for own in _answers(project, sources, again, jobs) if own.verdict != "open"
-    }
+    more = _answers(project, sources, again, jobs, seconds)
+    better = {own.symbol: own for own in more if own.verdict not in ("open", "unread")}
     return [better.get(own.symbol, own) for own in found]
 
 
 def _answers(
-    project: str, sources: Sources, questions: Sequence[Question], jobs: int | None
+    project: str,
+    sources: Sources,
+    questions: Sequence[Question],
+    jobs: int | None,
+    seconds: int,
 ) -> list[Documented]:
     """The answers for the functions that have a formula, for many from several processes."""
     worth = [question for question in questions if _has_formula(sources, question[0])]
     cores = jobs or min(os.cpu_count() or 1, len(worth) // _WORTH)
     if cores <= 1:
         _HERE[project] = sources
-        found = _with_progress((_one(project, question) for question in worth), len(worth))
+        each = (_one(project, question, seconds) for question in worth)
+        found = _with_progress(each, len(worth))
         return [own for own in found if own is not None]
     size = max(1, min(16, len(worth) // (4 * cores)))
     with ProcessPoolExecutor(cores, initializer=_begin, initargs=(project,)) as pool:
-        answers = pool.map(_one, [project] * len(worth), worth, chunksize=size)
+        same = [project] * len(worth), worth, [seconds] * len(worth)
+        answers = pool.map(_one, *same, chunksize=size)
         return [own for own in _with_progress(answers, len(worth)) if own is not None]
 
 
@@ -407,5 +429,11 @@ def add_docs(commands: Commands) -> None:
         type=some_count,
         metavar="N",
         help="processes (default: as many as the machine has cores, for a project with many)",
+    )
+    sub.add_argument(
+        "--seconds",
+        type=some_count,
+        metavar="N",
+        help=f"how long one function may take before it is left aside (default: {_SECONDS})",
     )
     plain(sub, "docs", _cmd_docs)

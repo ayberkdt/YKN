@@ -18,6 +18,8 @@ from heapq import heapify, heappop, heappush
 from math import gcd, lcm
 from typing import Final
 
+from ykn._core.patience import go_on
+
 __all__ = [
     "MAX_DIGITS",
     "MAX_WORK",
@@ -116,6 +118,7 @@ class Polynomial:
             raise TooLarge(f"a product of {len(self.terms)} and {len(other.terms)} terms")
         terms: dict[Monomial, Number] = {}
         for one, a in self.terms.items():
+            go_on()
             for two, b in other.terms.items():
                 product = _times(one, two)
                 terms[product] = terms.get(product, 0) + a * b

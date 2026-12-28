@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final
 
+from ykn._core.patience import go_on
 from ykn.rounding.bound import ACCURACY, Bounder, Box, Elsewhere, Local
 from ykn.rounding.intervals import ZERO, Interval, Undecided, absolute, hull
 from ykn.rounding.program import Program
@@ -97,6 +98,7 @@ def prove(
 
     look(whole)
     while heap:
+        go_on()
         rank, _, part, found = heap[0]
         if not isinstance(found, str) and rank != -math.inf:
             floor = max(floor, _inside(bounder, part, relative))
@@ -129,6 +131,7 @@ def unreachable(program: Program, box: Box, *, boxes: int = 256) -> bool:
     size = {name: high - low for name, (low, high) in whole.items()}
     parts, count = deque([whole]), 1
     while parts:
+        go_on()
         part = parts.popleft()
         pulls = bounder.reaches(part)
         if pulls is None:

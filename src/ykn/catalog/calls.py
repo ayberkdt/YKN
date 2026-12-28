@@ -551,6 +551,7 @@ class CallIndex:
         self._tops = {name.split(".")[0] for name in self._files}
         self._modules: dict[str, _Module] = {}
         self._names: dict[tuple[str, str], _Ref] = {}
+        self._meanings: dict[tuple[str, str], Meaning] = {}
         self._units: dict[_Key, _Unit] = {}
         self._closures: dict[str, Closure] = {}
         self._changes: dict[str, dict[str, int]] = {}
@@ -981,24 +982,35 @@ class CallIndex:
         module, _, last = name.rpartition(".")
         return last in DECORATORS and (module in YKN_MODULES or self._shim(module))
 
-    def meaning(self, module: str, name: str, depth: int = 0) -> Meaning:
+    def meaning(self, module: str, name: str) -> Meaning:
         """What ``name`` stands for at the top of a project module.
 
         Unlike the closure, which only asks whether project code is reached, this says which
         function of another library a name is.
         """
+        if (module, name) not in self._meanings:
+            self._meanings[module, name] = self._meant(module, name, set())
+        return self._meanings[module, name]
+
+    def _meant(self, module: str, name: str, seen: set[tuple[str, str]]) -> Meaning:
+        """The same; ``seen`` has what was looked at on the way here.
+
+        Modules of a package import each other with a * in circles, and there each name would be
+        looked for in every module once for every way that leads there.
+        """
         found = self._module(module)
         if found is None or found.problem is not None:
             return Meaning("unknown", f"module {module} is not readable")
-        if depth > MAX_CHAIN:
-            return Meaning("unknown", f"the chain of imports for {name} is too long")
+        if (module, name) in seen:
+            return Meaning("unknown", f"unknown name {name} in {module}")
+        seen.add((module, name))
         if name in found.bindings:
             if name in found.imports:
                 return Meaning("unknown", f"{name} is both imported and assigned in {module}")
             return Meaning("project", f"{module}.{name}")
         if name in found.imports:
             target = found.imports[name]
-            return self.imported(target, depth + 1) if target else _BEYOND
+            return self._bound(target, seen) if target else _BEYOND
         stars = [star for star in found.stars if star is not None]
         outside = []
         for star in stars:
@@ -1006,7 +1018,7 @@ class CallIndex:
             if ref.kind == "external":
                 outside.append(star)
             elif ref.kind == "module":
-                inner = self.meaning(star, name, depth + 1)
+                inner = self._meant(star, name, seen)
                 if inner.kind not in ("unknown", "builtin"):
                     return inner
         if len(outside) == 1 and name not in _BUILTINS:
@@ -1017,8 +1029,11 @@ class CallIndex:
             return Meaning("builtin", name)
         return Meaning("unknown", f"unknown name {name} in {module}")
 
-    def imported(self, target: tuple[str, str | None], depth: int = 0) -> Meaning:
+    def imported(self, target: tuple[str, str | None]) -> Meaning:
         """What ``import base`` or ``from base import name`` binds."""
+        return self._bound(target, set())
+
+    def _bound(self, target: tuple[str, str | None], seen: set[tuple[str, str]]) -> Meaning:
         base, name = target
         ref = self._module_ref(base)
         if ref.kind == "unresolved":
@@ -1029,7 +1044,7 @@ class CallIndex:
             return Meaning("module", base)
         if f"{base}.{name}" in self._files:
             return Meaning("module", f"{base}.{name}")
-        return self.meaning(base, name, depth + 1)
+        return self._meant(base, name, seen)
 
     def member(self, symbol: str, name: str) -> Meaning:
         """What ``symbol.name`` is for a class of the project: a method, a value of the class or
