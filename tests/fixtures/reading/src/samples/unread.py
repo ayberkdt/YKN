@@ -355,6 +355,12 @@ def energy_from_elsewhere(H, k, T):
     return elsewhere.energy(H, k, T)
 
 
+def drag_in_low_orbit(h, v, C_d, A, m):
+    """In low orbit a = 1/2 rho v^2 C_d A/m, where rho is the density of the air."""
+    rho = elsewhere.density(h)
+    return rho * v**2 * C_d * A / (2 * m)
+
+
 # --- functions that the code calls and the formula names -----------------------------------------
 
 

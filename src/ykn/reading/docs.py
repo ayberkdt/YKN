@@ -96,7 +96,10 @@ def has_formula(node: ast.stmt) -> bool:
     said = docstring_of(node)
     if said is None or "=" not in said[0]:
         return False
-    find = Names(dict.fromkeys(arguments_of(node), 0), None, described_in(said[0])).find
+    # behind a number only what the code knows is a quantity: 1/2 rho v^2, and 1/2 of it
+    named = (own for own in ast.walk(node) if isinstance(own, ast.Name))
+    own = {name.id for name in named if isinstance(name.ctx, ast.Store)}
+    find = Names(dict.fromkeys([*arguments_of(node), *own], 0), None, described_in(said[0])).find
 
     known = _Known(lambda name: bool(find(name)), lambda name: False)
     texts = written_in(said[0])

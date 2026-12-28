@@ -15,7 +15,7 @@ from tests.unit.test_reading_functions import ROOT
 
 from ykn._core.config import ProjectConfig
 from ykn.cli import main
-from ykn.reading.docs import of_function
+from ykn.reading.docs import has_formula, of_function
 from ykn.reading.function import Reading, read
 from ykn.reading.project import Sources
 from ykn.reading.values import Unreadable
@@ -170,6 +170,13 @@ def test_what_is_called_stays_strict(tmp_path: Path) -> None:
         assert [result.formula for result in way.results] == [says]
 
 
+def test_a_formula_begins_with_a_number_and_a_name_of_the_code(sources: Sources) -> None:
+    """Only ``rho = ...`` in the code says that ``1/2 rho`` is no half of something."""
+    definition = sources.index.definition("samples.unread.drag_in_low_orbit")
+    assert definition is not None
+    assert has_formula(definition.nodes[0])
+
+
 def test_the_strict_reader_says_no_as_before(sources: Sources) -> None:
     harmless = {"guarded", "caught", "kept_list"}  # which it takes for granted, and says it
     for name in GIVES.keys() - harmless:
@@ -193,6 +200,7 @@ SAYS: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "no_number_at_the_end": ("same", "on 2 of its 3 ways it gives no number", ()),
     # the part that is not read is the same on both sides
     "energy": ("same", "", ("w",)),
+    "drag_in_low_orbit": ("same", "", ("rho",)),
     "energy_with_a_slip": ("differs", "", ()),
     # and here it can be the whole of it
     "energy_from_elsewhere": ("open", "elsewhere.energy(H, k, T) is not read", ()),
