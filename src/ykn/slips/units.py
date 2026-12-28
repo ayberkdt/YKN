@@ -16,7 +16,16 @@ from typing import Final
 from ykn.reading.prose import arguments_in
 from ykn.slips.words import name_of, parts
 
-__all__ = ["DEGREES", "RADIANS", "angle_turned", "angles_in", "terms_of", "unit_of", "units_beside"]
+__all__ = [
+    "DEGREES",
+    "RADIANS",
+    "angle_turned",
+    "angles_in",
+    "is_converted",
+    "terms_of",
+    "unit_of",
+    "units_beside",
+]
 
 #: A quantity and the unit in which it is counted.
 Unit = tuple[str, str]
@@ -64,8 +73,8 @@ def unit_of(name: str) -> Unit | None:
         words = words[: words.index("of", 1)]
     if not words or _NO_COUNT.intersection(words[:-1]) or any(map(str.isdigit, words)):
         return None
-    if len(words) == 1 and words[0] not in _ALONE:
-        return None
+    if len(words) == 1 and (words[0] not in _ALONE or name.isupper()):
+        return None  # MINUTE is 60 of whatever is counted
     return _UNITS.get(words[-1])
 
 
@@ -166,6 +175,17 @@ def _angle(node: ast.expr, said: Mapping[str, Unit]) -> tuple[Unit, str] | None:
         own = unit_of(name) or said.get(name)
         return (own, name) if own in (DEGREES, RADIANS) else None
     return None
+
+
+_CONVERTS: Final = re.compile(
+    r"(?:radians|deg_?2_?rad|d2r|(?:deg_?)?to_?rad|rad|pi)", re.IGNORECASE
+)
+
+
+def is_converted(node: ast.expr) -> bool:
+    """Whether a value was turned into radians: what ``np.deg2rad(az)`` gives has them."""
+    names = (name_of(own) for own in ast.walk(node) if isinstance(own, ast.Name | ast.Attribute))
+    return any(map(_CONVERTS.fullmatch, names))
 
 
 def _is_small(node: ast.expr) -> bool:

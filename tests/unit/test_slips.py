@@ -91,8 +91,8 @@ ASKED: list[tuple[str, str, str]] = [
     ("crossed", "axis(low=1, mean=row.std, std=row.mean)", "mean gets what is called std"),
     (
         "crossed",
-        "u_num = grad(-psi_th, x)\nu_th = grad(-psi_num, x)",
-        "u_num gets what is called th",
+        "lat_grid = resample(field.lon, step)\nlon_grid = resample(field.lat, step)",
+        "lat_grid gets what is called lon",
     ),
     # --- a name that was forgotten
     (
@@ -220,6 +220,8 @@ FINE: list[str] = [
     # arrays of ones and zeros
     "ones = 2 * (t / t)\nzeros = t - t\nflat = t - t + t.mean()",
     "zero = rm[0, 0, 0] - rm[0, 0, 0]\none = v[0] / v[0]",
+    # a sum of numbers is no number if one of them is none, and f is asked whether it is steady
+    "bad = x.sum() != x.sum()\nnan = arb(0) / arb(0)\nok = f('a', 1) == f('a', 1)",
     "if ready():\n    pass\nelse:\n    pass",
     # the second question can have another answer
     "if reader.read():\n    a = 1\nelif reader.read():\n    a = 2",
@@ -234,6 +236,20 @@ FINE: list[str] = [
     """,
     "n = 1 if text else 3 if listed else 3",
     "if a:\n    y = f(x)\nelif b:\n    y = f(x)",
+    # things of one kind that change places
+    "s = old_k\nk = old_s",
+    "back(r_species=rxn.p_species, p_species=rxn.r_species)",
+    "u_num = grad(-psi_th, x)\nu_th = grad(-psi_num, x)",
+    # more than one thing was changed, and the rest is meant to stay
+    "m1_vec = xyz[m1] - c1\nm2_vec = xyz[m2] - c1\nprint(c2)",
+    "l_max = most(state.l).to(s_l.units)\nw_max = most(state.w).to(s_l.units)\nprint(s_w)",
+    # both begin as the same thing
+    "r1 = np.copy(s1)\nr2 = np.copy(s1)\nprint(s2)",
+    "index = self._cursor\n_cursor = self._cursor\nprint(index)",
+    # the name says degrees, and the value is in radians
+    "az_deg = np.deg2rad(az)\neast = np.sin(az_deg)",
+    "lat_deg = lat * math.pi / 180\nz = np.sin(lat_deg)",
+    "late = now - WAIT_SECONDS - MINUTE",
     # opposites that are meant so
     "back = {'x': y, 'y': x}",
     "move(source=target, target=source)",

@@ -18,7 +18,7 @@ from itertools import combinations, pairwise
 from typing import Final
 
 from ykn.slips.calls import Calls, as_named, crossed_at
-from ykn.slips.units import angle_turned, angles_in, terms_of, units_beside
+from ykn.slips.units import angle_turned, angles_in, is_converted, terms_of, units_beside
 from ykn.slips.words import Pair, are_opposites, leaves, name_of, parts, same_shape
 
 __all__ = ["RULES", "Slip", "slips_in", "symbols_in"]
@@ -227,7 +227,7 @@ class _Look:
                     if name_of(func) in _OF_TWO:
                         pairs = [(one, two)]
             for one, two in pairs:
-                if _alike(one, two) and not _is_number(one) and _steady(one):
+                if _alike(one, two) and not _is_number(one) and _steady(one) and _is_open(one):
                     line = getattr(node, "lineno", 0)
                     yield "same-twice", line, _said(node), f"{_said(one, 60)} stands twice"
                     break
@@ -367,7 +367,7 @@ class _Look:
     def left_over(self) -> Iterator[_Found]:
         for one, two, near in self._beside():
             if isinstance(one, ast.Assign | ast.AugAssign) and type(one) is type(two):
-                yield from self._left_over_in(one, two, least=2, near=near)
+                yield from self._left_over_in(one, two, least=0, near=near)
         inner = {
             id(part)
             for node in self.nodes
@@ -389,7 +389,7 @@ class _Look:
     def _left_over_in(
         self, one: ast.AST, two: ast.AST, *, least: int, near: Sequence[ast.stmt] = ()
     ) -> Iterator[_Found]:
-        """A name in a copy that is as it was; ``least`` others were changed.
+        """A name in a copy that is as it was; ``least`` others were changed, or 0 for statements.
 
         The four corners of a rectangle have each name twice: what is missing here stands in one
         of the statements that are ``near``.
@@ -407,12 +407,16 @@ class _Look:
             value = value.value
         if isinstance(value, ast.Name | ast.Constant):
             return  # self.data = data; self.copy = data
-        if least > 1 and self._made_by(one, two):
+        if isinstance(value, ast.Call) and _COPIES.intersection(parts(name_of(value.func))):
+            return  # both begin as the same thing
+        if not least and self._made_by(one, two):
             # the second one goes on with what the first one made, unless that was there before
             line = getattr(one, "lineno", 0)
             others = Counter(
                 {n: k for n, k in others.items() if "." in n or self._is_there(n, line)}
             )
+        if isinstance(value, ast.Attribute):  # m_proxy = opt.m0, and there is opt.m_proxy
+            others = Counter({n: k for n, k in others.items() if "." in n})
         turned = [(b, a) for a, b in pairs]
         found = _forgotten(pairs, others, least) or _forgotten(turned, others, least, before=True)
         if found is not None:
@@ -526,11 +530,21 @@ class _Look:
                 why = f"{two[0]} and {two[1]} are counted differently"
                 yield "two-units", node.lineno, _said(node), why
                 inner |= {id(own) for own in ast.walk(node)}
-            if (turned := angle_turned(node, said)) is not None:
+            turned = angle_turned(node, said)
+            if turned is not None and turned[0] not in self._converted:
                 name, unit, itself = turned
                 where = "as its name says" if itself else "says the docstring"
                 line = getattr(node, "lineno", 0)
                 yield "no-radians", line, _said(node), f"{name} is in {unit}, {where}"
+
+    @cached_property
+    def _converted(self) -> frozenset[str]:
+        """Names that get a value which was turned into radians, whatever they are called."""
+        given = [
+            own for own in self.nodes if isinstance(own, ast.Assign) and is_converted(own.value)
+        ]
+        names = (name for own in given for target in own.targets for name in ast.walk(target))
+        return frozenset(name.id for name in names if isinstance(name, ast.Name))
 
     def _angles(self) -> dict[str, tuple[str, str]]:
         """What the docstring says of arguments that keep their value."""
@@ -542,6 +556,10 @@ class _Look:
 
 
 _TWICE_IN_VAIN: Final = (ast.Sub, ast.Div, ast.FloorDiv, ast.Mod, ast.BitXor)
+#: What makes one number of many, which is no number if one of them is none.
+_ONE_NUMBER: Final = frozenset({"sum", "mean", "max", "min", "prod", "item", "std", "var", "norm"})
+#: What gives a new thing like another one.
+_COPIES: Final = frozenset({"copy", "deepcopy", "clone", "like"})
 _A_UNIT: Final = re.compile(r"^(?:.*unit.*|u|ureg|Q_)$", re.IGNORECASE)
 
 
@@ -560,7 +578,16 @@ def _is_plain(node: ast.expr) -> bool:
     """A quantity, also as a float, of which can be asked whether it is equal to itself."""
     if isinstance(node, ast.Call) and name_of(node.func) == "float" and len(node.args) == 1:
         node = node.args[0]
+    if isinstance(node, ast.Call) and name_of(node.func) in _ONE_NUMBER:
+        return True
     return isinstance(node, ast.Name | ast.Attribute | ast.Subscript)
+
+
+def _is_open(node: ast.expr) -> bool:
+    """Whether anything but fixed values goes in: ``f(0) == f(0)`` asks whether ``f`` is steady."""
+    if not isinstance(node, ast.Call) or not (node.args or node.keywords):
+        return True
+    return not all(_is_number(own) for own in (*node.args, *(k.value for k in node.keywords)))
 
 
 def _is_unit(node: ast.expr) -> bool:
@@ -596,13 +623,33 @@ def _of_axes(node: ast.expr) -> bool:
     return sum(isinstance(own.op, ast.Mult) for own in terms) > 1
 
 
+#: Words for quantities that cannot stand for each other. What changes places on purpose is of one
+#: kind: two sides, two axes, a call and a put.
+_KINDS: Final = {
+    word: (family, k)
+    for family, kinds in {
+        "statistics": "mean avg average mu|std stdev stddev sigma|var variance|median|sum|count",
+        "earth": "lat lats latitude latitudes|lon lons lng longitude longitudes",
+        "sky": "ra|dec|az azimuth|el elevation",
+    }.items()
+    for k, words in enumerate(kinds.split("|"))
+    for word in words.split()
+}
+
+
+def _of_two_kinds(one: str, two: str) -> bool:
+    """``mean`` and ``std``, and neither ``left`` and ``right`` nor ``mean`` and ``average``."""
+    first, second = _KINDS.get(one), _KINDS.get(two)
+    return first is not None and second is not None and first[0] == second[0] and first != second
+
+
 def _cross(one: str, a: ast.expr, two: str, b: ast.expr) -> str | None:
     """Whether what is called ``one`` is that of ``two`` and the other way round."""
     first, second = {*parts(one.lower())}, {*parts(two.lower())}
     here, there = first - second, second - first
-    if len(here) != 1 or len(there) != 1 or are_opposites(*here, *there):
+    if len(here) != 1 or len(there) != 1 or not _of_two_kinds(*here, *there):
         return None
-    if isinstance(a, ast.Constant | ast.Lambda) or next(iter(here)).isdigit() or _of_axes(a):
+    if isinstance(a, ast.Constant | ast.Lambda) or _of_axes(a):
         return None
     pairs = same_shape(a, b)
     if pairs is None or any(_TURNED.match(x.text) for x, _ in pairs):
@@ -648,9 +695,10 @@ def _forgotten(
     """A name that stands in a copy as it was, where the others beside it were changed.
 
     ``pairs`` has the original and its copy, ``names`` the names of the function that stand
-    somewhere without being given a value just here. ``least`` others were changed, or none but
-    the name that gets the value: two names for one value are one too many. Where the copy stands
-    ``before`` its original it works with the values that were there then.
+    somewhere without being given a value just here. ``least`` others were changed; for two
+    statements it is 0, and only the name that gets the value may be another one: two names for
+    one value are one too many, and where more was changed the rest is mostly meant to stay. Where
+    the copy stands ``before`` its original it works with the values that were there then.
     """
     changed = _the_change(pairs)
     if changed is None:
@@ -661,7 +709,7 @@ def _forgotten(
     left = [a for a, b in pairs if a.text == b.text and old in a.words and a.kind != "number"]
     values = [(a, b) for a, b in pairs if not a.stored]
     alike = len(values) > 1 and all(a.text == b.text for a, b in values)
-    if not left or not (alike or (len(left) == 1 and often >= least)):
+    if not left or not (alike or (least and len(left) == 1 and often >= least)):
         return None
     given = {(a if before else b).whole for a, b in pairs if a.stored}
     changing = {a.whole for a, b in pairs if a.text != b.text and not a.stored}
