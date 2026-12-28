@@ -163,9 +163,39 @@ orbits.drag.drag
 ...
 ```
 
-Without a name it goes through the whole project. It does not say which of the two is wrong, and what it could not compare it lists with the reason. In six published packages it looked at 1,097 functions with a formula: 562 compute it, 94 do so in part, and in 22 the docstring says something else than the code ([V-185](VERIFICATION.md)).
+Without a name it goes through the whole project. It does not say which of the two is wrong, and what it could not compare it lists with the reason. In six published packages it looked at 1,100 functions with a formula: 570 compute it, 121 do so in part, and in 22 the docstring says something else than the code ([V-190](VERIFICATION.md)).
 
-Those six write a formula above nearly every function, and `ykn docs` was made on them. In 267 other packages it could compare 7% of the formulas. Of the 30 times it said *differs* there, 8 were true, two of them mistakes in the code; of 57 mistakes that people had found and corrected in these packages it would have seen none ([how it was measured](research/09_comparison_results.md)). Read a *differs* as a question.
+Those six write a formula above nearly every function, and `ykn docs` was made on them. Elsewhere it says less: in 200 packages that it had never seen it could compare 7% of the formulas, and said *differs* three times, once rightly ([how it was measured](research/11_second_measurement_results.md)). Read a *differs* as a question.
+
+## Does the code contradict itself?
+
+Most functions have no formula that they could be compared with. Some mistakes show without one: a line was copied, and a name in it was not changed.
+
+<!-- follow: example -->
+```python
+# src/orbits/transfer.py
+import math
+
+
+def speeds(r1, r2, a, mu):
+    v1 = math.sqrt(mu * (2 / r1 - 1 / a))
+    v2 = math.sqrt(mu * (2 / r1 - 1 / a))
+    return v1, v2
+```
+
+```console
+$ ykn slips
+src/orbits/transfer.py:7  orbits.transfer.speeds
+  v1 = math.sqrt(mu * (2 / r1 - 1 / a)); v2 = math.sqrt(mu * (2 / r1 - 1 / a))
+  r1 stands in both, and there is r2 (left-over)
+
+1 question about 4 files; which name is right only the author knows
+where it is meant so, end the line with the comment  # ykn: meant
+```
+
+Two arguments in each other's place, two branches that do the same and the variable of a loop that has ended are asked about as well ([all ten questions](docs/reading_code.md#where-there-is-no-formula)). In the same 200 packages 100 of its questions were mixed with 50 other lines of the same files and given to a reader, an AI agent that did not know of `ykn`. Behind 26 of the questions was a real mistake, behind 40 something harmless that nobody can have meant. In the other lines the reader found no mistake.
+
+What it does not see is most of what goes wrong. Of 59 mistakes that people had found and corrected in these packages it asked about one, by a rule that has been narrowed since, and `ykn docs` saw none. A wrong sign or a forgotten factor shows only to somebody who has written down what should come out. That is what claims and their tests are for.
 
 ## Which assumptions a result needs
 

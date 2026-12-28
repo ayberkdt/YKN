@@ -107,9 +107,11 @@ orbits.drag.drag
 
 LaTeX da okunur (`.. math::`, `:math:`, `$…$`), çarpma işareti olmayan yazım da. Çıkış kodu bir formül ayrılıyorsa 1 olur.
 
+Düz bir cümle yeter: "The force F = m a, where a is the acceleration." Üç şey işe yarar. Formülü ilk cümleye ya da kendi satırına yaz. Bir harf hangi argümanı anlatıyorsa söyle: `semi_major_axis: a in km`. Sonucun adını `Returns` altında ver. Yalnız bazı girdiler için söylenen bir formüle ("for laminar flow") yanlış denmez, çünkü `ykn` o girdilerin hangileri olduğunu bilmez.
+
 Hangisinin yanlış olduğunu `ykn docs` söylemez. Bütün projeye sorulduğunda her formülü on iki rastgele girdide karşılaştırır; bu bir ispat değildir. Tek bir işlev sorulduğunda türetimi de arar. Kodda karşılığı bulunamayan bir ad kalırsa yanıt *not compared* olur; `ykn docs --all` her biri için nedenini yazar ([ADR-0055](../decisions/ADR-0055-docstring-formulas.md)).
 
-*differs* yanıtını bir soru gibi oku. Daha önce denenmemiş paketlerde otuz *differs*'tan sekizi doğruydu; ötekilerin çoğu, kodda `ykn`'nin okuyamadığı bir işlev bulunmasından geldi ([sonuçlar](../research/09_comparison_results.md)). Açıklamada formül yoksa `ykn docs`'un söyleyeceği bir şey de yoktur.
+*differs* yanıtını bir soru gibi oku. Hiç görmediği 200 pakette üç kez öyle dedi, biri doğruydu. Onu yanıltanlar o günden beri düzeltildi, ama bir sonraki pakette yenisi çıkabilir ([sonuçlar](../research/11_second_measurement_results.md)). O paketlerde formüllerin %7'sini karşılaştırabildi. Ötekiler işlevin hesaplamadığı bir şeyi anlatıyor ya da kodda olmayan bir ad kullanıyor. Düz cümle içindeki formüller o günden beri çok daha iyi okunuyor; bu ölçülmedi. İki dakikadan uzun süren işlev bırakılır; `--seconds` ona daha çok zaman verir.
 
 ## Bir bölümü okunamıyorsa
 
@@ -285,9 +287,11 @@ src/orbits/transfer.py:7  orbits.transfer.speeds
 where it is meant so, end the line with the comment  # ykn: meant
 ```
 
-Böyle on soru var. Birbirinin değerini almış iki ad, yer değiştirmiş iki argüman, bir şeyin kendisinden farkı, bitmiş bir döngünün değişkeni, derece cinsinden bir açının sinüsü ve yarım düzlemi yitiren `atan(y/x)` bunlardandır ([ADR-0057](../decisions/ADR-0057-slips.md)).
+Böyle on soru var. Birbirinin değerini almış ortalama ile standart sapma, yer değiştirmiş iki argüman, bir şeyin kendisinden farkı, bitmiş bir döngünün değişkeni, derece cinsinden bir açının sinüsü ve yarım düzlemi yitiren `atan(y/x)` bunlardandır ([ADR-0057](../decisions/ADR-0057-slips.md)).
 
-Hepsi sorudur, hüküm değildir; soru varken çıkış kodu 1'dir. Satır bilerek öyle yazıldıysa sonuna `# ykn: meant` ekle, bir daha sorulmaz. Hiçbir şey sorulmaması sayıların doğru olduğunu göstermez. Testlere ancak adlarını verirsen bakılır, çünkü orada bir şey çoğu zaman bilerek kendisiyle karşılaştırılır.
+Hepsi sorudur, hüküm değildir; soru varken çıkış kodu 1'dir. Hiç görmediği 200 pakette 100 sorudan 26'sı gerçek bir yanlışa, 40'ı kimsenin bilerek yazmayacağı ama zararsız bir şeye götürdü. Boş soran kurallar bundan sonra daraltıldı ([sonuçlar](../research/11_second_measurement_results.md)). Satır bilerek öyle yazıldıysa sonuna `# ykn: meant` ekle, bir daha sorulmaz.
+
+Hiçbir şey sorulmaması sayıların doğru olduğunu göstermez: o paketlerde insanların bulup düzelttiği 59 hatanın yalnız birini sordu, kurallar daraltıldıktan sonra hiçbirini. Testlere ancak adlarını verirsen bakılır, çünkü orada bir şey çoğu zaman bilerek kendisiyle karşılaştırılır.
 
 ## Neleri okur?
 

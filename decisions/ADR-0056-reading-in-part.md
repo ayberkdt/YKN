@@ -4,7 +4,7 @@ Durum: Önerildi (2026-12-28; uygulandı) · Tarih: 2026-12-28 · Karar sahibi: 
 
 ## Bağlam
 
-YKN'nin hiç görmediği paketlerde yapılan ölçümde ([sonuçlar](../research/09_comparison_results.md)) `ykn docs`, açıklamasında formül olan 3.760 işlevin 2.840'ını hiç okuyamadı. En sık neden aynıydı: işlev, YKN'nin tanımadığı bir şeyi bir kez çağırıyordu. `w = np.linalg.eigvalsh(H)[0]` satırı okunmayınca `E = w + k*T/2` de okunmamış sayılıyordu.
+YKN'nin hiç görmediği paketlerde yapılan ölçümde ([sonuçlar](../research/09_comparison_results.md)) `ykn docs`, açıklamasında formül olan 3.803 işlevin 2.871'ini hiç okuyamadı. En sık neden aynıydı: işlev, YKN'nin tanımadığı bir şeyi bir kez çağırıyordu. `w = np.linalg.eigvalsh(H)[0]` satırı okunmayınca `E = w + k*T/2` de okunmamış sayılıyordu.
 
 Bu, [ADR-0050](ADR-0050-reading-code.md)'nin üçüncü maddesinin bedeliydi: tahmin yoktur, okunmayan şey varsa yanıt da yoktur. Kuralın kendisi doğru, uygulaması gereğinden katıydı. `w` ne olursa olsun `E - w`, `k*T/2`'dir. Bunu söylemek için `w`'yi bilmek gerekmez.
 
@@ -31,7 +31,8 @@ Bu, [ADR-0050](ADR-0050-reading-code.md)'nin üçüncü maddesinin bedeliydi: ta
     - gösterilen girdide, o girdinin gidebileceği her yolda tutmuyordur. Bir yolun döndürdüğü şey okunmamışsa orada tutuyor olabilir;
     - izlenmeden geçilen bir `return` yoktur;
     - işlevin çevresinde ne yaptığı bilinmeyen bir bezeyici yoktur;
-    - tutmamanın nedeni okunmayan bir şey olamaz.
+    - tutmamanın nedeni okunmayan bir şey olamaz; döndürülen sonuçların okunmayan bir parçası da buna girer;
+    - formülün verdiği değer kodda başka bir adla durmuyordur. Duruyorsa yanıt o adı söyler: "in the code that is c_assumed, and c is something else".
 
     Biri eksikse yanıt `open` olur ve neyin karar verdiğini söyler: "is_native(x) decides, and is not read".
 
@@ -48,6 +49,7 @@ Bu, [ADR-0050](ADR-0050-reading-code.md)'nin üçüncü maddesinin bedeliydi: ta
 - Rastgele yazılmış 4.000 program hem kısmen okundu hem çalıştırıldı; okunmayan her ifadeye koşuda ne çıktıysa o verildi. Dört girdiyle yapılan 16.000 karşılaştırmada iki sayı hiç ayrılmadı (V-187). Programları aynı ajan yazdı; insanların yazdığı her şey orada yok.
 - Bir işlevin argümanını değiştirmediği her zaman görülmez. Sonucu kullanılmayan `f(x)` çağrısından sonra `x` bir sayıysa değişmez, bir nesne ya da listeyse herhangi bir şey olmuş sayılır.
 - Okunmayan çok olunca yanıt da azalır: böyle okunan işlevlerin çoğunda formül yine karşılaştırılamaz, bu kez başka bir nedenle. Sayılar V-187'de.
+- Hiç görülmemiş 200 pakette ([ikinci ölçüm](../research/11_second_measurement_results.md), V-189) karşılaştırılabilen formüllerin payı bu kararla %4,7'den %7,1'e çıktı. "Farklı" denen üç yerin ikisi boş alarmdı. 5. maddenin son iki koşulu onlardan sonra eklendi ve yeni paketlerde ölçülmedi.
 
 ## Reddedilen seçenekler
 

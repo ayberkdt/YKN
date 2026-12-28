@@ -112,6 +112,20 @@ Paketlerin geçmişinden 1.329 aday düzeltme çıktı, 517'si bugünkü sürüm
 
 Bu hataların çoğu, işlevin ne hesaplaması gerektiği bilinmeden görülemez: iki yönlü sürenin ikiye bölünmemesi, bir işaret, bir eksen, milisaniyenin saniye sayılması. Onları görmek için birinin beklenen değeri ya da formülü yazmış olması gerekir.
 
+## Ölçümden sonra düzeltilenler
+
+Aşağıdakiler bu sonuçlara bakılarak değiştirildi. Ölçüm `50c5ae9`'un ayrı bir kopyasıyla yapıldığı için yukarıdaki sayılar bundan etkilenmedi. Değişen sürüm başka paketlerde ölçülmedi.
+
+- `ykn docs`: sonuçların bir bölümü okunamıyorsa formül öteki bölümle karşılaştırılıp "farklı" denmiyor. Formülün verdiği değer kodda başka bir adla duruyorsa yanıt o adı söylüyor.
+- `ykn docs`: `0.3·10⁻⁶ m` sabitindeki birim, işlevin `m` argümanı sanılmıyor. Python'un ham olmayan bir metinde boşluğa çevirdiği `\text`, `\times`, `\nu` yeniden okunuyor.
+- `crossed` yalnız birbirinin yerine geçmeyen nicelikleri soruyor: ortalama ile standart sapma, enlem ile boylam gibi.
+- `left-over`, iki deyimden yalnız aynı değeri iki ada verenleri soruyor.
+- `no-radians`, adı derece dese de değeri radyana çevrilmiş değişkeni sormuyor. `same-twice`, sayı olmayanı arayan `x.sum() != x.sum()`'ı ve bir işlevin aynı girdiye aynı yanıtı verip vermediğini deneyen satırı bırakıyor.
+
+Aynı 100 soruya yeniden bakıldığında 26 yanlışın ve 40 artığın hepsi duruyor, gerektiği gibi olan 29'un 26'sı ile `no-radians`'ın beşi gidiyor. Geçmişteki hatalardan sorulan tek örnek de `crossed` ile birlikte gidiyor. Kurallar bu yanıtlara göre ayarlandığı için bu bir ölçüm değildir.
+
+**Ölçümün göstermediği bir boşluk.** Okunamayan bir düz yazı formülü listeye girmiyor, bu yüzden tablodaki sayılarda da görünmüyor. Sonuçlar yazılırken küçük örneklerle denenince `F = m a where a is the acceleration` gibi sıradan bir cümlenin bile karşılaştırılmadığı görüldü. Bu düzeltildi (V-190), ölçülmedi.
+
 ## Neyi göstermez
 
 - Bir ajanın ya da insanın YKN ile daha iyi iş çıkarıp çıkarmadığını. O karşılaştırma [izin bekliyor](07_real_errors_protocol.md#değişiklikler).

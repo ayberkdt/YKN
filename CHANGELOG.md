@@ -2,9 +2,21 @@
 
 ## Yayımlanmamış
 
+### Kendisiyle çelişen kod ve kısmi okuma (28 Aralık 2026)
+
+- **Düzeltme: `ykn docs` okuyamadığı bir işlev hakkında "differs" demiyor** ([ADR-0056](decisions/ADR-0056-reading-in-part.md), V-187). Kodda okunmayan bir işlevin yerine rastgele bir değer konuyor, formül onunla karşılaştırılıyordu. **27 Aralık'tan beri "differs" yanıtı aldıysanız yeniden sorun.**
+- **Düzeltme: tek bir işlev artık bütün komutu bekletmiyor** (V-187). İki dakikada bitmeyen işlev bırakılıyor ve adıyla listeleniyor; `--seconds` süreyi değiştiriyor.
+- **Düzeltme: başka bir büyüklüğün formülü sonuçla karşılaştırılmıyor** ([ADR-0055](decisions/ADR-0055-docstring-formulas.md), V-190). Hacmi hesaplayan bir işlev, açıklamasındaki "The surface is S = 4 pi r^2" cümlesi yüzünden "differs" alabiliyordu. Düz yazıda `v² = …` ile başlayan formülün karesi de görülmüyordu.
+- **`ykn docs` işlevin okuyabildiği bölümünü karşılaştırıyor** (ADR-0056, önerildi, V-187). Okunamayan çağrı adıyla bir bilinmeyen oluyor. Formül ona bağlı değilse yanıt veriliyor, bağlıysa neyin okunmadığı yazıyor. `ykn read --in-part` aynı okumayı gösteriyor.
+- **Düz cümle içindeki formüller artık okunuyor** (V-190). `F = m a where a is the acceleration` ardından gelen sözcükler yüzünden, `rho = P/(R T)` harflerini kod bilmediği için karşılaştırılmıyordu; `E` ve `P` hiç okunmuyordu. Bu amaçla yazılmış 37 hatalı işlevin eskiden altısı, şimdi 33'ü fark ediliyor. Kılavuz, formülün nasıl yazılırsa okunduğunu söylüyor.
+- **Düzeltme: bir modül sabiti okunmayan bir değerden hesaplanıyorsa `ykn docs` çökmüyor** (V-190).
+- **Yeni komut: `ykn slips`, kodun kendisiyle çeliştiği yerleri soruyor** ([ADR-0057](decisions/ADR-0057-slips.md), önerildi, V-188). Kopyalanırken değişmemiş bir ad, yer değiştirmiş iki argüman, iki yolu da aynı olan bir koşul, bitmiş bir döngünün değişkeni gibi on soru var. Kod çalıştırılmıyor. Bilerek yazılmış satırın sonuna `# ykn: meant` konuyor. Ajanlar için aracın adı `find_slips`.
+- **İkisi de hiç görülmemiş 200 pakette ölçüldü** ([sonuçlar](research/11_second_measurement_results.md), V-189). `ykn docs` formüllerin %7,1'ini karşılaştırabildi, önceki sürüm %4,7'sini; üç "differs"tan biri doğruydu. `ykn slips`'in 100 sorusundan 26'sı gerçek bir yanlışa götürdü. İnsanların geçmişte düzelttiği 59 hatanın yalnız birini sorardı.
+- **Ölçümde boş çıkan sorular ve alarmlar için kurallar daraltıldı** (V-189). Yüz sorudaki 26 yanlış hâlâ soruluyor, geçmişteki 59 hatadan sorulan tek örnek ise artık sorulmuyor. Daraltılmış hâlleri başka paketlerde ölçülmedi.
+
 ### YKN ile ve YKN'siz (28 Aralık 2026)
 
-- **`ykn docs` görmediği paketlerde ölçüldü** ([sonuçlar](research/09_comparison_results.md), V-186). 267 pakette formüllerin %7'sini karşılaştırabildi. "Farklı" dediği otuz yerin sekizi gerçek bir ayrılıktı, ikisinde yanlış olan koddu; yirmi ikisi boş alarmdı. İnsanların geçmişte bulup düzelttiği 57 hatanın hiçbirini görmedi. **Bu sürümde `ykn docs`'un "differs" yanıtını bir soru olarak okuyun: kodda okunmayan bir işlev varsa yanıt yanlış olabilir.**
+- **`ykn docs` görmediği paketlerde ölçüldü** ([sonuçlar](research/09_comparison_results.md), V-186). 267 pakette formüllerin %7'sini karşılaştırabildi. "Farklı" dediği otuz yerin sekizi gerçek bir ayrılıktı, ikisinde yanlış olan koddu; yirmi ikisi boş alarmdı. İnsanların geçmişte bulup düzelttiği 57 hatanın hiçbirini görmedi. Boş alarmların nedenleri sonradan düzeltildi (V-187).
 - Ajanların aynı işi YKN ile ve YKN'siz yaptığı karşılaştırmanın kuralı ve betikleri eklendi ([07](research/07_real_errors_protocol.md), [08](research/08_drawn_slips_protocol.md), `benchmarks/real_errors/`); koşulmadı.
 
 ### Açıklamadaki formüller ve listeler (27 Aralık 2026)

@@ -107,9 +107,11 @@ orbits.drag.drag
 
 LaTeX is read as well (`.. math::`, `:math:`, `$...$`), and so are products without a sign. The exit code is 1 when a formula differs.
 
+A plain sentence is enough, such as "The force F = m a, where a is the acceleration." Three things help. Put the formula into the first sentence or on a line of its own. Say which argument a letter stands for, as in `semi_major_axis: a in km`. Give the result its name under `Returns`. A formula that is meant for some inputs only ("for laminar flow") is not called wrong, because `ykn` does not know which inputs these are.
+
 `ykn docs` does not say which of the two is wrong. For a whole project it compares each formula at twelve random inputs, which is no proof; asked about a single function, it looks for the derivation as well. If a name is left that stands for nothing in the code, the answer is *not compared*; `ykn docs --all` gives the reason for each ([ADR-0055](../decisions/ADR-0055-docstring-formulas.md)).
 
-Take *differs* as a question. In packages that it had not been tried on, 8 of 30 were true; most of the others came from a function in the code that `ykn` could not read ([results](../research/09_comparison_results.md)). Where a docstring has no formula, `ykn docs` has nothing to say.
+Take *differs* as a question. In 200 packages that it had never seen it said so three times and was right once; what misled it is corrected since, and the next package may have something new ([results](../research/11_second_measurement_results.md)). It could compare 7% of the formulas there. The others speak of something that the function does not compute, or use a name that the code does not have. Formulas in plain sentences are read far better since then, which was not measured. A function that takes longer than two minutes is left aside, and `--seconds` gives it more.
 
 ## When a part of it cannot be read
 
@@ -285,9 +287,11 @@ src/orbits/transfer.py:7  orbits.transfer.speeds
 where it is meant so, end the line with the comment  # ykn: meant
 ```
 
-There are ten such questions. Among them are two names that got each other's value, two arguments in each other's place, a difference of a thing and itself, the variable of a loop that has ended, the sine of an angle in degrees, and `atan(y/x)`, which loses the half-plane ([ADR-0057](../decisions/ADR-0057-slips.md)).
+There are ten such questions. Among them are a mean and a standard deviation that got each other's value, two arguments in each other's place, a difference of a thing and itself, the variable of a loop that has ended, the sine of an angle in degrees, and `atan(y/x)`, which loses the half-plane ([ADR-0057](../decisions/ADR-0057-slips.md)).
 
-Each is a question and no verdict, and the exit code is 1 while there is one. If the line is meant as it stands, end it with `# ykn: meant` and it is not asked about again. That nothing is asked does not say that the numbers are right. Tests are left out unless you name them, since they often compare a thing with itself on purpose.
+Each is a question and no verdict, and the exit code is 1 while there is one. In 200 packages that it had never seen, 26 of 100 questions led to a real mistake and 40 to something harmless that nobody can have meant; the rules that asked for nothing were narrowed after that ([results](../research/11_second_measurement_results.md)). If the line is meant as it stands, end it with `# ykn: meant` and it is not asked about again.
+
+That nothing is asked does not say that the numbers are right: of 59 mistakes that people had corrected in those packages, `ykn slips` asked about one, and since its rules were narrowed about none. Tests are left out unless you name them, since they often compare a thing with itself on purpose.
 
 ## What is read
 

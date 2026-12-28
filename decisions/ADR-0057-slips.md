@@ -31,7 +31,7 @@ Hepsi [literatür notunun](../research/04_literature_2026-12.md) on beşinci tur
    | `same-twice` | Aynı şey iki yanda da duruyor | `p.x - p.x`, `a is None or b is None or a is None` |
    | `same-branch` | Koşulun hiçbir etkisi yok, her yol aynı şeyi yapıyor | `min if fn == "min" else min` |
    | `asked-twice` | Koşul daha önce soruldu, burada hep yanlış | `if t == 1: … elif t == 2: … elif t == 1:` |
-   | `crossed` | İki ad birbirinin değerini almış | `{"std": s["mean"], "mean": s["std"]}` |
+   | `crossed` | Birbirinin yerine geçmeyen iki nicelik birbirinin değerini almış | `{"std": s["mean"], "mean": s["std"]}` |
    | `swapped` | İki argüman birbirinin parametresinde | `power(tsr, pitch)` ile `def power(pitch, tsr)` |
    | `left-over` | Kopyada bir ad değişmemiş | `rate1 = rxn1.k(T)`, `rate2 = rxn1.k(T)` |
    | `old-loop` | Biten bir döngünün değişkeni | ürünlerin döngüsünde `reactant` |
@@ -39,7 +39,7 @@ Hepsi [literatür notunun](../research/04_literature_2026-12.md) on beşinci tur
    | `two-units` | Bir toplamda iki ayrı birim | `microsecond + second * 60` |
    | `no-radians` | Derecenin sinüsü | `np.sin(lat_deg)` ya da açıklaması "in degrees" diyen `lat` |
 
-3. **Adlar sözcüklerine ayrılır** (`ykn.slips.words`). `theta1` ile `theta0` aynı sözcüğün iki sayısıdır. İki satır aynı biçimdeyse ve aralarında tek sözcük değişmişse, değişmeyen bir yerde o sözcüğün durması sorulur. Bunun için değişmesi beklenen adın işlevde bulunması da gerekir: `rxn2` yoksa soru da yoktur.
+3. **Adlar sözcüklerine ayrılır** (`ykn.slips.words`). `theta1` ile `theta0` aynı sözcüğün iki sayısıdır. İki satır aynı biçimdeyse ve aralarında tek sözcük değişmişse, değişmeyen bir yerde o sözcüğün durması sorulur. Bunun için değişmesi beklenen adın işlevde bulunması da gerekir: `rxn2` yoksa soru da yoktur. İki deyim ancak aynı değeri iki ayrı ada veriyorsa sorulur; değerlerde başka bir şey de değişmişse kalan çoğu zaman bilerek kalmıştır.
 
 4. **Bilerek yazılan tanınır ve sorulmaz.** Birbirinin karşıtı olan sözcükler (min/max, giriş/çıkış, x/y), tersini alan işlevler (`inverse`, `transpose`, `adjoint`), dik çarpımlar, bir dikdörtgenin dört köşesi, sıfır ve birlerden dizi yapan `x - x` ve `x / x`, `x != x` ile sayı olmayanı aramak, bir birimin kendisine bölünmesi. Son `elif` ile `else` aynı şeyi yapıyorsa da sorulmaz: orada bilinen bir durum adıyla anılmış, yanına varsayılan yazılmıştır. Listenin tamamı kodda ve testlerdedir.
 
@@ -59,7 +59,8 @@ Kurallar ilk ölçümün 268 paketine bakılarak yazıldı. Aşağıdaki sayıla
 
 - **Geçmişteki hatalar.** Geri konan 2.758 düzeltmenin 12'sinde soru hatayla geliyor, düzeltmeyle gidiyor. Düzeltmeden sonra beliren yeni bir soru yok. Bağımsız okurun gerçek hata dediği 57'nin altısı bu on ikinin içinde; `ruff` o 57'nin üçünü görüyordu, `ykn docs` hiçbirini. Gerçek hataların onda dokuzu böyle görünmüyor.
 - **Bugünkü paketler.** 12,4 milyon satırda 179 soru çıktı, yaklaşık 70 bin satırda bir. 268 paketin 184'ünde hiç soru yok. En çok soran kural `same-branch` (65), ardından `same-twice` (29) ve `left-over` (23).
-- **Kaçı gerçekten yanlış?** Bağımsız olarak ölçülmedi. Kuralları yazan ajan sorulara baktı ve ölçüsünü onlara göre ayarladı; bu bir ölçüm değildir.
+- **Kaçı gerçekten yanlış?** Hiç görülmemiş 200 pakette ölçüldü ([ikinci ölçüm](../research/11_second_measurement_results.md), V-189). YKN'yi bilmeyen bir okura göre 100 sorunun 26'sında gerçek bir yanlış var, 40'ında sonucu bozmayan bir artık. Aynı dosyalardan rastgele 50 satırda yanlış yok. Aynı paketlerin geçmişindeki 59 gerçek hatanın ise yalnız biri soruluyor.
+- **Ölçüm kuralları değiştirdi.** `crossed`'un on altı sorusunun hepsi boştu; artık yalnız ortalama ile standart sapma, enlem ile boylam gibi birbirinin yerine geçmeyen nicelikleri soruyor. `left-over`, `no-radians`, `same-twice` ve `two-units` da daraltıldı. Yukarıdaki sayılar bundan önceki kuralların sayılarıdır; yeni hâli başka paketlerde ölçülmedi. Geçmişteki 59 hatadan sorulan tek örnek de böylece gitti.
 
 ## Reddedilen seçenekler
 

@@ -227,7 +227,7 @@ def test_the_readme_of_the_example(follow: Callable[[str], list[str]]) -> None:
 def test_the_readme(follow: Callable[[str], list[str]]) -> None:
     done = follow((ROOT / "README.md").read_text(encoding="utf-8"))
     asked = [command.split()[1] for command in done]
-    assert asked == ["test", "read", "read", "docs", "theory", "why", "impact"]
+    assert asked == ["test", "read", "read", "docs", "slips", "theory", "why", "impact"]
 
 
 def test_the_picture_in_the_readme(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

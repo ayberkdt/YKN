@@ -1245,17 +1245,73 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
   Dışarıda bıraktığını söyleyen altmış yanıtta hata, açıklamanın ne olduğunu yazmadığı bir büyüklükte (39), varsayılanında bırakılan bir seçenekte (11), adı yazılan bir birim çevirisinde (7), görülmeyecek kadar küçük bir terimde (2) ya da kabul edilen bir `try` satırında (1) duruyor. Son satırdaki hata sonucu değiştirmiyor: `[0.0]*N` listesinin sonradan üzerine yazılan değeri.
 * **Uncertis** (salt okunur kopya; iki çekirdekte sekiz dakika). Formülü olan 1.809 işlevden 150'si formülünü hesaplıyor, 47'si kısmen. Farklı çıkan yok. 734'ü karşılaştırılamadı, çoğunda formüldeki bir harfin kodda karşılığı yok; 878'inin kodu okunamadı. Uncertis'in açıklamaları çoğunlukla kuramı anlatıyor; komut orada her on işlevden birini denetleyebiliyor.
 * **Denenirken bulunan ve gönderilmeden düzeltilen yanlış yanıtlar.** Kurallar bu paketlerde ve Uncertis'te görülen yanlış yanıtlardan çıktı; ilk sürüm onlarca işlevi haksız yere "farklı" sayıyordu. Koda konan hatalardan yirmi altısı da başta uyarısız "aynı" çıkıyordu. En yaygın nedeni, basınç düşüşünden geri hesaplanan sürtünme katsayısının her katsayı için doğru çıkmasıydı. Aynı paketlerde bugün çıkan sonuç bu yüzden kuralların yeni bir projede ne kadar tutacağını göstermez.
-* Denenmedi: bu komutu bilmeyen birinin kendi projesinde kullanması; açıklaması İngilizce olmayan bir proje; bağımsız inceleme. Literatür taranmadı.
+* Denenmedi: bu komutu bilmeyen birinin kendi projesinde kullanması; açıklaması İngilizce olmayan bir proje; bağımsız inceleme. Literatür sonradan tarandı ([on beşinci tur](research/04_literature_2026-12.md)).
 
 #### V-186 · YKN ile ve YKN'siz: görmediği paketlerde ne görüyor · `verified in scope`
 
 * **Kural sonuçtan önce.** [07](research/07_real_errors_protocol.md) ve eklerinin commit'leri: `9b260c2`, `dcf5e6d`, `1fbad8e`. YKN `4071efb`'de donduruldu. Ölçülen paketler bu sürüme kadar hiç kullanılmamıştı; hiçbirinin kodu çalıştırılmadı.
 * **Geçmişteki hatalar** (`benchmarks/real_errors/history.py`). 268 paketin geçmişinden bugünkü sürüme geri konan 2.758 düzeltmenin hiçbirini `ykn docs` yakalamadı. YKN'yi bilmeyen bir okura göre kurayla çekilen 200'ün 57'si gerçek hata; onlardan `ykn docs` 0'ını, `ruff` 3'ünü görüyor. 57 işlevin 3'ünün açıklamasında formül var, `ykn read` 4'ünü okuyabiliyor.
 * **Bugünkü açıklamalar** (`benchmarks/real_errors/today.py`). 267 paketin 3.803 formüllü işlevinden 265'i karşılaştırılabildi. Bir okurun değerlendirmesi ve ayrılan maddelerin hesabından sonra otuz "farklı"nın 8'i, altmış "aynı"nın 59'u doğru.
-* **Bulunan kusurlar, düzeltilmedi.** Okunamayan bir işlevin yerine rastgele değer konup "farklı" deniyor (22 boş alarmın 15'i). İşlev başına süre sınırı yok; qutip on beş dakikada bitmedi. Bir satırdaki `\hspace` ile ayrılmış iki eşitlik tek eşitlik diye okunuyor.
+* **Bulunan kusurlar** (V-187'de düzeltildi). Okunamayan bir işlevin yerine rastgele değer konup "farklı" deniyor (22 boş alarmın 15'i). İşlev başına süre sınırı yok; qutip on beş dakikada bitmedi. Bir satırdaki `\hspace` ile ayrılmış iki eşitlik tek eşitlik diye okunuyor.
 * **Ölçeğin denetimi.** Açıklamasında formül olan bir işleve hata konunca `history.py` onu yakalanmış sayıyor (`test_a_mistake_against_the_docstring_counts_as_caught`).
 * Koşulmadı: ajanların YKN ile ve YKN'siz karşılaştırması. 535 aday işlevi çalıştırma adımını ortamın izin denetimi durdurdu; sahibin izni gerekiyor. İki pilotta (üç hata, dört koşu) fark yok.
 * Tablolar, sekiz ayrılık ve sınırlar: [sonuçlar](research/09_comparison_results.md).
+
+#### V-187 · Okunamayan hakkında hüküm vermemek, kısmi okuma, süre sınırı (ADR-0056) · `verified in scope`
+
+* **V-186'nın bulduğu kusurlar düzeltildi.** Okunamayan bir işlevin yerine rastgele değer konup "farklı" denmiyor (`b72e275`). Bir işlev kendi süresini aşınca bırakılıyor, ötekiler sürüyor (`d5cae1e`; `--seconds`, varsayılan 120). Başka bir paketteki adın değeri tahmin edilmiyor (`90cfac6`).
+* **İlk ölçümün yanıtları yeniden soruldu.** Yirmi iki boş alarmın hiçbiri kalmadı, sekiz gerçek ayrılığın sekizi de duruyor. Kurallar o alarmlara bakılarak yazıldı; bu sayı yeni bir pakette ne olacağını göstermez. Onu V-189 ölçüyor.
+* **Rastgele programlar** (`tests/unit/test_reading_partly_random.py`; aynı sınama ayrıca 4.000 programla). Program çalıştırılıyor, okunmayan her ifadeye koşuda ne çıktıysa o veriliyor, okunan formül programın döndürdüğüyle karşılaştırılıyor. 16.000 girdinin 15.923'ünde iki sayı aynı, hiçbirinde farklı değil. Kalanlarda karşılaştırılacak bir şey yok: 60'ında program, okurun izlemeden geçtiği bir yerden dönebiliyor ve bunu söylüyor, 12'sinde program okunmuyor, 3'ünde hiçbir yol uymuyor, 2'sinde program hata veriyor.
+* **Kısmi okuma ne kazandırdı.** Aynı işlevler, önce `4071efb`, sonra `50c5ae9`.
+
+  | Yanıt | Altı paket, önce | sonra | İlk ölçümün 267 paketi, önce | sonra |
+  |---|---:|---:|---:|---:|
+  | aynı, yakın ya da başka birimde | 561 | 570 | 193 | 288 |
+  | kısmen | 94 | 120 | 42 | 107 |
+  | farklı | 22 | 23 | 30 | 10 |
+  | karşılaştırılamadı | 312 | 378 | 667 | 3.257 |
+  | okunamadı ya da süresi yetmedi | 108 | 6 | 2.871 | 100 |
+
+  İlk ölçümün paketlerinde karşılaştırılabilenlerin payı %7,0'dan %10,8'e çıktı. Artık okunan işlevlerin çoğunda formül yine karşılaştırılamıyor: formüldeki bir ad kodda yok ya da sonucu okunmayan bir çağrı veriyor. İki toplam arasındaki 41 işlevde açıklamadaki eşitliğin bir formül olmadığına karar veriliyor.
+* **Yeni çıkan üç "farklı" kaynaklarında okundu.** İkisi doğru: pyGIMLi `depthWeighting`'in kodunda açıklamada olmayan bir 2 çarpanı var; pyrocko `distance_accurate50m`'nin açıklamasında `r = √(S/C)`, kodunda `√(S·C)/w` yazıyor. Üçüncüsü boş alarmdı: `ht` `Thome`'nin açıklamasındaki `\text{m}` birimi, işlevin `m` argümanı sanılmış. Birimler artık böyle okunmuyor.
+* Denenmedi: bağımsız inceleme; `--in-part`'ı bilmeyen birinin yanıtı doğru okuyup okumadığı.
+
+#### V-188 · Kodun kendisiyle çeliştiği yerler: `ykn slips` (ADR-0057) · `verified in scope`
+
+* **Örnekler.** `tests/unit/test_slips.py`: sorulması gereken 34 yer, sorulmaması gereken 62 yer; yer değiştirmiş argümanlar için ayrı bir küçük proje. `tests/integration/test_slips_command.py`: komutun çıktısı, çıkış kodları, `# ykn: meant`, okunamayan dosya, testlerin dışarıda kalması.
+* **Geçmişteki hatalar** (ilk ölçümün 2.758 düzeltmesi; `50c5ae9`). On ikisinde soru hatalı sürümde var, düzeltilmişinde yok. Tersi hiç çıkmadı. Bağımsız okurun gerçek hata dediği 57'nin altısı bu on ikinin içinde: `iris` `_xy_range`, `VIAME` `setup_harn`, `prysm` `fresnel_rp`, `pyGIMLi` `createParaMeshPLC`, `MintPy` `model2hdf5_dataset`, `pvlib` `julian_day_dt`. Kurallar bu 57 hataya da bakılarak yazıldı.
+* **Bugünkü 268 paket.** 36.083 dosyada, 12.440.886 satırda 179 soru; 184 pakette hiç yok. Kural kural: `same-branch` 65, `same-twice` 29, `left-over` 23, `asked-twice` 16, `old-loop` 16, `half-plane` 12, `crossed` 9, `swapped` 8, `no-radians` 1. Elli üç dosya, kullanılan sürümde geçerli Python olmadığı için okunmadı. V-189'dan sonra daraltılan kurallarla soru sayısı 162.
+* Denenmedi: adları ve açıklamaları İngilizce olmayan bir proje; komutu bilmeyen birinin sorulara nasıl yanıt verdiği; bağımsız inceleme.
+
+#### V-189 · Görülmemiş 200 pakette ikinci ölçüm · `verified in scope`
+
+* **Kural sonuçtan önce.** [10](research/10_second_measurement_protocol.md) `8119152` ile, paketlerin listesi çekilmeden yayımlandı. YKN `50c5ae9`'da donduruldu; yanına ilk ölçümün sürümü `4071efb` kondu. Hiçbir paketin kodu çalıştırılmadı.
+* **`ykn docs`.** Formülü olan 1.426 işlevin 101'i karşılaştırılabildi (%7,1), eski sürümle 67'si (%4,7). Üç "farklı"nın biri, altmış "aynı"nın elli dokuzu bağımsız okura göre de öyle.
+* **`ykn slips`.** 3,4 milyon satırda 114 soru. Kurayla çekilen 100'ün 26'sında gerçek bir yanlış, 40'ında zararsız bir artık var; 50 rastgele satırda yanlış yok. `ruff` 26'nın ikisinde bir şey söylüyor. Okur beş yere daha yanlış dedi; orada YKN'nin sorusu boş, yanlış başka.
+* **Geçmişteki hatalar.** 59 gerçek hatanın birini `ykn slips` sorardı, hiçbirini `ykn docs` yakalamazdı, ikisinde `ruff` bir şey söylüyor.
+* **Ölçümden sonra düzeltilenler.** Boş çıkan 34 sorunun 31'ini soran kurallar daraltıldı, `ykn docs`'un iki boş alarmı giderildi. Yeni hâl başka paketlerde ölçülmedi. Yeniden sorulduğunda aynı 26 yanlışın ve 40 artığın hepsi duruyor, geçmişteki tek hata ise artık sorulmuyor.
+* **Betiklerde bulunan iki kusur.** Denetim karakteri taşıyan bir commit iletisi toplamayı durduruyordu; binden çok işlevde pay aralığı taşıyordu. İkisi de düzeltildi; ilk ölçümün sayılarını değiştirmiyorlar.
+* Koşulmadı: ajanların YKN ile ve YKN'siz karşılaştırması; bulunan yanlışların kod çalıştırılarak gösterilmesi. Paketlerin sahiplerine bildirilmedi.
+* Tablolar ve yanlışların listesi: [sonuçlar](research/11_second_measurement_results.md).
+
+#### V-190 · Cümle içinde yazılmış formüller · `verified in scope`
+
+* **Nasıl bulundu.** V-189'un sonuçları yazılırken, bir mühendisin yazacağı gibi düz yazıyla yazılmış 116 küçük işlev denendi ([`samples/words`](tests/fixtures/reading/src/samples/words)). Ölçümler bu boşluğu göstermemişti, çünkü okunamayan düz yazı formülü listeye girmiyordu.
+
+  | 116 örnek | `1376118` | sonra |
+  |---|---:|---:|
+  | kod açıklamadaki formülü hesaplıyor (44): "aynı" ya da başka birimde aynı | 23 | 41 |
+  | aynı 44: haksız yere "farklı" | 1 | 0 |
+  | kodda bir hata var (37): "farklı" | 6 | 33 |
+  | aynı 37: "aynı" | 1 | 0 |
+  | kod doğru, cümle başka bir şeyden de söz ediyor (35): haksız yere "farklı" | 7 | 0 |
+
+  Örnekleri ve düzeltmeleri aynı ajan yazdı; bu bir ölçüm değildir.
+* **Ne kusurluydu.** `F = m a where a is the acceleration` cümlesindeki formül, ardından gelen sözcükler yüzünden karşılaştırılmıyordu. `rho = P/(R T)`, harflerini kod bilmediği için kesiliyordu. `E` ve `P` hiç okunmuyordu. `v² = …` yazılınca kare görülmüyor, doğru koda "farklı" deniyordu. Hacmi hesaplayan bir işlev, "The surface is S = 4 pi r^2" cümlesi yüzünden suçlanıyordu.
+* **Gerçek paketler.** İki ölçümün paketleri artık gelişim verisidir. İkincisinin 1.426 işlevinden karşılaştırılabilen 101'den 110'a, ilkinin 3.762 işlevinden 405'ten 432'ye çıktı. Kazanç küçük: o paketlerde formüllerin çoğu LaTeX ile yazılmış genel kuram. V-189'un iki boş alarmı kalmadı. Yeni tek "farklı", Pynite'ın bir test işlevi: açıklamasında `ρA`, kodunda `ρA/g` var. Altı pakette 1.100 işlevin 570'i formülünü hesaplıyor, 121'i kısmen; 22'sinde açıklama koddan başka bir şey söylüyor.
+* **Sınamalar.** `tests/unit/test_docstrings_in_words.py` bu 116 işlevi, `test_docstring_check.py` 39 yeni örneği tutuyor. Tutan formüllerin her birine konan tek hatanın hiçbiri "aynı" çıkmıyor. `test_docstring_formulas.py`: cümle içinden alınan formüller, birimler, notlar, koşullar.
+* **Aynı sırada bulunan çökme.** Bir modül sabiti okunmayan bir değerden hesaplanıyorsa `ykn docs` o işlevde "list index out of range" hatası veriyor, işlevi okunamadı sayıyordu (`5bcaa7f`).
+* Denenmedi: görülmemiş paketlerde ölçüm; İngilizce olmayan açıklamalar.
 
 ## Doğrulanmayanlar
 
@@ -1266,7 +1322,8 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 | Sayfaların (`verification case`, `graph`, `theory page`) Firefox ve Safari'deki görünüşü, ekran okuyucuyla okunuşu | Yalnızca Chromium'da bakıldı (V-155, V-161, V-163) |
 | Türetim denetleyicisinin (`ykn.theory.proofs`) kendisi | İspatlanmadı, bağımsız incelenmedi. Eşitlikleri Lean ikinci kez denetliyor (V-165); eşitsizlikler yalnızca sayılarla sınandı (V-164) |
 | `ykn theory`'nin bulduğu yasa ve genişletmelerin literatürde bilinip bilinmediği | Hiçbiri aranmadı (V-166, V-167) |
-| `ykn docs`'un görülmemiş bir projede haksız yere "farklı" demediği | Sınandı, diyor: 267 pakette otuz "farklı"nın yirmi ikisi boş alarm (V-186). Düzeltilmedi. Bu tür denetimlerin literatürü taranmadı |
+| `ykn docs`'un görülmemiş bir projede haksız yere "farklı" demediği | Sınandı, diyor: ilk ölçümde otuz "farklı"nın yirmi ikisi (V-186), ikincisinde üçünün ikisi boş alarm (V-189). Nedenleri düzeltildi. Düz yazıyı okuyan bugünkü sürüm (V-190) görülmemiş paketlerde ölçülmedi |
+| `ykn slips`'in daraltılmış kurallarının kaçta kaç doğru sorduğu | Ölçülmedi. Daraltılmadan önce görülmemiş 200 pakette yüz sorudan 26'sı gerçek bir yanlışa götürdü (V-189) |
 | YKN'nin bir ajana yardım ettiği | Ölçülmedi. Kural yazıldı, işlevler toplandı, ajan koşuları izin bekliyor (V-186) |
 | `ykn theory`'nin onu yazandan başkasına yettiği | Hiç kimse denemedi. Uncertis'in teoremlerini de aynı ajan yazdı (V-167) |
 | Kozmos, RPL ve Toporlogy'nin güncel durumu, Uncertis'in pilot dışı kapsamı | Uncertis için V-111 ve V-135 kapsamı incelendi |
