@@ -1246,7 +1246,8 @@ class Interpreter:
         if symbol in self.apart:
             return self._apart_call(symbol, args, keywords, self.apart[symbol])
         unread = next((v for v in (*args, *keywords.values()) if isinstance(v, Opaque)), None)
-        place = None if unread is None else (symbol, self._stack[-1], self._line)
+        caller = self._stack[-1] if self._stack else ""  # none for a constant of a module
+        place = None if unread is None else (symbol, caller, self._line)
         if unread is not None and place in self._unread:
             if any(isinstance(value, Seq | Record) for value in (*args, *keywords.values())):
                 self.assume(f"{symbol} does not change what it is given")

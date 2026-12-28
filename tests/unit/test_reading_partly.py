@@ -170,6 +170,29 @@ def test_what_is_called_stays_strict(tmp_path: Path) -> None:
         assert [result.formula for result in way.results] == [says]
 
 
+def test_a_default_that_another_function_makes_of_something_unread(tmp_path: Path) -> None:
+    """The constant of a module is worked out while no function is read, and that is no error."""
+    source = """
+        import elsewhere
+
+        def half(x):
+            return x / 2
+
+        COUNT = 1
+        COUNT = elsewhere.f(COUNT)
+        GROUPS = half(COUNT)
+
+        def outer(x, groups=GROUPS):
+            '''It is ``y = 2 x``.'''
+            return 2 * x
+    """
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "own.py").write_text(textwrap.dedent(source), encoding="utf-8")
+    found = of_function(Sources.of(ProjectConfig(root=tmp_path)).index, "own.outer")
+    assert found is not None
+    assert found.verdict == "same"
+
+
 def test_a_formula_begins_with_a_number_and_a_name_of_the_code(sources: Sources) -> None:
     """Only ``rho = ...`` in the code says that ``1/2 rho`` is no half of something."""
     definition = sources.index.definition("samples.unread.drag_in_low_orbit")
