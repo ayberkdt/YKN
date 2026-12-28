@@ -289,6 +289,23 @@ class Against:
             return False
         return self.scope.is_result(left.text)
 
+    def _unread(self, k: int, bound: Mapping[str, tuple[Thing, Fraction]], out: Tried) -> str:
+        """What the code has there that is not read; empty if there is nothing.
+
+        A function that is not looked into was tried as any number. What holds for any number holds
+        for the right one. But a formula that fails there can still hold for what the function
+        returns. It cannot only where both sides have that from the same place.
+        """
+        steps, said = self.scope.reading.steps, out.rests | self._given(k, bound, out.against)
+        needed = {*self.scope.needed(out.against)}
+        found = {i for i in self.scope.needed(out.against, said) if i not in said}
+        found |= {*self.scope.needed(said)} - needed  # and the left side comes from elsewhere
+        names = sorted({steps[i].name for i in found if steps[i].op == "call"})
+        if not names:
+            return ""
+        what = in_words([n.partition("(")[0].rpartition(".")[2] for n in dict.fromkeys(names)])
+        return f"what {what} {'returns' if len(names) == 1 else 'return'} is not read"
+
     def _surely(
         self, k: int, formula: Formula, out: Tried, bound: Mapping[str, tuple[Thing, Fraction]]
     ) -> str:
@@ -341,6 +358,8 @@ class Against:
             return ""
         if name and Names(dict.fromkeys(self.shared.functions, 0)).find(name):
             return f"{name} is a function inside of it"
+        if name and formula.middle and not self.returned.find(name):
+            return f"{name} is no name of the code"  # w is what w = 1 - a = z/(1 + z) is about
         if self.shared.beside[k] is not None and (self.shared.beside[k] or not out.comparable):
             return "nothing says that it is about what is returned"
         if self.returned.things:
@@ -540,6 +559,9 @@ class Against:
                 return out, options
             if out.verdict == "differs" and any(x < 0 for x in out.shown[0].given.values()):
                 out = self._where_positive(k, pick, bound, fixed, out) or out
+            if out.verdict == "differs" and (why := self._unread(k, bound, out)):
+                out.verdict, out.note = "open", why
+                return out, options
         self._say_more(k, bound, fixed, out)
         out.several = any(key.startswith("name ") for key in options)
         # two numbers can be near each other and have nothing to do with each other

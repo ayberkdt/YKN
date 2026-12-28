@@ -28,6 +28,11 @@ _SHORT: Final = {
     "lambd": "lam",
     "infinity": "inf",
 }
+_GREEK: Final = frozenset(
+    {"alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa"}
+    | {"lambda", "mu", "nu", "xi", "pi", "rho", "sigma", "tau", "upsilon", "phi", "chi", "psi"}
+    | {"omega"}
+)
 #: Words before what they were applied to: ``log_prior``, ``sqrt_n``.
 _APPLIED: Final = frozenset(
     {"log", "log2", "log10", "ln", "exp", "sqrt", "cos", "sin", "tan", "half", "inv", "inverse"}
@@ -55,7 +60,23 @@ def related(name: str, own: str) -> bool:
     if is_applied(own) and not name.lower().startswith(own.partition("_")[0].lower()):
         return False
     one, two = _forms(name)[2].lstrip("Δ"), _forms(own)[2].lstrip("Δ")
-    return bool(one and two) and (one.startswith(two) or two.startswith(one))
+    begins = one.startswith(two) or two.startswith(one)
+    return bool(one and two) and (begins or _shortened(name, own))
+
+
+def _shortened(name: str, own: str) -> bool:
+    """Whether one of two names has a Greek letter as its initial: ``tau_rho`` and ``tRho``."""
+    parts = [[part.lower() for part in _PARTS.findall(each)] for each in (name, own)]
+    if len(parts[0]) != len(parts[1]):
+        return False
+    pairs = [(a, b) for a, b in zip(*parts, strict=True) if a != b]
+    alike = any(a == b and len(a) > 1 for a, b in zip(*parts, strict=True))
+    return alike and all(a in _GREEK and b == a[0] for a, b in map(_longer_first, pairs))
+
+
+def _longer_first(pair: tuple[str, str]) -> tuple[str, str]:
+    one, two = sorted(pair, key=len, reverse=True)
+    return one, two
 
 
 def is_applied(own: str) -> bool:
@@ -84,6 +105,7 @@ class Names:
         symbols: Mapping[str, str] | None = None,
     ) -> None:
         self.things = things
+        self.sources = sources or {}
         self.symbols = {s: own for s, own in (symbols or {}).items() if own in things}
         self._found: dict[str, list[str]] = {}
         self._by: list[dict[str, list[str]]] = [{}, {}, {}, {}]

@@ -296,8 +296,12 @@ class _Judge:
             self.in_part += best not in HOLDS
         if best in HOLDS:
             names = {step: name for name, step in checker.scope.inside.items()}
-            if fits and all(_rests_on(checker, k, own) & doubtful for k, own in fits.items()):
-                self.shaky |= dict.fromkeys(sorted(names[i] for i in checker.doubtful & {*names}))
+            if fits and all(
+                own.unsaid or _rests_on(checker, k, own) & doubtful for k, own in fits.items()
+            ):
+                unsure = {name for own in fits.values() for name in own.unsaid}
+                unsure = unsure or {names[i] for i in checker.doubtful & {*names}}
+                self.shaky |= dict.fromkeys(sorted(unsure))
             self.covered += 1
             self.firm |= not self._guards(checker, fitting)
             self.least = min(self.least, best, key=RANK.index)

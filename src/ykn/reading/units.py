@@ -10,7 +10,7 @@ something is never a change of units.
 from __future__ import annotations
 
 import decimal
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from decimal import Decimal
 from fractions import Fraction
 from functools import lru_cache
@@ -157,8 +157,23 @@ def _unit(times: Decimal, plus: Decimal) -> str:
     return " and ".join(filter(None, (size, scale)))
 
 
-def changed(steps: Sequence[Step]) -> dict[int, list[tuple[int, str]]]:
-    """For each input the steps that are that input in other units, with their names."""
+def _in_decibels(times: Decimal, plus: Decimal) -> str:
+    """Whether a number takes decibels to a natural logarithm: ``alpha/(10*log10(e))``."""
+    with decimal.localcontext(decimal.Context(prec=_DIGITS)):
+        for size in (Decimal(10).ln() / 10, Decimal(10).ln() / 20):
+            if not plus and any(abs(ratio - 1) < _CLOSE for ratio in (times / size, times * size)):
+                return "decibel"
+    return ""
+
+
+def changed(
+    steps: Sequence[Step], renewed: Collection[int] = ()
+) -> dict[int, list[tuple[int, str]]]:
+    """For each input the steps that are that input in other units, with their names.
+
+    The number of a decibel can be a part of a formula, unless the code goes on calling it by the
+    name of the input; such steps are ``renewed``.
+    """
     known = numbers_in(steps)
     of: dict[int, _Change] = {}
     out: dict[int, list[tuple[int, str]]] = {}
@@ -169,7 +184,8 @@ def changed(steps: Sequence[Step]) -> dict[int, list[tuple[int, str]]]:
                 continue
             with decimal.localcontext(decimal.Context(prec=_DIGITS)):
                 of[i] = start, first * times, added + plus
-            if name := _unit(*of[i][1:]):
+            name = _unit(*of[i][1:]) or (_in_decibels(*of[i][1:]) if i in renewed else "")
+            if name:
                 out.setdefault(start, []).append((i, name))
     return out
 

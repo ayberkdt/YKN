@@ -90,7 +90,7 @@ SAYS: dict[str, tuple[str, str]] = {
     "fitting": ("same", ""),
     "pump": ("units", "with Q*15850.323 for Q (gallon per minute)"),
     "two_volumes": ("open", "v is a function inside of it"),
-    "first_of": ("differs", "taking X for thetas_0"),
+    "first_of": ("open", "X is no name of the code"),  # it can be 1.5 times thetas_0
     "lifted": ("open", "it says what another quantity is"),
     "boiling": ("open", "T_r is no name of the code"),
     "of_a_ratio": ("open", "nothing says that it is about what is returned"),
@@ -110,7 +110,7 @@ SAYS: dict[str, tuple[str, str]] = {
     "cavitation": ("same", "the code computes another one of the equations for sigma"),
     "drag_everywhere": ("differs", ""),
     "two_ratios": ("differs", ""),
-    "for_all_three": ("open", "G is not given in this call"),
+    "for_all_three": ("partly", "what m is in the code is not what is said about it, or not"),
     "gauge": ("differs", "with P_0 given"),
     "corrected": ("same", "with Pr_w given, and without"),
     "critical": ("units", "where Tc is left out; and so it does where Pc or Vc is left out"),

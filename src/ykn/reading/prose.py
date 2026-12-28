@@ -58,11 +58,14 @@ _INLINE: Final = re.compile(
     r"|(?<!`)`(?P<tick>[^`\n]+)`(?!`)",
     re.DOTALL,
 )
-#: A name, with what stands below it, before an equals sign in a running text.
+#: A name, with what stands below it, before an equals sign in a running text; also ``s + e``.
 _EQUATION: Final = re.compile(
     r"(?<![\w.\"'=<>(\[{,/*+^-])"
-    r"([^\W\d]\w*(?:\([\w, ]*\)|\[\w+\])?(?:\s?\^\s?2|²)?)\s*(?:=|:=)(?![=>])\s*(?=[^\s=])"
+    r"((?:(?:[^\W\d]\w*|\d+(?:\.\d+)?)[ \t]*[+*][ \t]*|[^\W\d]\w? - )*"
+    r"[^\W\d]\w*(?:\([\w, ]*\)|\[\w+\])?(?:\s?\^\s?2|²)?)\s*(?:=|:=)(?![=>])\s*(?=[^\s=])"
 )
+#: The end of a line that goes on with an equation, of which the name is a part only.
+_BEFORE: Final = re.compile(r"\S[ \t]*[+*/^=<>][ \t]*$|[)\]\d][ \t]*-[ \t]*$")
 #: Words with which a sentence says what a function gives.
 _RETURNED: Final = re.compile(r"\b(?:return|comput|calculat|evaluat|result|output)", re.IGNORECASE)
 #: Words right before an equation that says what one of the letters is.
@@ -469,7 +472,7 @@ def _in_text(text: str) -> Iterator[Written]:
     """Equations between words: ``The period is T = 2*pi*sqrt(a^3/mu).``"""
     end = 0
     for found in _EQUATION.finditer(text):
-        if found.start() < end:
+        if found.start() < end or _BEFORE.search(text, end, found.start()):
             continue
         stop = re.compile(r"\n\s*\n|\n\s*[-*] |$(?!\n)").search(text, found.end())
         last = stop.start() if stop else len(text)

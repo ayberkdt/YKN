@@ -178,6 +178,21 @@ _DERIVATIVE: Final = re.compile(
     r"\s*\{\s*(?:\\partial\s*|d\s*)(?P<below>\\?[A-Za-z]+)\s*(?:\^\{?\d\}?)?\s*\}"
 )
 _BLANK: Final = re.compile(r"(?:\s|~|\\[,;:!\s>]|\\quad(?![A-Za-z])|\\qquad(?![A-Za-z]))+")
+#: What stands between two equations in one line, or between one and its case: a wide blank, or
+#: the slashes of a new line that lean to the wrong side.
+_WIDE: Final = re.compile(
+    r"(?:(?:\\q?quad(?![A-Za-z])|\\hspace\*?\s*\{[^{}]*\}|\\hfill(?![A-Za-z]))\s*)+|//\s*"
+)
+#: A name and what it is, and ``x = 0``, which says when something else holds.
+_ANOTHER: Final = re.compile(r"\\?[A-Za-z]+(?:_(?:\w|\{[^{}]*\}))?(?:\([^()=]*\))?\s*=(?!=)")
+_A_VALUE: Final = re.compile(r"[^=]*=\s*[-+]?[\d.]+\s*(?:$|[,;&)\\])")
+_OPEN_ENDS: Final = ("+", "-", "*", "/", "=", "<", ">", ",", ";", ".", ":", r"\\", r"\cdot", "&")
+#: Signs behind a wide blank for which it is no more than a blank.
+_JOINS: Final = re.compile(r"$|[-+*/=<>^_,;.(\[]|\\(?:cdot|times|[lg]eq?|approx)(?![A-Za-z])")
+#: In brackets, the number of an equation or what it holds for: ``(1)``, ``(x > 0)``.
+_SAID: Final = re.compile(
+    r"\(\s*(?:[\d.]+|[^()]*(?:[<>=]|\\[lg]eq?(?![A-Za-z])|\\text)[^()]*)\s*\)"
+)
 _TEX: Final = re.compile(
     r"(?P<line>\\\\(?:\s*\[[^\]\\]*\])?)"
     r"|(?P<command>\\[A-Za-z]+)\*?"
@@ -246,6 +261,8 @@ class Formula:
     usual: bool = True
     #: The equations that define the functions in it, as they were written.
     uses: frozenset[str] = frozenset()
+    #: Whether its left side is one in the middle: ``b = c`` of ``a = b = c``.
+    middle: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -318,7 +335,7 @@ def readings(
     text = _marks(text)
     if latex:
         text = _TWICE.sub(r"\\", text)
-    tokens = _of_latex(text) if latex else _of_text(text)
+    tokens = _of_latex(_on_lines(text)) if latex else _of_text(text)
     plans: list[tuple[int, ...]] = [()]
     out: list[list[Formula]] = []
     refused: NotRead | None = None
@@ -380,6 +397,27 @@ def _marks(text: str) -> str:
         return text
     said = re.sub(r"(\w)([" + "".join(_ABOVE) + "])", lambda m: f"{m[1]}_{_ABOVE[m[2]]}", apart)
     return unicodedata.normalize("NFC", said)
+
+
+def _on_lines(text: str) -> str:
+    """Two equations beside each other as two lines: ``R = V^2/P \\quad X = V^2/Q``.
+
+    And with a comma what says for which inputs one is: ``y = x \\quad x > 0``.
+    """
+
+    def apart(found: re.Match[str]) -> str:
+        before, size = text[: found.start()].rstrip(), len(found[0])  # all places stay
+        inside = before.count("{") > before.count("}") or before.count("(") > before.count(")")
+        if inside or "=" not in before or before.count(r"\begin") > before.count(r"\end"):
+            return found[0]
+        if _ANOTHER.match(text, found.end()) and not _A_VALUE.match(text, found.end()):
+            return r"\\ ".ljust(size)
+        beside = _JOINS.match(text, found.end()) and not _SAID.match(text, found.end())
+        if found[0].startswith("/") or beside or before.endswith(_OPEN_ENDS):
+            return found[0]
+        return ",".ljust(size)
+
+    return _WIDE.sub(apart, text)
 
 
 def _of_latex(text: str) -> list[_Token]:
@@ -711,7 +749,7 @@ class _Reader:
             if k > 1 and before is not None and before.kind not in ("name", "number"):
                 # Nu = h*D/k = 0.3*Re says something of h as well
                 part = f"{parts[k - 1]} = {parts[k]}{rest}"
-                out.append(Formula(before, side, name, text, part, case, unclear))
+                out.append(Formula(before, side, name, text, part, case, unclear, middle=True))
         if other:
             a, relation, b = other[0]
             out.append(Formula(left, other[1], name, text, "", ((a, _NOT[relation], b),)))
@@ -843,10 +881,13 @@ class _Reader:
     def _known_before(self, start: int) -> Node | None:
         """The ``s`` of ``s(T)``, if the code has one."""
         taken, self.at = len(self.taken), start
+        before, self.on_left = self.on_left, True
         try:
             _, own = self._name()
         except NotRead:
             own = None
+        finally:
+            self.on_left = before
         del self.taken[taken:], self.options[taken:]
         if own is None or self.next().text != "(" or own.kind != "name":
             return None
@@ -1328,6 +1369,13 @@ class _Reader:
                 break
         if self.next().text in ("(", "[") and out.text in self.applied and not self.on_left:
             return first, self._value_of(out.text)
+        if self.next().text == "(" and out.kind == "name" and (size := self._only_names()):
+            if self._is_a_quantity(out.text):  # rho(T) is rho, at the T that there is
+                if self.next().apart == bool(self.choose(2)):
+                    self.at += size
+                    return first, out
+            elif self.latex and not self.on_left and out.text not in {*FUNCTIONS, *_BY_LETTERS}:
+                raise NotRead(f"{out.text}(...) is not known")
         if self.next().text == "(" and out.kind == "name" and not self.known(out.text):
             if self.latex and out.text in _BY_LETTERS:
                 return first, self._called(out.text)
@@ -1344,6 +1392,43 @@ class _Reader:
             if other:
                 out = Node("call", (_ONE,), "exp")
         return first, out
+
+    def _is_a_quantity(self, name: str) -> bool:
+        """Whether a name before a bracket is something at a place, and not a function: ``f(x)``.
+
+        ``f`` can be what the code calls something else, and ``relu`` is the function relu.
+        """
+        if self.on_left or self.known(name):
+            return not self.on_left
+        base = name.partition("_")[0]
+        return (
+            self.latex
+            and name not in FUNCTIONS
+            and name not in _BY_LETTERS
+            and (len(base) < 3 or base.lower() in _GREEK)
+        )
+
+    def _only_names(self) -> int:
+        """How many signs a bracket has with nothing but names in it, as in ``B(r, t)``."""
+        k, blank = 1, True
+        while (token := self.next(k)).text != ")":
+            if token.kind in ("letters", "name"):
+                if not blank or token.text in self.bound:
+                    return 0
+                blank = False
+            elif token.text == ",":
+                blank = True
+            elif token.text == "_" and not blank:  # T_0, and T_{in}
+                k += 1
+                if self.next(k).text == "{":
+                    while self.next(k).text != "}":
+                        if self.next(k).kind == "end":
+                            return 0
+                        k += 1
+            else:
+                return 0
+            k += 1
+        return 0 if blank else k + 1
 
     def one_name(self) -> str:
         """A name that stands by itself."""

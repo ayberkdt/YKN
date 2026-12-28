@@ -68,6 +68,8 @@ class Tried:
     given: str = ""
     #: The equations that explained its names.
     explains: dict[str, set[Formula]] = field(default_factory=dict)
+    #: Names that an equation explains which cannot be compared, taken as the code has them.
+    unsaid: tuple[str, ...] = ()
     #: How it is asked in the names of the code, if it has only such.
     asks: Question | None = None
 
