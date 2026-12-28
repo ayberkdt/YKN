@@ -1,6 +1,6 @@
 # YKN ile ve YKN'siz: ilk sonuçlar
 
-28 Aralık 2026. YKN `4071efb`. Kurallar sonuçlardan önce yazıldı: [07](07_real_errors_protocol.md), [08](08_drawn_slips_protocol.md). YKN bu sonuçlardan sonra değişti; değişen sürüm [ikinci ölçümde](10_second_measurement_protocol.md) başka paketlerle sınanıyor. Burada anlatılan iki ölçüm hiçbir paketin kodunu çalıştırmaz; YKN kaynağı okur. Durumları `verified in scope`, ajanlarla karşılaştırma `pending`.
+28 Aralık 2026. YKN `4071efb`. Kurallar sonuçlardan önce yazıldı: [07](07_real_errors_protocol.md), [08](08_drawn_slips_protocol.md). YKN bu sonuçlardan sonra değişti; değişen sürüm [ikinci ölçümde](11_second_measurement_results.md) başka paketlerle sınandı. Burada anlatılan iki ölçüm hiçbir paketin kodunu çalıştırmaz; YKN kaynağı okur. Durumları `verified in scope`, ajanlarla karşılaştırma `pending`.
 
 ## Kısaca
 
