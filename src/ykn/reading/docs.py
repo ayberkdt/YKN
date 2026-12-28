@@ -39,6 +39,7 @@ from ykn.reading.prose import (
     Written,
     described_in,
     examples_in,
+    percent_in,
     quoted_in,
     returned_by,
     written_in,
@@ -499,7 +500,7 @@ def _checked(
     shared: Shared,
 ) -> Documented | None:
     texts = written_in(docstring)
-    shared.symbols = described_in(docstring)
+    shared.symbols, shared.percent = described_in(docstring), percent_in(docstring)
     known, calls = _known_to(reading, shared.symbols), _calls_of(reading)
     lefts = {
         own[0].left.text

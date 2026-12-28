@@ -718,6 +718,8 @@ class Meaning:
     def _part(self, name: str) -> Value | None:
         """``x_i`` and ``x_2`` as a number of ``x``, and ``Tc_i`` as one of ``Tcs``."""
         base, _, label = name.rpartition("_")
+        if base and label in INDICES and label not in self.index:
+            return self._each_by_itself(base, label)
         if not base or not (label in self.index or label.isdigit()):
             return None
         array = self._array(base)
@@ -729,6 +731,18 @@ class Meaning:
         if label in self.index:
             return _at(array, self.index[label] - self._first(label))
         return _at(array, int(label) - self.choose("counted from", 2))
+
+    def _each_by_itself(self, base: str, label: str) -> Value | None:
+        """``x_i`` as ``x`` in ``y_i = a*x_i``, for code that works with one number at a time."""
+        left = self.formula(self.under[0]).left if self.under else None
+        found = self.scope.find(base)
+        if left is None or left.kind != "name" or not left.text.endswith(f"_{label}"):
+            return None
+        if len(found) != 1 or isinstance(found[0], tuple) or f"{base}_2" in self.scope.inside:
+            return None  # endog = array_like(endog) has made another value of it
+        self.said.add(f"{base}_{label} is {base}")
+        self.described = True
+        return self._of(found[0])
 
     def _array(self, base: str) -> list[Value] | None:
         for name in (base, f"{base}s"):

@@ -182,7 +182,7 @@ def test_the_strict_reader_says_no_as_before(sources: Sources) -> None:
 #: The verdict, what the answer says, and which quantities only the code explains.
 SAYS: dict[str, tuple[str, str, tuple[str, ...]]] = {
     # nobody knows which way an input goes, and on one of the two it holds or may hold
-    "size": ("open", "elsewhere.is_below(x) decides, and is not read", ()),
+    "size": ("partly", "on 1 of the 2 ways through the function", ()),
     "either_way": ("open", "elsewhere.is_below(x) decides, and is not read", ()),
     "inside_of_one_way": ("differs", "", ()),
     "wrong_both_ways": ("differs", "with another answer to elsewhere.is_below(x) it does not", ()),

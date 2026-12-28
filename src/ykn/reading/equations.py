@@ -68,6 +68,9 @@ __all__ = ["MOST_WORK", "WHERE_POSITIVE", "Against", "Shared", "names_in"]
 _SHARPER: Final = 160
 _TINY: Final = Decimal("1e-15")
 _LOST: Final = Decimal("1e-90")
+#: So do two values that are as near as this: of (1 - T*(1/Tc))^(2/7) at T = Tc the digits that
+#: were lost are left.
+_NOISE: Final = Decimal("1e-6")
 #: How many inputs are worked out for one function, all ways to understand its formulas together.
 MOST_WORK: Final = 20000
 #: So many terms of a sum in a formula are as much work as one input for a formula without any, and
@@ -94,6 +97,8 @@ class Shared:
     symbols: Mapping[str, str] = field(default_factory=dict)
     #: Those of them that the code itself has: ``mu = prior_mean``.
     renamed: Collection[str] = ()
+    #: The arguments that the docstring gives in percent.
+    percent: Collection[str] = ()
     #: What other functions of the project call so, and how many of them.
     customs: Mapping[str, tuple[str, int]] = field(default_factory=dict)
     #: For each equation between words, whether these leave open what it is about; None for others.
@@ -254,7 +259,7 @@ class Against:
         ]
         if any(name in own.right.names() or formula.text in own.uses for own in others):
             return False
-        used = re.compile(rf"=.*(?<![A-Za-z\\]){re.escape(_of_what(formula.name))}(?![A-Za-z])")
+        used = re.compile(rf"=.*(?<![A-Za-z\\]){re.escape(_of_what(formula.name))}(?![A-Za-z0-9_])")
         return not any(used.search(text) for text in self.shared.unread)
 
     def has_result(self, k: int) -> bool:
@@ -432,6 +437,8 @@ class Against:
             return BOTH_ZERO
         if formula.left is not None and formula.left.text in self.scope.numbers:
             return ""  # G = 0.85 says what a number of the code is
+        if out.about and self._gives_back(k, formula, results):
+            return ""  # f = f0 + (x - x0)*..., and for x = x0 the code gives f0 back
         point = (out.same or out.used)[0]
 
         def another(ends: Sequence[int]) -> bool:
@@ -493,6 +500,15 @@ class Against:
         results = {step for _, step in self.scope.results}
         plain = {i for i in own if steps[i].op in ("input", "number", "constant")}
         return out.rests & own - plain - results
+
+    def _gives_back(self, k: int, formula: Formula, results: Sequence[int]) -> bool:
+        """Whether the code returns an argument, and a formula in the arguments says so here."""
+        steps, left = self.scope.reading.steps, formula.left
+        if left is None or left.kind != "name" or not formula.right.parts:
+            return False
+        given = all(steps[i].op == "input" for i in results)
+        known = all(len(self.scope.find(name)) == 1 for name in formula.right.names() - {"pi"})
+        return given and known and self.asks_for_result(k)
 
     def _all_known(self, k: int) -> bool:
         """Whether the function itself has a quantity for each name of an equation, and only one."""
@@ -671,11 +687,12 @@ class Against:
             try:
                 code, said = self._both(meaning, formula, few=few)
                 gap = apart(code, said)
-                if gap > SAME and min(abs(code), abs(said)) < _TINY:
+                tiny = min(abs(code), abs(said)) < _TINY
+                if gap > SAME and (tiny or gap < _NOISE):
                     sharper = self._meaning(k, pick, bound, point.sharper(_SHARPER))
                     code, said = self._both(sharper, formula)
                     gap = apart(code, said)
-                    if gap > SAME and max(abs(code), abs(said)) < _LOST:
+                    if tiny and gap > SAME and max(abs(code), abs(said)) < _LOST:
                         continue  # 1 - tanh(200) is 0 in any number of digits that is tried
             except Open as error:
                 out.used.clear()

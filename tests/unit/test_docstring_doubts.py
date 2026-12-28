@@ -59,6 +59,13 @@ SAYS: dict[str, tuple[str, str]] = {
     "up_to_half": ("partly", "on 1 of the 2 ways through the function"),
     "understood_late": ("same", "G_tp is G"),
     "of_a_root": ("same", ""),
+    "between_two": ("same", ""),
+    "one_by_one": ("same", "endog_i is endog, mu_i is mu"),
+    "of_a_later_value": ("same", "endog_i is endog_2"),
+    "at_the_critical_point": ("same", ""),
+    "water": ("units", "with relative_humidity/100 for R_H and temp_air + 273.15 for T"),
+    "water_with_a_slip": ("differs", ""),
+    "with_its_sign": ("same", "on 1 of its 3 ways both sides are 0"),
     # one name for two things
     "attenuated": ("units", "with alpha/(10*log10(exp(1))) for alpha (decibel)"),
     "of_the_logarithm": ("open", "it holds with log(x) for x, which is the same name in the code"),

@@ -20,8 +20,10 @@ from typing import Final
 
 __all__ = [
     "Written",
+    "arguments_in",
     "described_in",
     "examples_in",
+    "percent_in",
     "quoted_in",
     "returned_by",
     "written_in",
@@ -156,7 +158,9 @@ def returned_by(docstring: str) -> list[str]:
 #: Where arguments are described: Google's style, NumPy's and that of Sphinx.
 _ARGUMENTS: Final = re.compile(r"^(\s*)(?:Args|Arguments|Parameters|Attributes):\s*$")
 _UNDERLINED: Final = re.compile(r"^(\s*)(?:Other )?(?:Parameters|Attributes)\s*$")
-_NAMED: Final = re.compile(r"^\s*\*{0,2}([^\W\d]\w*)\s*(?:\([^)]*\))?\s*:(?!:)\s*(.*)$")
+_NAMED: Final = re.compile(
+    r"^\s*(\*{0,2}[^\W\d]\w*(?:\s*,\s*\*{0,2}[^\W\d]\w*)*)\s*(?:\(([^)]*)\))?\s*:(?!:)\s*(.*)$"
+)
 _FIELD: Final = re.compile(r"^\s*:param (?:[^:]* )?(\w+):\s*(.*)$")
 #: A symbol by itself between marks, with the word before it.
 _SYMBOL: Final = re.compile(
@@ -193,9 +197,9 @@ def described_in(docstring: str) -> dict[str, str]:
     "Loss coefficient with respect to a diameter ``D``" the letter is that of the diameter.
     """
     out: dict[str, list[str]] = {}
-    described = list(_descriptions(docstring.split("\n")))
-    arguments = {name for name, _ in described}
-    for name, text in described:
+    described = arguments_in(docstring)
+    arguments = {name for name, *_ in described}
+    for name, _, text in described:
         sentence = re.split(r"\.(?:\s|$)", text, maxsplit=1)[0]
         for found in _SYMBOL.finditer(sentence):
             symbol = found["role"] or found["dollar"] or found["code"] or found["tick"]
@@ -214,9 +218,19 @@ def described_in(docstring: str) -> dict[str, str]:
     return {symbol: names[0] for symbol, names in out.items() if len({*names}) == 1}
 
 
+#: How a docstring says that an argument is counted in hundredths.
+_PERCENT: Final = re.compile(r"\bpercent(?:s|age)?\b|\bin %|\[\s*%\s*\]|\(\s*%\s*\)", re.IGNORECASE)
+
+
+def percent_in(docstring: str) -> frozenset[str]:
+    """The arguments that a docstring gives in percent: ``relative humidity [%]``."""
+    said = ((name, f"{kind} {text}") for name, kind, text in arguments_in(docstring))
+    return frozenset(name for name, text in said if _PERCENT.search(text))
+
+
 def quoted_in(docstring: str, name: str) -> list[str]:
     """The words in quotes with which an argument is described: ``"estimate"``."""
-    said = [text for own, text in _descriptions(docstring.split("\n")) if own == name]
+    said = [text for own, _, text in arguments_in(docstring) if own == name]
     return [word for text in said for word in re.findall(r"[\"'](\w[\w-]*)[\"']", text)]
 
 
@@ -262,11 +276,23 @@ def _numbers(name: str, node: ast.expr, out: dict[str, Fraction]) -> bool:
     return True
 
 
-def _descriptions(lines: list[str]) -> Iterator[tuple[str, str]]:
-    """The arguments that a docstring describes, each with the text about it."""
+def arguments_in(docstring: str) -> list[tuple[str, str, str]]:
+    """The arguments that a docstring describes, with the type and the text about each of them.
+
+    Two that share one line (``x, y : float``) have the same text.
+    """
+    found = _descriptions(docstring.split("\n"))
+    return [
+        (name.strip().lstrip("*"), kind, text)
+        for names, kind, text in found
+        for name in names.split(",")
+    ]
+
+
+def _descriptions(lines: list[str]) -> Iterator[tuple[str, str, str]]:
     for k, line in enumerate(lines):
         if field := _FIELD.match(line):
-            yield field[1], " ".join([field[2], *_deeper(lines, k)])
+            yield field[1], "", " ".join([field[2], *_deeper(lines, k)])
             continue
         google = _ARGUMENTS.match(line)
         numpy = _UNDERLINED.match(line) and _LINE.match("".join(lines[k + 1 : k + 2]))
@@ -282,8 +308,8 @@ def _descriptions(lines: list[str]) -> Iterator[tuple[str, str]]:
             if _indented(own) < base or (numpy and _LINE.match(own)):
                 break
             if found := _NAMED.match(own):
-                first = found[2] if google else ""
-                yield found[1], " ".join([first, *_deeper(lines, i)])
+                kind, first = (found[2] or "", found[3]) if google else (found[3], "")
+                yield found[1], kind, " ".join([first, *_deeper(lines, i)])
 
 
 def _deeper(lines: list[str], k: int) -> Iterator[str]:

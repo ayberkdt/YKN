@@ -269,3 +269,92 @@ def of_a_root(x, D, a):
     if abs(root.imag) > 0.0:
         root = 0.0
     return a * root
+
+
+def between_two(x, x0, x1, f0, f1):
+    """At both ends the code gives back what it was given, and so does the formula.
+
+    f = (x - x0)/(x1 - x0) * (f1 - f0) + f0
+    """
+    if x == x0:
+        return f0
+    if x == x1:
+        return f1
+    return (x - x0) / (x1 - x0) * (f1 - f0) + f0
+
+
+def one_by_one(endog, mu, scale):
+    r"""The index counts observations, and the code works with one of them.
+
+    .. math::
+        resid\_x_i = \log(endog_i / \mu_i) / \sqrt{\mu_i scale}
+    """
+    return np.log(endog / mu) / np.sqrt(mu * scale)
+
+
+def of_a_later_value(endog, mu, scale):
+    r"""The name has got another value before the formula is worked out.
+
+    .. math::
+        ll_i = -(endog_i - \mu_i)^2 / scale
+    """
+    endog = as_numbers(endog)
+    return -((endog - mu) ** 2) / scale
+
+
+def as_numbers(given, least=0.5):
+    return given + least * np.sin(given)
+
+
+def at_the_critical_point(T, Tc, a):
+    r"""Digits that are lost in 1/Tc come back larger under a small power.
+
+    .. math::
+        V = (a + T_r)^{1 + 50 (1 - T_r)^{2/7}}
+    """
+    turned = 1.0 / Tc
+    Tr = T * turned
+    power = 1.0 if T == Tc else 1.0 + 50 * (1.0 - Tr) ** (2.0 / 7.0)
+    return (a + Tr) ** power
+
+
+def with_its_sign(x, k):
+    r"""A function that LaTeX has no command for, written as a word.
+
+    .. math:: F = 0.5 * k * sign(x) * x^2
+    """
+    return 0.5 * k * np.sign(x) * x**2
+
+
+def water(temp_air, relative_humidity):
+    r"""The units of both arguments are other ones than those of the formula, and are said.
+
+    .. math::
+        w = 0.1 \frac{R_H}{T} \exp\left(-\frac{T}{100}\right)
+
+    Parameters
+    ----------
+    temp_air : numeric
+        ambient air temperature :math:`T` at the surface. [C]
+    relative_humidity : numeric
+        relative humidity :math:`R_H` at the surface. [%]
+    """
+    T = temp_air + 273.15
+    return 0.1 * (relative_humidity / (100 * T)) * np.exp(-T / 100)
+
+
+def water_with_a_slip(temp_air, relative_humidity):
+    r"""And nobody says that the humidity is counted otherwise.
+
+    .. math::
+        w = 0.1 \frac{R_H}{T} \exp\left(-\frac{T}{100}\right)
+
+    Parameters
+    ----------
+    temp_air : numeric
+        ambient air temperature :math:`T` at the surface. [C]
+    relative_humidity : numeric
+        relative humidity :math:`R_H` at the surface.
+    """
+    T = temp_air + 273.15
+    return 0.1 * (relative_humidity / (100 * T)) * np.exp(-T / 100)

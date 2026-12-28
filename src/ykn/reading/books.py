@@ -91,7 +91,7 @@ _ONLY_WITH_BRACKETS: Final = frozenset(
     {"gamma", "Gamma", "Phi", "phi", "sign", "max", "min", "sgn"}
 )
 #: Those of them that LaTeX has a letter for, or that are written there as words.
-_BY_LETTERS: Final = frozenset({"Gamma", "Phi", "max", "min"})
+_BY_LETTERS: Final = frozenset({"Gamma", "Phi", "max", "min", "sign", "sgn"})
 _INVERSE: Final = {
     **{n: f"a{n}" for n in ("sin", "cos", "tan", "sinh", "cosh", "tanh")},
 }

@@ -41,6 +41,8 @@ _MOST_STRANGE: Final = 5
 _MOST_ALIKE: Final = 8
 #: How many inputs may be worked out to find what is wrong with an equation.
 _FOR_A_HINT: Final = 2000
+#: What an argument is given in that the docstring counts in hundredths.
+PERCENT: Final = "percent"
 #: What a strange name can stand for besides the quantities of the code.
 _RESULT: Final = "what is returned"
 
@@ -151,6 +153,8 @@ class Checker(Against):
                 inputs[name] = things[0]
             made = [new for thing in things for new in self._changed(thing)]
             turned = [(name + TURNING, step, unit) for step, unit in made if unit in ANGLES]
+            if things and self.shared.percent and self._in_percent(name):
+                made.append((things[0], PERCENT))
             made += [(step, "") for step in self._renewed(name) if step not in dict(made)]
             if made:
                 choices.append([None, *((name, step, unit) for step, unit in made), *turned])
@@ -166,7 +170,9 @@ class Checker(Against):
                 last = {*self.scope.needed(steps)} - {*self.scope.needed([end[0]])}
                 if any(step in last for _, thing, _ in taken for step in _steps_in(thing)):
                     continue
-            own = {**(taken_as or {}), **{n: (s, Fraction(1)) for n, s, _ in taken}}
+            times = {PERCENT: Fraction(1, 100)}
+            own = {**(taken_as or {})}
+            own |= {n: (s, times.get(unit, Fraction(1))) for n, s, unit in taken}
             self.instead = None if end is None else end[0]
             for alike in ({}, self._alike(taken, inputs)) if len(taken) == 1 else ({},):
                 bound = {**own, **alike}
@@ -191,6 +197,10 @@ class Checker(Against):
                     said = joined(f"it holds {notes[0]}, which is the same name in the code")
                     other = Tried(found.formula, "aside", said)
         return other
+
+    def _in_percent(self, name: str) -> bool:
+        """Whether it is an argument that the docstring gives in percent."""
+        return any(own in self.shared.percent for own in self.scope.inputs.find(name))
 
     def _alike(
         self, taken: Sequence[tuple[str, Thing, str]], inputs: Mapping[str, int]
@@ -218,10 +228,10 @@ class Checker(Against):
         """``with P1*0.001 for P1``, and which unit that is if it has a name."""
         notation = self.scope.notation
         said = []
-        for name, thing, _ in taken:
+        for name, thing, unit in taken:
             inside = " inside of sin, cos and tan" if name.endswith(TURNING) else ""
             first = next(_steps_in(thing))
-            text = written(shown(notation, first, top=True))
+            text = written(shown(notation, first, top=True)) + ("/100" if unit == PERCENT else "")
             whole = name.removesuffix(TURNING) + ("_0" if isinstance(thing, tuple) else "")
             said.append(f"{text} for {whole}{inside}")
         if alike:

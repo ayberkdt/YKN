@@ -243,8 +243,9 @@ class _Judge:
         self.met = self.covered = 0
         #: Those on which one of several results is what the docstring says, and another is not.
         self.in_part = 0
-        #: For each way on which none holds the equations that have no value there.
-        self.void: list[set[int]] = []
+        #: For each way on which none holds the equations that have no value there, and those that
+        #: give 0 as the code does: sign(x)*x^2 for x = 0.
+        self.void: list[tuple[set[int], set[int]]] = []
         #: The ways on which it gives something that is no number: None, or infinity.
         self.blank = 0
         #: Whether one of them gives more than a number, and the least that was found on any.
@@ -327,7 +328,7 @@ class _Judge:
         elif not way.results and not way.elsewhere and not self.unread:
             self.blank += 1
         else:
-            self.void.append(void)
+            self.void.append((void, {k for k, own in every.items() if own.note == BOTH_ZERO}))
 
     def _better(self, checker: Checker, k: int, equation: Equation, tried: Tried) -> bool:
         """Keep what was found on this way, if it says more than what is known already.
@@ -449,7 +450,7 @@ class _Judge:
             uses = [j for j in self.out if j != k and name in self.found[j].own[0].right.names()]
             if any(self.out[j].verdict in (*HOLDS, "partly") for j in uses):
                 continue  # there it has the same meaning
-            used = re.compile(rf"=.*(?<![A-Za-z\\]){re.escape(name)}(?![A-Za-z])")
+            used = re.compile(rf"=.*(?<![A-Za-z\\]){re.escape(name)}(?![A-Za-z0-9_])")
             unread = any(used.search(text) for text in shared.unread)
             if unread or any(self.out[j].verdict == "open" for j in uses):
                 note = f"what has {name} in it is not compared, and in the code {name} differs"
@@ -496,8 +497,13 @@ class _Judge:
         # T >= Tc gives 0, and any formula that begins with a factor does the same
         covered = self.covered if self.firm else 0
         holding = {k for k, own in self.out.items() if own.verdict in HOLDS and k in self.asked}
-        void = sum(bool(own & holding) for own in self.void) if covered else 0
-        if covered and covered + void + self.blank == self.met:
+        void = zero = 0
+        for no_value, both_zero in self.void if covered else ():
+            if no_value & holding:
+                void += 1
+            elif both_zero & holding:
+                zero += 1
+        if covered and covered + void + zero + self.blank == self.met:
             if any(self.out[k].note == BOTH_ZERO for k in self.asked & self.out.keys()):
                 return "partly", self._how_many_hold(equations)
             if self.unread:
@@ -507,6 +513,8 @@ class _Judge:
                 said = f"what {named} in the code is not what is said about it, or not compared"
                 return "partly", said
             notes = [f"on {void} of its {self.ways} ways the formula has no value"] if void else []
+            if zero:
+                notes.append(f"on {zero} of its {self.ways} ways both sides are 0")
             if self.blank:
                 notes.append(f"on {self.blank} of its {self.ways} ways it gives no number")
             if left := self.ways - self.met:
