@@ -2,6 +2,11 @@
 
 ## Yayımlanmamış
 
+### YKN ile ve YKN'siz (28 Aralık 2026)
+
+- **`ykn docs` görmediği paketlerde ölçüldü** ([sonuçlar](research/09_comparison_results.md), V-186). 267 pakette formüllerin %7'sini karşılaştırabildi. "Farklı" dediği otuz yerin sekizi gerçek bir ayrılıktı, ikisinde yanlış olan koddu; yirmi ikisi boş alarmdı. İnsanların geçmişte bulup düzelttiği 57 hatanın hiçbirini görmedi. **Bu sürümde `ykn docs`'un "differs" yanıtını bir soru olarak okuyun: kodda okunmayan bir işlev varsa yanıt yanlış olabilir.**
+- Ajanların aynı işi YKN ile ve YKN'siz yaptığı karşılaştırmanın kuralı ve betikleri eklendi ([07](research/07_real_errors_protocol.md), [08](research/08_drawn_slips_protocol.md), `benchmarks/real_errors/`); koşulmadı.
+
 ### Açıklamadaki formüller ve listeler (27 Aralık 2026)
 
 - **Düzeltme: `ykn read --is` ve `prove_formula` doğru bir formüle "aynı değil" diyebiliyordu** ([ADR-0050](decisions/ADR-0050-reading-code.md), V-183). Terimleri birbirini götüren bir hesabın değeri 10⁻¹³² kadar küçülünce yuvarlamadan kalan fark sayılıyordu. **26 Aralık'tan beri "not the same" yanıtının altında 0 ya da çok küçük bir sayı gördüyseniz yeniden sorun; `prove_formula` kullanan testi yeniden koşun.**

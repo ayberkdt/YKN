@@ -1247,6 +1247,16 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 * **Denenirken bulunan ve gönderilmeden düzeltilen yanlış yanıtlar.** Kurallar bu paketlerde ve Uncertis'te görülen yanlış yanıtlardan çıktı; ilk sürüm onlarca işlevi haksız yere "farklı" sayıyordu. Koda konan hatalardan yirmi altısı da başta uyarısız "aynı" çıkıyordu. En yaygın nedeni, basınç düşüşünden geri hesaplanan sürtünme katsayısının her katsayı için doğru çıkmasıydı. Aynı paketlerde bugün çıkan sonuç bu yüzden kuralların yeni bir projede ne kadar tutacağını göstermez.
 * Denenmedi: bu komutu bilmeyen birinin kendi projesinde kullanması; açıklaması İngilizce olmayan bir proje; bağımsız inceleme. Literatür taranmadı.
 
+#### V-186 · YKN ile ve YKN'siz: görmediği paketlerde ne görüyor · `verified in scope`
+
+* **Kural sonuçtan önce.** [07](research/07_real_errors_protocol.md) ve eklerinin commit'leri: `9b260c2`, `dcf5e6d`, `1fbad8e`. YKN `4071efb`'de donduruldu. Ölçülen paketler bu sürüme kadar hiç kullanılmamıştı; hiçbirinin kodu çalıştırılmadı.
+* **Geçmişteki hatalar** (`benchmarks/real_errors/history.py`). 268 paketin geçmişinden bugünkü sürüme geri konan 2.758 düzeltmenin hiçbirini `ykn docs` yakalamadı. YKN'yi bilmeyen bir okura göre kurayla çekilen 200'ün 57'si gerçek hata; onlardan `ykn docs` 0'ını, `ruff` 3'ünü görüyor. 57 işlevin 3'ünün açıklamasında formül var, `ykn read` 4'ünü okuyabiliyor.
+* **Bugünkü açıklamalar** (`benchmarks/real_errors/today.py`). 267 paketin 3.803 formüllü işlevinden 265'i karşılaştırılabildi. Bir okurun değerlendirmesi ve ayrılan maddelerin hesabından sonra otuz "farklı"nın 8'i, altmış "aynı"nın 59'u doğru.
+* **Bulunan kusurlar, düzeltilmedi.** Okunamayan bir işlevin yerine rastgele değer konup "farklı" deniyor (22 boş alarmın 15'i). İşlev başına süre sınırı yok; qutip on beş dakikada bitmedi. Bir satırdaki `\hspace` ile ayrılmış iki eşitlik tek eşitlik diye okunuyor.
+* **Ölçeğin denetimi.** Açıklamasında formül olan bir işleve hata konunca `history.py` onu yakalanmış sayıyor (`test_a_mistake_against_the_docstring_counts_as_caught`).
+* Koşulmadı: ajanların YKN ile ve YKN'siz karşılaştırması. 535 aday işlevi çalıştırma adımını ortamın izin denetimi durdurdu; sahibin izni gerekiyor. İki pilotta (üç hata, dört koşu) fark yok.
+* Tablolar, sekiz ayrılık ve sınırlar: [sonuçlar](research/09_comparison_results.md).
+
 ## Doğrulanmayanlar
 
 | Konu | Durum |
@@ -1256,7 +1266,8 @@ Uncertis kopyasında dört test dosyası bildirimle kaydedildi: işaretler bir e
 | Sayfaların (`verification case`, `graph`, `theory page`) Firefox ve Safari'deki görünüşü, ekran okuyucuyla okunuşu | Yalnızca Chromium'da bakıldı (V-155, V-161, V-163) |
 | Türetim denetleyicisinin (`ykn.theory.proofs`) kendisi | İspatlanmadı, bağımsız incelenmedi. Eşitlikleri Lean ikinci kez denetliyor (V-165); eşitsizlikler yalnızca sayılarla sınandı (V-164) |
 | `ykn theory`'nin bulduğu yasa ve genişletmelerin literatürde bilinip bilinmediği | Hiçbiri aranmadı (V-166, V-167) |
-| `ykn docs`'un görülmemiş bir projede haksız yere "farklı" demediği | Kuralları denendiği paketlerde bulunan yanlış yanıtlardan çıktı (V-185); yeni bir projede sınanmadı. Bu tür denetimlerin literatürü taranmadı |
+| `ykn docs`'un görülmemiş bir projede haksız yere "farklı" demediği | Sınandı, diyor: 267 pakette otuz "farklı"nın yirmi ikisi boş alarm (V-186). Düzeltilmedi. Bu tür denetimlerin literatürü taranmadı |
+| YKN'nin bir ajana yardım ettiği | Ölçülmedi. Kural yazıldı, işlevler toplandı, ajan koşuları izin bekliyor (V-186) |
 | `ykn theory`'nin onu yazandan başkasına yettiği | Hiç kimse denemedi. Uncertis'in teoremlerini de aynı ajan yazdı (V-167) |
 | Kozmos, RPL ve Toporlogy'nin güncel durumu, Uncertis'in pilot dışı kapsamı | Uncertis için V-111 ve V-135 kapsamı incelendi |
 | İlgili çalışmaların içeriği ve "katkı" özetleri | v0.1'den aktarıldı; hiçbir tam metin okunmadı |

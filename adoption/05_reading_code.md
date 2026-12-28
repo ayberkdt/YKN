@@ -109,6 +109,8 @@ LaTeX da okunur (`.. math::`, `:math:`, `$…$`), çarpma işareti olmayan yazı
 
 Hangisinin yanlış olduğunu `ykn docs` söylemez. Bütün projeye sorulduğunda her formülü on iki rastgele girdide karşılaştırır; bu bir ispat değildir. Tek bir işlev sorulduğunda türetimi de arar. Kodda karşılığı bulunamayan bir ad kalırsa yanıt *not compared* olur; `ykn docs --all` her biri için nedenini yazar ([ADR-0055](../decisions/ADR-0055-docstring-formulas.md)).
 
+*differs* yanıtını bir soru gibi oku. Daha önce denenmemiş paketlerde otuz *differs*'tan sekizi doğruydu; ötekilerin çoğu, kodda `ykn`'nin okuyamadığı bir işlev bulunmasından geldi ([sonuçlar](../research/09_comparison_results.md)). Açıklamada formül yoksa `ykn docs`'un söyleyeceği bir şey de yoktur.
+
 ## Seçenekli işlevler
 
 Çoğu zaman formülü bir sözcük seçer. Böyle bir işlevi `src/orbits/rate.py` dosyasına koy:

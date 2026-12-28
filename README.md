@@ -164,6 +164,8 @@ orbits.drag.drag
 
 Without a name it goes through the whole project. It does not say which of the two is wrong, and what it could not compare it lists with the reason. In six published packages it looked at 1,097 functions with a formula: 562 compute it, 94 do so in part, and in 22 the docstring says something else than the code ([V-185](VERIFICATION.md)).
 
+Those six write a formula above nearly every function, and `ykn docs` was made on them. In 267 other packages it could compare 7% of the formulas. Of the 30 times it said *differs* there, 8 were true, two of them mistakes in the code; of 57 mistakes that people had found and corrected in these packages it would have seen none ([how it was measured](research/09_comparison_results.md)). Read a *differs* as a question.
+
 ## Which assumptions a result needs
 
 The formula in the code rests on assumptions too: point masses, circles, a small angle. `ykn theory` keeps them in a file with the results that should follow, and answers in exact algebra. For Kepler's third law with two masses:
@@ -337,8 +339,9 @@ The design documents are in Turkish; identifiers, schemas, code and output are i
 | [sources/README.md](sources/README.md) | Local archive of the cited sources: manifest with URL, sections read and SHA-256; the files stay out of the repository (`python tools/sources.py verify`) |
 | [research/05_blind_experiment_protocol.md](research/05_blind_experiment_protocol.md) | Protocol for a paired, repeated, blind study with at least 100 new questions (not run) |
 | [research/06_assurance_baseline_2026-12.md](research/06_assurance_baseline_2026-12.md) | Baseline review of the Scientific Assurance Roadmap package (SA-WP00–SA-WP10) against commit 76004f8 |
-| [research/07_real_errors_protocol.md](research/07_real_errors_protocol.md) | Agents with and without YKN on real mistakes from the history of other packages: the rule, written before the runs |
+| [research/07_real_errors_protocol.md](research/07_real_errors_protocol.md) | Agents with and without YKN on real mistakes from the history of other packages: the rule, written before the runs, and what YKN sees by itself |
 | [research/08_drawn_slips_protocol.md](research/08_drawn_slips_protocol.md) | The same comparison with slips that a script puts into the code by lot: the rule, written before the runs |
+| [research/09_comparison_results.md](research/09_comparison_results.md) | With YKN and without: what it saw by itself in 268 packages that it had never been tried on, and what is not measured yet |
 | [docs/how_it_works.md](docs/how_it_works.md) | The parts of an answer, what checks it again, what is taken for granted |
 | [docs/first_steps.md](docs/first_steps.md) | The first claim, from installing to CI |
 | [docs/reading_code.md](docs/reading_code.md) | A function as a formula, compared with a paper's, with a bound on its rounding |

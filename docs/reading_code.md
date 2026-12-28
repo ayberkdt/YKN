@@ -109,6 +109,8 @@ LaTeX is read as well (`.. math::`, `:math:`, `$...$`), and so are products with
 
 `ykn docs` does not say which of the two is wrong. For a whole project it compares each formula at twelve random inputs, which is no proof; asked about a single function, it looks for the derivation as well. If a name is left that stands for nothing in the code, the answer is *not compared*; `ykn docs --all` gives the reason for each ([ADR-0055](../decisions/ADR-0055-docstring-formulas.md)).
 
+Take *differs* as a question. In packages that it had not been tried on, 8 of 30 were true; most of the others came from a function in the code that `ykn` could not read ([results](../research/09_comparison_results.md)). Where a docstring has no formula, `ykn docs` has nothing to say.
+
 ## A function with a choice
 
 Often a word picks the formula. Put such a function into `src/orbits/rate.py`:
