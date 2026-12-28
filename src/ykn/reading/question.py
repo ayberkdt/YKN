@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, Final
 
-from ykn.reading.books import Formula, in_plain
+from ykn.reading.books import ASKED, Formula, in_plain
 from ykn.reading.compare import algebraic
 from ykn.reading.formula import number_text, shown
 from ykn.reading.meanings import TURNING, Open, Scope
@@ -67,6 +67,8 @@ def question(
     """
     if any(name.endswith(TURNING) for name in taken):
         return None  # one letter means two things in it
+    if any(map(_asks_a_function, [formula.right, *([formula.left] if formula.left else [])])):
+        return None  # exact algebra has no such function
     new: set[str] = set()
     facts: dict[str, None] = {}
     returned = {step for _, step in scope.results}
@@ -130,6 +132,10 @@ def question(
         return None
     given = _with_a_part(scope, fixed)
     return Question(f"{whole} = {right}" if whole else right, given, tuple(facts))
+
+
+def _asks_a_function(node: Node) -> bool:
+    return node.text.endswith(ASKED) or any(map(_asks_a_function, node.parts))
 
 
 def _text_of(scope: Scope, thing: Thing) -> str:

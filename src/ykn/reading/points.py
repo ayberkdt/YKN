@@ -15,7 +15,7 @@ from typing import Final
 
 from ykn.reading.formula import Notation
 from ykn.reading.function import Way
-from ykn.rounding.program import Step, some_steps
+from ykn.rounding.program import Step, more_steps
 from ykn.theory.notation import Node
 
 __all__ = ["TURNED", "Range", "constant", "draw", "numbers_in", "ranges"]
@@ -114,8 +114,22 @@ def _of_input(
     return steps[i].name, value.limit_denominator(10**12), turned
 
 
-def numbers_in(steps: Sequence[Step]) -> dict[int, Decimal]:
+#: The steps of the function that was looked at last, and what comes next about them. The same
+#: question is asked for each way through a function and each of its formulas.
+_LAST: Final[list[tuple[Sequence[Step], dict[int, Decimal]]]] = []
+
+
+def numbers_in(steps: Sequence[Step]) -> Mapping[int, Decimal]:
     """The steps that are the same number at every input, with that number."""
+    for known_steps, known in _LAST:
+        if known_steps is steps:
+            return known
+    found = _numbers_in(steps)
+    _LAST[:] = [(steps, found)]
+    return found
+
+
+def _numbers_in(steps: Sequence[Step]) -> dict[int, Decimal]:
     fixed: set[int] = set()
     for i, step in enumerate(steps):
         if step.op in ("number", "constant") or (step.args and fixed.issuperset(step.args)):
@@ -123,7 +137,7 @@ def numbers_in(steps: Sequence[Step]) -> dict[int, Decimal]:
     known: dict[int, Decimal] = {}
     for i in sorted(fixed):
         try:
-            known |= some_steps(steps, [i], {}, _DIGITS, known)
+            more_steps(steps, [i], {}, _DIGITS, known)
         except (ArithmeticError, ValueError, LookupError):
             continue
     return known

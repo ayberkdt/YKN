@@ -382,6 +382,7 @@ def about_function(view: View, path: str, line: int, word: str) -> str | None:
         reading = read(view.sources.index, symbol, lengths=LENGTHS)
     except Unreadable as error:
         lines.append(f"YKN reads no formula here: {plain_text(error.reason)}.")
+        lines += _of_docstring(of_function(view.sources.index, symbol, work=_QUICK))
     else:
         if reading.lengthened:
             lines += [
@@ -405,6 +406,7 @@ def _of_docstring(found: Documented | None) -> list[str]:
     if found.verdict in ("same", "near", "units"):
         verb = "is" if len(found.rests) == 1 else "are"
         less = f", and not what {in_words(found.rests)} {verb}" if found.rests else ""
+        less += ", whatever the parts are that are not read" if found.partly else ""
         said = f"The formula in its docstring says the same{_IN_DETAIL[found.verdict]}{less}."
         return ["", _literal(said)]
     wrong = [equation for equation in found.equations if equation.verdict == "differs"]

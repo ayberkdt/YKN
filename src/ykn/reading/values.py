@@ -32,12 +32,14 @@ __all__ = [
     "Word",
     "as_float",
     "as_key",
+    "as_unread",
     "leaves",
     "length_unknown",
     "matrix_name",
     "matrix_unknown",
     "member_behind",
     "said_with",
+    "unread_text",
 ]
 
 
@@ -61,6 +63,18 @@ class Unreadable(Exception):
     def __init__(self, reason: str, line: int = 0, path: str = "", array: str = "") -> None:
         super().__init__(reason)
         self.reason, self.line, self.path, self.array = reason, line, path, array
+
+
+def as_unread(text: str) -> str:
+    """The name of a step that stands for something in the source that is not read."""
+    return f"«{text}»"
+
+
+def unread_text(name: str) -> str:
+    """What stands in the source where a step has such a name; empty for any other name."""
+    if not name.startswith("«"):
+        return ""
+    return name[1:].rpartition("»")[0]
 
 
 def length_unknown(array: str, line: int) -> Unreadable:

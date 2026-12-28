@@ -205,7 +205,7 @@ def test_what_python_raises_an_error_for_is_no_formula(
         ("generator", "a generator is not read", 30),
         ("waits", "an async function is not read", 34),
         ("written", "an attribute is changed", 39),
-        ("decorated", "the decorator functools.total_ordering may change", 48),
+        ("decorated", "the decorator functools.total_ordering may change", 47),
         ("nothing", "it returns nothing", 52),
         ("text", "a text is made", 61),
         ("lengths", "r is a sequence whose length is not known (say it with --shape r=3)", 65),

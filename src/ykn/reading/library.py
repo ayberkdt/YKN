@@ -8,6 +8,7 @@ documented; where the order of a sum is up to the library, the step says so (``t
 from __future__ import annotations
 
 import math
+import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from fractions import Fraction
@@ -55,7 +56,17 @@ if TYPE_CHECKING:
 __all__ = ["call", "constant", "method", "product"]
 
 #: Modules that offer the functions of another under the same names.
-_ALIASES: Final = {"jax.numpy": "numpy", "autograd.numpy": "numpy", "numpy.core": "numpy"}
+_ALIASES: Final = {
+    **dict.fromkeys(("jax.numpy", "autograd.numpy", "numpy.core", "cupy", "dask.array"), "numpy"),
+    "jax.scipy": "scipy",
+}
+#: Functions of ``torch`` that do with each number what the function of ``numpy`` does.
+_TORCH: Final = frozenset(
+    {"sqrt", "exp", "log", "log2", "log10", "log1p", "expm1", "sin", "cos", "tan", "sinh", "cosh"}
+    | {"tanh", "asin", "acos", "atan", "asinh", "acosh", "atanh", "abs", "absolute", "square"}
+    | {"arcsin", "arccos", "arctan", "atan2", "arctan2", "hypot", "maximum", "minimum", "add"}
+    | {"subtract", "multiply", "divide", "true_divide", "negative", "pi", "inf", "e", "sign"}
+)
 
 #: Functions that ask an object of a class for what they give.
 _OF_OBJECTS: Final = {"abs": "__abs__", "float": "__float__", "int": "__int__", "iter": "__iter__"}
@@ -163,6 +174,9 @@ def _refuses_arrays(name: str) -> bool:
 
 def _plain(name: str) -> str:
     """The name that the tables use: a method of an alias module is that of the module."""
+    module, _, last = name.rpartition(".")
+    if module == "torch" and last in _TORCH:
+        return f"numpy.{last}"
     for alias, module in _ALIASES.items():
         if name.startswith(alias + "."):
             return module + name[len(alias) :]
@@ -1090,6 +1104,12 @@ def _type_of(value: object) -> str:
     return "int" if isinstance(value, NumberMember) else type(value).__name__
 
 
+def _holds_numbers(kind: Named) -> bool:
+    """Whether a type can be one for numbers with something around them, as ``torch.Tensor`` is."""
+    first = kind.name.partition(".")[0]
+    return kind.kind == "external" and first != "numpy" and first not in sys.stdlib_module_names
+
+
 def _is_instance(reader: Interpreter, args: list[Value], keywords: Mapping[str, Value]) -> Value:
     """An input is taken for a number, as everywhere else. What kind of number is said."""
     value, kinds = args[0], args[1]
@@ -1101,6 +1121,8 @@ def _is_instance(reader: Interpreter, args: list[Value], keywords: Mapping[str, 
         raise Unreadable("a type that is not read is asked for", reader._line)
     if names & _CALLABLE and isinstance(value, Known) and isinstance(value.value, Word):
         value = value.value.meaning or value
+    if isinstance(value, Param | Real | Seq) and names & reader.kinds_of(value):
+        return Known(True)
     project = [kind.name for kind in named if kind.kind == "project"]
     by_what_it_does = any(enums.bases_of(reader, name) & _BY_WHAT_IT_DOES for name in project)
     own = value.kind if isinstance(value, Param | Record) else None
@@ -1141,6 +1163,8 @@ def _is_instance(reader: Interpreter, args: list[Value], keywords: Mapping[str, 
             reader.guesses.scalars.setdefault(value.name, reader._line)
         elif "str" in names:
             reader.guesses.texts.setdefault(value.name, reader._line)
+        elif strange := [kind.name for kind in named if _holds_numbers(kind)]:
+            reader.guesses.others.setdefault(value.name, strange[0])
         reader.guess(value.name, reader.guesses.NUMBER)
     if not names & (_OF_FLOAT | _OF_INT | {"bool"}):
         reader.has_type(value)

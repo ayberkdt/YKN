@@ -213,3 +213,59 @@ def with_a_number(m, c):
         E = m c^2 \qquad (1)
     """
     return m * c**2
+
+
+def reduced(T, Tc, Pc, omega):
+    r"""The formula is for what is returned divided by ``R*Tc/Pc``.
+
+    .. math::
+        B_r = 0.1445 - \frac{0.33}{T_r} + \omega \left(0.073 + \frac{0.46}{T_r}\right)
+
+    Returns
+    -------
+    B : float
+    """
+    Tr = T / Tc
+    return 8.314 * Tc / Pc * (0.1445 - 0.33 / Tr + omega * (0.073 + 0.46 / Tr))
+
+
+def up_to_half(h, D, a):
+    r"""Behind the formula stands which ``h`` is meant.
+
+    .. math::
+        V = \frac{\pi a}{6} (3 R^2 + a^2),\;\; h = R, |a| \le R
+    """
+    R = D / 2
+    if h == R:
+        return np.pi * a / 6 * (3 * R**2 + a**2)
+    return h * (D - h)
+
+
+def understood_late(m, x, D, mul, Xtt):
+    r"""What ``G_{tp}`` is only the second equation shows, and the first one needs it.
+
+    .. math::
+        \alpha = 1 - 10.06 Re_l^{-0.875} X_{tt}
+
+    .. math::
+        Re_l = \frac{G_{tp} (1 - x) D}{\mu_l}
+
+    Returns
+    -------
+    alpha : float
+    """
+    G = m / (np.pi / 4 * D**2)
+    Rel = G * (1 - x) * D / mul
+    return 1 - 10.06 * Rel**-0.875 * Xtt
+
+
+def of_a_root(x, D, a):
+    r"""A power of a negative number would be a complex one, and is left out.
+
+    .. math::
+        y = a x^D
+    """
+    root = x**D
+    if abs(root.imag) > 0.0:
+        root = 0.0
+    return a * root

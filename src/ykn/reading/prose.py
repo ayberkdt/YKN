@@ -61,8 +61,12 @@ _INLINE: Final = re.compile(
 #: A name, with what stands below it, before an equals sign in a running text; also ``s + e``.
 _EQUATION: Final = re.compile(
     r"(?<![\w.\"'=<>(\[{,/*+^-])"
-    r"((?:(?:[^\W\d]\w*|\d+(?:\.\d+)?)[ \t]*[+*][ \t]*|[^\W\d]\w? - )*"
+    r"((?:(?:[^\W\d]\w*|\d+(?:\.\d+)?)[ \t]*[+*][ \t]*|[^\W\d]\w? - |d[A-Za-z]\w*/(?=d[A-Za-z]))*"
     r"[^\W\d]\w*(?:\([\w, ]*\)|\[\w+\])?(?:\s?\^\s?2|²)?)\s*(?:=|:=)(?![=>])\s*(?=[^\s=])"
+)
+#: A line that begins with a name or a quotient of two and an equals sign.
+_NEXT_LINE: Final = re.compile(
+    r"[ \t]*[^\W\d]\w*(?:\([\w, ]*\)|\[\w+\])?(?:[ \t]*/[ \t]*[^\W\d]\w*)?[ \t]*:?=(?![=>])"
 )
 #: The end of a line that goes on with an equation, of which the name is a part only.
 _BEFORE: Final = re.compile(r"\S[ \t]*[+*/^=<>][ \t]*$|[)\]\d][ \t]*-[ \t]*$")
@@ -474,12 +478,24 @@ def _in_text(text: str) -> Iterator[Written]:
     for found in _EQUATION.finditer(text):
         if found.start() < end or _BEFORE.search(text, end, found.start()):
             continue
-        stop = re.compile(r"\n\s*\n|\n\s*[-*] |$(?!\n)").search(text, found.end())
-        last = stop.start() if stop else len(text)
+        last = _end_of(text, found.end())
         said = " ".join(text[found.start() : last].split())
         end = found.end()
         line = text.count("\n", 0, found.start())
         yield Written(said, False, True, line, beside=_beside(text, found.start()))
+
+
+def _end_of(text: str, start: int) -> int:
+    """Where an equation of a running text can end at the latest.
+
+    At an empty line, at the next item of a list, or where the next line begins with another one.
+    """
+    stop = re.compile(r"\n\s*\n|\n\s*[-*] |$(?!\n)").search(text, start)
+    last = stop.start() if stop else len(text)
+    for found in re.compile(r"\n").finditer(text, start, last):
+        if _NEXT_LINE.match(text, found.end()) and not _GOES_ON.search(text, start, found.start()):
+            return found.start()
+    return last
 
 
 def _beside(text: str, start: int) -> bool:

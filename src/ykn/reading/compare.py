@@ -338,6 +338,8 @@ def compare(
     ways = list(reading.returning())
     if not ways:
         raise Mismatch(f"{reading.name} never returns anything")
+    if reading.partly:  # one of them can give infinity, or nothing at all
+        ways = [way for way in ways if way.results]
     return [_compare(reading, way, formula, where, part, from_a_book) for way in ways]
 
 

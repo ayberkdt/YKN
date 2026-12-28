@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Final
 
+from ykn.reading.values import unread_text
 from ykn.rounding.program import SPECIAL, Step, Test
 from ykn.theory.formulas import FUNCTIONS, Node
 from ykn.theory.notation import SHORT, spelled_out, written
@@ -23,6 +24,7 @@ __all__ = [
     "algebra",
     "in_algebra",
     "number_text",
+    "own_name",
     "short_name",
     "shown",
     "size",
@@ -159,7 +161,7 @@ class Notation:
             repeated = uses.get(i, 0) > 1 and sizes[i] > 2
             named = i in self.names
             if apart and (step.op in FOREIGN or named):
-                wanted = self.names.get(i) or step.name.partition("(")[0].rpartition(".")[2]
+                wanted = self.names.get(i) or own_name(step.name)
                 self.kept[i] = self._free_name(short_name(wanted or step.op))
                 sizes[i] = 1
                 continue
@@ -198,6 +200,21 @@ class Notation:
                 parts = zip(self.steps[i].args, named, strict=True)
                 whole[i] += sum(1 if short else whole[a] for a, short in parts)
         return sum(whole[i] for i in tops)
+
+
+def own_name(name: str) -> str:
+    """What a call or something unread is called by itself: ``eigh`` for ``np.linalg.eigh(H)``.
+
+    ``x[i]`` is ``x_i``, and an expression has no name.
+    """
+    if text := unread_text(name):
+        item = re.fullmatch(r"[\w.]*?(\w+)\[(\w+(?:, ?\w+)*)\]", text)
+        if item is not None:
+            return f"{item[1]}_{item[2]}"
+        called = re.match(r"[\w.]*?(\w+)(?:$|[(\[])", text)
+        whole = called is not None and re.fullmatch(r"[\w.]+(?:\(.*\)|\[.*\])*", text)
+        return called[1] if called is not None and whole else "unread"
+    return name.partition("(")[0].rpartition(".")[2]
 
 
 def short_name(name: str) -> str:
@@ -243,6 +260,8 @@ def shown(notation: Notation, i: int, *, top: bool = False) -> Node:
             return _sum(_products(notation, step))
         case "hypot":
             return _call("sqrt", _sum([_power(part(a), Fraction(2)) for a in step.args]))
+        case "call" if unread_text(step.name):  # it stands for any number
+            return Node("name", text=step.name)
         case "call":
             function = step.name.partition("(")[0].rpartition(".")[2]
             tail = step.name.partition("(")[2]

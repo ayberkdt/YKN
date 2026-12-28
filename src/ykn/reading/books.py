@@ -23,6 +23,7 @@ from typing import Final
 from ykn.theory.notation import Node, written
 
 __all__ = [
+    "ASKED",
     "FUNCTIONS",
     "INDICES",
     "Applied",
@@ -33,6 +34,8 @@ __all__ = [
     "readings",
 ]
 
+#: Behind the name of a function that nobody here knows, and that the code calls.
+ASKED: Final = "()"
 MAX_LENGTH: Final = 4000
 #: How many readings of one text are tried.
 MAX_READINGS: Final = 32
@@ -177,6 +180,7 @@ _DERIVATIVE: Final = re.compile(
     r"\\d?frac\s*\{\s*(?:\\partial|d)\s*(?:\^\{?(?P<order>\d)\}?)?\s*(?P<above>[^{}]*?)\s*\}"
     r"\s*\{\s*(?:\\partial\s*|d\s*)(?P<below>\\?[A-Za-z]+)\s*(?:\^\{?\d\}?)?\s*\}"
 )
+_WORD: Final = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:\\_[A-Za-z0-9]+)+")
 _BLANK: Final = re.compile(r"(?:\s|~|\\[,;:!\s>]|\\quad(?![A-Za-z])|\\qquad(?![A-Za-z]))+")
 #: What stands between two equations in one line, or between one and its case: a wide blank, or
 #: the slashes of a new line that lean to the wrong side.
@@ -322,13 +326,15 @@ def readings(
     known: Callable[[str], bool] = lambda name: False,
     prose: bool = False,
     applied: Mapping[str, Applied] | None = None,
+    calls: Callable[[str], bool] = lambda name: False,
 ) -> list[tuple[Formula, ...]]:
     """The equations in a text, each in every way in which it can be read, the usual one first.
 
     ``known`` says whether a name means something in the code; ``Re`` is taken apart into ``R``
     and ``e`` only if both do and ``Re`` does not. In ``prose`` a formula ends where words begin.
     ``applied`` has the functions that other equations define: their values are put in where they
-    are used. :class:`NotRead` says why there is none.
+    are used. ``calls`` says whether a name is a function that the code calls: ``J_1(a*r)`` is one
+    then, and not ``J_1`` times what is in the bracket. :class:`NotRead` says why there is none.
     """
     if len(text) > MAX_LENGTH:
         raise NotRead(f"a formula has at most {MAX_LENGTH} characters")
@@ -343,7 +349,9 @@ def readings(
         if not plans:
             break
         plan = plans.pop(0)
-        reader = _Reader(text, tokens, known, latex, prose, plan, applied=applied or {})
+        reader = _Reader(
+            text, tokens, known, latex, prose, plan, applied=applied or {}, calls=calls
+        )
         try:
             found = reader.formulas()
         except NotRead as error:
@@ -431,6 +439,10 @@ def _of_latex(text: str) -> list[_Token]:
             continue
         if blank := _BLANK.match(text, place):
             place, apart = blank.end(), True
+            continue
+        if word := _WORD.match(text, place):  # max\_val is one name
+            out.append(_Token("name", word[0].replace("\\", ""), apart, place))
+            place, apart = word.end(), False
             continue
         found = _TEX.match(text, place)
         if found is None:
@@ -657,6 +669,8 @@ class _Reader:
     applied: Mapping[str, Applied] = field(default_factory=dict)
     #: Those of them that the equation has which is being read.
     used: set[str] = field(default_factory=set)
+    #: Whether a name is a function that the code calls.
+    calls: Callable[[str], bool] = lambda name: False
 
     # --- tokens ---------------------------------------------------------------------------------
 
@@ -953,8 +967,19 @@ class _Reader:
                     return False
                 if token.text == "=" and depth == 0:
                     behind = self.next(k + 1), self.next(k + 2)
-                    alone = behind[0].kind == "number" and behind[1].text in (",", ";", "", ")")
-                    return not alone
+                    if behind[1].text not in (",", ";", "", ")"):
+                        return True
+                    named = behind[0].kind in ("letters", "name")
+                    # h = R, |a| < R says which h is meant
+                    return behind[0].kind != "number" and not (named and self._compares(k + 3))
+            k += 1
+        return False
+
+    def _compares(self, k: int) -> bool:
+        """Whether what stands from there up to the end of the line is a comparison."""
+        while (token := self.next(k)).kind not in ("end", "break", "words"):
+            if token.kind == "sign" and token.text in ("<", ">", "<=", ">=", "!=", "="):
+                return token.text != "="
             k += 1
         return False
 
@@ -1369,6 +1394,9 @@ class _Reader:
                 break
         if self.next().text in ("(", "[") and out.text in self.applied and not self.on_left:
             return first, self._value_of(out.text)
+        asked = self.next().text == "(" and out.kind == "name" and self.calls(out.text)
+        if asked and not self.on_left:
+            return first, Node("call", self._arguments(), out.text + ASKED)
         if self.next().text == "(" and out.kind == "name" and (size := self._only_names()):
             if self._is_a_quantity(out.text):  # rho(T) is rho, at the T that there is
                 if self.next().apart == bool(self.choose(2)):
@@ -1626,7 +1654,8 @@ def _without_lists(node: Node) -> Node:
         return Node("name", text=f"{written(parts[0])}[{places}]")
     if node.kind in ("sum", "product"):
         return Node("call", parts[:1], f"{node.kind}_{node.text}".rstrip("_"))
-    return Node(node.kind, parts, "" if node.kind == "times" else node.text, node.power)
+    word = "" if node.kind == "times" else node.text.removesuffix(ASKED)
+    return Node(node.kind, parts, word, node.power)
 
 
 def _raised(base: Node, power: Node) -> Node:

@@ -36,6 +36,8 @@ class ExitCode(IntEnum):
 RESPONSE_SCHEMA_VERSION: Final = "1.0"
 
 
+#: So many things that are not read of a function are named; how many more there are is said.
+_MOST_UNREAD: Final = 8
 #: Fields every JSON response carries, set by :func:`envelope`.
 ENVELOPE_FIELDS: Final = ("schema_version", "truncated", "next_cursor", "warnings")
 
@@ -304,6 +306,18 @@ def name_list(text: str) -> tuple[str, ...]:
     if not out:
         raise argparse.ArgumentTypeError("names with commas between them")
     return out
+
+
+def not_read(unread: Sequence[tuple[str, int, str]]) -> list[str]:
+    """What of a function is not read, for a person: the first of it, with the reasons."""
+    if not unread:  # one of its ways gives no number, and that is all
+        return []
+    lines = ["read in part; what is not read stands for any value:"]
+    for text, line, why in unread[:_MOST_UNREAD]:
+        lines.append(f"  line {line}: {text}{f' ({why})' if why else ''}")
+    if len(unread) > _MOST_UNREAD:
+        lines.append(f"  and {len(unread) - _MOST_UNREAD} more")
+    return lines
 
 
 def some_count(text: str) -> int:

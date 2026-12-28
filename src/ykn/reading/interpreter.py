@@ -105,6 +105,13 @@ class Outcome:
     lent: frozenset[int] = frozenset()
     #: Inputs that the function gives a name of its own: ``mu = as_number(prior_mean)``.
     renamed: Mapping[str, str] = field(default_factory=dict)
+    # Only where a function is read in part (:mod:`ykn.reading.partly`):
+    #: Conditions that are not read, with whether they hold on this way and their line.
+    open: tuple[tuple[str, bool, int], ...] = ()
+    #: What is not read, with its line and the reason. It stands for any number.
+    unread: tuple[tuple[str, int, str], ...] = ()
+    #: Lines from which the function can return something on a way that is not followed.
+    elsewhere: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -249,12 +256,15 @@ class Guesses:
     functions: set[str] = field(default_factory=set)
     objects: dict[str, str] = field(default_factory=dict)
     nothing: set[str] = field(default_factory=set)
+    #: Inputs that are of a type of another package, by its name: ``torch.Tensor``.
+    kinds: dict[str, str] = field(default_factory=dict)
     #: What was asked of an input that was taken for a float, or for a number, and where.
     floats: set[str] = field(default_factory=set)
     called: set[str] = field(default_factory=set)
     #: Inputs that were asked whether they are None, and taken for something else.
     there: set[str] = field(default_factory=set)
     classes: dict[str, str] = field(default_factory=dict)
+    others: dict[str, str] = field(default_factory=dict)
     scalars: dict[str, int] = field(default_factory=dict)
     texts: dict[str, int] = field(default_factory=dict)
 
@@ -263,12 +273,18 @@ class Guesses:
 
         Without ``all_kinds`` a float can turn into an int, and everything else stays what it is.
         """
-        more = Guesses(set(self.counts), set(self.functions), dict(self.objects), set(self.nothing))
+        more = Guesses(
+            set(self.counts),
+            set(self.functions),
+            dict(self.objects),
+            set(self.nothing),
+            dict(self.kinds),
+        )
         found = False
         for name, kind in refused:
             if kind == self.FLOAT and name not in more.counts:
                 more.counts.add(name)
-            elif not all_kinds or name in more.functions or name in more.objects:
+            elif not all_kinds or name in {*more.functions, *more.objects, *more.kinds}:
                 continue
             elif kind == self.THERE and name not in more.nothing:
                 more.nothing.add(name)
@@ -276,6 +292,8 @@ class Guesses:
                 more.functions.add(name)
             elif kind == self.NUMBER and name in self.classes:
                 more.objects[name] = self.classes[name]
+            elif kind == self.NUMBER and name in self.others:
+                more.kinds[name] = self.others[name]
             else:
                 continue
             found = True
@@ -283,7 +301,7 @@ class Guesses:
 
     def every(self) -> list[tuple[str, str]]:
         """What was guessed of all inputs, as if all of it had been refused."""
-        numbers = {*self.called, *self.classes}
+        numbers = {*self.called, *self.classes, *self.others}
         pairs = ((self.floats, self.FLOAT), (numbers, self.NUMBER), (self.there, self.THERE))
         return [(name, kind) for names, kind in pairs for name in sorted(names)]
 
@@ -434,6 +452,7 @@ class Interpreter:
             self._guessed = None
             self._fields = {}
             self._names, self._lent, self._called_so, self._renamed = {}, set(), {}, {}
+            self._begin()
             out.append(self._follow(symbol))
             # The other way of every comparison that this run was the first to meet.
             for k in range(len(self._plan), len(self._taken)):
@@ -444,44 +463,59 @@ class Interpreter:
                 )
         return out
 
+    def _begin(self) -> None:
+        """A way through the function begins."""
+
+    def _numbers_in(
+        self, value: Value, node: _FUNCTION
+    ) -> tuple[list[tuple[str, int]], list[tuple[str, str]]]:
+        """The numbers in what is returned, and what else there is in it, in words."""
+        results: list[tuple[str, int]] = []
+        others: list[tuple[str, str]] = []
+        parts = list(leaves(value))
+        for label, leaf in parts:
+            word = self._word(leaf)
+            if word and len(parts) > 1:
+                others.append((label, word))
+                continue
+            try:
+                results.append((label, self._result(leaf, node)))
+            except Unreadable as exc:
+                if len(parts) == 1:
+                    raise
+                if self.lengthen(exc.array):
+                    raise _Again from None
+                others.append((label, f"not read: {exc.reason} (line {exc.line})"))
+        if parts and not results:
+            raise Unreadable("it returns no number", node.lineno)
+        return results, others
+
+    def _changed_for_the_next(self, name: str, line: int, path: str) -> None:
+        """A list or a table of the module has other values in it when the function is done."""
+        said = f"{name} is changed here, so the next call gives something else"
+        raise Unreadable(said, line, path)
+
     def _follow(self, symbol: str) -> Outcome:
         definition = self._defined(symbol)
         node = definition.nodes[0]
         assert isinstance(node, _FUNCTION)
         frame = _Frame(definition.module, definition.path, {}, definition.owner, symbol=symbol)
         frame.top = True
-        self._decorators(node, frame)
         self._stack.append(symbol)
+        self._decorators(node, frame)
         values = self._arguments(node, frame)
-        kind, text, line, path, results = "returns", "", 0, "", []
+        kind, text, line, path, results = "returns", "", 0, "", list[tuple[str, int]]()
         refused = None
         others: list[tuple[str, str]] = []
         try:
-            value = self._body(node, frame, values)
-            parts = list(leaves(value))
-            for label, leaf in parts:
-                word = self._word(leaf)
-                if word and len(parts) > 1:
-                    others.append((label, word))
-                    continue
-                try:
-                    results.append((label, self._result(leaf, node)))
-                except Unreadable as exc:
-                    if len(parts) == 1:
-                        raise
-                    if self.lengthen(exc.array):
-                        raise _Again from None
-                    others.append((label, f"not read: {exc.reason} (line {exc.line})"))
-            if parts and not results:
-                raise Unreadable("it returns no number", node.lineno)
+            results, others = self._numbers_in(self._body(node, frame, values), node)
         except _Raise as exc:
             kind, text, line, path, results = "raises", exc.text, exc.line, exc.path, []
             refused = exc.refused
         for name, before in self._before.items():
             if list(leaves(self._globals[name])) != before:
                 last = name.rpartition(".")[2]
-                said = f"{last} is changed here, so the next call gives something else"
-                raise Unreadable(said, node.lineno, definition.path)
+                self._changed_for_the_next(last, node.lineno, definition.path)
         return Outcome(
             kind,
             tuple(self._tests),
@@ -497,7 +531,12 @@ class Interpreter:
             self._names,
             frozenset(self._lent),
             {name: own for name, own in self._renamed.items() if own not in ("", name)},
+            **self._besides(),
         )
+
+    def _besides(self) -> dict[str, Any]:
+        """What there is to say of a way that is read in part."""
+        return {}
 
     def _word(self, value: Value) -> str:
         """What a part of a result is that is no number, in words."""
@@ -539,7 +578,7 @@ class Interpreter:
             starred = spec.vararg or spec.kwarg
             assert starred is not None
             if any(isinstance(n, ast.Name) and n.id == starred.arg for n in _own_nodes(node)):
-                raise Unreadable(f"it takes any number of arguments ({starred.arg})", node.lineno)
+                self._any_number_of(starred.arg, node.lineno)
         every = (*spec.posonlyargs, *spec.args, *spec.kwonlyargs)
         names = [a.arg for a in every]
         self._outside = frame
@@ -581,6 +620,9 @@ class Interpreter:
             else:
                 out[name] = self._input(name)
         return out
+
+    def _any_number_of(self, name: str, line: int) -> None:
+        raise Unreadable(f"it takes any number of arguments ({name})", line)
 
     def _said(self, name: str) -> Value:
         """What somebody said that an argument is. A text can name something: ``Mode.FAST``."""
@@ -768,11 +810,10 @@ class Interpreter:
                     )
                 if self._harmless[key]:
                     continue
-            raise Unreadable(
-                f"the decorator {ast.unparse(name)} may change what the function returns",
-                node.lineno,
-                frame.path,
-            )
+            self._strange_decorator(ast.unparse(name), name.lineno, frame.path)
+
+    def _strange_decorator(self, name: str, line: int, path: str) -> None:
+        raise Unreadable(f"the decorator {name} may change what the function returns", line, path)
 
     def _hands_back(self, decorator: Named, *, called: bool) -> bool:
         """A decorator of the project whose source shows that it returns what it is given."""
@@ -1017,6 +1058,13 @@ class Interpreter:
                 return found
         if (found := self._by_numbers(relation, left, right)) is not None:
             return found
+        holds = self._take_a_way()
+        self._tests.append(Test(relation, left, right, holds))
+        self._test_lines.append(self._line)
+        return holds
+
+    def _take_a_way(self) -> bool:
+        """What is answered here on this way; the other answer is another way."""
         k = len(self._taken)
         if k >= self.limits.ways:
             raise Unreadable(
@@ -1026,8 +1074,6 @@ class Interpreter:
             )
         holds = self._plan[k] if k < len(self._plan) else True
         self._taken.append(holds)
-        self._tests.append(Test(relation, left, right, holds))
-        self._test_lines.append(self._line)
         return holds
 
     def _by_numbers(self, relation: str, left: int, right: int) -> bool | None:
@@ -1350,6 +1396,25 @@ class Interpreter:
                 name = step.name.partition("(")[0]
                 raise Unreadable(f"the type of what {name} returns is not known", self._line)
             reached.extend(k for k in step.args if k not in reached)
+
+    def kinds_of(self, value: Value) -> set[str]:
+        """The types of other packages that the inputs behind a value are taken for."""
+        if not self.guesses.kinds:
+            return set()
+        names: set[str] = set()
+        for _, leaf in leaves(value):
+            if isinstance(leaf, Param):
+                names.add(leaf.name)
+            elif isinstance(leaf, Real):
+                reached, steps = [leaf.step], self.builder.steps
+                for i in reached:
+                    reached.extend(a for a in steps[i].args if a not in reached)
+                names |= {steps[i].name for i in reached if steps[i].op == "input"}
+        kinds = self.guesses.kinds
+        own = {name.partition("[")[0] for name in names} & kinds.keys()
+        for name in sorted(own):
+            self.assume(f"{name} is a {kinds[name].rpartition('.')[2]}, read number by number")
+        return {kinds[name] for name in own}
 
     def is_function(self, value: Param) -> bool:
         """Whether an input can be called. It is taken for a number, unless that is refused."""
@@ -1709,6 +1774,8 @@ class Interpreter:
                 return self.attribute(value.value.meaning, name, frame)
         if isinstance(value, Real) and name in ("real", "T"):
             return value
+        if isinstance(value, Real) and name == "imag":  # where a complex one comes out it has none
+            return Known(0)
         return Opaque(f".{name} is not read", self._line, frame.path)
 
     def _of_member(self, value: Value, member: Named, name: str, frame: _Frame) -> Value:

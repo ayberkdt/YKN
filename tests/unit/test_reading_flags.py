@@ -6,6 +6,9 @@ for false, and said so to nobody.
 
 from __future__ import annotations
 
+import sys
+import types
+
 import pytest
 from tests.unit.test_reading_functions import ROOT
 
@@ -62,3 +65,32 @@ def test_whether_it_can_be_called_is_not_guessed(sources: Sources) -> None:
 def test_a_name_of_a_known_kind_is_read(sources: Sources, name: str, says: str) -> None:
     (way,) = read(sources.index, f"samples.flags.{name}").ways
     assert [result.formula for result in way.results] == [says]
+
+
+@pytest.mark.parametrize("name", [*UNKNOWN, "can_be_called"])
+def test_in_part_every_way_is_there_that_python_can_take(
+    sources: Sources, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """The function is run with values of every kind; one of the ways gives what comes out."""
+    np = pytest.importorskip("numpy")
+    found = read(sources.index, f"samples.flags.{name}", partly=True)
+    formulas = {result.formula for way in found.returning() for result in way.results}
+    path = ROOT / "src" / "samples" / "flags.py"
+    code = compile(path.read_text(encoding="utf-8"), str(path), "exec")
+    seen = set()
+    for value in (None, False, True, 0, 5, "fast", "slow", abs):
+        other = types.ModuleType("elsewhere")
+        vars(other).update(dict.fromkeys(("DEBUG", "MODE", "OPTION", "LEVEL", "thing"), value))
+        vars(other).update(FAST="fast", SCALE=2.5, DataFrame=dict)
+        monkeypatch.setitem(sys.modules, "elsewhere", other)
+        names: dict[str, object] = {"np": np}
+        exec(code, names)  # a file of this repository
+        try:
+            seen.add(names[name](7.0))  # type: ignore[operator]
+        except TypeError:  # None > 3
+            assert name == "level"
+    assert seen <= {21.0, 28.0} if name != "scaled" else seen == {17.5}
+    expected = {21.0: "3*x", 28.0: "4*x", 17.5: "x*«elsewhere.SCALE»"}
+    assert {expected[value] for value in seen} <= formulas
+    if name not in ("scaled",):
+        assert formulas == {"3*x", "4*x"}

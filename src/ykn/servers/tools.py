@@ -50,6 +50,10 @@ def _table(description: str) -> Schema:
     }
 
 
+def _yes(description: str) -> Schema:
+    return {"type": "boolean", "description": description}
+
+
 def _option(name: str, value: object) -> list[str]:
     """An option with its value in one argument, so that no value is taken for an option."""
     return [f"--{name}={value}"]
@@ -82,6 +86,7 @@ def tools(root: Path) -> list[Tool]:
         argv += [*_each("free", given.get("free")), *_each("keep", given.get("keep"))]
         ranges = given.get("ranges", {})
         argv += _option("from", ",".join(f"{k}={v}" for k, v in ranges.items())) if ranges else []
+        argv += ["--in-part"] if given.get("in_part") else []
         return [*argv, "--", given["function"]]
 
     def say(given: Mapping[str, Any]) -> list[str]:
@@ -147,6 +152,10 @@ def tools(root: Path) -> list[Tool]:
                 ),
                 "keep": _texts("called functions that stay names in the formula"),
                 "ranges": _table('a range or a number for inputs, such as {"a": "6500..42000"}'),
+                "in_part": _yes(
+                    "go on where something is not read, and keep a name for it; for a function "
+                    "that is not read otherwise, and without 'formula' and 'ranges'"
+                ),
             },
             ("function",),
             read,
@@ -156,9 +165,10 @@ def tools(root: Path) -> list[Tool]:
             "Do functions compute what their docstrings say?",
             "Compares the formula in a docstring with the code below it; both are read and nothing "
             "is run. Says which are the same number at random inputs, which differ and at which "
-            "input, and why others are not compared. An agreement is no proof and says nothing "
-            "about the paper, nor about the quantities in rests_on, which the docstring does not "
-            "explain; a difference does not say which of the two is wrong.",
+            "input, and why others are not compared. What is not read of a function is named and "
+            "stands for any value. An agreement is no proof and says nothing about the paper, nor "
+            "about the quantities in rests_on, which the docstring does not explain; a difference "
+            "does not say which of the two is wrong.",
             {"names": _texts("functions, classes, modules or files; none for the whole project")},
             (),
             lambda given: ["docs", "--", *given.get("names", [])],

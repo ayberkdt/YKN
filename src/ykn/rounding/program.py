@@ -239,15 +239,18 @@ def in_floats(
         elif step.op == "constant":
             found[i] = CONSTANTS[step.name]
         elif step.op == "call":
-            if f"{step.name}#{i}" not in values:
-                raise LookupError(f"nothing is known about the result of {step.name}")
-            found[i] = float(values[f"{step.name}#{i}"])
+            try:
+                found[i] = float(values[f"{step.name}#{i}"])
+            except KeyError:
+                raise LookupError(f"nothing is known about the result of {step.name}") from None
         elif step.op == "power":
             assert step.value is not None
             whole = step.value.denominator == 1
             found[i] = args[0] ** (int(step.value) if whole else float(step.value))
         else:
             found[i] = _FLOAT[step.op](*args)
+        if isinstance(found[i], complex):  # Python gives one for a root of a negative number
+            raise ValueError("a complex number comes out")
 
 
 # --- as it is meant ------------------------------------------------------------------------------

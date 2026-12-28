@@ -54,6 +54,11 @@ SAYS: dict[str, tuple[str, str]] = {
     "loads": ("same", ""),
     "in_cases": ("partly", "on 1 of the 2 ways through the function"),
     "with_a_number": ("same", ""),
+    # what stands beside a formula, or behind its letter
+    "reduced": ("open", "B_r is not said to be B"),
+    "up_to_half": ("partly", "on 1 of the 2 ways through the function"),
+    "understood_late": ("same", "G_tp is G"),
+    "of_a_root": ("same", ""),
     # one name for two things
     "attenuated": ("units", "with alpha/(10*log10(exp(1))) for alpha (decibel)"),
     "of_the_logarithm": ("open", "it holds with log(x) for x, which is the same name in the code"),

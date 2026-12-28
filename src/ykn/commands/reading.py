@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, Final
 from ykn._core.config import ConfigError, load_config
 from ykn._core.patience import TooLong, patience
 from ykn._core.text import in_words
-from ykn.commands.shell import CommandError, ExitCode, Reply, plain, some_count
+from ykn.commands.shell import CommandError, ExitCode, Reply, not_read, plain, some_count
 from ykn.reading.accuracy import (
     Accuracy,
     accuracy,
@@ -113,6 +113,9 @@ def _read(args: argparse.Namespace) -> Reply:
         raise CommandError(str(exc), kind="bad_config") from None
     except LookupError as exc:
         raise CommandError(str(exc.args[0]), kind="unknown_name") from None
+    if args.in_part and (args.formulas or args.ranges):
+        what = "--is" if args.formulas else "--from"
+        raise CommandError(f"{what} needs all of a function, not a part of it", kind="bad_usage")
     options: dict[str, Any] = {
         "known": _known(args.given),
         "free": args.free,
@@ -122,11 +125,12 @@ def _read(args: argparse.Namespace) -> Reply:
     }
     ranges = _ranges(args.ranges)
     try:
-        reading = read(sources.index, symbol, **options)
+        reading = _as_far_as_asked(sources, symbol, options, in_part=args.in_part)
     except Unreadable as exc:
         where = f" ({exc.path}:{exc.line})" if exc.path and exc.line else ""
+        more = "" if args.in_part else "; --in-part reads the rest"
         raise CommandError(
-            f"{symbol} is not read: {exc.reason}{where}",
+            f"{symbol} is not read: {exc.reason}{where}{more}",
             kind="unreadable",
             code=ExitCode.INCOMPLETE,
         ) from None
@@ -145,6 +149,10 @@ def _read(args: argparse.Namespace) -> Reply:
         lines += _way(reading, way)
     lines += _granted(reading)
     code = ExitCode.OK
+    if reading.partly:
+        if reading.unread:
+            lines += ["", *(f"  {text}" for text in not_read(reading.unread))]
+        return Reply(code, payload, lines)
     if args.formulas:
         found = _compared(reading, args)
         payload["comparisons"] = [_comparison_dict(c) for _, c in found]
@@ -162,6 +170,17 @@ def _read(args: argparse.Namespace) -> Reply:
     elif not args.formulas:
         lines += ["", *_next(reading, args)]
     return Reply(code, payload, lines)
+
+
+def _as_far_as_asked(
+    sources: Sources, symbol: str, options: Mapping[str, Any], *, in_part: bool
+) -> Reading:
+    try:
+        return read(sources.index, symbol, **options)
+    except Unreadable:
+        if not in_part:
+            raise
+    return read(sources.index, symbol, **options, partly=True)
 
 
 def _found(sources: Sources, name: str) -> str:
@@ -186,8 +205,9 @@ def _heading(reading: Reading) -> list[str]:
 def _way(reading: Reading, way: Way) -> list[str]:
     lines, indent = [], "  "
     whole = Together(reading, way)
+    when = " and ".join(text for text in (whole.when, *way.answers) if text)
     if len(reading.ways) > 1:
-        lines.append(f"  when {whole.when}:" if way.conditions else "  always:")
+        lines.append(f"  when {when}:" if when else "  always:")
         indent = "    "
     if way.raises:
         where = f"line {way.line}" if way.path == reading.path else f"{way.path}:{way.line}"
@@ -203,7 +223,14 @@ def _way(reading: Reading, way: Way) -> list[str]:
     if any(line.returned for line in said[:last]):  # it does not stand last
         names = ", ".join(line.name for line in said if line.returned)
         lines.append(f"{indent}returned: {names}")
-    lines += [f"{indent}{label.strip('.')} is {word}" for label, word in way.others]
+    own = reading.symbol.rpartition(".")[2]
+    lines += [f"{indent}{label.strip('.') or own} is {word}" for label, word in way.others]
+    lines += [
+        f"{indent}line {n} can return something else, and that is not followed"
+        for n in way.elsewhere
+    ]
+    if not way.results and not way.others and not way.elsewhere:
+        lines.append(f"{indent}returns nothing")
     return lines
 
 
@@ -546,6 +573,11 @@ def add_read(commands: Commands) -> None:
         default=[],
         metavar="FUNCTION",
         help="a called function that stays a name in the formula",
+    )
+    sub.add_argument(
+        "--in-part",
+        action="store_true",
+        help="give what is not read the name «its source» and go on, instead of saying no",
     )
     sub.add_argument(
         "--boxes",

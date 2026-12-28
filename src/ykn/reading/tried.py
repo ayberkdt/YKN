@@ -6,12 +6,14 @@ import decimal
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
+from fractions import Fraction
 from typing import Final
 
 from ykn.reading.books import Formula
 from ykn.reading.compare import told_apart
 from ykn.reading.formula import number_text
 from ykn.reading.meanings import CONTEXT, UNSEEN, Meaning, Point
+from ykn.reading.names import Thing
 from ykn.reading.question import Question
 from ykn.theory.notation import Node
 
@@ -64,6 +66,8 @@ class Tried:
     #: The steps of the code that the equation was held against, and the others that it speaks of.
     against: list[int] = field(default_factory=list)
     rests: set[int] = field(default_factory=set)
+    #: Those of them that it names as a function and what that is applied to: ``J_1(a*r)``.
+    answered: set[int] = field(default_factory=set)
     #: The argument on its left. What the code works out is then on its right.
     given: str = ""
     #: The equations that explained its names.
@@ -72,6 +76,9 @@ class Tried:
     unsaid: tuple[str, ...] = ()
     #: How it is asked in the names of the code, if it has only such.
     asks: Question | None = None
+    #: Which reading was tried, and what its names were taken for: to ask the same of another input.
+    pick: Mapping[str, int] = field(default_factory=dict)
+    bound: Mapping[str, tuple[Thing, Fraction]] = field(default_factory=dict)
 
     # What came out:
 
@@ -142,6 +149,7 @@ class Tried:
         self.described |= meaning.described
         self.supposed = self.supposed or meaning.supposed
         self.rests |= meaning.rests
+        self.answered |= meaning.answered
         for name, own in meaning.explains.items():
             self.explains.setdefault(name, set()).update(own)
         _largest(self.shares, meaning.weighed)

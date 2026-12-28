@@ -20,7 +20,7 @@ import inspect
 import re
 from collections import Counter
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from itertools import combinations, islice, product
 from typing import Any, Final
@@ -33,7 +33,7 @@ from ykn.reading.enough import in_which_calls, smallest_sets
 from ykn.reading.equations import MOST_WORK, WHERE_POSITIVE, Shared
 from ykn.reading.function import LENGTHS, Reading, read
 from ykn.reading.interpreter import Interpreter
-from ykn.reading.meanings import Scope
+from ykn.reading.meanings import Scope, asked_for
 from ykn.reading.names import Names, Thing
 from ykn.reading.prose import (
     Written,
@@ -97,9 +97,7 @@ def has_formula(node: ast.stmt) -> bool:
         return False
     find = Names(dict.fromkeys(arguments_of(node), 0), None, described_in(said[0])).find
 
-    def known(name: str) -> bool:
-        return bool(find(name))
-
+    known = _Known(lambda name: bool(find(name)), lambda name: False)
     texts = written_in(said[0])
     found = (own[0] for text in texts for own in _read(text, known))
     return any(not says_nothing(formula) for formula in found) or any(
@@ -136,15 +134,16 @@ def of_function(
         return None
 
     symbol, path, text = definition.symbol, definition.path, said
+    partly = False
 
     def checked(lengths: Sequence[int]) -> Documented | None:
         def again(free: Sequence[str], known: Mapping[str, object]) -> Reading | None:
             try:
-                return read(index, symbol, lengths=lengths, free=free, known=known)
+                return read(index, symbol, lengths=lengths, free=free, known=known, partly=partly)
             except Unreadable:
                 return None
 
-        found = read(index, symbol, lengths=lengths)
+        found = read(index, symbol, lengths=lengths, partly=partly)
         defaults = Interpreter(index).default_numbers(symbol)
         options: Any = {"defaults": defaults, "again": again, "work": work}
         options["examples"] = examples_in(text[0], symbol.rpartition(".")[2], arguments_of(node))
@@ -156,8 +155,14 @@ def of_function(
     try:
         first = checked(_LENGTHS)
     except Unreadable as exc:
-        where = f" ({exc.path}:{exc.line})" if exc.path and exc.path != path else ""
-        return Documented(symbol, path, node.lineno, "unread", reason=f"{exc.reason}{where}")
+        partly = True  # what cannot be read stands for any number then
+        try:
+            first = checked(_LENGTHS)
+        except Unreadable:
+            first = None
+        if first is None:
+            where = f" ({exc.path}:{exc.line})" if exc.path and exc.path != path else ""
+            return Documented(symbol, path, node.lineno, "unread", reason=f"{exc.reason}{where}")
     if first is None or not first.lengths or first.verdict not in (*HOLDS, "partly"):
         return first
     for length in _FURTHER:  # sum(x)/3 is the mean of three numbers, and of no others
@@ -213,9 +218,10 @@ def _answers(
     index: CallIndex, found: Documented, own: Equation, asks: Question
 ) -> list[Comparison]:
     """What exact algebra says to a question about an equation; nothing if it cannot be asked."""
-    known = {name: ast.literal_eval(text) for name, text in asks.given}
+    options: Any = {"known": {name: ast.literal_eval(text) for name, text in asks.given}}
+    options |= {"lengths": _LENGTHS, "free": found.free, "partly": found.partly}
     try:
-        reading = read(index, found.symbol, lengths=_LENGTHS, free=found.free, known=known)
+        reading = read(index, found.symbol, **options)
         answers = compare(reading, asks.formula, where=asks.where, from_a_book=True)
     except (Mismatch, Unreadable, ValueError):
         return []
@@ -494,11 +500,11 @@ def _checked(
 ) -> Documented | None:
     texts = written_in(docstring)
     shared.symbols = described_in(docstring)
-    known = _known_to(reading, shared.symbols)
+    known, calls = _known_to(reading, shared.symbols), _calls_of(reading)
     lefts = {
         own[0].left.text
         for text in texts
-        for own in _read(text, known)
+        for own in _read(text, _Known(known, calls))
         if own[0].left is not None and own[0].left.kind == "name"
     }
     returned = returned_by(docstring)
@@ -511,15 +517,13 @@ def _checked(
     # what the docstring itself speaks of is known to it
     said = Names(dict.fromkeys(sorted({*lefts, *returned}), 0))
 
-    def meant(name: str) -> bool:
-        return known(name) or bool(said.find(name))
-
+    meant = _Known(lambda name: known(name) or bool(said.find(name)), calls)
     applied = _functions_in(texts, meant)
     found = [Said(text, own) for text in texts for own in _read(text, meant, applied)]
     unread = [
         Equation(text.text[:300], first_line + text.line, "open", f"it is not read: {why}")
         for text in texts
-        if (why := _not_read(text, known, applied))
+        if (why := _not_read(text, _Known(known, calls), applied))
     ]
     shared.unread = [text.text for text in texts if not any(one.text is text for one in found)]
     found = list({one.own[0]: one for one in reversed(found)}.values())[::-1]
@@ -536,7 +540,9 @@ def _checked(
     ]
     if all(says_nothing(one.own[0]) for one in found):
         place = reading.symbol, reading.path, reading.line
-        return Documented(*place, "open", tuple(unread), unread[0].note) if unread else None
+        if not unread:
+            return None
+        return Documented(*place, "open", tuple(unread), unread[0].note, partly=reading.partly)
     checked = judged(reading, found, first_line, returned, defaults, shared)
     every = sorted([*checked.equations, *unread], key=lambda equation: equation.line)
     return replace(checked, equations=tuple(every))
@@ -563,23 +569,36 @@ def _put_together(found: Sequence[Said], known: Callable[[str], bool]) -> list[S
     return out
 
 
-def _functions_in(texts: Sequence[Written], known: Callable[[str], bool]) -> dict[str, Applied]:
+@dataclass(frozen=True, slots=True)
+class _Known:
+    """What a name can be: a quantity of the code, or a function that it calls."""
+
+    quantity: Callable[[str], bool]
+    calls: Callable[[str], bool]
+
+
+def _functions_in(texts: Sequence[Written], known: _Known) -> dict[str, Applied]:
     """The functions that a docstring defines itself: ``F(x) = 1 + x``."""
     out: dict[str, Applied] = {}
     for text in texts:
         for own in _read(text, known, out):
-            if (found := applied_in(own, latex=text.latex, known=known)) is not None:
+            if (found := applied_in(own, latex=text.latex, known=known.quantity)) is not None:
                 out.setdefault(*found)
     return out
 
 
+def _all_in(
+    text: Written, known: _Known, applied: Mapping[str, Applied] | None
+) -> list[tuple[Formula, ...]]:
+    more: dict[str, Any] = {"prose": text.prose, "applied": applied, "calls": known.calls}
+    return readings(text.text, latex=text.latex, known=known.quantity, **more)
+
+
 def _read(
-    text: Written, known: Callable[[str], bool], applied: Mapping[str, Applied] | None = None
+    text: Written, known: _Known, applied: Mapping[str, Applied] | None = None
 ) -> list[tuple[Formula, ...]]:
     try:
-        found = readings(
-            text.text, latex=text.latex, known=known, prose=text.prose, applied=applied
-        )
+        found = _all_in(text, known, applied)
     except NotRead:
         return []
     if text.under:
@@ -587,14 +606,12 @@ def _read(
     return found
 
 
-def _not_read(
-    text: Written, known: Callable[[str], bool], applied: Mapping[str, Applied] | None = None
-) -> str:
+def _not_read(text: Written, known: _Known, applied: Mapping[str, Applied] | None = None) -> str:
     """Why a formula in LaTeX is not read; empty for one that is, and for what is no equation."""
     if not text.latex:
         return ""
     try:
-        readings(text.text, latex=True, known=known, prose=text.prose, applied=applied)
+        _all_in(text, known, applied)
     except NotRead as error:
         return "" if str(error) in _NO_EQUATION else str(error)
     return ""
@@ -609,6 +626,12 @@ def _renamed_in(reading: Reading) -> dict[str, str]:
             own = short.get(source, source.rpartition(".")[2])
             found.setdefault(name, set()).add(own)
     return {name: own for name, (own, *more) in found.items() if not more}
+
+
+def _calls_of(reading: Reading) -> Callable[[str], bool]:
+    """Whether a name is a function that the code calls and nobody looks into."""
+    names = Names(dict.fromkeys(asked_for(reading), 0))
+    return lambda name: bool(names.find(name))
 
 
 def _known_to(reading: Reading, symbols: Mapping[str, str]) -> Callable[[str], bool]:

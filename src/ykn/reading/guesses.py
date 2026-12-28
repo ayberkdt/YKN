@@ -34,6 +34,8 @@ __all__ = ["Checker"]
 #: How many ways to understand a formula are tried, and how many to match its strange names.
 _MOST: Final = 48
 _MOST_GUESSED: Final = 720
+#: How many changes of units are tried at all inputs for a formula that holds at some of them.
+_MOST_IN_PART: Final = 12
 _MOST_STRANGE: Final = 5
 #: How many quantities with one name in the source are looked at for a name that nobody knows.
 _MOST_ALIKE: Final = 8
@@ -122,6 +124,8 @@ class Checker(Against):
         other = self._in_other_units(k, fixed)
         if found.verdict == "differs" and other.verdict == "aside":
             return other  # it holds for what the code has under a name that is used twice
+        if found.verdict == "differs" and other.verdict not in HOLDS:
+            other = self._in_other_units(k, fixed, partly=True)
         return _better(found, other)
 
     def _in_other_units(
@@ -129,9 +133,15 @@ class Checker(Against):
         k: int,
         fixed: Mapping[str, Fraction],
         taken_as: Mapping[str, tuple[Thing, Fraction]] | None = None,
+        *,
+        partly: bool = False,
     ) -> Tried:
-        """The same for what the code makes of an argument that it takes in other units."""
-        choices: list[list[tuple[str, int, str] | None]] = []
+        """The same for what the code makes of an argument that it takes in other units.
+
+        With ``partly`` it is enough if that holds at some of the inputs: ``max(0, ...)`` stands
+        around a formula for degrees.
+        """
+        choices: list[list[tuple[str, Thing, str] | None]] = []
         inputs: dict[str, int] = {}
         for name in sorted(self._all_names(k)):
             things = [self.scope.inputs.things[own] for own in self.scope.inputs.find(name)]
@@ -139,7 +149,7 @@ class Checker(Against):
                 things = [taken_as[name][0]]
             if things and isinstance(things[0], int):
                 inputs[name] = things[0]
-            made = [new for t in things if isinstance(t, int) for new in self._changed(t)]
+            made = [new for thing in things for new in self._changed(thing)]
             turned = [(name + TURNING, step, unit) for step, unit in made if unit in ANGLES]
             made += [(step, "") for step in self._renewed(name) if step not in dict(made)]
             if made:
@@ -150,21 +160,25 @@ class Checker(Against):
         other = Tried()
         ways = ((new, end) for end in before for new in product(*choices))
         steps = {step for _, step in self.scope.results}
-        for new, end in islice(ways, 1, _MOST):  # the first one changes nothing
+        for new, end in islice(ways, 1, _MOST_IN_PART if partly else _MOST):
             taken = [one for one in new if one is not None]
             if end is not None:  # one change of units cannot be that of an input and of the result
                 last = {*self.scope.needed(steps)} - {*self.scope.needed([end[0]])}
-                if any(step in last for _, step, _ in taken):
+                if any(step in last for _, thing, _ in taken for step in _steps_in(thing)):
                     continue
             own = {**(taken_as or {}), **{n: (s, Fraction(1)) for n, s, _ in taken}}
             self.instead = None if end is None else end[0]
             for alike in ({}, self._alike(taken, inputs)) if len(taken) == 1 else ({},):
                 bound = {**own, **alike}
-                found = self._tried(k, {}, bound, fixed, few=True)[0]
-                if found.verdict in HOLDS:
+                found = self._tried(k, {}, bound, fixed, few=not partly)[0]
+                if found.verdict in HOLDS and not partly:
                     found = self._tried(k, {}, bound, fixed)[0]
                 if found.verdict in HOLDS and found.points > 2:
                     break
+                if partly and found.verdict == "partly" and all(unit for _, _, unit in taken):
+                    found.note = joined(self._in_units(taken, alike) if taken else "", found.note)
+                    self.instead = None
+                    return found
             self.instead = None
             if found.verdict in HOLDS and found.points > 2:
                 notes = [self._in_units(taken, alike)] if taken else []
@@ -179,7 +193,7 @@ class Checker(Against):
         return other
 
     def _alike(
-        self, taken: Sequence[tuple[str, int, str]], inputs: Mapping[str, int]
+        self, taken: Sequence[tuple[str, Thing, str]], inputs: Mapping[str, int]
     ) -> dict[str, tuple[Thing, Fraction]]:
         """Other arguments of the same kind in the same unit: ``P`` beside a ``P_c`` in kPa.
 
@@ -187,7 +201,7 @@ class Checker(Against):
         """
         ((name, step, _),) = taken
         others = [n for n in inputs if n[0] == name[0] and n != name and not n.endswith(TURNING)]
-        if name not in inputs or not others:
+        if name not in inputs or not others or not isinstance(step, int):
             return {}
         for point in self._drawn((), {}):
             before, after = (number(point.of(i)) for i in (inputs[name], step))
@@ -198,27 +212,39 @@ class Checker(Against):
 
     def _in_units(
         self,
-        taken: Sequence[tuple[str, int, str]],
+        taken: Sequence[tuple[str, Thing, str]],
         alike: Mapping[str, tuple[Thing, Fraction]],
     ) -> str:
         """``with P1*0.001 for P1``, and which unit that is if it has a name."""
         notation = self.scope.notation
         said = []
-        for name, step, _ in taken:
+        for name, thing, _ in taken:
             inside = " inside of sin, cos and tan" if name.endswith(TURNING) else ""
-            text = written(shown(notation, step, top=True))
-            said.append(f"{text} for {name.removesuffix(TURNING)}{inside}")
+            first = next(_steps_in(thing))
+            text = written(shown(notation, first, top=True))
+            whole = name.removesuffix(TURNING) + ("_0" if isinstance(thing, tuple) else "")
+            said.append(f"{text} for {whole}{inside}")
         if alike:
             said.append(f"{in_words([*alike])} in the same unit")
         units = [unit for _, _, unit in taken if unit and not unit.startswith("10^")]
         return f"with {in_words(said)}" + (f" ({', '.join(units)})" if units else "")
 
-    def _changed(self, step: int) -> list[tuple[int, str]]:
-        """What an input becomes on this way when its units are changed."""
+    def _changed(self, thing: Thing) -> list[tuple[Thing, str]]:
+        """What an input becomes on this way when its units are changed; of a list every number."""
         if self._units is None:
             again = {i for name in self.scope.inputs.things for i in self._renewed(name)}
             self._units = changed(self.scope.reading.steps, again)
-        return self._units.get(step, [])
+        if isinstance(thing, int):
+            return [(step, unit) for step, unit in self._units.get(thing, [])]
+        if not isinstance(thing, tuple) or not thing:
+            return []
+        first, *rest = (self._changed(part) for part in thing)
+        out: list[tuple[Thing, str]] = []
+        for step, unit in first:
+            each = [next((s for s, own in more if own == unit), None) for more in rest]
+            if None not in each:
+                out.append(((step, *(s for s in each if s is not None)), unit))
+        return out
 
     def _renewed(self, name: str) -> list[int]:
         """What the code calls by the name of an argument after it has worked with it."""
@@ -512,6 +538,7 @@ class Checker(Against):
         for name in left.copy():
             step = things[name]
             for other, _ in self._changed(step) if isinstance(step, int) else ():
+                assert isinstance(other, int)
                 text = written(shown(self.scope.notation, other, top=True))
                 self.shared.unnamed[text] = other
                 left.append(text)
@@ -631,6 +658,14 @@ def _nothing_left(gap: Callable[[Point, Decimal], Decimal], point: Point, x: Dec
         except (Unfit, ArithmeticError, ValueError):
             return False
         return abs(here) <= SAME * abs(beside)
+
+
+def _steps_in(thing: Thing) -> Iterator[int]:
+    if isinstance(thing, tuple):
+        for part in thing:
+            yield from _steps_in(part)
+    elif isinstance(thing, int):
+        yield thing
 
 
 def _operations(node: Node) -> int:

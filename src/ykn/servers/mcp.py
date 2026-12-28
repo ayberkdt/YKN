@@ -109,7 +109,12 @@ class Tool:
 
 
 #: The types of the arguments that a tool can have, in words.
-_KINDS: Final = {"string": "a text", "array": "a list of texts", "object": "a table of texts"}
+_KINDS: Final = {
+    "string": "a text",
+    "array": "a list of texts",
+    "object": "a table of texts",
+    "boolean": "true or false",
+}
 
 
 def _fits(value: object, schema: Mapping[str, Any]) -> bool:
@@ -119,6 +124,8 @@ def _fits(value: object, schema: Mapping[str, Any]) -> bool:
         return isinstance(value, list) and all(isinstance(part, str) for part in value)
     if schema["type"] == "object":
         return isinstance(value, dict) and all(isinstance(part, str) for part in value.values())
+    if schema["type"] == "boolean":
+        return isinstance(value, bool)
     return True
 
 

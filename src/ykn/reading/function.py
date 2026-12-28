@@ -7,13 +7,15 @@ import re
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
+from functools import partial
 from typing import Any, Final
 
 from ykn._core.text import in_words
 from ykn.catalog.calls import CallIndex
 from ykn.reading.formula import Notation, short_name, shown, written
 from ykn.reading.interpreter import Called, Guesses, Interpreter, Limits, Outcome
-from ykn.reading.values import Unreadable
+from ykn.reading.partly import Partly
+from ykn.reading.values import Unreadable, unread_text
 from ykn.reading.when import Bound, in_few_words
 from ykn.rounding.program import Program, Step, Test
 
@@ -72,10 +74,23 @@ class Way:
     lent: frozenset[int] = frozenset()
     #: Inputs that the function gives a name of its own: ``mu`` for ``prior_mean``.
     renamed: Mapping[str, str] = field(default_factory=dict)
+    # Only where the function is read in part:
+    #: Conditions that are not read, with whether they hold here and their line.
+    open: tuple[tuple[str, bool, int], ...] = ()
+    #: What is not read, with its line and the reason. It stands for any number.
+    unread: tuple[tuple[str, int, str], ...] = ()
+    #: Lines from which the function can return something on a way that is not followed.
+    elsewhere: tuple[int, ...] = ()
+
+    @property
+    def answers(self) -> list[str]:
+        """The conditions that are not read, as they are answered here."""
+        return [text if holds else f"not {text}" for text, holds, _ in self.open]
 
     @property
     def when(self) -> str:
-        return in_few_words((c.text, c.bound) for c in self.conditions)
+        known = in_few_words((c.text, c.bound) for c in self.conditions)
+        return " and ".join([*([known] if known else []), *self.answers])
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +124,8 @@ class Reading:
     lengthened: Mapping[str, tuple[int, ...]] = field(default_factory=dict)
     #: The steps of what modules work out at their top, by its name there.
     made: Mapping[str, int] = field(default_factory=dict)
+    #: Whether only a part of it is read (:mod:`ykn.reading.partly`).
+    partly: bool = False
 
     @property
     def name(self) -> str:
@@ -135,6 +152,22 @@ class Reading:
                 where = f"line{'s' if len(places) > 1 else ''} {where}"
             out.append(f"{where}: {text}")
         return out
+
+    @property
+    def unread(self) -> list[tuple[str, int, str]]:
+        """What is not read on any of the ways that return something, each thing once.
+
+        Of ``f(x)[0]`` and the ``f(x)`` in it only the whole is named.
+        """
+        found = {own[:2]: own for way in self.returning() for own in way.unread}
+        return sorted(
+            (
+                own
+                for own in found.values()
+                if not any(own[0] != t and own[0] in t and own[1] == n for t, n in found)
+            ),
+            key=lambda own: own[1],
+        )
 
     def program(self, way: Way, step: int) -> Program:
         """The steps of one result on one way, as :mod:`ykn.rounding` takes them."""
@@ -169,9 +202,16 @@ class Reading:
                     "taken_for_granted": [
                         {"text": t, "line": n, "path": p} for t, n, p in way.assumed
                     ],
+                    "answers": [
+                        {"text": unread_text(t), "holds": holds, "line": n}
+                        for t, holds, n in way.open
+                    ],
+                    "not_followed": list(way.elsewhere),
                 }
                 for way in self.ways
             ],
+            "read_in_part": self.partly,
+            "not_read": [{"text": t, "line": n, "why": why} for t, n, why in self.unread],
             "not_looked_into": dict(self.apart),
             "read": [{"symbol": s, "path": p, "line": n} for s, p, n in self.read],
         }
@@ -188,6 +228,7 @@ def read(
     apart: Collection[str] = (),
     lengths: Sequence[int] = (),
     limits: Limits | None = None,
+    partly: bool = False,
 ) -> Reading:
     """Read a function of a project; :class:`Unreadable` says where and why that is not possible.
 
@@ -196,7 +237,8 @@ def read(
     number, ``shapes`` says how long an argument is that is an array, ``apart`` names functions
     that are not to be looked into. ``lengths`` are tried in their order for the arrays of which
     nobody says how long they are, until the function returns something
-    (:attr:`Reading.lengthened`).
+    (:attr:`Reading.lengthened`). ``partly`` gives what is not read a name and goes on
+    (:mod:`ykn.reading.partly`).
     """
     options: dict[str, Any] = {
         "inline": inline,
@@ -205,6 +247,7 @@ def read(
         "shapes": shapes,
         "apart": apart,
         "limits": limits,
+        "partly": partly,
     }
     found: Reading | None = None
     refused: Unreadable | None = None
@@ -274,21 +317,31 @@ class _Try:
 
 
 def _read(index: CallIndex, symbol: str, tried: _Try, options: Mapping[str, Any]) -> Reading:
+    given = {name: value for name, value in options.items() if name != "partly"}
+    readers: list[Callable[..., Interpreter]] = [Interpreter]
+    if options["partly"]:  # first every way by itself, and if there are too many, all in one
+        readers = [Partly, partial(Partly, merging=True)]
+
     def explored(guesses: Guesses) -> _Tried:
-        reader = Interpreter(
-            index,
-            guesses=guesses,
-            length=tried.length,
-            lengthened=tried.lengthened,
-            plain=tried.plain,
-            **options,
-        )
-        try:
-            return _Tried(reader, reader.explore(symbol))
-        except RecursionError:
-            raise Unreadable("an expression is nested too deeply") from None
-        finally:
-            tried.differs |= reader.differs
+        for k, made in enumerate(readers, start=1):
+            reader = made(
+                index,
+                guesses=guesses,
+                length=tried.length,
+                lengthened=tried.lengthened,
+                plain=tried.plain,
+                **given,
+            )
+            try:
+                return _Tried(reader, reader.explore(symbol))
+            except RecursionError:
+                raise Unreadable("an expression is nested too deeply") from None
+            except Unreadable:
+                if k == len(readers):
+                    raise
+            finally:
+                tried.differs |= reader.differs
+        raise AssertionError  # pragma: no cover
 
     best = _best(explored)
     while not best.returned:
@@ -331,6 +384,7 @@ def _read(index: CallIndex, symbol: str, tried: _Try, options: Mapping[str, Any]
         reader.lengths,
         reader.lengthened,
         reader.made,
+        bool(options["partly"]),
     )
 
 
@@ -430,6 +484,9 @@ def _way(symbol: str, outcome: Outcome, steps: tuple[Step, ...]) -> Way:
         outcome.numbers,
         outcome.lent,
         outcome.renamed,
+        outcome.open,
+        outcome.unread,
+        outcome.elsewhere,
     )
 
 

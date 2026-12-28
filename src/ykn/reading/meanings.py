@@ -22,9 +22,9 @@ from functools import cached_property
 from typing import Any, Final
 
 from ykn._core.patience import go_on
-from ykn.reading.books import INDICES, Formula
+from ykn.reading.books import ASKED, INDICES, Formula
 from ykn.reading.compare import algebraic
-from ykn.reading.formula import short_name
+from ykn.reading.formula import own_name, short_name
 from ykn.reading.function import Reading, Way
 from ykn.reading.names import VECTOR, Names, Thing
 from ykn.reading.points import constant, draw, ranges
@@ -44,6 +44,8 @@ __all__ = [
     "Scope",
     "Unfit",
     "Value",
+    "asked_for",
+    "goes",
     "numbers",
     "points",
     "unseen_steps",
@@ -59,6 +61,14 @@ _DRAWS: Final = 600
 _LENGTHS: Final = frozenset({"n", "N", "m", "M"})
 #: Code with more steps than this is not asked for the parts of its sums.
 _MOST_WEIGHED: Final = 3000
+#: A whole power below this is one of whole numbers, also of a negative base.
+_MOST_RAISED: Final = 1_000_000
+#: A sum in a formula with more terms than this is not worked out.
+_MOST_TERMS: Final = 300
+#: Of more inputs than this only those are drawn that somebody asks for.
+_MANY: Final = 40
+#: Two numbers with a smaller difference are the same thing that a function is asked for.
+_ALIKE: Final = Decimal("1e-12")
 #: Two floats that differ by this part of the larger one are surely two numbers.
 _SURE: Final = 1e-6
 #: A part of a sum with less than this share says nothing about itself.
@@ -139,6 +149,15 @@ class Scope:
         #: What is returned: the name and the step of each number.
         self.results = [(result.name, result.step) for result in way.results]
 
+    @cached_property
+    def asks(self) -> dict[str, list[tuple[int, tuple[int, ...]]]]:
+        return asked_for(self.reading)
+
+    @cached_property
+    def calls(self) -> Names:
+        """The functions that the code calls and nobody looks into."""
+        return Names(dict.fromkeys(self.asks, 0))
+
     def _named_once(self, known: Mapping[str, int]) -> dict[str, int]:
         """Names in the source that the formula does without, because it needs them only once."""
         needed = {*self.needed([result.step for result in self.way.results])}
@@ -210,6 +229,16 @@ class Scope:
         return sizes.pop() if len(sizes) == 1 else None
 
 
+def asked_for(reading: Reading) -> dict[str, list[tuple[int, tuple[int, ...]]]]:
+    """For each function that is not looked into its steps, each with what it is asked for."""
+    out: dict[str, list[tuple[int, tuple[int, ...]]]] = {}
+    for step, called in reading.called.items():
+        if called.arguments and not called.label:
+            given = tuple(i for _, i in called.arguments)
+            out.setdefault(own_name(reading.steps[step].name), []).append((step, given))
+    return out
+
+
 def _several(name: str, shape: Sequence[int], inputs: Mapping[str, int]) -> Thing:
     if not shape:
         return inputs.get(name, name)
@@ -234,23 +263,34 @@ class Point:
     """One input of the function and what the steps of its code are there."""
 
     def __init__(self, scope: Scope, given: Mapping[str, Fraction], extra: random.Random) -> None:
-        self.scope, self.given = scope, dict(given)
+        self.scope = scope
+        self.given = given.copied() if isinstance(given, _Drawn) else dict(given)
         self._extra = extra
         self.digits = DIGITS
         #: Whether the docstring calls the function with this input.
         self.example = False
         #: The steps that were worked out until now.
         self.known: dict[int, Decimal] = {}
+        self._sharper: dict[int, Point] = {}
 
     def sharper(self, digits: int) -> Point:
         """The same input, with every step worked out in more digits."""
-        out = Point(self.scope, self.given, self._extra)
-        out.digits = digits
+        if digits not in self._sharper:
+            self._sharper[digits] = self._again(digits)
+        return self._sharper[digits]
+
+    def _again(self, digits: int) -> Point:
+        out = Point(self.scope, {}, self._extra)
+        out.given, out.digits = self.given, digits  # what one of them draws the other one has
         return out
+
+    def on(self, scope: Scope) -> Point:
+        """The same input on another way through the function."""
+        return Point(scope, self.given, self._extra)
 
     def altered(self, ends: Iterable[int]) -> Point:
         """The same input for code that works out other numbers at these places."""
-        out = self.sharper(self.digits)
+        out = self._again(self.digits)
         out.known = dict(self.known)
         for i in ends:
             if self.scope.reading.steps[i].op != "input":
@@ -276,6 +316,41 @@ class Point:
         return self.known[thing]
 
 
+def goes(way: Way, point: Point) -> bool:
+    """Whether an input goes a way through the function, by all comparisons of numbers on it."""
+    for test in (condition.test for condition in way.conditions):
+        gap = number(point.of(test.left)) - number(point.of(test.right))
+        if ((gap < 0) if test.relation == "<" else not gap) != test.holds:
+            return False
+    return True
+
+
+class _Drawn(dict[str, Fraction]):
+    """An input for a function with very many: each number is drawn when somebody asks for it.
+
+    It depends on its name and on the seed only, so it does not matter who asks first.
+    """
+
+    def __init__(self, seed: str, names: Collection[str], made: _Maker) -> None:
+        super().__init__()
+        self.seed, self.names, self.made = seed, names, made
+
+    def __missing__(self, name: str) -> Fraction:
+        if name not in self.names:
+            raise KeyError(name)
+        self[name] = self.made(random.Random(f"{self.seed}/{name}"), name)
+        return self[name]
+
+    def copied(self) -> _Drawn:
+        out = _Drawn(self.seed, self.names, self.made)
+        out.update(self)
+        return out
+
+
+#: What draws the number for a name.
+_Maker = Callable[[random.Random, str], Fraction]
+
+
 def points(
     scope: Scope,
     case: Case,
@@ -285,6 +360,7 @@ def points(
     *,
     kind: str = "usual",
     examples: Sequence[Mapping[str, Fraction]] = (),
+    settle: Callable[[Point], Mapping[str, Fraction]] | None = None,
 ) -> Iterator[Point]:
     """Random inputs that go this way through the function and that ``fits`` accepts.
 
@@ -292,6 +368,8 @@ def points(
     ``case`` says between which numbers it is worth looking, ``fixed`` has inputs with a value.
     Of ``further`` ones there are more, small numbers and large ones, for what a few did not show;
     ``positive`` ones have no negative number, unless the way through the function wants one.
+    Nobody draws an ``h`` that is just half of ``D``: what an input has to be equal to is worked
+    out, on this way and for the case, which ``settle`` does.
     """
     further = kind == "further"
     way, steps = scope.way, scope.reading.steps
@@ -307,34 +385,55 @@ def points(
     tests = [condition.test for condition in way.conditions]
     found = 0
     shown = [own for own in examples if {*own} <= {*names, *scope.arguments}][:_EXAMPLES]
-    quick = _Quickly(steps, tests)
+    quick, equal = _Quickly(steps, tests), _equalities(scope)
+
+    def drawn(pick: random.Random, name: str) -> Fraction:
+        positive = 1.0 if kind == "positive" and "#" not in name else 0.9
+        return draw(pick, between.get(name), positive=positive, most=most, small=further)
+
+    several, given = frozenset(names), dict[str, Fraction]()
     for k in range(_DRAWS):
         go_on()
-        given = {}
-        for name in names:
-            positive = 1.0 if kind == "positive" and "#" not in name else 0.9
-            given[name] = draw(pick, between.get(name), positive=positive, most=most, small=further)
+        if len(names) > _MANY:
+            given = _Drawn(f"{seed}/{k}", several, drawn)
+        else:
+            given = {name: drawn(pick, name) for name in names}
         own = shown[k] if k < len(shown) and not further else {}
         given |= {**fixed, **own}
+        try:
+            for name, step in equal if not own else ():
+                given[name] = Fraction(number(Point(scope, given, extra).of(step)))
+            if settle is not None and not own:
+                given |= settle(Point(scope, given, extra))
+        except (ArithmeticError, ValueError, LookupError):
+            continue
         if not own and quick.leaves(given):
             continue
         point = Point(scope, given, extra)
         point.example = bool(own)
         try:
-            for test in tests:
-                gap = number(point.of(test.left)) - number(point.of(test.right))
-                if ((gap < 0) if test.relation == "<" else not gap) != test.holds:
-                    break
-            else:
-                if fits(point):
-                    for _, step in scope.results:  # where the code gives nothing, nothing is said
-                        point.of(step)
-                    yield point
-                    found += 1
+            if goes(way, point) and fits(point):
+                for _, step in scope.results:  # where the code gives nothing, nothing is said
+                    point.of(step)
+                yield point
+                found += 1
         except (ArithmeticError, ValueError, LookupError):
             continue
         if found >= (3 * _POINTS if further else _POINTS):
             return
+
+
+def _equalities(scope: Scope) -> list[tuple[str, int]]:
+    """The inputs that are equal to something else on this way, each with the step of that."""
+    steps, out = scope.reading.steps, []
+    for test in (condition.test for condition in scope.way.conditions):
+        if test.relation != "=" or not test.holds:
+            continue
+        for one, other in ((test.left, test.right), (test.right, test.left)):
+            if steps[one].op == "input" and scope.moves(other) and one not in scope.needed([other]):
+                out.append((steps[one].name, other))
+                break
+    return out
 
 
 class _Quickly:
@@ -436,6 +535,8 @@ class Meaning:
     #: What there was to choose, with the number of possibilities.
     options: dict[str, int] = field(default_factory=dict)
     index: dict[str, int] = field(default_factory=dict)
+    #: How many terms of sums were worked out.
+    terms: int = 0
     #: Whether numbers of several lists are taken together one by one, as inside of a sum.
     beside: bool = False
     #: Whether it is the argument of a sine that is worked out, or of a function like it.
@@ -456,6 +557,8 @@ class Meaning:
     supposed: str = ""
     #: What the code works out itself and the formula speaks of, by the step.
     rests: set[int] = field(default_factory=set)
+    #: Of these the ones that the formula names as a function and what it is applied to.
+    answered: set[int] = field(default_factory=set)
     #: Whether the equation is about something inside of the function. Then its names mean what the
     #: code calls so, and not what other equations say about them.
     within: bool = False
@@ -708,6 +811,8 @@ class Meaning:
         raise Unfit("a product of two lists")
 
     def _call(self, node: Node) -> Value:
+        if node.text.endswith(ASKED):
+            return self._asked_for(node.text.removesuffix(ASKED), node.parts)
         name, before = node.text, self.turning
         self.turning |= name in _OF_AN_ANGLE
         try:
@@ -716,8 +821,9 @@ class Meaning:
             self.turning = before
         if name == "^":
             base, power = args
-            if isinstance(power, Decimal) and power == power.to_integral_value():
-                return _each(lambda x: x ** int(power), base)
+            whole = isinstance(power, Decimal) and abs(power) < _MOST_RAISED
+            if whole and power == number(power).to_integral_value():
+                return _each(lambda x: x ** int(number(power)), base)
             return self._both("raise", base, power)
         if name in ("max", "min"):
             self._weigh(name, node.parts, args)
@@ -732,6 +838,19 @@ class Meaning:
         if name == "norm":
             return _each(abs, args[0])
         return _each(lambda x: _function(name, x), args[0])
+
+    def _asked_for(self, name: str, parts: Sequence[Node]) -> Value:
+        """What a function gives that nobody looks into, where the code asks it for the same."""
+        args = [number(self.value(part)) for part in parts]
+        for own in self.scope.calls.find(name):
+            for step, given in self.scope.asks[own]:
+                here = [number(self.point.of(i)) for i in given]
+                if len(here) == len(args) and all(map(_alike, here, args)):
+                    self.answered.add(step)
+                    if own != name:
+                        self.said.add(f"{name} is {own}")
+                    return self._of(step)
+        raise Unfit(f"the code does not ask {name} for this")
 
     # --- lists ----------------------------------------------------------------------------------
 
@@ -771,6 +890,8 @@ class Meaning:
         out = []
         try:
             for k in range(first, self._last(body, index, high, start) + 1):
+                go_on()
+                self.terms += 1
                 self.index[index] = k
                 out.append(number(self.value(body)))
         finally:
@@ -788,8 +909,8 @@ class Meaning:
         if size is not None and self.scope.length is None:
             self.index.setdefault("n", size)
         value = number(self.value(high))
-        if value != value.to_integral_value() or abs(value) > 2000:
-            raise Unfit("a sum up to something that is no whole number")
+        if value != value.to_integral_value() or abs(value) > _MOST_TERMS:
+            raise Unfit("a sum up to something that is no whole number, or a very large one")
         return int(value)
 
     def _indexed(self, node: Node, index: str) -> Iterator[list[Value]]:
@@ -891,6 +1012,10 @@ def _parts_of(steps: Sequence[Step], i: int, given: Collection[int]) -> tuple[in
 
 def _nothing(step: Step) -> bool:
     return step.op == "number" and not step.value
+
+
+def _alike(one: Decimal, two: Decimal) -> bool:
+    return abs(one - two) <= _ALIKE * max(abs(one), abs(two))
 
 
 def number(value: Value) -> Decimal:

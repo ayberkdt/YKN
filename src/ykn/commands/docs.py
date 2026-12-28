@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Final
 from ykn._core.config import ConfigError, load_config
 from ykn._core.patience import TooLong, patience
 from ykn._core.text import in_words
-from ykn.commands.shell import CommandError, ExitCode, Reply, plain, some_count
+from ykn.commands.shell import CommandError, ExitCode, Reply, not_read, plain, some_count
 from ykn.reading.customs import Customs
 from ykn.reading.docs import (
     Documented,
@@ -50,7 +50,7 @@ _SAID: Final = {
     "open": "not compared",
     "unread": "not compared, because the code is not read",
 }
-_FOR_ONE: Final = {"speak": "speaks", "have": "has", "were": "was", "take": "takes"}
+_FOR_ONE: Final = {"speak": "speaks", "have": "has", "were": "was", "take": "takes", "are": "is"}
 #: The same for one equation.
 _ONE: Final = {
     "same": "the code computes it",
@@ -283,6 +283,7 @@ def _less(agreeing: Sequence[Documented]) -> list[str]:
         "were read for the default of a choice only": [
             any(text != "None" for _, text in own.chosen) for own in agreeing
         ],
+        "are read in part, which ykn docs NAME says": [own.partly for own in agreeing],
         "take something for granted, which ykn docs NAME says": [
             bool(own.granted) for own in agreeing
         ],
@@ -369,6 +370,8 @@ def _in_full(own: Documented) -> list[str]:
         said = ", ".join(f"{name}={text}" for name, text in own.chosen)
         lines.append(f"  read for {said}, the default{'s' if len(own.chosen) > 1 else ''}")
     lines += [f"  taken for granted at {text}" for text in own.granted]
+    if own.partly:
+        lines += [f"  {text}" for text in not_read(own.unread)]
     if own.reason and own.verdict == "differs":
         lines.append(f"  {own.reason}")
     elif own.reason and own.verdict == "partly":
@@ -405,7 +408,7 @@ def _in_full(own: Documented) -> list[str]:
         lines += ["", f"{said} in the code"]
     # what can be asked in exact algebra: first what was derived, for the conditions that it has
     asked = [(not e.derived, e.asks.command(own.symbol, own.free)) for e in own.equations if e.asks]
-    if asked:
+    if asked and not own.partly:  # ykn read --is needs all of the function
         open_, command = min(asked, key=lambda pair: pair[0])
         lines += ["", f"{'in exact algebra' if open_ else 'under which conditions'}: {command}"]
     return lines

@@ -8,6 +8,7 @@ to be seen at every input could be anything, so it is named.
 
 from __future__ import annotations
 
+import contextlib
 import decimal
 import json
 import re
@@ -36,6 +37,7 @@ from ykn.reading.meanings import (
     Scope,
     Unfit,
     Value,
+    goes,
     number,
     points,
     unseen_steps,
@@ -54,6 +56,7 @@ from ykn.reading.tried import (
     apart,
     joined,
 )
+from ykn.reading.values import unread_text
 from ykn.rounding.program import Step, value_of
 from ykn.theory.notation import Node, written
 
@@ -67,8 +70,14 @@ _TINY: Final = Decimal("1e-15")
 _LOST: Final = Decimal("1e-90")
 #: How many inputs are worked out for one function, all ways to understand its formulas together.
 MOST_WORK: Final = 20000
+#: So many terms of a sum in a formula are as much work as one input for a formula without any, and
+#: so many steps of the code.
+_TERMS: Final = 10
+_STEPS: Final = 50
 #: What is explained in words and computed by nobody: ``Pe = \frac{\text{Bulk transport}}{...}``.
 _IN_WORDS: Final = re.compile(r"\\(?:text|mathrm|mbox)\{[^{}]*[A-Za-z]{2,} [A-Za-z]{2,}[^{}]*\}")
+#: What stands behind the letter of a quantity that was divided by another one: ``P_r = P/P_c``.
+_OF_ANOTHER: Final = frozenset({"r", "red", "rel", "star", "hat", "tilde"})
 #: What is said of an equation that a negative input would make wrong.
 WHERE_POSITIVE: Final = "while every input is positive"
 
@@ -301,10 +310,33 @@ class Against:
         found = {i for i in self.scope.needed(out.against, said) if i not in said}
         found |= {*self.scope.needed(said)} - needed  # and the left side comes from elsewhere
         names = sorted({steps[i].name for i in found if steps[i].op == "call"})
-        if not names:
+        texts = [text for name in names if (text := unread_text(name))]
+        called = [n.partition("(")[0].rpartition(".")[2] for n in names if not unread_text(n)]
+        parts = [in_words(texts[:3])] if texts else []
+        if called:
+            verb = "returns" if len(called) == 1 else "return"
+            parts.append(f"what {in_words(list(dict.fromkeys(called)))} {verb}")
+        if not parts:
             return ""
-        what = in_words([n.partition("(")[0].rpartition(".")[2] for n in dict.fromkeys(names)])
-        return f"what {what} {'returns' if len(names) == 1 else 'return'} is not read"
+        return f"{in_words(parts)} {'is' if len(names) == 1 or not texts else 'are'} not read"
+
+    def fails_at(self, k: int, tried: Tried, point: Point) -> bool | None:
+        """Whether an equation, understood as it was tried, fails here at an input of another way.
+
+        ``None`` for an input that does not go this way. Where a part of what is returned here is
+        not read, it may be what is missing.
+        """
+        here = point.on(self.scope)
+        try:
+            if not goes(self.scope.way, here):
+                return None
+            if tried.formula is None:
+                return False
+            meaning = self._meaning(k, tried.pick, tried.bound, here)
+            fails = apart(*self._both(meaning, tried.formula)) > SAME
+            return fails and not self._unread(k, tried.bound, tried)
+        except (Open, Unfit, ArithmeticError, ValueError, LookupError):
+            return False
 
     def _surely(
         self, k: int, formula: Formula, out: Tried, bound: Mapping[str, tuple[Thing, Fraction]]
@@ -316,6 +348,8 @@ class Against:
             return "the code has no part in it"
         if all(steps[i].op == "input" and "." in steps[i].name for _, i in self.scope.results):
             return "the code gives back what is stored, and works out nothing"
+        if self.scope.inputs.find(self._left_name(k)) and not formula.right.parts:
+            return "it says for which inputs something is meant"  # h = R, with h an argument
         own = sorted(self._own[k])
         if strange := [n for n in own if self.doubtful.intersection(self.scope.find(n))]:
             what = f"what {in_words(strange)} {'is' if len(strange) == 1 else 'are'} in the code"
@@ -363,8 +397,9 @@ class Against:
         if self.shared.beside[k] is not None and (self.shared.beside[k] or not out.comparable):
             return "nothing says that it is about what is returned"
         if self.returned.things:
-            base = name.removesuffix(VECTOR).partition("_")[0]
-            if self.returned.find(name) or (base and self.returned.find(base)):
+            base, *labels = name.removesuffix(VECTOR).split("_")
+            other = bool(_OF_ANOTHER.intersection(labels)) and not self.returned.find(name)
+            if self.returned.find(name) or (base and self.returned.find(base) and not other):
                 return ""
             kin = [own for own in self.returned.things if base != name and own.startswith(base)]
             if base and kin:  # f_f and fd are two friction factors
@@ -519,11 +554,33 @@ class Against:
                     self._strange[case] = error.name
                     return True
 
+            def settle(point: Point) -> dict[str, Fraction]:
+                """Inputs of which the case says what they are: ``h = R``."""
+                meaning, out = Meaning(self.scope, *self._said, point), dict[str, Fraction]()
+                for name, right in equal:
+                    with contextlib.suppress(Open):
+                        out[name] = Fraction(number(meaning.value(right)))
+                return out
+
+            equal = [
+                (name, right)
+                for left, relation, right in case
+                if relation == "=" and right.names() and (name := self._input_called(left))
+            ]
             more = [] if kind == "usual" else ["more" if kind == "further" else kind]
             seed = json.dumps([self.scope.reading.symbol, len(case), *more])
             given: Any = {"kind": kind, "examples": self.shared.examples}
+            given |= {"settle": settle} if equal else {}
             self._points[key] = list(points(self.scope, case, fits, fixed, seed, **given))
         return self._points[key]
+
+    def _input_called(self, node: Node) -> str:
+        """The name in the source of the one input that a formula calls so; empty for others."""
+        found = self.scope.inputs.find(node.text) if node.kind == "name" else []
+        thing = self.scope.inputs.things[found[0]] if len(found) == 1 else None
+        if not isinstance(thing, int) or self.scope.reading.steps[thing].op != "input":
+            return ""
+        return self.scope.reading.steps[thing].name
 
     def _tried(
         self,
@@ -537,7 +594,7 @@ class Against:
         """An equation, understood in one way, at all inputs that it is meant for."""
         own = self.equations[k]
         which = min(pick.get(f"reading {k}", 0), len(own) - 1)
-        out = Tried(own[which])
+        out = Tried(own[which], pick=pick, bound=bound)
         options = {f"reading {k}": len(own)} if len(own) > 1 else {}
         case = own[which].case
         inputs = self._inputs(case, fixed, out, few=few)
@@ -553,7 +610,7 @@ class Against:
             return out, options
         if out.shown is not None:
             last = self._meaning(k, pick, bound, out.shown[0].sharper(_SHARPER))
-            if apart(*self._both(last, own[which])) <= SAME:
+            if not self._still_apart(last, own[which]):
                 out.verdict = "open"
                 out.note = "what is left of large numbers that cancel each other decides"
                 return out, options
@@ -572,6 +629,13 @@ class Against:
         if which:
             out.note = joined(out.note, f"read as {in_plain(own[which].right)}")
         return out, options
+
+    def _still_apart(self, sharper: Meaning, formula: Formula) -> bool:
+        """Whether both sides differ in more digits as well; 0/0 there was noise before."""
+        try:
+            return apart(*self._both(sharper, formula)) > SAME
+        except (Unfit, ArithmeticError, ValueError, LookupError):
+            return False
 
     @staticmethod
     def _as_far_as(out: Tried) -> str:
@@ -603,7 +667,7 @@ class Against:
                 out.note = "there are too many ways to understand it"
                 options.clear()
                 return
-            meaning = self._meaning(k, pick, bound, point)
+            meaning, before = self._meaning(k, pick, bound, point), len(point.known)
             try:
                 code, said = self._both(meaning, formula, few=few)
                 gap = apart(code, said)
@@ -619,6 +683,7 @@ class Against:
                 options |= meaning.options
                 return
             except (Unfit, ArithmeticError, ValueError, LookupError) as error:
+                self.shared.left -= self._work(meaning, before)
                 refused = str(error) if isinstance(error, Unfit) else refused
                 options |= meaning.options
                 if isinstance(error, Impossible):
@@ -627,6 +692,7 @@ class Against:
                         out.impossible = point
                 continue
             options |= meaning.options
+            self.shared.left -= self._work(meaning, before)
             if gap > SAME and self._turns and _half_turns(code, said):
                 gap, out.turned = Decimal(0), True
                 out.note = "up to half a turn, which atan leaves open"
@@ -634,6 +700,11 @@ class Against:
             out.note = out.note or ", ".join(map(self._as_elsewhere, sorted(meaning.said)))
         if not out.points:
             out.note = refused or (NO_VALUE if meant else NOT_HERE)
+
+    @staticmethod
+    def _work(meaning: Meaning, before: int) -> int:
+        """What an input took besides a few operations: long sums, and many steps of the code."""
+        return meaning.terms // _TERMS + (len(meaning.point.known) - before) // _STEPS
 
     def _where_positive(
         self,
@@ -801,6 +872,8 @@ class Against:
         meaning.against = steps
         results = [meaning.point.of(step) for step in steps]
         whole: Value = results[0] if len(results) == 1 else results
+        if not steps and (formula.left is None or not self.scope.find(formula.left.text)):
+            raise Unfit("it returns no number")
         left, right = formula.left, formula.right
         if left is None:
             meaning.asked = True

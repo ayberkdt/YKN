@@ -9,6 +9,7 @@ it was found.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from fractions import Fraction
@@ -24,6 +25,7 @@ from ykn.reading.points import constant
 from ykn.reading.prose import Written
 from ykn.reading.question import Question
 from ykn.reading.tried import BOTH_ZERO, HOLDS, NO_VALUE, ORDER, Tried, joined
+from ykn.reading.values import unread_text
 
 __all__ = ["RANK", "Documented", "Equation", "Said", "judged", "says_nothing"]
 
@@ -103,6 +105,9 @@ class Documented:
     #: How many ways there are through the function, and on how many of them no input was found.
     ways: int = 0
     unseen: int = 0
+    #: Whether only a part of the code is read, and what is not: its text, line and the reason.
+    partly: bool = False
+    unread: tuple[tuple[str, int, str], ...] = ()
 
     @property
     def too_small(self) -> tuple[str, ...]:
@@ -125,6 +130,8 @@ class Documented:
             "reason": self.reason or None,
             "read_for": self.lengths or None,
             "ways": {"all": self.ways, "without_an_input": self.unseen},
+            "read_in_part": self.partly,
+            "not_read": [{"text": t, "line": n, "why": why} for t, n, why in self.unread],
             "free": list(self.free),
             "read_with": dict(self.chosen),
             "taken_for_granted": list(self.granted),
@@ -146,7 +153,8 @@ class Documented:
                     "used_in": e.used_in,
                     "left_is_given": bool(e.given),
                     "about": e.inner or None,
-                    "asks": e.asks.to_dict() if e.asks is not None else None,
+                    # ykn read --is needs all of a function
+                    "asks": e.asks.to_dict() if e.asks is not None and not self.partly else None,
                     "derived": e.derived,
                 }
                 for e in self.equations
@@ -196,8 +204,10 @@ def judged(
         judge = _Judge(reading, found, first_line, len(ways))
         for way in ways:
             checker = Checker(reading, way, [one.own for one in found], returned, defaults, shared)
-            if len(ways) == 1 or checker.reached():  # else no input was found that goes this way
+            if len(ways) == 1 or checker.reached():
                 judge.look_at(checker)
+            else:  # no input was found that goes this way
+                judge.others.append((checker, {}))
         return judge.answer(shared)
 
     first, known = once(), dict(shared.learnt)
@@ -217,14 +227,16 @@ class _Judge:
         self.out: dict[int, Equation] = {}
         self._ranks: dict[int, tuple[int, bool, int]] = {}
         self._rests: dict[int, tuple[str, ...]] = {}
-        #: The way on which it was found.
-        self._ways: dict[int, Checker] = {}
+        #: The way on which it was found, and what was tried there.
+        self._ways: dict[int, tuple[Checker, Tried]] = {}
+        #: All ways, with what came of each equation on them.
+        self.others: list[tuple[Checker, Mapping[int, Tried]]] = []
         #: The equations that say what the function returns, and of these the ones with the name
         #: of one of several results.
         self.asked: set[int] = set()
         self.named: set[int] = set()
         #: Those that are wrong on a way that they are meant for.
-        self.broken: dict[int, Equation] = {}
+        self.broken: dict[int, tuple[Equation, Checker, Tried]] = {}
         #: For an equation that explains a letter the one that holds with it.
         self.explains: dict[int, int] = {}
         #: The ways that were looked at, and those on which an equation holds.
@@ -233,6 +245,8 @@ class _Judge:
         self.in_part = 0
         #: For each way on which none holds the equations that have no value there.
         self.void: list[set[int]] = []
+        #: The ways on which it gives something that is no number: None, or infinity.
+        self.blank = 0
         #: Whether one of them gives more than a number, and the least that was found on any.
         self.firm, self.least = False, "same"
         #: Whether a part of what is returned is not read.
@@ -247,19 +261,21 @@ class _Judge:
         self.met += 1
         best, each = "open", dict[str, str]()
         fitting: list[Formula] = []
-        wrong: dict[int, Equation] = {}
+        wrong: dict[int, tuple[Equation, Checker, Tried]] = {}
         taken: dict[int, Tried] = {}
         fits: dict[int, Tried] = {}
         every: dict[int, Tried] = {}
         void: set[int] = set()
         way = checker.scope.way
         self.unread |= any(text.startswith("not read") for _, text in way.others)
-        code, when = _code(way), way.when if self.ways > 1 else ""
+        self.unread |= bool(way.elsewhere)
+        when = way.when if self.ways > 1 else ""
         for k in checker.in_order():
             tried, one = checker.check(k), self.found[k]
             every[k] = tried
             if one.joined and (not tried.about or tried.verdict in ("open", "aside")):
                 continue  # the code has no part in it
+            code = _code(way, tried.against)
             equation = _equation(one, tried, self.first_line + one.text.line, when, code)
             if checker.of_another(k) and not tried.given and len(tried.against) == 1:
                 inside = {step: name for name, step in checker.scope.inside.items()}
@@ -284,8 +300,8 @@ class _Judge:
             if tried.note == NO_VALUE:
                 void.add(k)
             if equation.verdict == "differs" and one.case:
-                wrong[k] = equation
-                self._ways.setdefault(k, checker)
+                wrong[k] = equation, checker, tried
+        self.others.append((checker, every))
         doubtful = _doubtful(checker, every)
         self._rests |= _unexplained(checker, taken, doubtful)
         self._explained_in(taken)
@@ -296,15 +312,20 @@ class _Judge:
             self.in_part += best not in HOLDS
         if best in HOLDS:
             names = {step: name for name, step in checker.scope.inside.items()}
+            # what one of them is said to be can have been understood after it was needed
+            clear = {self.found[k].left for k, own in every.items() if own.verdict in HOLDS}
+            unsaid = {k: {*own.unsaid} - clear for k, own in fits.items()}
             if fits and all(
-                own.unsaid or _rests_on(checker, k, own) & doubtful for k, own in fits.items()
+                unsaid[k] or _rests_on(checker, k, own) & doubtful for k, own in fits.items()
             ):
-                unsure = {name for own in fits.values() for name in own.unsaid}
+                unsure = {name for own in unsaid.values() for name in own}
                 unsure = unsure or {names[i] for i in checker.doubtful & {*names}}
                 self.shaky |= dict.fromkeys(sorted(unsure))
             self.covered += 1
             self.firm |= not self._guards(checker, fitting)
             self.least = min(self.least, best, key=RANK.index)
+        elif not way.results and not way.elsewhere and not self.unread:
+            self.blank += 1
         else:
             self.void.append(void)
 
@@ -319,7 +340,7 @@ class _Judge:
             rank = 0, False, 0  # what it says on the other ways counts
         if k in self.out and rank <= self._ranks[k]:
             return False
-        self.out[k], self._ranks[k], self._ways[k] = equation, rank, checker
+        self.out[k], self._ranks[k], self._ways[k] = equation, rank, (checker, tried)
         return True
 
     def _guards(self, checker: Checker, held: Sequence[Formula]) -> bool:
@@ -348,15 +369,24 @@ class _Judge:
         """What can be said of the function."""
         # a case that holds on another way is right, and this way is one that nobody mentioned
         holding = {k for k, own in self.out.items() if own.verdict in (*HOLDS, "partly")}
-        self.out |= {k: own for k, own in self.broken.items() if k not in holding}
+        for k, (wrong, checker, tried) in self.broken.items():
+            if k not in holding:
+                self.out[k], self._ways[k] = wrong, (checker, tried)
         # f = 64/Re and f = 2*D*dP/(L*rho*v^2) are put together for the function that gives dP
         for k in [k for k in self.out if self.found[k].joined and holding - {k}]:
             if k not in holding:
                 del self.out[k]
         self._put_aside(holding - self.through)
+        self._leave_open(shared)
         for k, own in self.out.items():
-            if own.verdict == "differs":
-                self.out[k] = replace(own, note=joined(own.note, self._ways[k].by_tens(k)))
+            if own.verdict == "differs" and (why := self._not_followed(k)):
+                self.out[k] = replace(own, verdict="open", note=why, at=(), values=None)
+            elif own.verdict == "differs":
+                checker = self._ways[k][0]
+                asked = [unread_text(text) for text, *_ in checker.scope.way.open]
+                other = f"with another answer to {in_words(asked)} it does not hold either"
+                note = joined(own.note, checker.by_tens(k), other if self._fails_too(k) else "")
+                self.out[k] = replace(own, note=note)
         shown = tuple(replace(self.out[k], rests=self._rests.get(k, ())) for k in sorted(self.out))
         verdict, reason = self._verdict(shown, whole=not shared.unread)
         if self.in_part and verdict not in HOLDS and any(own.verdict in HOLDS for own in shown):
@@ -382,6 +412,8 @@ class _Judge:
             learnt=tuple(sorted(learnt)),
             ways=self.ways,
             unseen=self.ways - self.met,
+            partly=reading.partly,
+            unread=tuple(reading.unread) if reading.partly else (),
         )
 
     def _put_aside(self, holding: Collection[int]) -> None:
@@ -404,6 +436,59 @@ class _Judge:
                 line = self.out[self.explains[k]].line
                 self.out[k] = replace(own, verdict="aside", note="", used_in=line)
 
+    def _leave_open(self, shared: Shared) -> None:
+        """Equations that explain a letter of another one which is not compared.
+
+        A variable of the code can have the name of the letter and mean something else, as long as
+        what is returned is right. That only the other equation could show.
+        """
+        for k, own in self.out.items():
+            name = self.found[k].left
+            if own.verdict != "differs" or not own.inner or not name:
+                continue
+            uses = [j for j in self.out if j != k and name in self.found[j].own[0].right.names()]
+            if any(self.out[j].verdict in (*HOLDS, "partly") for j in uses):
+                continue  # there it has the same meaning
+            used = re.compile(rf"=.*(?<![A-Za-z\\]){re.escape(name)}(?![A-Za-z])")
+            unread = any(used.search(text) for text in shared.unread)
+            if unread or any(self.out[j].verdict == "open" for j in uses):
+                note = f"what has {name} in it is not compared, and in the code {name} differs"
+                self.out[k] = Equation(own.text, own.line, "aside", note, own.when)
+
+    def _fails_too(self, k: int) -> bool:
+        """Whether an equation fails on a way as well that only another answer leads to."""
+        checker, tried = self._ways[k]
+        point = tried.impossible or (tried.shown[0] if tried.shown is not None else None)
+        return point is not None and any(
+            other.fails_at(k, every.get(k, Tried()), point)
+            for other, every in self.others
+            if other.scope.way.open != checker.scope.way.open
+        )
+
+    def _not_followed(self, k: int) -> str:
+        """Why the code may do something else at the input where an equation fails; or nothing.
+
+        Of a condition that is not read both answers are followed, and nobody knows which one is
+        right for an input. What fails there on every way that the input can go is wrong.
+        """
+        (checker, tried), own = self._ways[k], self._ways[k][0].scope.way
+        if own.elsewhere:
+            return f"line {own.elsewhere[0]} can return something else, and that is not followed"
+        if around := [text for text, *_ in own.unread if text.startswith("@")]:
+            return f"{in_words(around)} may change what it returns, and is not read"
+        point = tried.impossible or (tried.shown[0] if tried.shown is not None else None)
+        for other, every in self.others:
+            way = other.scope.way
+            if other is checker or way.open == own.open or point is None:
+                continue
+            if checker.of_another(k) and not other.of_another(k):
+                continue  # it is about a quantity that only this way works out
+            if other.fails_at(k, every.get(k, Tried()), point) is False:
+                answers = {text: holds for text, holds, _ in way.open}
+                asked = [text for text, holds, _ in own.open if answers.get(text) is not holds]
+                return f"{in_words(list(map(unread_text, asked[:2])))} decides, and is not read"
+        return ""
+
     def _verdict(self, equations: Sequence[Equation], *, whole: bool) -> tuple[str, str]:
         """What can be said of a function; ``whole`` is whether its docstring is read to the end."""
         if not self.met:
@@ -412,7 +497,7 @@ class _Judge:
         covered = self.covered if self.firm else 0
         holding = {k for k, own in self.out.items() if own.verdict in HOLDS and k in self.asked}
         void = sum(bool(own & holding) for own in self.void) if covered else 0
-        if covered + void == self.met:
+        if covered and covered + void + self.blank == self.met:
             if any(self.out[k].note == BOTH_ZERO for k in self.asked & self.out.keys()):
                 return "partly", self._how_many_hold(equations)
             if self.unread:
@@ -422,6 +507,8 @@ class _Judge:
                 said = f"what {named} in the code is not what is said about it, or not compared"
                 return "partly", said
             notes = [f"on {void} of its {self.ways} ways the formula has no value"] if void else []
+            if self.blank:
+                notes.append(f"on {self.blank} of its {self.ways} ways it gives no number")
             if left := self.ways - self.met:
                 notes.append(f"no input was found for {left} of its {self.ways} ways")
             return self.least, joined(*notes)
@@ -494,15 +581,18 @@ def _unexplained(
         if checker.of_another(k) and not checker.by_the_result(k, tried):
             said |= inner if tried.given and len(inner) == 1 else {*tried.against}
     return {
-        k: tuple(sorted(names[i] for i in _rests_on(checker, k, tried) - said))
+        k: tuple(sorted(names[i] for i in _rests_on(checker, k, tried) - said - tried.answered))
         for k, tried in holding.items()
     }
 
 
-def _code(way: Way) -> tuple[str, ...]:
-    lines = [f"{name} = {formula}" for name, formula in way.definitions]
-    named = {name for name, _ in way.definitions}
-    return (*lines, *(f"{r.name} = {r.formula}" for r in way.results if r.name not in named))
+def _code(way: Way, against: Sequence[int]) -> tuple[str, ...]:
+    """What the code computes; of several results the one that was looked at stands last."""
+    lines = {name: f"{name} = {formula}" for name, formula in way.definitions}
+    lines |= {r.name: f"{r.name} = {r.formula}" for r in way.results if r.name not in lines}
+    asked = [r.name for r in way.results if [r.step] == [*against]][:1]
+    rest = [text for name, text in lines.items() if name not in asked]
+    return (*rest, *(lines[name] for name in asked))
 
 
 def _equation(one: Said, tried: Tried, line: int, when: str, code: tuple[str, ...]) -> Equation:
