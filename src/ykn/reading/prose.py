@@ -90,7 +90,8 @@ _CASE_BEFORE: Final = re.compile(
     re.IGNORECASE,
 )
 _MENTIONED: Final = re.compile(
-    r"\b(?:for|at|when|if|(?:case|limit) (?:of|where|when))\s+\Z", re.IGNORECASE
+    r"\b(?:for|at|when|if|of|(?:down|up|close) to|near|until|(?:case|limit) (?:where|when))\s+\Z",
+    re.IGNORECASE,
 )
 #: Words with which a sentence says what a function gives.
 _RETURNED: Final = re.compile(r"\b(?:return|comput|calculat|evaluat|result|output)", re.IGNORECASE)
@@ -137,7 +138,7 @@ class Written:
     #: Whether the sentence around it leaves open that it is about what the function returns;
     #: None for a formula that stands by itself.
     beside: bool | None = None
-    #: Whether it stands right behind "for", "at" or "the case of": ``s = 1`` is an example there.
+    #: Whether it stands right behind "for", "at" or "down to": ``s = 1`` is an example there.
     mentioned: bool = False
 
 

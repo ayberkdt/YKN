@@ -1441,7 +1441,7 @@ def area_of_a_superellipse(width, height, shape):
 
         area = width * height * exp(-u^2 / (6/pi^2 + 0.83 * u^0.97))
 
-    That is exact for the case of s = 1 (a diamond), and for the case of s = 2 (a circle).
+    That is exact for the case of s = 1 (a diamond), and good down to s = 0.5.
     """
     s = shape
     u = 1 / s

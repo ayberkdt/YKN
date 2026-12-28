@@ -562,7 +562,7 @@ def _checked(
     shared.unread = [text.text for text in texts if not any(one.text is text for one in found)]
     found = list({one.own[0]: one for one in reversed(found)}.values())[::-1]
     found += _put_together(found, known)
-    times = Counter(one.own[0].name for one in found)
+    times = Counter(one.own[0].name for one in found if not _an_example(one))
     more = {one.own[0].text for one in found if not says_nothing(one.own[0])}
     found = [
         one

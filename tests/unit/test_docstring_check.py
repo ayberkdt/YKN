@@ -499,7 +499,7 @@ def _formulas(text: str) -> list[tuple[int, int]]:
     return [
         found.span(1)
         for found in re.finditer(
-            r"^(?!.*\b(?:def|return|the case of)\b|\s*>>>)[^\n]*?=(?!=)([^\n]+)$", text, re.M
+            r"^(?!.*\b(?:def|return|exact for)\b|\s*>>>)[^\n]*?=(?!=)([^\n]+)$", text, re.M
         )
     ]
 
