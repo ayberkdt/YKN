@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import json
 import shutil
 import signal
@@ -22,6 +23,7 @@ import sys
 import tempfile
 import warnings
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
@@ -48,30 +50,37 @@ def _ring(*_: object) -> None:
     raise Slow
 
 
+@contextlib.contextmanager
+def limited() -> Iterator[None]:
+    """At most :data:`SECONDS` for an answer; Windows has no such alarm, and no limit."""
+    ring = getattr(signal, "alarm", lambda seconds: None)
+    ring(SECONDS)
+    try:
+        yield
+    finally:
+        ring(0)
+
+
 def docs(sources: Sources, symbol: str) -> str:
     """The word of ``ykn docs`` for a function."""
-    signal.alarm(SECONDS)
     try:
-        found = of_function(sources.index, symbol)
+        with limited():
+            found = of_function(sources.index, symbol)
         return "no formula" if found is None else found.verdict
     except Slow:
         return "slow"
     except Exception as error:  # one failure does not end the others; it is counted
         return f"failed: {type(error).__name__}"
-    finally:
-        signal.alarm(0)
 
 
 def readable(sources: Sources, symbol: str) -> bool:
     """Whether ``ykn read`` gives a formula for a function."""
-    signal.alarm(SECONDS)
     try:
-        read(sources.index, symbol, lengths=LENGTHS)
+        with limited():
+            read(sources.index, symbol, lengths=LENGTHS)
         return True
     except (Unreadable, Slow, Exception):
         return False
-    finally:
-        signal.alarm(0)
 
 
 def linted(file: Path, name: str) -> set[tuple[str, str]]:

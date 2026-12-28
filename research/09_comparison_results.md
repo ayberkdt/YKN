@@ -5,7 +5,7 @@
 ## Kısaca
 
 - İnsanların geçmişte bulup düzelttiği hatalarda YKN tek başına işe yaramadı: 57 gerçek hatanın hiçbirini yakalamadı.
-- Bugün duran ve kimsenin fark etmediği ayrılıklarda bir şeyler buldu: 268 paketin açıklamalarında 30 kez "farklı" dedi, 8'i gerçekti. İkisinde yanlış olan kodun kendisi.
+- Bugün hâlâ duran ayrılıklarda bir şeyler buldu: 268 paketin açıklamalarında 30 kez "farklı" dedi, 8'i gerçekti. İkisinde yanlış olan kodun kendisi.
 - "Farklı" dediği dört yerden yaklaşık üçü boş alarmdı. "Aynı" dediği altmış yerden elli dokuzu doğruydu.
 - Ajanlara aynı işi YKN ile ve YKN'siz yaptıran asıl karşılaştırma koşulmadı. İki küçük pilotta fark çıkmadı.
 
@@ -89,7 +89,7 @@ Haiku'nun YKN'siz koşusunda bir işlev sayı ölçütünü geçmiyor: hatayı b
 ## Bunlardan ne çıkar, ne çıkmaz
 
 - Başkasının koduna doğrudan sorulduğunda YKN zayıf. İşlevlerin çoğunu okuyamıyor, okuduklarında da dört uyarıdan üçü boş.
-- Boş alarmlara karşın, 268 pakette kimsenin görmediği iki kod hatası ve altı yanlış açıklama buldu. Bunun için kimsenin bir şey yazması gerekmedi.
+- Boş alarmlara karşın, 268 pakette hâlâ duran iki kod hatası ve altı yanlış açıklama buldu. Bunun için kimsenin bir şey yazması gerekmedi.
 - YKN'nin asıl vaadi sınanmadı: iddiasını, formülünü ve testini yazan bir projede neyin gösterildiğini ve değişince neye yeniden bakılacağını söylemek.
 - Okurlar da YKN'yi yazan ajanla aynı model ailesinden. Hepsi aynı yerde yanılmış olabilir; `inductive_voltdiv`'de okur yanılmıştı. Ayrıldıkları maddeleri hesaplayan, YKN'yi yazan ajandır.
 - 535 aday işlevin çalıştırılması ve ajan koşuları sahibin iznini bekliyor ([neden](07_real_errors_protocol.md#değişiklikler)). Gerçek hataların olduğu işlevlerin %7'sini okuyabilen bir araçla o karşılaştırmada fark beklemek için neden yok.
