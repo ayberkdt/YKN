@@ -3,12 +3,14 @@
     python today.py run WORK --ykn ENV/bin/ykn --output today.json [--from 0 --to 50]
     python today.py packet WORK today.json --output packet.md --keys keys.json
     python today.py join today.json labels.json keys.json
+    python today.py compare earlier.json today.json
 
 ``run`` asks ``ykn docs`` about every whole package as it is today. Nothing of a package is run.
 ``packet`` draws answers for a reader: up to sixty for which YKN says ``differs`` and as many for
 which it says ``same``, in random order. The reader sees the function, its documentation and the
 equation, and is asked whether the code computes it. That there is a program behind the question,
-and what it said, the reader is not told. ``join`` puts the two side by side.
+and what it said, the reader is not told. ``join`` puts the two side by side. ``compare`` says how
+many functions two versions of YKN could compare with their documentation in the same packages.
 """
 
 from __future__ import annotations
@@ -47,7 +49,9 @@ Work it out for every item; do not go by how likely a mistake is.
 """
 
 
-def run(work: Path, ykn: Path, output: Path, first: int, last: int | None) -> None:
+def run(
+    work: Path, ykn: Path, output: Path, first: int, last: int | None, seconds: int = SECONDS
+) -> None:
     """Ask about whole packages."""
     done: dict[str, Any] = json.loads(output.read_text()) if output.exists() else {}
     places = [f.parent for f in sorted(work.glob("*/cases.json")) if (f.parent / "tree").exists()]
@@ -57,7 +61,7 @@ def run(work: Path, ykn: Path, output: Path, first: int, last: int | None) -> No
         try:
             answer = subprocess.run(
                 [str(ykn), "docs", "--project", str(here / "tree"), "--json"],
-                capture_output=True, timeout=SECONDS, check=False,
+                capture_output=True, timeout=seconds, check=False,
             )  # fmt: skip
             found = json.loads(answer.stdout)
             done[here.name] = {"functions": found["functions"], "exit": answer.returncode}
@@ -72,10 +76,16 @@ def run(work: Path, ykn: Path, output: Path, first: int, last: int | None) -> No
     print("failed:", {name: one["failed"] for name, one in done.items() if "failed" in one})
 
 
+def text_of(file: Path) -> str:
+    """What stands in a file, with the ends of lines that Python counts."""
+    text = file.read_bytes().decode("utf-8", "replace").removeprefix("\ufeff")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _shown(tree: Path, function: dict[str, Any]) -> str:
     """The function and the functions of its file that it calls."""
-    source = (tree / function["path"]).read_bytes().decode("utf-8")
-    lines = source.splitlines()
+    source = text_of(tree / function["path"])
+    lines = source.split("\n")
     module = ast.parse(source)
     named = {n.name: n for n in module.body if isinstance(n, ast.FunctionDef)}
     own = next(
@@ -89,9 +99,9 @@ def _shown(tree: Path, function: dict[str, Any]) -> str:
     return "\n".join(text.splitlines()[-LINES:])
 
 
-def packet(work: Path, today: Path, output: Path, keys: Path) -> None:
+def packet(work: Path, today: Path, output: Path, keys: Path, seed: int = SEED) -> None:
     """Draw the answers and write what the reader sees."""
-    rng = random.Random(SEED)
+    rng = random.Random(seed)
     drawn = []
     for verdict in ("differs", "same"):
         found = [
@@ -137,8 +147,43 @@ def join(today: Path, labels: Path, keys: Path) -> None:
             )
 
 
+#: Verdicts that say something about an equation.
+COMPARED: Final = frozenset({"same", "near", "units", "partly", "differs"})
+
+
+def compare(earlier: Path, today: Path) -> None:
+    """The functions with a formula of which two versions could say something."""
+    both = [json.loads(file.read_text()) for file in (earlier, today)]
+    packages = sorted(
+        name for name in both[0].keys() & both[1].keys()
+        if all("functions" in one[name] for one in both)
+    )  # fmt: skip
+    print(len(packages), "packages that both have finished")
+    counts = []
+    for name in packages:
+        found = [{f["symbol"]: f["verdict"] for f in one[name]["functions"]} for one in both]
+        every = found[0].keys() | found[1].keys()
+        compared = [sum(own.get(symbol) in COMPARED for symbol in every) for own in found]
+        counts.append((len(every), *compared))
+    of, before, now = (sum(column) for column in zip(*counts, strict=True))
+    print(of, "functions with a formula")
+    print("  compared by the earlier version:", said(before, of))
+    print("  compared by the later one:", said(now, of))
+    rng, gains = random.Random(SEED), []
+    for _ in range(10_000):  # functions of one package are alike, so packages are drawn again
+        some = rng.choices(counts, k=len(counts))
+        gains.append(sum(n - b for _, b, n in some) / max(sum(o for o, _, _ in some), 1))
+    gains.sort()
+    low, high = gains[249], gains[9749]
+    print(f"  more: {100 * (now - before) / of:.1f} points", end=" ")
+    print(f"[{100 * low:.1f}, {100 * high:.1f}], packages drawn again")
+    for name, one in zip(("earlier", "later"), both, strict=True):
+        verdicts = Counter(f["verdict"] for p in packages for f in one[p]["functions"])
+        print(f"  {name}:", dict(verdicts.most_common()))
+
+
 def main() -> None:
-    """One of the three steps."""
+    """One of the four steps."""
     sys.setrecursionlimit(10_000)
     parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     steps = parser.add_subparsers(dest="step", required=True)
@@ -148,19 +193,26 @@ def main() -> None:
     one.add_argument("--output", type=Path, required=True)
     one.add_argument("--from", type=int, default=0, dest="first")
     one.add_argument("--to", type=int)
+    one.add_argument("--seconds", type=int, default=SECONDS)
     two = steps.add_parser("packet")
     two.add_argument("work", type=Path)
     two.add_argument("today", type=Path)
     two.add_argument("--output", type=Path, required=True)
     two.add_argument("--keys", type=Path, required=True)
+    two.add_argument("--seed", type=int, default=SEED)
     three = steps.add_parser("join")
     for name in ("today", "labels", "keys"):
         three.add_argument(name, type=Path)
+    four = steps.add_parser("compare")
+    for name in ("earlier", "today"):
+        four.add_argument(name, type=Path)
     given = parser.parse_args()
     if given.step == "run":
-        run(given.work, given.ykn, given.output, given.first, given.to)
+        run(given.work, given.ykn, given.output, given.first, given.to, given.seconds)
     elif given.step == "packet":
-        packet(given.work, given.today, given.output, given.keys)
+        packet(given.work, given.today, given.output, given.keys, given.seed)
+    elif given.step == "compare":
+        compare(given.earlier, given.today)
     else:
         join(given.today, given.labels, given.keys)
 

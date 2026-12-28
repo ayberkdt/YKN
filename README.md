@@ -345,6 +345,7 @@ The design documents are in Turkish; identifiers, schemas, code and output are i
 | [research/07_real_errors_protocol.md](research/07_real_errors_protocol.md) | Agents with and without YKN on real mistakes from the history of other packages: the rule, written before the runs, and what YKN sees by itself |
 | [research/08_drawn_slips_protocol.md](research/08_drawn_slips_protocol.md) | The same comparison with slips that a script puts into the code by lot: the rule, written before the runs |
 | [research/09_comparison_results.md](research/09_comparison_results.md) | With YKN and without: what it saw by itself in 268 packages that it had never been tried on, and what is not measured yet |
+| [research/10_second_measurement_protocol.md](research/10_second_measurement_protocol.md) | The second measurement, on packages that YKN has not seen since it was changed: the rule, written before the list of packages was drawn |
 | [docs/how_it_works.md](docs/how_it_works.md) | The parts of an answer, what checks it again, what is taken for granted |
 | [docs/first_steps.md](docs/first_steps.md) | The first claim, from installing to CI |
 | [docs/reading_code.md](docs/reading_code.md) | A function as a formula, compared with a paper's, with a bound on its rounding |

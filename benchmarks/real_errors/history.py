@@ -6,8 +6,10 @@ For every corrected mistake that was put back, YKN reads the whole package twice
 mistake and once with the correction, as ``ykn docs FUNCTION`` and ``ykn read FUNCTION`` do. The
 mistake would have been caught when ``ykn docs`` says ``differs`` with the mistake and does not say
 it with the correction. ``differs`` with the correction is a false alarm, or a docstring that is
-still wrong today. Beside it stands what everybody has already: a linter (``ruff``, the families of
-rules that look for errors), asked in the same way about the same lines.
+still wrong today. ``ykn slips`` is asked in the same way about the file, and would have asked about
+the mistake when it asks something with it that it does not ask with the correction. Beside them
+stands what everybody has already: a linter (``ruff``, the families of rules that look for errors),
+asked about the same lines.
 """
 
 from __future__ import annotations
@@ -36,6 +38,8 @@ from ykn.reading.docs import has_formula, of_function
 from ykn.reading.function import LENGTHS, read
 from ykn.reading.project import Sources
 from ykn.reading.values import Unreadable
+from ykn.slips.calls import Calls
+from ykn.slips.rules import slips_in
 
 SECONDS: Final = 60
 #: Undefined and unused names, broken syntax, likely bugs; not the rules about style.
@@ -73,11 +77,11 @@ def docs(sources: Sources, symbol: str) -> str:
         return f"failed: {type(error).__name__}"
 
 
-def readable(sources: Sources, symbol: str) -> bool:
-    """Whether ``ykn read`` gives a formula for a function."""
+def readable(sources: Sources, symbol: str, *, partly: bool = False) -> bool:
+    """Whether ``ykn read`` gives a formula for a function, or with ``--in-part`` some of it."""
     try:
         with limited():
-            read(sources.index, symbol, lengths=LENGTHS)
+            read(sources.index, symbol, lengths=LENGTHS, partly=partly)
         return True
     except (Unreadable, Slow, Exception):
         return False
@@ -96,6 +100,12 @@ def linted(file: Path, name: str) -> set[tuple[str, str]]:
         if node.lineno <= one["location"]["row"] <= (node.end_lineno or node.lineno):
             out.add((str(one["code"]), str(one["message"])))
     return out
+
+
+def asked(file: Path, module: str, calls: Calls) -> set[tuple[str, str]]:
+    """What ``ykn slips`` asks about a file: the rule and what stands there."""
+    found = slips_in(ast.parse(file.read_bytes()), "", module, calls)
+    return {(own.rule, own.text) for own in found}
 
 
 def symbol_of(sources: Sources, inputs: Inputs, path: str, name: str) -> str | None:
@@ -135,10 +145,17 @@ def package(here: Path) -> list[dict[str, Any]]:
                 inputs = collect_inputs(config)
                 now = Sources.of(config, inputs)
             assert inputs is not None
+            own = next((s for s in inputs.sources if posix_path(s.path) == path), None)
+            module = (module_of(own)[0] if own is not None else None) or Path(path).stem
+            calls = Calls(now.index, now.functions)
+            questions = {v: asked(f, module, calls) for v, f in files.items()}
+            row["slips"] = sorted(rule for rule, _ in questions["wrong"] - questions["now"])
+            row["slips_since"] = sorted(rule for rule, _ in questions["now"] - questions["wrong"])
             symbol = symbol_of(now, inputs, path, name)
             row["found"] = symbol is not None
             if symbol is not None:
                 row["readable"] = readable(now, symbol)
+                row["in_part"] = row["readable"] or readable(now, symbol, partly=True)
                 row["now"] = docs(now, symbol) if has_formula(nodes["now"]) else "no formula"
                 row["wrong"] = "no formula"
                 if has_formula(nodes["wrong"]):
@@ -174,10 +191,13 @@ def main() -> None:
         given.output.write_text(json.dumps(rows, indent=0) + "\n")
     caught = [r for r in rows if r.get("wrong") == "differs" and r.get("now") != "differs"]
     print(len(rows), "mistakes,", len(caught), "caught by ykn docs,", end=" ")
+    print(sum(bool(r["slips"]) for r in rows), "asked about by ykn slips,", end=" ")
     print(sum(bool(r["linter"]) for r in rows), "with another word of the linter")
+    print("asked only since the correction:", sum(bool(r["slips_since"]) for r in rows))
     print("with the correction:", dict(Counter(str(r.get("now")) for r in rows).most_common()))
     print("with the mistake:", dict(Counter(str(r.get("wrong")) for r in rows).most_common()))
-    print("read:", sum(bool(r.get("readable")) for r in rows))
+    print("read:", sum(bool(r.get("readable")) for r in rows), end=", ")
+    print("at least in part:", sum(bool(r.get("in_part")) for r in rows))
 
 
 if __name__ == "__main__":

@@ -4,7 +4,8 @@
 
 The letters come from the reader of a random sample (``packet.py --sample``). The share of ``A`` in
 the sample estimates how many real mistakes there are among all corrections, with the exact
-(Clopper-Pearson) 95% interval of a binomial share.
+(Clopper-Pearson) 95% interval of a binomial share. What YKN caught outside of the sample was read
+as well and is told apart: it says nothing about the shares.
 """
 
 from __future__ import annotations
@@ -59,26 +60,39 @@ def main() -> None:
     if labels.keys() != keys.keys() or not set(labels.values()) <= {"A", "B", "C"}:
         raise SystemExit("every item needs one letter")
     by = {(row["package"], row["number"]): row for row in rows}
-    real = [by[(keys[n][0], keys[n][1])] for n, letter in labels.items() if letter == "A"]
-    print("letters:", dict(sorted(Counter(labels.values()).items())))
-    print("a wrong computation was corrected:", said(len(real), len(labels)))
-    low, high = interval(len(real), len(labels))
-    share = len(real) / len(labels)
+    drawn = {n: letter for n, letter in labels.items() if "added" not in keys[n][3:]}
+    real = [by[(keys[n][0], keys[n][1])] for n, letter in drawn.items() if letter == "A"]
+    print("letters:", dict(sorted(Counter(drawn.values()).items())))
+    print("a wrong computation was corrected:", said(len(real), len(drawn)))
+    low, high = interval(len(real), len(drawn))
+    share = len(real) / len(drawn)
     print(f"  of all {len(rows)}: about {share * len(rows):.0f}", end=" ")
     print(f"[{low * len(rows):.0f}, {high * len(rows):.0f}]")
 
     def caught(row: dict[str, Any]) -> bool:
         return row.get("wrong") == "differs" and row.get("now") != "differs"
 
+    def asked(row: dict[str, Any]) -> bool:
+        return bool(row.get("slips"))
+
     def formula(row: dict[str, Any]) -> bool:
         return row.get("wrong") not in (None, "no formula")
 
-    print("caught by ykn docs, among all:", sum(map(caught, rows)))
+    for name, own in (("caught by ykn docs", caught), ("asked about by ykn slips", asked)):
+        every = [row for row in rows if own(row)]
+        given_to = {tuple(keys[n][:2]): letter for n, letter in labels.items()}
+        letters = Counter(given_to.get((row["package"], row["number"]), "?") for row in every)
+        print(f"{name}, among all: {len(every)}", dict(sorted(letters.items())))
     print("of the real mistakes in the sample")
     print("  caught by ykn docs:", said(sum(map(caught, real)), len(real)))
+    print("  asked about by ykn slips:", said(sum(map(asked, real)), len(real)))
+    either = sum(caught(row) or asked(row) for row in real)
+    print("  by one of the two:", said(either, len(real)))
     print("  with a formula in the docstring:", said(sum(map(formula, real)), len(real)))
     readable = sum(bool(row.get("readable")) for row in real)
     print("  read by ykn read:", said(readable, len(real)))
+    partly = sum(bool(row.get("in_part")) for row in real)
+    print("  read at least in part:", said(partly, len(real)))
     print("  another word of the linter:", said(sum(bool(r["linter"]) for r in real), len(real)))
     print("  its rules:", dict(Counter(code for r in real for code in r["linter"]).most_common()))
 

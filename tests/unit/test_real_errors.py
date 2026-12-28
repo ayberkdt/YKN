@@ -282,6 +282,126 @@ def test_a_mistake_against_the_docstring_counts_as_caught(
     ]
 
 
+def test_a_mistake_that_contradicts_itself_counts_as_asked_about(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    import history
+
+    monkeypatch.setattr(history, "linted", lambda file, name: set())
+    right = (
+        "import numpy as np\n\n\n"
+        "def rates(rxn1, rxn2, T):\n"
+        "    rate1 = rxn1.rate(T)\n    rate2 = rxn2.rate(T)\n    return rate1, rate2\n\n\n"
+        "def power(pitch, tsr):\n    return tsr**3 - pitch\n\n\n"
+        "def table(tsr, pitch):\n    return np.array(power(pitch, tsr))\n"
+    )
+    changes = {
+        "rates": right.replace("rxn2.rate(T)", "rxn1.rate(T)"),
+        "table": right.replace("power(pitch, tsr))", "power(tsr, pitch))"),
+        "power": right.replace("tsr**3 - pitch", "tsr**2 - pitch"),
+    }
+    tree = tmp_path / "tree" / "pkg"
+    tree.mkdir(parents=True)
+    (tree / "__init__.py").write_text("", encoding="utf-8")
+    (tree / "wind.py").write_text(right, encoding="utf-8")
+    cases = []
+    for number, (name, text) in enumerate(changes.items()):
+        (tmp_path / f"{number}.now.py").write_text(right, encoding="utf-8")
+        (tmp_path / f"{number}.wrong.py").write_text(text, encoding="utf-8")
+        cases.append({"number": number, "function": name, "today": "pkg/wind.py"})
+    (tmp_path / "cases.json").write_text(json.dumps({"cases": cases}), encoding="utf-8")
+    rows = history.package(tmp_path)
+    assert [(r["function"], r["slips"], r["slips_since"]) for r in rows] == [
+        ("rates", ["left-over"], []),
+        ("table", ["swapped"], []),
+        ("power", [], []),
+    ]
+
+
+def test_a_line_is_marked_in_what_is_shown_of_its_function() -> None:
+    import questions
+
+    long = "".join(f"    x{n} = {n}\n" for n in range(200))
+    source = f'A = 1\n\n\n@njit\ndef f(a,\n      b):\n    """Two."""\n{long}    return a - a\n'
+    said = questions.shown(source, 100).splitlines()
+    assert said[:5] == ["   @njit", "   def f(a,", "         b):", '       """Two."""', "   ..."]
+    assert [line for line in said if line.startswith(">>")] == [">>     x92 = 92"]
+    assert said[5].endswith("x47 = 47")
+    assert said[-1] == "   ..."
+    assert questions.shown(source, 208).splitlines()[-1] == ">>     return a - a"
+    assert questions.shown(source, 1).splitlines()[0] == ">> A = 1"
+    # where a name gets its value, and the same question further up
+    chain = "".join(f"    elif kind == {n}:\n        y = {n}\n" for n in range(1, 200))
+    source = f"def f(kind):\n    if kind == 0:\n        y = 0\n{chain}    return y\n"
+    source = source.replace("elif kind == 190:", "elif kind == 0:")
+    said = questions.shown(source, 382).split("\n")
+    assert said[:4] == ["   def f(kind):", "       if kind == 0:", "   ...", said[3]]
+    assert ">>     elif kind == 0:" in said
+    said = questions.shown(source, 402).split("\n")
+    assert said[2:5] == ["           y = 0", "   ...", "           y = 1"]
+    # a form feed ends no line of Python
+    assert ">> b = 2" in questions.shown("a = 1\n\x0c\nb = 2\n", 3).split("\n")
+
+
+def test_what_was_not_drawn_says_nothing_about_the_shares(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import json
+
+    import shares
+
+    rows = [
+        {"package": "p", "number": n, "linter": [], "slips": ["crossed"] * (n > 7)}
+        for n in range(10)
+    ]
+    keys = {str(n): ["p", n, "f", "added" if n > 7 else "drawn"] for n in range(10)}
+    letters = {str(n): "A" if n in (0, 8) else "B" for n in range(10)}
+    names = ("history", "labels", "keys")
+    for name, own in zip(names, (rows, letters, keys), strict=True):
+        (tmp_path / f"{name}.json").write_text(json.dumps(own), encoding="utf-8")
+    files = [str(tmp_path / f"{name}.json") for name in names]
+    monkeypatch.setattr(sys, "argv", ["shares.py", *files])
+    shares.main()
+    said = capsys.readouterr().out
+    assert "a wrong computation was corrected: 1 of 8, 12.5%" in said
+    assert "asked about by ykn slips, among all: 2 {'A': 1, 'B': 1}" in said
+    assert "  asked about by ykn slips: 0 of 1, 0.0%" in said
+
+
+def test_two_versions_are_compared_on_what_both_have_finished(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import json
+
+    import today
+
+    def one(**verdicts: str) -> dict[str, list[dict[str, str]]]:
+        return {"functions": [{"symbol": s, "verdict": v} for s, v in verdicts.items()]}
+
+    before = {"p": one(f="unread", g="same"), "q": {"failed": "too slow"}, "r": one(h="open")}
+    after = {"p": one(f="same", g="same", k="open"), "q": one(m="same"), "r": one(h="partly")}
+    for name, own in (("before", before), ("after", after)):
+        (tmp_path / f"{name}.json").write_text(json.dumps(own), encoding="utf-8")
+    today.compare(tmp_path / "before.json", tmp_path / "after.json")
+    said = capsys.readouterr().out
+    assert said.startswith("2 packages that both have finished\n4 functions with a formula\n")
+    assert "earlier version: 1 of 4, 25.0%" in said
+    assert "later one: 3 of 4, 75.0%" in said
+    assert "more: 50.0 points" in said
+
+
+def test_a_later_list_leaves_out_all_that_an_earlier_one_names(tmp_path: Path) -> None:
+    import json
+
+    import frame
+
+    earlier = {"repositories": [{"repository": "a/b"}], "left_out": {"c/d": "fewer than 50 stars"}}
+    (tmp_path / "frame.json").write_text(json.dumps(earlier), encoding="utf-8")
+    assert frame.named(tmp_path / "frame.json") == ["a/b", "c/d"]
+
+
 @pytest.mark.parametrize(
     ("count", "of", "low", "high"),
     [(0, 57, 0.0, 0.0627), (5, 50, 0.0333, 0.2181), (50, 50, 0.9289, 1.0)],

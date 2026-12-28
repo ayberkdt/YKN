@@ -1,9 +1,10 @@
 """Clone the packages of the frame, find corrected mistakes and put each one back.
 
-    python collect.py frame.json WORK [--jobs 2]
+    python collect.py frame.json WORK [--jobs 2] [--trees]
 
 For every repository WORK/<owner__name>/ gets ``cases.json``, the two versions of each file and, if
-there is a case, the newest tree without its history. The clone itself is deleted.
+there is a case or ``--trees`` asks for all of them, the newest tree without its history. The clone
+itself is deleted.
 """
 
 from __future__ import annotations
@@ -31,10 +32,10 @@ def place(work: Path, repository: str) -> Path:
     return work / repository.replace("/", "__")
 
 
-def one(task: tuple[dict[str, Any], Path]) -> dict[str, Any]:
+def one(task: tuple[dict[str, Any], Path, bool]) -> dict[str, Any]:
     """Everything for one repository; what went wrong is written down as well."""
     warnings.simplefilter("ignore")
-    item, work = task
+    item, work, trees = task
     name = item["repository"]
     here = place(work, name)
     if (here / "cases.json").exists():
@@ -77,7 +78,7 @@ def one(task: tuple[dict[str, Any], Path]) -> dict[str, Any]:
         blobs.close()
         out["dropped"] = dict(why)
         out["touched"] = sorted(touched)
-        if out["cases"]:
+        if out["cases"] or trees:
             tree = here / "tree"
             tree.mkdir()
             archive = subprocess.Popen(
@@ -99,12 +100,14 @@ def main() -> None:
     parser.add_argument("frame", type=Path)
     parser.add_argument("work", type=Path)
     parser.add_argument("--jobs", type=int, default=2)
+    parser.add_argument("--trees", action="store_true")
     given = parser.parse_args()
     items = json.loads(given.frame.read_text())["repositories"]
     items.sort(key=lambda item: item["kilobytes"])
     total: Counter[str] = Counter()
     with multiprocessing.Pool(given.jobs) as pool:
-        for out in pool.imap_unordered(one, [(item, given.work) for item in items]):
+        tasks = [(item, given.work, given.trees) for item in items]
+        for out in pool.imap_unordered(one, tasks):
             total["repositories"] += 1
             total["edits"] += out["edits"]
             total["cases"] += len(out["cases"])
