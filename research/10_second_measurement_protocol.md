@@ -71,4 +71,6 @@ Paylar kesin (Clopper–Pearson) %95 aralığıyla yazılır. Sonuç beklenenden
 
 ## Değişiklikler
 
-Yok.
+**28 Aralık 2026, paketler toplandıktan sonra, hiçbir ölçüm sonucu görülmeden.** Kural değişmedi, bir betik düzeltildi. geomstats'ın bir commit iletisinde denetim karakteri vardı ve `edits.py` geçmişi orada yanlış bölüp duruyordu. Betik düzeltildi, geomstats yeniden toplandı.
+
+Liste kuraldan sonra çekildi: 283 depo uygundu, 200'ü kurayla alındı. Listenin SHA-256 özeti `9c01df1413316555015dd5e959e909c5beac88364d3ebda2d18062641f13c583`. Geçmişlerinde 1.329 aday düzeltme bulundu, 517'si bugünkü sürüme geri konabildi.

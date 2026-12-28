@@ -80,7 +80,7 @@ def test_a_mistake_is_put_back_into_the_newest_version_and_nothing_else(tmp_path
     )
     second = first.replace("pi d^2 v", "pi d^2/4 v").replace("d**2*v", "d**2/4*v")
     _commit(tmp_path, first, "Flow through a pipe")
-    _commit(tmp_path, second, "Fix the area: it was that of a square meter too much")
+    _commit(tmp_path, second, "Fix the area: it was that of a square\x01 meter too much")
     _commit(tmp_path, second + "\n\ndef g(x):\n    return x\n", "Add g")
     found = list(edits.mine(tmp_path))
     assert [(e.function, e.before, e.after) for e in found] == [

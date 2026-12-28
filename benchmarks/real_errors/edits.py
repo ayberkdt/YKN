@@ -246,7 +246,7 @@ def commits(repository: Path) -> Iterator[tuple[str, str, str, str, list[str]]]:
         repository, "log", "--no-merges", "--numstat", "--no-renames",
         "--format=%x01%H%x02%P%x02%cI%x02%B%x03", "--", "*.py",
     )  # fmt: skip
-    for entry in log.split("\x01")[1:]:
+    for entry in re.split(r"\x01(?=[0-9a-f]{40,}\x02)", log)[1:]:  # a message can hold a \x01
         head, _, numbers = entry.partition("\x03")
         commit, parent, date, message = head.split("\x02", 3)
         if not MISTAKE.search(message) or not parent or " " in parent:
