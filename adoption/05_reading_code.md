@@ -111,7 +111,7 @@ Düz bir cümle yeter: "The force F = m a, where a is the acceleration." Üç ş
 
 Hangisinin yanlış olduğunu `ykn docs` söylemez. Bütün projeye sorulduğunda her formülü on iki rastgele girdide karşılaştırır; bu bir ispat değildir. Tek bir işlev sorulduğunda türetimi de arar. Kodda karşılığı bulunamayan bir ad kalırsa yanıt *not compared* olur; `ykn docs --all` her biri için nedenini yazar ([ADR-0055](../decisions/ADR-0055-docstring-formulas.md)).
 
-*differs* yanıtını bir soru gibi oku. Hiç görmediği 200 pakette üç kez öyle dedi, biri doğruydu. Onu yanıltanlar o günden beri düzeltildi, ama bir sonraki pakette yenisi çıkabilir ([sonuçlar](../research/11_second_measurement_results.md)). O paketlerde formüllerin %7'sini karşılaştırabildi. Ötekiler işlevin hesaplamadığı bir şeyi anlatıyor ya da kodda olmayan bir ad kullanıyor. Düz cümle içindeki formüller o günden beri çok daha iyi okunuyor; bu ölçülmedi. İki dakikadan uzun süren işlev bırakılır; `--seconds` ona daha çok zaman verir.
+*differs* yanıtını bir soru gibi oku. Hiç görmediği 200 pakette üç kez öyle dedi, biri doğruydu. Onu yanıltanlar o günden beri düzeltildi, ama bir sonraki pakette yenisi çıkabilir ([sonuçlar](../research/11_second_measurement_results.md)). O paketlerde formüllerin %7'sini karşılaştırabildi. Ötekiler işlevin hesaplamadığı bir şeyi anlatıyor ya da kodda olmayan bir ad kullanıyor. Düz cümle içindeki formüller o günden beri çok daha iyi okunuyor; bu ölçülmedi. İki dakikadan uzun süren işlev bırakılır; `--seconds` ona daha çok zaman verir. 1.900 formüllü bir proje iki çekirdekte yarım saat sürdü; `ykn docs orbits.ground` yalnız bir modüle bakar.
 
 ## Bir bölümü okunamıyorsa
 
