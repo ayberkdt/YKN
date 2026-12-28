@@ -41,6 +41,8 @@ def identical(reader: Interpreter, a: Value, b: Value) -> bool:
     a, b = member_behind(a) or a, member_behind(b) or b
     for one, other in ((a, b), (b, a)):
         if isinstance(one, Known) and one.value is None:
+            if isinstance(other, Named) and reader.strange(other):
+                raise reader.unknown(other)
             _is_there(reader, other)
             return isinstance(other, Known) and other.value is None
     if isinstance(a, Known) and isinstance(b, Known):
@@ -101,7 +103,12 @@ def _named(reader: Interpreter, a: Value, b: Value) -> bool:
             return False
         if isinstance(other, Seq) and other.kind == "array":
             raise Unreadable("an array is compared with something else", reader._line)
-    return a == b
+    if a == b:
+        return True
+    for one in (a, b):
+        if isinstance(one, Named) and reader.strange(one):
+            raise reader.unknown(one)
+    return False
 
 
 def contains(reader: Interpreter, box: Value, item: Value) -> bool:

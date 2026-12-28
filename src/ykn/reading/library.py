@@ -138,6 +138,22 @@ _JUMPS: Final = frozenset(
 
 #: Functions of ``math`` that go through a sequence.
 _OF_SEQUENCES: Final = frozenset({"math.prod", "math.fsum", "math.dist", "math.sumprod"})
+#: What the names of these modules stand for is a function, a type or a module, but for those
+#: with a value that :func:`constant` knows.
+_OF_THINGS: Final = tuple(
+    f"{module}."
+    for module in (
+        *("abc", "cmath", "collections", "copy", "dataclasses", "decimal", "enum", "fractions"),
+        *("functools", "itertools", "math", "numbers", "numpy", "operator", "scipy"),
+        *("statistics", "typing", "typing_extensions", "warnings"),
+    )
+)
+_ANSWERS: Final = {
+    "numpy.True_": True,
+    "numpy.False_": False,
+    "typing.TYPE_CHECKING": False,
+    "typing_extensions.TYPE_CHECKING": False,
+}
 
 
 def _refuses_arrays(name: str) -> bool:
@@ -153,9 +169,23 @@ def _plain(name: str) -> str:
     return name
 
 
+def is_a_thing(name: str) -> bool:
+    """Whether a name of another package is surely a function, a type or a module.
+
+    ``other.DEBUG`` can be False, None or a text, and only who reads ``other`` knows which. A name
+    that is written like ``DataFrame`` is that of a class.
+    """
+    last = name.rpartition(".")[2]
+    if last.startswith("__") or _plain(name).startswith("scipy.constants."):
+        return False
+    return _plain(name).startswith(_OF_THINGS) or (last[:1].isupper() and not last.isupper())
+
+
 def constant(reader: Interpreter, name: str) -> Value | None:
     """The value of ``numpy.pi`` and its like; ``None`` for what is no constant."""
     name = _plain(name)
+    if name in _ANSWERS:
+        return Known(_ANSWERS[name])
     module, _, last = name.rpartition(".")
     if module in ("math", "numpy", "scipy", "scipy.constants", "cmath") and last in ("pi", "e"):
         if (module, last) == ("scipy.constants", "e"):
@@ -1136,7 +1166,7 @@ def _callable(reader: Interpreter, args: list[Value], keywords: Mapping[str, Val
     value = args[0]
     if isinstance(value, Param):
         return Known(reader.is_function(value))
-    if isinstance(value, Named) and value.kind in ("member", "module"):
+    if isinstance(value, Named) and (value.kind in ("member", "module") or reader.strange(value)):
         raise Unreadable("whether it can be called is not known", reader._line)
     word = isinstance(value, Known) and isinstance(value.value, Word) and value.value.meaning
     return Known(bool(word) or isinstance(value, Named | Method | Closure))

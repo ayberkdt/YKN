@@ -865,7 +865,13 @@ class Interpreter:
             raise Unreadable("a sequence is used as a number", self._line)
         if isinstance(value, Infinite):
             raise Unreadable("infinity is used as a number", self._line)
+        if isinstance(value, Named) and self.strange(value):
+            return self._number_of(value)
         raise Unreadable("something that is no number is used as one", self._line)
+
+    def _number_of(self, value: Named) -> int:
+        """The step of a name of another package that is used as a number."""
+        raise self.unknown(value)
 
     def exact(self, value: Value) -> Fraction | None:
         """The value of a number that does not depend on the inputs."""
@@ -1082,9 +1088,22 @@ class Interpreter:
             return not self.decide("=", self.real(value), self.number(0).step)
         if isinstance(value, Opaque):
             raise Unreadable(value.reason, value.line, value.path, value.array)
+        if isinstance(value, Named) and self.strange(value):
+            raise self.unknown(value)
         if isinstance(value, Named | Method | Closure | Record | Infinite):
             return True
         raise Unreadable("a condition on an array is not read", self._line)
+
+    def strange(self, value: Value) -> bool:
+        """Whether it is a name of another package that can stand for any value."""
+        from ykn.reading import library
+
+        if not isinstance(value, Named) or value.kind != "external":
+            return False
+        return not library.is_a_thing(value.name)
+
+    def unknown(self, value: Named) -> Unreadable:
+        return Unreadable(f"the value of {value.name} is not known", self._line)
 
     def compare(self, op: ast.cmpop, a: Value, b: Value) -> bool:
         for side in (a, b):
@@ -2355,13 +2374,13 @@ class Interpreter:
         if test is None:
             # The condition is not read. Where it only guards an error or a message, the way on is
             # the one without it, and the answer says that this was taken for granted.
-            if node.orelse or not all(_only_guards(s) for s in node.body):
-                found = self.value(node.test, frame)
-                reason = found.reason if isinstance(found, Opaque) else "a condition"
-                raise Unreadable(f"{reason}, and the way on depends on it", node.lineno, frame.path)
-            self._line = node.lineno
-            self.assume(f"not ({ast.unparse(node.test)})")
-            return
+            guards = not node.orelse and all(_only_guards(s) for s in node.body)
+            if not guards or self._is_caught():
+                test = self._undecided(node, frame)
+            else:
+                self._line = node.lineno
+                self.assume(f"not ({ast.unparse(node.test)})")
+                return
         branch = node.body if test else node.orelse
         try:
             self._run(branch, frame)
@@ -2369,6 +2388,19 @@ class Interpreter:
             if exc.path == frame.path and any(exc.line == own.lineno for own in branch):
                 exc.refused = refused
             raise
+
+    def _is_caught(self) -> bool:
+        """Whether an error that is raised here is known to be caught, so that a way goes on."""
+        return False
+
+    def _undecided(self, node: ast.If, frame: _Frame) -> bool:
+        """Which way is taken where the condition is not read."""
+        found, reason = self.value(node.test, frame), "a condition"
+        try:
+            self.truth(found)
+        except Unreadable as exc:
+            reason = exc.reason
+        raise Unreadable(f"{reason}, and the way on depends on it", node.lineno, frame.path)
 
     def _last_guess(self) -> tuple[str, str] | None:
         """The guess that decided a condition, if no comparison of numbers came after it."""
