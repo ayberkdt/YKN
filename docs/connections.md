@@ -6,7 +6,7 @@ For all three, `ykn` has to be installed and found on the command line. With a v
 
 ## Agent
 
-`ykn mcp` opens eleven questions to agents that speak the Model Context Protocol: what is shown, whether something may be stated as a fact, which formula a function computes and whether it is the one in its docstring, what it rests on, what falls when an assumption does. The tools only read. They run no code of the project, write no file and use no network.
+`ykn mcp` opens twelve questions to agents that speak the Model Context Protocol: what is shown, whether something may be stated as a fact, which formula a function computes and whether it is the one in its docstring, where the code contradicts itself, what it rests on, what falls when an assumption does. The tools only read. They run no code of the project, write no file and use no network.
 
 Put this file into the root of the project as `.mcp.json`:
 

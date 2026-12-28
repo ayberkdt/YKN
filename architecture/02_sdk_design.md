@@ -26,6 +26,7 @@ Paketi çalışma zamanında istemeyen proje `ykn`'yi yalnızca geliştirme orta
 | `ykn graph` | Kodda ne neye dayanıyor? |
 | `ykn read` | Bu işlev hangi formülü hesaplıyor, makaledeki mi? ([okuma](../adoption/05_reading_code.md)) |
 | `ykn docs` | İşlevler, açıklamalarındaki formülü mü hesaplıyor? ([okuma](../adoption/05_reading_code.md#açıklamadaki-formülü-tutuyor-mu)) |
+| `ykn slips` | Kod nerede kendisiyle çelişiyor? ([okuma](../adoption/05_reading_code.md#formül-yoksa)) |
 | `ykn theory` | Sonuç hangi varsayımlardan çıkıyor, kod onu mu hesaplıyor? ([kuramlar](../adoption/03_theories.md)) |
 | `ykn why`, `ykn impact` | Bu neye dayanıyor? Bir varsayım düşerse ne düşer? |
 | `ykn verification` | Kapsamın hangi parçası gösterildi? Söyleyebilir miyim? Karşısında ne var? |

@@ -257,6 +257,38 @@ def test_gravity():
 
 Formülün arkasında bir kuram varsa işlevi kuram dosyasında adlandır. O zaman YKN işlevin hesapladığını varsayımlardan türetir, `ykn impact` de bir varsayım düşünce hangi işlevlere bakman gerektiğini söyler ([kuramlar](03_theories.md#kod-aynı-şeyi-mi-hesaplıyor)).
 
+## Formül yoksa
+
+Çoğu işlevin karşılaştırılacak bir formülü yoktur. Kopyalanıp her yeri değiştirilmemiş bir satır ise formül olmadan da belli olur. Böyle bir işlevi `src/orbits/transfer.py` dosyasına koy:
+
+```diff
+--- src/orbits/transfer.py
++import math
++
++
++def speeds(r1, r2, a, mu):
++    """Speed at both ends of a transfer orbit."""
++    v1 = math.sqrt(mu * (2 / r1 - 1 / a))
++    v2 = math.sqrt(mu * (2 / r1 - 1 / a))
++    return v1, v2
+```
+
+`ykn slips` projeyi okur ve kodun kendisiyle çeliştiği yerleri sorar:
+
+```console
+$ ykn slips
+src/orbits/transfer.py:7  orbits.transfer.speeds
+  v1 = math.sqrt(mu * (2 / r1 - 1 / a)); v2 = math.sqrt(mu * (2 / r1 - 1 / a))
+  r1 stands in both, and there is r2 (left-over)
+
+1 question about 8 files; which name is right only the author knows
+where it is meant so, end the line with the comment  # ykn: meant
+```
+
+Böyle on soru var. Birbirinin değerini almış iki ad, yer değiştirmiş iki argüman, bir şeyin kendisinden farkı, bitmiş bir döngünün değişkeni, derece cinsinden bir açının sinüsü ve yarım düzlemi yitiren `atan(y/x)` bunlardandır ([ADR-0057](../decisions/ADR-0057-slips.md)).
+
+Hepsi sorudur, hüküm değildir; soru varken çıkış kodu 1'dir. Satır bilerek öyle yazıldıysa sonuna `# ykn: meant` ekle, bir daha sorulmaz. Hiçbir şey sorulmaması sayıların doğru olduğunu göstermez. Testlere ancak adlarını verirsen bakılır, çünkü orada bir şey çoğu zaman bilerek kendisiyle karşılaştırılır.
+
 ## Neleri okur?
 
 | Okunan | Nasıl |

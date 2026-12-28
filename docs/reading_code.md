@@ -257,6 +257,38 @@ The acceleration in one direction can be 0, where a relative error says nothing.
 
 When the formula has a theory behind it, name the function in the theory file. YKN then derives what the function computes from the assumptions, and `ykn impact` tells you which functions to look at when one of them falls ([theories](theories.md#does-the-code-compute-the-same)).
 
+## Where there is no formula
+
+Most functions have no formula that they could be compared with. A line that was copied and not changed in every place shows without one. Put such a function into `src/orbits/transfer.py`:
+
+```diff
+--- src/orbits/transfer.py
++import math
++
++
++def speeds(r1, r2, a, mu):
++    """Speed at both ends of a transfer orbit."""
++    v1 = math.sqrt(mu * (2 / r1 - 1 / a))
++    v2 = math.sqrt(mu * (2 / r1 - 1 / a))
++    return v1, v2
+```
+
+`ykn slips` reads the project and asks about the places where the code contradicts itself:
+
+```console
+$ ykn slips
+src/orbits/transfer.py:7  orbits.transfer.speeds
+  v1 = math.sqrt(mu * (2 / r1 - 1 / a)); v2 = math.sqrt(mu * (2 / r1 - 1 / a))
+  r1 stands in both, and there is r2 (left-over)
+
+1 question about 8 files; which name is right only the author knows
+where it is meant so, end the line with the comment  # ykn: meant
+```
+
+There are ten such questions. Among them are two names that got each other's value, two arguments in each other's place, a difference of a thing and itself, the variable of a loop that has ended, the sine of an angle in degrees, and `atan(y/x)`, which loses the half-plane ([ADR-0057](../decisions/ADR-0057-slips.md)).
+
+Each is a question and no verdict, and the exit code is 1 while there is one. If the line is meant as it stands, end it with `# ykn: meant` and it is not asked about again. That nothing is asked does not say that the numbers are right. Tests are left out unless you name them, since they often compare a thing with itself on purpose.
+
 ## What is read
 
 | Read | How |

@@ -53,6 +53,7 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Sonsal olasılık | posterior probability | Verinin değiştirdiği olasılık; önsel olasılığa ve veriye bağlıdır |
 | Soy | lineage | Belirli bir çıktının bağlı olduğu işlem ve kaynaklar |
 | Sözleşme | contract | Yöntemin işlem, kapı, koşul ve iddia bildirimi (`MethodSpec`) |
+| Sürçme | slip | Kodun kendisiyle çeliştiği yer, örneğin kopyalanan satırda değişmemiş bir ad; `ykn slips` onu soru olarak yazar |
 | Test iskeleti | test skeleton | Bir kanıt boşluğu için üretilen, kişinin doldurmadığı yerleri `...` olan ve o zamana kadar atlanan test |
 | Şüphe | doubt | Kayıtlar geçerken iddianın neden yanlış olabileceğini söyleyen kayıtlı itiraz |
 | Tanı | diagnostic | `SE` kodlu, makinece okunur bulgu |

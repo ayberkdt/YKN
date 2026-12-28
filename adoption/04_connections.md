@@ -6,7 +6,7 @@
 
 ## Ajan
 
-`ykn mcp`, Model Context Protocol konuşan ajanlara on bir soru açar: ne gösterildi, bunu kesin diye söyleyebilir miyim, bu işlev hangi formülü hesaplıyor, açıklamasındaki o mu, neye dayanıyor, bir varsayım düşerse ne düşer. Araçların hepsi yalnızca okur. Projenin kodunu çalıştırmaz, dosya yazmaz, ağa çıkmaz.
+`ykn mcp`, Model Context Protocol konuşan ajanlara on iki soru açar: ne gösterildi, bunu kesin diye söyleyebilir miyim, bu işlev hangi formülü hesaplıyor, açıklamasındaki o mu, kod nerede kendisiyle çelişiyor, neye dayanıyor, bir varsayım düşerse ne düşer. Araçların hepsi yalnızca okur. Projenin kodunu çalıştırmaz, dosya yazmaz, ağa çıkmaz.
 
 Projenin köküne `.mcp.json` adıyla şu dosyayı koy:
 

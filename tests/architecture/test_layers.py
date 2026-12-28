@@ -39,6 +39,8 @@ DIRECT: dict[str, set[str]] = {
     "catalog": {"contracts", "citations"},
     # The source of a function as a formula (theory) and as operations (rounding).
     "reading": {"catalog", "theory", "rounding"},
+    # Places where code contradicts itself; what a docstring says of an argument it asks (ADR-0057).
+    "slips": {"reading"},
     "memory": {"_core", "catalog"},
     # A formula study is about the source of a function (ADR-0052).
     "evidence": {"catalog", "reading"},
@@ -64,6 +66,7 @@ DIRECT: dict[str, set[str]] = {
         "chain",
         "memory",
         "reading",
+        "slips",
         "theory",
         "__init__",
     },
@@ -89,6 +92,7 @@ STDLIB_ONLY = {
     "reading",
     "resources",
     "rounding",
+    "slips",
     "theory",
     "tracing",
 }

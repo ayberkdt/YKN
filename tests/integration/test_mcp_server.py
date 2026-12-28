@@ -273,6 +273,8 @@ CALLS: list[tuple[str, dict[str, Any], str, int]] = [
     ("check_docstrings", {}, "3  what the code computes", 0),
     ("check_docstrings", {"names": ["speed"]}, "r is distance", 0),
     ("check_docstrings", {"names": ["period"]}, "has no formula in its docstring", 3),
+    ("find_slips", {}, "contradicts itself in a way that is looked for", 0),
+    ("find_slips", {"names": ["speed"]}, "no place in orbits.ground.speed contradicts", 0),
     ("why", {"name": "orbits.ground.speed"}, "third_law", 0),
     ("impact", {"name": "kepler:closed", "also": ["kepler:along"]}, "kepler:radius", 0),
     ("graph", {}, "What rests on what", 0),

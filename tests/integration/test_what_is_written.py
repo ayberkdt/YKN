@@ -87,6 +87,7 @@ READS: Final[dict[str, tuple[str, ...]]] = {
     "theory lean": (THEORY,),
     "read": ("period", "--is", "T = 2*pi*sqrt(a^3/mu)"),
     "docs": (),
+    "slips": (),
     "doctor": (),
     "mcp": (),
     "lsp": (),

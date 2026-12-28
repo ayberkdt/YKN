@@ -96,6 +96,7 @@ Shown does not mean true. It means that in the cases named, the code agreed with
 | Read what speaks for a claim, and what against it | `ykn verification case --claim ID --output case.html` |
 | Read a function as a formula, compare it with the one in a paper, and bound the rounding of floats | `ykn read` ([your code as a formula](docs/reading_code.md)) |
 | Check whether functions compute the formulas in their docstrings | `ykn docs`, for one function or the whole project ([how](docs/reading_code.md#is-it-the-formula-in-its-docstring)) |
+| Find places where the code contradicts itself, such as a copied line in which one name was not changed | `ykn slips` ([how](docs/reading_code.md#where-there-is-no-formula)) |
 | Find out which assumptions a formula needs, and what it becomes without them | `ykn theory` ([below](#which-assumptions-a-result-needs)) |
 | Go from a function to the laws behind it, or from an assumption to all that falls with it | `ykn why`, `ykn impact` |
 | Find out whether the tests would notice a wrong formula | `ykn verification adequacy` ([demo](examples/demo/README.md)) |
@@ -104,7 +105,7 @@ Shown does not mean true. It means that in the cases named, the code agreed with
 | Hand a reader the claims, assumptions and gaps of a paper | `ykn export --format paper` ([export](provenance/08_interop.md)) |
 | Record evidence in CI that nobody can rewrite unseen | [GitHub Actions template](templates/04_evidence_ci.md) |
 | See above each function what is shown of it, and under the pointer its formula | `ykn lsp`, a language server ([connections](docs/connections.md)) |
-| Let a coding agent ask before it answers | `ykn mcp`, eleven tools that only read ([connections](docs/connections.md)); [agent skill](agents/skills/ykn/SKILL.md), [AGENTS.md](AGENTS.md) |
+| Let a coding agent ask before it answers | `ykn mcp`, twelve tools that only read ([connections](docs/connections.md)); [agent skill](agents/skills/ykn/SKILL.md), [AGENTS.md](AGENTS.md) |
 
 ## Is it the formula of the paper?
 
@@ -277,6 +278,7 @@ The design documents are in Turkish; identifiers, schemas, code and output are i
 | [decisions/ADR-0015-verification-coverage.md](decisions/ADR-0015-verification-coverage.md) | Scientific verification coverage: scenarios of a claim's target scope by evidence form, `ykn verification` (accepted) |
 | [decisions/ADR-0016-mutation-adequacy.md](decisions/ADR-0016-mutation-adequacy.md) | Test adequacy by mutating a method in a copy of the project, `ykn verification adequacy` (accepted) |
 | [decisions/ADR-0017-trace-package-versions.md](decisions/ADR-0017-trace-package-versions.md) | Versions of imported distributions in run traces, compared by `trace diff` (proposed, not implemented: needs the owner's call on the tracing layer's `importlib` ban) |
+| [decisions/ADR-0057-slips.md](decisions/ADR-0057-slips.md) | Ask about places where the code contradicts itself, such as a copied line in which one name was not changed (proposed and implemented) |
 | [decisions/ADR-0056-reading-in-part.md](decisions/ADR-0056-reading-in-part.md) | Leave what cannot be read of a function under its own name and read the rest (proposed and implemented) |
 | [decisions/ADR-0055-docstring-formulas.md](decisions/ADR-0055-docstring-formulas.md) | Compare the formula in a docstring with what the code below it computes (proposed and implemented) |
 | [decisions/ADR-0054-vectors-and-fields.md](decisions/ADR-0054-vectors-and-fields.md) | Theories about vectors and fields: `dot`, `cross`, `grad`, `div`, `curl`, and what a field does not lose (proposed and implemented) |

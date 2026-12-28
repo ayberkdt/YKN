@@ -41,6 +41,7 @@ HOLDS: Final[Mapping[str, str]] = {
     "theory": "theories",
     "read": "reading",
     "docs": "docs",
+    "slips": "slips",
     "doctor": "project",
     "mcp": "servers",
     "lsp": "servers",

@@ -20,7 +20,7 @@ YKN'nin yanıtları bugüne kadar yalnızca bir uçbirimde görünüyordu. Oysa 
 
 1. **`ykn mcp`: ajan için sunucu.** Model Context Protocol'ü standart girdi ve çıktı üzerinden konuşur. El sıkışmasız 2026-07-28 sürümünü ve ondan önceki dört sürümü tanır; istekler birbirine bağlı olmadığı için ikisi aynı sunucuda çalışır.
 
-2. **Araçlar yalnızca okur.** On bir araç var: ne gösterildi, bunu söyleyebilir miyim, işlevi formül olarak oku, açıklamadaki formül kodla aynı mı ([ADR-0055](ADR-0055-docstring-formulas.md)), neye dayanıyor, düşerse ne düşer, çizge, böyle bir kod var mı, kuramdan çıkıyor mu, kod kuramın dediğini hesaplıyor mu, iddia taslağı. Hiçbiri projenin kodunu çalıştırmaz, dosya yazmaz, ağa çıkmaz. Test koşmak ve iddia yazmak uçbirimde kalır; orada kişi ne olduğunu görür.
+2. **Araçlar yalnızca okur.** On iki araç var: ne gösterildi, bunu söyleyebilir miyim, işlevi formül olarak oku, açıklamadaki formül kodla aynı mı ([ADR-0055](ADR-0055-docstring-formulas.md)), kod nerede kendisiyle çelişiyor ([ADR-0057](ADR-0057-slips.md)), neye dayanıyor, düşerse ne düşer, çizge, böyle bir kod var mı, kuramdan çıkıyor mu, kod kuramın dediğini hesaplıyor mu, iddia taslağı. Hiçbiri projenin kodunu çalıştırmaz, dosya yazmaz, ağa çıkmaz. Test koşmak ve iddia yazmak uçbirimde kalır; orada kişi ne olduğunu görür.
 
 3. **Araç bir komuttur.** Her yanıt komut satırını, komutun metnini ve çıkış kodunu taşır. Ajan neyi sorduğunu olduğu gibi aktarabilir, kişi de aynı satırı kendisi koşabilir. Yeni bir karar mantığı yazılmadı; yanıtı `ykn` verir.
 

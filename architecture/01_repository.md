@@ -36,6 +36,8 @@ Her katman bir dizindir ve yalnızca altındakileri içe aktarır. Kural `tests/
 flowchart TD
     cli --> commands
     commands --> servers
+    commands --> slips
+    slips --> reading
     servers --> reporting
     reporting --> chain
     reporting --> adapters
@@ -67,7 +69,8 @@ flowchart TD
 | `theory` | `_core` | Kuram dosyası, türetim, karşı örnek, yasalar, vektörler ve alanlar, Lean'e yazma ([ADR-0045](../decisions/ADR-0045-theories.md), [ADR-0054](../decisions/ADR-0054-vectors-and-fields.md)) | Varsayımın doğruluğuna karar vermez; formülü kod olarak çalıştırmaz |
 | `rounding` | `_core` | İşlem listesinden yuvarlama hatasının sınırı ([ADR-0049](../decisions/ADR-0049-rounding-bounds.md)) | Kodu tanımaz; yalnızca işlem listesi alır |
 | `catalog` | `contracts`, `citations` | Kaynağı durağan tarama, çağrı çizgesi, yöntem arama | Projeyi içe aktarmaz |
-| `reading` | `catalog`, `theory`, `rounding` | İşlevi formül ve işlem listesi olarak okuma, başka formülle ya da kendi açıklamasındaki formülle karşılaştırma ([ADR-0050](../decisions/ADR-0050-reading-code.md), [ADR-0055](../decisions/ADR-0055-docstring-formulas.md)) | Okuyamadığını tahmin etmez, nedenini söyler |
+| `reading` | `catalog`, `theory`, `rounding` | İşlevi formül ve işlem listesi olarak okuma, başka formülle ya da kendi açıklamasındaki formülle karşılaştırma ([ADR-0050](../decisions/ADR-0050-reading-code.md), [ADR-0055](../decisions/ADR-0055-docstring-formulas.md), [ADR-0056](../decisions/ADR-0056-reading-in-part.md)) | Okuyamadığını tahmin etmez, adını ve nedenini söyler |
+| `slips` | `reading` | Kodun kendisiyle çeliştiği yerler: değişmeyi unutulmuş ad, yer değiştirmiş argüman, tutmayan birim ([ADR-0057](../decisions/ADR-0057-slips.md)) | Hangi adın doğru olduğunu söylemez; yalnızca sorar |
 | `memory` | `_core`, `catalog` | Araştırma notları, dizini, bağlam paketi | Kapanmamış bir boşluğu kapanmış göstermez |
 | `evidence` | `catalog`, `reading` | İddia, kayıt, kapsam cebri, çalışma yargıçları, denetim, pytest eklentisi | Beklenen değeri koddan almaz; test koşturmaz |
 | `tracing` | `catalog` | Açılan oturumda işlem çizgesi ve çıktının soyu | Kaydedilmeyen akışı tamam saymaz |
@@ -76,13 +79,13 @@ flowchart TD
 | `assurance` | `evidence`, `tracing` | Ayrılmış ad; içinde kod yok | |
 | `reporting` | `adapters`, `assurance`, `catalog`, `chain`, `memory`, `theory` | Metin, sayfa, resim, dışa aktarma | Hesap yapmaz, kanıt değiştirmez |
 | `servers` | `reporting` | MCP ve LSP protokolleri ([ADR-0053](../decisions/ADR-0053-connections.md)) | Yeni bir şey hesaplamaz; dosya yazmaz |
-| `commands` | `servers`, `reporting`, `adapters`, `assurance`, `catalog`, `chain`, `memory`, `reading`, `theory`, `__init__` | Konu başına bir modül: ayrıştır, servisi çağır, yanıtı kur ([ADR-0048](../decisions/ADR-0048-commands-package.md)) | Hesap yapmaz |
+| `commands` | `servers`, `reporting`, `adapters`, `assurance`, `catalog`, `chain`, `memory`, `reading`, `slips`, `theory`, `__init__` | Konu başına bir modül: ayrıştır, servisi çağır, yanıtı kur ([ADR-0048](../decisions/ADR-0048-commands-package.md)) | Hesap yapmaz |
 | `cli` | `commands` | İstenen komutun modülünü yükler | Başka her şey |
 | `experimental` | `_core`, `evidence`, `tracing`, `memory` | Sınır sertifikası, etki çözümlemesi, yeniden doğrulama planı; `python -m ykn.experimental` | Kararlılık sözü yok; hiçbir katman onu içe aktarmaz |
 
 `resources` paket verisini taşır ve her katmandan okunur. `__init__` yalnızca üç dekoratörü dışa verir, `__main__` yalnızca `cli`'yi başlatır.
 
-Taban kurulumun bağımlılığı yoktur. `_core`, `citations`, `contracts`, `catalog`, `theory`, `rounding`, `reading`, `memory`, `evidence`, `tracing`, `chain` ve `experimental` yalnızca standart kütüphaneyi kullanır; bunu da aynı test denetler. `z3` gibi bir araç `adapters`'ta ve isteğe bağlı ekstradadır.
+Taban kurulumun bağımlılığı yoktur. `_core`, `citations`, `contracts`, `catalog`, `theory`, `rounding`, `reading`, `slips`, `memory`, `evidence`, `tracing`, `chain` ve `experimental` yalnızca standart kütüphaneyi kullanır; bunu da aynı test denetler. `z3` gibi bir araç `adapters`'ta ve isteğe bağlı ekstradadır.
 
 ## Bir sorunun yolu
 

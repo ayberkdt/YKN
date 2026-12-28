@@ -286,6 +286,38 @@ Yuvarlama sınırı için ([ADR-0049](../decisions/ADR-0049-rounding-bounds.md))
 - Hazimeh, Herrera ve Payer, "Magma: A Ground-Truth Fuzzing Benchmark", [arXiv 2009.01120](https://arxiv.org/abs/2009.01120) **[özet]**: bulunup düzeltilmiş gerçek hatalar programın yeni sürümüne geri konuyor (*forward-porting*); böylece doğru yanıt elde oluyor.
 - Di Franco, Guo ve Rubio-González, "A comprehensive study of real-world numerical bug characteristics", ASE 2017, [DOI 10.1109/ASE.2017.8115662](https://doi.org/10.1109/ASE.2017.8115662) **[özet]**: NumPy, SciPy, LAPACK, GSL ve Elemental'dan 269 sayısal hata. İlk ikisi YKN yapılırken kullanıldı, ötekiler Python değil; bu yüzden hazır küme olarak alınamadı ve hatalar paketlerin geçmişinden toplanıyor.
 
+### On beşinci tur: açıklama ile kod ve kendisiyle çelişen kod (28 Aralık)
+
+Tarafsız ölçümün gösterdiği iki boşluk için: `ykn docs`'un literatürü taranmamıştı ([ADR-0055](../decisions/ADR-0055-docstring-formulas.md)), açıklamasında formül olmayan işlev için de söyleyecek bir şey yoktu. **[özet]** etiketli olanlarda yalnız arama sonucu görüldü; oradan bir sayı alınmadı.
+
+**Açıklama ile kodun tutarlılığı.**
+
+- Tan ve ark., "/*iComment: Bugs or Bad Comments?*/", SOSP 2007 ve Tan, Marinov, Tan ve Leavens, "@tComment: Testing Javadoc Comments to Detect Comment-Code Inconsistencies", ICST 2012 **[özet]**. Alanın başlangıcı. İkisi de sözle yazılmış kuralları denetliyor (kilit, `null`), formülleri değil.
+- "MPDetector", arXiv 2411.11410, ISSTA 2025 **[özet]**. Python veri bilimi kitaplıklarında parametre kısıtlarını dil modeliyle çıkarıp kodla karşılaştırıyor. İki sürümünde aynı sayı bir yerde duyarlılık, bir yerde kesinlik diye geçiyor; bu yüzden alınmadı.
+- Birimler: "Phriky-units", ISSTA 2017 ([DOI 10.1145/3092703.3092722](https://doi.org/10.1145/3092703.3092722)); "Phys", ESEC/FSE 2018; CamFort **[özet]**. Birimi adlardan ve kitaplık çağrılarından çıkarıyorlar. YKN'nin birim soruları aynı fikrin küçük bir parçası.
+- NIST'in matematik kitaplığındaki LaTeX formüllerini bilgisayar cebirine çevirip karşılaştıran çalışmalar: arXiv 2109.08655 ve 2201.09488 **[özet]**. Formül okumanın en yakın örneği; karşılarında kod değil, başka bir cebir programı var.
+
+Dört aramada, açıklamadaki formülü kaynağı okuyarak kodla karşılaştıran bir çalışma bulunmadı. Bu, olmadığını göstermez.
+
+**Kopyalanıp eksik değiştirilen satırlar.**
+
+- Li, Lu, Myagmar ve Zhou, "CP-Miner: A Tool for Finding Copy-paste and Related Bugs in Operating System Code", OSDI 2004, s. 289–302 **[özet]**. Bir adın kopyanın her yerinde değişip bir yerde değişmemesi: `left-over` sorusunun atası.
+- Beller, Zaidman, Karpov ve Zwaan, "The Last Line Effect Explained", Empirical Software Engineering 22(3), 2017 ([DOI 10.1007/s10664-016-9489-6](https://doi.org/10.1007/s10664-016-9489-6)) **[özet]**. Art arda benzer satırlarda hata en çok sonuncuda. YKN'nin yan yana duran iki satıra bakması buradan.
+
+**Yer değiştirmiş argümanlar.**
+
+- Rice ve ark., "Detecting Argument Selection Defects", OOPSLA 2017, makale 104 **[özet]**. Argümanın adını parametrenin adıyla karşılaştırmak.
+- "Out of Sight, Out of Place: Detecting and Assessing Swapped Arguments", [arXiv 2009.09117](https://arxiv.org/abs/2009.09117) **[açıldı]**: C ve C++ için; yaklaşık 417 milyon satırda elle doğrulanmış 154 gerçek hata, %67 kesinlik. Adları parçalarına ayırarak karşılaştırıyor. YKN de öyle yapıyor, ama istatistik kullanmıyor.
+- Das ve ark., "Detecting Argument-Swap Bugs Using Context-Enhanced Code Representations", [arXiv 2609.17844](https://arxiv.org/abs/2609.17844) **[açıldı]**: Python için öğrenilmiş bir sınıflandırıcı; 55 gerçek hatalık kümede %85,4 kesinlik.
+- Pradel ve Sen, "DeepBugs", [arXiv 1805.11683](https://arxiv.org/abs/1805.11683) **[özet]**. Adlardan öğrenen ilk büyük örnek.
+
+Ders: bu tür denetimler gerçek hata buluyor ve hepsi yanlış alarm veriyor. Yayımlanan kesinlikler üçte iki ile onda dokuz arasında. YKN'nin çıktısı bu yüzden hüküm değil sorudur ([ADR-0057](../decisions/ADR-0057-slips.md)).
+
+**Okunmayan parçayla devam etmek** ([ADR-0056](../decisions/ADR-0056-reading-in-part.md)).
+
+- Godefroid, "Higher-Order Test Generation", PLDI 2011 **[özet]**: bilinmeyen işlevi yorumlanmamış işlev olarak taşımak.
+- Ramos ve Engler, "Under-Constrained Symbolic Execution: Correctness Checking for Real Code", USENIX Security 2015, s. 49–64 **[özet]**: tek işlevi çevresi bilinmeden denetlemek ve bunun getirdiği boş alarmlar.
+
 ## Kullanıcının istediği altı geliştirme
 
 | Geliştirme | Durum | Nerede |

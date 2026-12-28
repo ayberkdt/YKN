@@ -178,6 +178,7 @@ def test_the_guide_for_reading_code(follow: Callable[[str], list[str]], guide: s
         "ykn read period --from a=6500..42164",
         "ykn read gravity --shape r=3",
         "ykn read gravity --shape r=3 --is a = mu*r/norm(r)^3",
+        "ykn slips",
     ]
 
 
@@ -185,10 +186,11 @@ def test_the_guide_for_reading_code(follow: Callable[[str], list[str]], guide: s
 def test_the_claim_about_a_region_of_space(tmp_path: Path, guide: str) -> None:
     """The test in the guide, with the function in it, says something that is shown."""
     text = (ROOT / guide).read_text(encoding="utf-8")
-    blocks = dict(re.findall(r"^```(diff|python)\n(.*?)^```$", text, re.M | re.S))
+    blocks = [own[1] for own in re.findall(r"^```(diff|python)\n(.*?)^```$", text, re.M | re.S)]
+    function, test = (own for own in blocks if "gravity(" in own)
     root = _copy("example", tmp_path)
-    _edit(root, blocks["diff"])
-    called = ast.parse(blocks["python"]).body[0].body[0].value  # type: ignore[attr-defined]
+    _edit(root, function)
+    called = ast.parse(test).body[0].body[0].value  # type: ignore[attr-defined]
     study = {own.arg: ast.literal_eval(own.value) for own in called.keywords}
     study |= {"function": called.args[0].id, "formula": ast.literal_eval(called.args[1])}
     reasons, values = judge_formula(study, Sources.of(load_config(cwd=root)))
