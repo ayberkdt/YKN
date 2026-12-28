@@ -41,6 +41,7 @@ Belgelerde her kavram için tek terim kullanılır. Alan adları, enum değerler
 | Konum | locator | Kaynak içindeki yer: denklem numarası, bölüm, sayfa |
 | Kontrol noktası | checkpoint | Kanıt günlüğündeki olayları özetleriyle listeleyen ve bir öncekini adlandıran dosya |
 | Koşul | condition | Yöntemin uygulanabilirliği için gereken ön koşul ya da varsayım |
+| Kısmi okuma | reading in part | Okunamayan çağrıyı « » içinde adıyla bırakıp işlevin gerisini okuma; söylenen, o çağrı ne verirse versin geçerlidir |
 | Kuram | theory | Büyüklükleri, adı olan varsayımları ve onlardan çıkması beklenen sonuçları tutan dosya |
 | Muafiyet | exemption | Public bir simgenin bilimsel hesap yapmadığının gerekçeli beyanı |
 | Not | note | Belleğin tek bildirimi: kimlik, tür, sürüm, ifade, dayanaklar |

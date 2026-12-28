@@ -277,6 +277,7 @@ The design documents are in Turkish; identifiers, schemas, code and output are i
 | [decisions/ADR-0015-verification-coverage.md](decisions/ADR-0015-verification-coverage.md) | Scientific verification coverage: scenarios of a claim's target scope by evidence form, `ykn verification` (accepted) |
 | [decisions/ADR-0016-mutation-adequacy.md](decisions/ADR-0016-mutation-adequacy.md) | Test adequacy by mutating a method in a copy of the project, `ykn verification adequacy` (accepted) |
 | [decisions/ADR-0017-trace-package-versions.md](decisions/ADR-0017-trace-package-versions.md) | Versions of imported distributions in run traces, compared by `trace diff` (proposed, not implemented: needs the owner's call on the tracing layer's `importlib` ban) |
+| [decisions/ADR-0056-reading-in-part.md](decisions/ADR-0056-reading-in-part.md) | Leave what cannot be read of a function under its own name and read the rest (proposed and implemented) |
 | [decisions/ADR-0055-docstring-formulas.md](decisions/ADR-0055-docstring-formulas.md) | Compare the formula in a docstring with what the code below it computes (proposed and implemented) |
 | [decisions/ADR-0054-vectors-and-fields.md](decisions/ADR-0054-vectors-and-fields.md) | Theories about vectors and fields: `dot`, `cross`, `grad`, `div`, `curl`, and what a field does not lose (proposed and implemented) |
 | [decisions/ADR-0053-connections.md](decisions/ADR-0053-connections.md) | `ykn mcp` for agents, `ykn lsp` for editors and an action for GitHub, all of them reading what the commands say (proposed and implemented) |

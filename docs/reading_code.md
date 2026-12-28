@@ -111,6 +111,41 @@ LaTeX is read as well (`.. math::`, `:math:`, `$...$`), and so are products with
 
 Take *differs* as a question. In packages that it had not been tried on, 8 of 30 were true; most of the others came from a function in the code that `ykn` could not read ([results](../research/09_comparison_results.md)). Where a docstring has no formula, `ykn docs` has nothing to say.
 
+## When a part of it cannot be read
+
+Many functions call another package, whose source `ykn` does not read. Here the density of the air comes from one. Add `src/orbits/decay.py`:
+
+```diff
+--- src/orbits/decay.py
++import pymsis
++
++
++def deceleration(h, v, C_d, A, m):
++    """Drag in low orbit: a = 1/2 rho v^2 C_d A/m, where rho is the density of the air."""
++    rho = pymsis.calculate(h)
++    return rho * v**2 * C_d * A / (2 * m)
+```
+
+```console
+$ ykn docs deceleration
+orbits.decay.deceleration
+  src/orbits/decay.py:4, read without running it
+  read in part; what is not read stands for any value:
+    line 6: pymsis.calculate(h) (pymsis.calculate is called, which is not read)
+
+  line 5: a = 1/2 rho v^2 C_d A/m
+    the code computes it, by exact algebra
+...
+$ ykn read deceleration --in-part
+...
+  deceleration = «pymsis.calculate(h)»*v^2*C_d*A/(2*m)
+...
+```
+
+Between « and » stands the call that was not read. It is taken for any number at all, and what is said of the formula holds for every one of them: whatever density `pymsis` gives, the drag is worked out as the docstring has it. Whether that density is right is another question, and nobody has asked it yet.
+
+If the answer depends on what was not read, it is *not compared*. `ykn read` gives such a formula only with `--in-part`, and `--is`, `--from` and `prove_formula` do not take one, because they promise something about the whole function ([ADR-0056](../decisions/ADR-0056-reading-in-part.md)).
+
 ## A function with a choice
 
 Often a word picks the formula. Put such a function into `src/orbits/rate.py`:

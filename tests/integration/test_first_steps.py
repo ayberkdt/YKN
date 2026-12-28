@@ -171,6 +171,8 @@ def test_the_guide_for_reading_code(follow: Callable[[str], list[str]], guide: s
         "ykn docs",
         "ykn docs speed",
         "ykn docs drag",
+        "ykn docs deceleration",
+        "ykn read deceleration --in-part",
         "ykn read rate",
         "ykn read rate --with per=day --is n = 86400*sqrt(mu/a^3)",
         "ykn read period --from a=6500..42164",

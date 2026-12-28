@@ -111,6 +111,41 @@ Hangisinin yanlış olduğunu `ykn docs` söylemez. Bütün projeye sorulduğund
 
 *differs* yanıtını bir soru gibi oku. Daha önce denenmemiş paketlerde otuz *differs*'tan sekizi doğruydu; ötekilerin çoğu, kodda `ykn`'nin okuyamadığı bir işlev bulunmasından geldi ([sonuçlar](../research/09_comparison_results.md)). Açıklamada formül yoksa `ykn docs`'un söyleyeceği bir şey de yoktur.
 
+## Bir bölümü okunamıyorsa
+
+Pek çok işlev başka bir paketi çağırır, `ykn` ise o paketin kaynağını okumaz. Aşağıda havanın yoğunluğu böyle bir paketten geliyor. `src/orbits/decay.py` dosyasını ekle:
+
+```diff
+--- src/orbits/decay.py
++import pymsis
++
++
++def deceleration(h, v, C_d, A, m):
++    """Drag in low orbit: a = 1/2 rho v^2 C_d A/m, where rho is the density of the air."""
++    rho = pymsis.calculate(h)
++    return rho * v**2 * C_d * A / (2 * m)
+```
+
+```console
+$ ykn docs deceleration
+orbits.decay.deceleration
+  src/orbits/decay.py:4, read without running it
+  read in part; what is not read stands for any value:
+    line 6: pymsis.calculate(h) (pymsis.calculate is called, which is not read)
+
+  line 5: a = 1/2 rho v^2 C_d A/m
+    the code computes it, by exact algebra
+...
+$ ykn read deceleration --in-part
+...
+  deceleration = «pymsis.calculate(h)»*v^2*C_d*A/(2*m)
+...
+```
+
+« ile » arasında okunmayan çağrı durur. Onun yerine herhangi bir sayı konabilir, formül için söylenen de hepsinde geçerlidir: `pymsis` hangi yoğunluğu verirse versin, sürükleme açıklamadaki gibi hesaplanıyor. O yoğunluğun doğru olup olmadığı ayrı bir sorudur ve henüz kimse sormadı.
+
+Yanıt okunmayan şeye bağlıysa *not compared* çıkar. `ykn read` böyle bir formülü yalnızca `--in-part` ile verir. `--is`, `--from` ve `prove_formula` ise onu kabul etmez, çünkü onlar işlevin tamamı için söz verir ([ADR-0056](../decisions/ADR-0056-reading-in-part.md)).
+
 ## Seçenekli işlevler
 
 Çoğu zaman formülü bir sözcük seçer. Böyle bir işlevi `src/orbits/rate.py` dosyasına koy:
