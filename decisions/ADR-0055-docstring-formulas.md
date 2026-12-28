@@ -13,7 +13,7 @@ Bilimsel bir kitaplığın belirtimi çoğu zaman kendi içindedir: işlevin aç
 | Baumgärtner ve Gurevych, "SciCoQA", arXiv:2601.12910, ACL 2026 | Özet; [literatür notunda](../research/04_literature_2026-12.md) | Makale ile kodun ayrıldığı 635 örnek; sorunun varlığı |
 | scikit-verify 0.4.1, PyPI | Yalnızca tanıtım sayfası; kaynak kodu indirilmedi | En yakın araç; tek koşuyu izliyor, açıklamayı okumuyor (sayfasına göre) |
 
-Açıklamadan belirtim çıkaran ve onu kodla sınayan araçların literatürü **taranmadı** (`pending`). Bu yüzden bu ADR yöntemin yeni olduğunu söylemez.
+Açıklamadan belirtim çıkaran ve onu kodla sınayan araçların literatürü 28 Aralık'ta tarandı ([literatür notu](../research/04_literature_2026-12.md), on beşinci tur; çoğunun yalnızca arama özeti görüldü). Bulunanlar sözle yazılmış kuralları, parametre kısıtlarını ya da birimleri denetliyor. Açıklamadaki formülü kaynağı okuyarak kodla karşılaştıran bir çalışma çıkmadı; dört arama, olmadığını göstermez. Bu ADR yöntemin yeni olduğunu söylemez.
 
 ## Karar
 
@@ -33,7 +33,17 @@ Açıklamadan belirtim çıkaran ve onu kodla sınayan araçların literatürü 
 
 ### Formülü okumak
 
-3. **Formül, insanların yazdığı gibi okunur** (`ykn.reading.books`, `ykn.reading.prose`). `.. math::` blokları, `:math:`, `$…$`, ters tırnak içi, `::` ardındaki bloklar ve düz metin içindeki eşitlikler alınır. Çarpma işareti yazılmaz, `Re` tek addır, `mgh` üç addır, `ΔP` tek büyüklüktür. Bir yazı birden çok biçimde okunabiliyorsa (`a/2b`, `log`, `e^{-x}`) hepsi denenir ve hangisinin tuttuğu yazılır. Açıklamanın kendi tanımladığı işlev (`F(X) = 0.15 X^2 + …`) kullanıldığı yere konur. Tek blokta ayraçsız duran iki eşitlik iki eşitlik olarak okunur. Hatanın ne zaman verildiğini söyleyen `Raises` bölümüne bakılmaz. Kuram dilinin ([ADR-0045](ADR-0045-theories.md)) katı okuyucusu değişmedi; ispat ona dayanır.
+3. **Formül, insanların yazdığı gibi okunur** (`ykn.reading.books`, `ykn.reading.prose`). `.. math::` blokları, `:math:`, `$…$`, ters tırnak içi, `::` ardındaki bloklar ve düz metin içindeki eşitlikler alınır. Çarpma işareti yazılmaz, `Re` tek addır, `mgh` üç addır, `ΔP` tek büyüklüktür. Bir yazı birden çok biçimde okunabiliyorsa (`a/2b`, `log`, `e^{-x}`) hepsi denenir ve hangisinin tuttuğu yazılır. Açıklamanın kendi tanımladığı işlev (`F(X) = 0.15 X^2 + …`) kullanıldığı yere konur. Tek blokta ayraçsız duran iki eşitlik iki eşitlik olarak okunur. Hatanın ne zaman verildiğini söyleyen `Raises` bölümüne bakılmaz.
+
+    Cümle içindeki formül, sözcüklerin başladığı yerde biter:
+
+    - Kodun bilmediği tek harf, Yunan harfi ya da `C_d` gibi kısa bir ad sözcük değildir. `rho = P/(R T)`, `pressure` ve `temperature` alan bir işlevde de sonuna kadar okunur.
+    - Sayının ardındaki birim (`287.05 J/(kg K)`), ayraç içindeki not ("(ideal gas)", "[N]") ve tireden sonrası ("- no friction") formüle girmez.
+    - `GM(2/r − 1/a)` ve `u.v` çarpımdır, `f(x)` değildir. `λt`, `ρgh` ve `nRT` harf harf okunur; `v²` ile `N₀`, `v^2` ile `N_0`'dır.
+    - `E` ve `P`, ardından ayraç gelirse beklenen değer ve olasılıktır ve okunmaz; gelmezse enerji ve basınçtır.
+    - Ardından gelen sözcükler koşul bildirmiyorsa ("where a is the acceleration", "in newtons") formül her girdi için söylenmiş sayılır. "for", "if", "valid", "laminar" gibi bir sözcük varsa koşulun anlaşılması gerekir.
+
+    Kuram dilinin ([ADR-0045](ADR-0045-theories.md)) katı okuyucusu değişmedi; ispat ona dayanır.
 
 4. **Okunamayan LaTeX formülü saklanmaz.** Türev, integral ya da yazım hatası yüzünden okunamıyorsa satırı ve nedeniyle listede durur.
 
@@ -42,9 +52,10 @@ Açıklamadan belirtim çıkaran ve onu kodla sınayan araçların literatürü 
 ### Bir harfin ne olduğu
 
 6. **Kodda olmayan bir ad kendiliğinden bir şey sayılmaz.** Sırayla şunlara bakılır:
-    - açıklamanın girdiler için söylediği ("Barrier level ``b``") ve kodun kendi verdiği ad (`mu = float(prior_mean)`);
+    - açıklamanın girdiler için söylediği ("Barrier level ``b``", "Fluid density rho [kg/m^3]", "a in km") ve kodun kendi verdiği ad (`mu = float(prior_mean)`);
     - projenin öteki işlevleri: aynı harf başka en az iki işlevde aynı girdiyi anlatıyorsa burada da o denenir ("epsilon is voidage, as in 4 other functions");
     - kimsenin sözünü etmediği büyüklükler ve döndürülen sayı. Böyle bir eşleşme ancak iki yan bütün noktalarda aynıysa, formülde eşleşen adlardan çok işlem varsa ve ad değişince eşitlik bozuluyorsa kabul edilir. O yolda sonucu değiştirmeyen işlem sayılmaz: `beta = 1` iken `(t/eta)^beta` yalnızca `t/eta`'dır. Yer değiştirebilen iki addan (`lambda t`) her biri kendine benzeyene bağlanır;
+    - baş harf: `V` için `velocity`, `L` için `length`. Yunan harflerinden yedisinin alışılmış anlamı da böyle denenir (`rho` yoğunluk, `mu` viskozite gibi). Bu eşleşmeler ancak eşitlik tutuyorsa kabul edilir, bir formülü suçlamaya yetmez;
     - geriye tek ad ve tek girdi kaldıysa ikisi birbirinin yerine konur. `T_r` ile `Tc` gibi iki simge konmaz.
 
     İndirgenmiş büyüklükler de böyle anlaşılır: `T` ve `Tc` girdiyse `T_r` ikisinin oranıdır; `Pc` girdi, basınç sonuçsa `P_r` dönen sayının `Pc`'ye bölümüdür.
@@ -78,8 +89,9 @@ Açıklamadan belirtim çıkaran ve onu kodla sınayan araçların literatürü 
     - kod bir şey hesaplıyordur; nesnede saklanan bir sayıyı geri vermekle yetinmiyordur;
     - başka bir formül, solundaki adı kullanıp hesaba devam etmiyordur;
     - formüldeki her harfin karşılığı bellidir: harfi açıklayan formül okunabilmiştir, liste olan bir `x` için `x_0` yazılmamıştır, işlevin kendi hesapladığı bir büyüklük için söylenen tutuyordur;
-    - `Returns` bölümü bir ad veriyorsa formülün solundaki ad odur. Değilse formül girdilerin hepsinden söz eden tek formüldür ve iki yan aynı büyüklüktedir. `f_f` ile `fd` gibi iki akraba ad aynı şey sayılmaz;
-    - formül bir cümlenin içindeyse cümle bir sonuçtan söz ediyordur ("returns", "computes"). "with ``r = y/x``" bir harfi açıklar, "the mean of ``y = a x``" ise `y`'den başka bir sayıdır.
+    - sonuç, başka adla yazılmış bir formülle bütün yollarda tutmuyordur. Alanı döndüren kodun açıklamasında `A = a b` ile `P = 2 (a + b)` yan yana duruyorsa ikincisi çevreyi anlatır;
+    - `Returns` bölümü bir ad veriyorsa formülün solundaki ad odur; öyleyse formülün nerede durduğuna bakılmaz. Değilse formül girdilerin hepsinden söz eden tek formüldür ve iki yan aynı büyüklüktedir. `f_f` ile `fd` gibi iki akraba ad aynı şey sayılmaz;
+    - formül kendi başına bir satırda ya da ilk cümlede iki noktadan sonra duruyordur. İlk paragrafın bir cümlesindeyse ayrıca iki yan aynı büyüklüktedir ya da formül girdilerin hepsinden söz eden tek formüldür. Sonraki cümlelerin kendi öznesi varsa ("The surface is S = 4 pi r^2") formül o özne hakkındadır. Daha aşağıdaki bir cümledeyse o cümle bir sonuçtan söz ediyordur ("returns", "computes"). "with ``r = y/x``" bir harfi açıklar, "the mean of ``y = a x``" ise `y`'den başka bir sayıdır.
 
     Biri eksikse yanıt `open` olur. Kural, gerçek bir hatayı kaçırmayı yanlış bir suçlamaya yeğler. Birden çok sayı döndüren işlevde her sayının formülü ayrı sorulur; birinin doğru olması ötekini kurtarmaz.
 

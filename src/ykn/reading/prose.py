@@ -62,18 +62,46 @@ _INLINE: Final = re.compile(
 )
 #: A name, with what stands below it, before an equals sign in a running text; also ``s + e``.
 _EQUATION: Final = re.compile(
-    r"(?<![\w.\"'=<>(\[{,/*+^-])"
-    r"((?:(?:[^\W\d]\w*|\d+(?:\.\d+)?)[ \t]*[+*][ \t]*|[^\W\d]\w? - |d[A-Za-z]\w*/(?=d[A-Za-z]))*"
-    r"[^\W\d]\w*(?:\([\w, ]*\)|\[\w+\])?(?:\s?\^\s?2|²)?)\s*(?:=|:=)(?![=>])\s*(?=[^\s=])"
+    r"(?<![\w.\"'=<>\[{,/*+^-])(?<![^\s]\()"  # f(x = 3) is a call, and (P = V^2/R) is none
+    r"((?:(?:[^\W\d]\w*|\d+(?:\.\d+)?)[ \t]*[+*][ \t]*|[^\W\d]\w? - |d[^\W\d]\w*/(?=d[^\W\d])"
+    r"|(?<!\d )[^\W\d]\w*/(?=[^\W\d]\w*\s*=))*"  # T0/T, and no 1 m/s = 3.6 km/h
+    r"[^\W\d]\w*'*(?:\([\w, ]*(?:[-+*/][\w, ]+)*\)|\[\w+\])?(?:\s?\^\s?2|²)?)"
+    r"\s*(?:=|:=)(?![=>])\s*(?=[^\s=])"
 )
 #: A line that begins with a name or a quotient of two and an equals sign.
 _NEXT_LINE: Final = re.compile(
-    r"[ \t]*[^\W\d]\w*(?:\([\w, ]*\)|\[\w+\])?(?:[ \t]*/[ \t]*[^\W\d]\w*)?[ \t]*:?=(?![=>])"
+    r"[ \t]*[^\W\d]\w*'*(?:\([\w, ]*\)|\[\w+\])?(?:[ \t]*/[ \t]*[^\W\d]\w*)?[ \t]*:?=(?![=>])"
+)
+#: What stands before an equation that begins a paragraph, or comes behind a colon: that of a line
+#: above, or one in the first sentence as in "The density of air: rho = P/(R T)".
+_BY_ITSELF: Final = re.compile(
+    r"(?:\A|(?:\n[ \t]*|:[ \t]*)\n)[ \t]*\Z|\A(?:[^\n.;]|\.(?=\S))*:[ \t]*\Z"
+    r"|\b(?:formula|equation|law|relation|definition|expression):[ \t]*\Z",
+    re.IGNORECASE,
 )
 #: The end of a line that goes on with an equation, of which the name is a part only.
 _BEFORE: Final = re.compile(r"\S[ \t]*[+*/^=<>][ \t]*$|[)\]\d][ \t]*-[ \t]*$")
+#: What says in a sentence for which inputs the formula behind it is meant. "For ``kind="a"``" is
+#: an argument, and can be tried.
+_CASE_BEFORE: Final = re.compile(
+    r"(?:\A|[.;:,(]\s+|\n[ \t]*\n\s*)(?:for|at)\s(?:(?!``)[^.;=\"]|\.(?=\S))*\Z"
+    r"|\b(?:if|when|then|otherwise|else|unless|while|until)\b(?:[^.;]|\.(?=\S))*\Z"
+    r"|\b(?:for|at|(?:case|limit) (?:of|where|when))\s+\Z",
+    re.IGNORECASE,
+)
+_MENTIONED: Final = re.compile(
+    r"\b(?:for|at|when|if|(?:case|limit) (?:of|where|when))\s+\Z", re.IGNORECASE
+)
 #: Words with which a sentence says what a function gives.
 _RETURNED: Final = re.compile(r"\b(?:return|comput|calculat|evaluat|result|output)", re.IGNORECASE)
+#: What a later sentence begins with that is about something else: a note, or a quantity of its own.
+_ITS_OWN: Final = re.compile(
+    r"^\s*(?:note|default|example|e\.g|where|remark|hint|see|compare|cf|otherwise)\b"
+    r"|^(?!\s*(?:(?:and|so|then|here|thus|hence),?\s+)?(?:it|this|that|(?:the|its|their)\s+"
+    r"(?:\w+\s+)?(?:result|value|formula|equation|solution|answer|output|definition|relation|law"
+    r"|expression))\b).*\b(?:is|are|was|were|be|equals|becomes|between|of)\s*$",
+    re.IGNORECASE | re.DOTALL,
+)
 #: Words right before an equation that says what one of the letters is.
 _WITH: Final = re.compile(r"\b(?:for|if|let|since|using|when|where|with)\s+$", re.IGNORECASE)
 #: "The mean of ``x = a/b``" is another number than ``x``, and "the value of" it is not.
@@ -104,11 +132,13 @@ class Written:
     prose: bool
     #: The line of the docstring, counted from 0.
     line: int
-    #: Whether it stands in code under a condition, which is not understood.
+    #: Whether it stands under a condition, in code or in words, which is not understood.
     under: bool = False
     #: Whether the sentence around it leaves open that it is about what the function returns;
     #: None for a formula that stands by itself.
     beside: bool | None = None
+    #: Whether it stands right behind "for", "at" or "the case of": ``s = 1`` is an example there.
+    mentioned: bool = False
 
 
 def written_in(docstring: str) -> list[Written]:
@@ -135,16 +165,17 @@ def written_in(docstring: str) -> list[Written]:
         if before is not None and _AND.fullmatch(whole, before[0], found.start()):
             beside |= before[1]  # with ``x = a/b`` and ``y = c/d``
         before = found.end(), beside
-        out.append(Written(" ".join(said.split()), latex, False, line, beside=beside))
+        under = _in_a_case(whole, found.start())
+        out.append(Written(" ".join(said.split()), latex, False, line, under, beside))
     out += _in_text("".join(taken))
     return sorted(out, key=lambda own: own.line)
 
 
 def returned_by(docstring: str) -> list[str]:
-    """The names that a ``Returns`` section in the style of NumPy gives to what is returned."""
+    """The names that a ``Returns`` section gives to what is returned."""
     found = re.search(r"^[ \t]*Returns[ \t]*\n[ \t]*-{3,}[ \t]*\n", docstring, re.M)
     if found is None:
-        return []
+        return _returned_in_google_style(docstring)
     out: list[str] = []
     for line in docstring[found.end() :].split("\n"):
         if _LINE.match(line):  # the next section has begun
@@ -153,6 +184,32 @@ def returned_by(docstring: str) -> list[str]:
         if named is not None:
             out += [name.strip() for name in named[1].split(",")]
     return out
+
+
+#: What stands before a colon in a section "Returns:" and is no name: ``float: The area.``
+_TYPES: Final = frozenset(
+    {"array", "array_like", "bool", "bytes", "callable", "complex", "dict", "float", "generator"}
+    | {"int", "integer", "iterator", "list", "ndarray", "none", "number", "object", "scalar"}
+    | {"sequence", "set", "str", "string", "tensor", "tuple", "type"}
+)
+
+
+def _returned_in_google_style(docstring: str) -> list[str]:
+    """The ``beta`` of "Returns:" and then "beta: The most likely one."; types are no names."""
+    found = re.search(r"^([ \t]*)Returns:[ \t]*\n", docstring, re.M)
+    if found is None:
+        return []
+    out, deep = [], None
+    for line in docstring[found.end() :].split("\n"):
+        if not line.strip():
+            continue
+        if _indented(line) <= len(found[1]):
+            break
+        deep = _indented(line) if deep is None else deep
+        named = re.match(r"\s*([^\W\d]\w*)\s*(?:\([^)]*\))?\s*:(?!:)", line)
+        if named is not None and _indented(line) == deep and named[1].lower() not in _TYPES:
+            out.append(named[1])
+    return [name for name in out if len(name) < 3 or not name[0].isupper()]
 
 
 #: Where arguments are described: Google's style, NumPy's and that of Sphinx.
@@ -189,6 +246,16 @@ _LETTER: Final = re.compile(
 )
 
 
+#: The same without marks, before its unit or at the end: "Fluid density rho [kg/m^3]", "a in km".
+_BARE: Final = re.compile(
+    rf"(?:^|\b(?P<word>[A-Za-z]\w+)\s+)(?P<symbol>{_LETTER.pattern})"
+    r"(?:\s+in\s+[A-Za-z]|\s*[\[(]|\.?\s*$)",
+    re.IGNORECASE,
+)
+#: Words behind which x, y or z is a direction and no quantity.
+_ALONG: Final = frozenset({"axis", "component", "coordinate", "direction", "plane"})
+
+
 def described_in(docstring: str) -> dict[str, str]:
     """Which symbol the docstring has for which argument: ``b`` for ``threshold``.
 
@@ -201,6 +268,9 @@ def described_in(docstring: str) -> dict[str, str]:
     arguments = {name for name, *_ in described}
     for name, _, text in described:
         sentence = re.split(r"\.(?:\s|$)", text, maxsplit=1)[0]
+        if (symbol := _bare_symbol(sentence)) and symbol not in arguments:
+            out.setdefault(symbol, []).append(name)
+            continue
         for found in _SYMBOL.finditer(sentence):
             symbol = found["role"] or found["dollar"] or found["code"] or found["tick"]
             plain = symbol.strip().replace("\\", "")
@@ -216,6 +286,17 @@ def described_in(docstring: str) -> dict[str, str]:
                 out.setdefault(plain, []).append(name)
                 break
     return {symbol: names[0] for symbol, names in out.items() if len({*names}) == 1}
+
+
+def _bare_symbol(sentence: str) -> str:
+    """The symbol that a description has for an argument without marks around it, or nothing."""
+    found = _BARE.search(sentence)
+    if found is None:
+        return ""
+    word, symbol = (found["word"] or "").lower(), found["symbol"]
+    if _APART.search(sentence[: found.start("symbol")]) or _ABOUT.fullmatch(word):
+        return ""
+    return "" if word in _ALONG and symbol in ("x", "y", "z") else symbol
 
 
 #: How a docstring says that an argument is counted in hundredths.
@@ -500,28 +581,40 @@ def _without_sessions(lines: list[str]) -> list[str]:
 
 def _in_text(text: str) -> Iterator[Written]:
     """Equations between words: ``The period is T = 2*pi*sqrt(a^3/mu).``"""
-    end = 0
-    for found in _EQUATION.finditer(text):
-        if found.start() < end or _BEFORE.search(text, end, found.start()):
+    end = -1
+    for found in _EQUATION.finditer(text):  # b = c of a = b = c belongs to the one before
+        if found.start() <= end or _BEFORE.search(text, max(end, 0), found.start()):
             continue
         last = _end_of(text, found.end())
         said = " ".join(text[found.start() : last].split())
         end = found.end()
         line = text.count("\n", 0, found.start())
-        yield Written(said, False, True, line, beside=_beside(text, found.start()))
+        alone = _BY_ITSELF.search(text[: found.start()]) is not None
+        beside = None if alone else _beside(text, found.start())
+        under, mentioned = _in_a_case(text, found.start()), _MENTIONED.search(text[: found.start()])
+        yield Written(said, False, True, line, under, beside, mentioned is not None)
 
 
 def _end_of(text: str, start: int) -> int:
     """Where an equation of a running text can end at the latest.
 
     At an empty line, at the next item of a list, or where the next line begins with another one.
+    A line that begins with a minus and stands deeper than the equation goes on with it.
     """
-    stop = re.compile(r"\n\s*\n|\n\s*[-*] |$(?!\n)").search(text, start)
+    line = text[text.rfind("\n", 0, start) + 1 : start]
+    deep = len(line) - len(line.lstrip())
+    stop = re.compile(rf"\n\s*\n|\n[ \t]{{0,{deep}}}[-*] |$(?!\n)").search(text, start)
     last = stop.start() if stop else len(text)
     for found in re.compile(r"\n").finditer(text, start, last):
         if _NEXT_LINE.match(text, found.end()) and not _GOES_ON.search(text, start, found.start()):
             return found.start()
     return last
+
+
+def _in_a_case(text: str, start: int) -> bool:
+    """Whether the words before a formula say for which inputs it is: "if x < 1 then ``y = x``"."""
+    begin = max(text.rfind("\n\n", 0, start), 0)
+    return _CASE_BEFORE.search(text, begin, start) is not None
 
 
 def _beside(text: str, start: int) -> bool:
@@ -533,6 +626,10 @@ def _beside(text: str, start: int) -> bool:
     of = _OF.search(before)
     if _WITH.search(before) or (of is not None and _VALUE.fullmatch(of[1]) is None):
         return True
-    if not re.search(r"\S\s*\n\s*\n", before):
+    clauses = re.split(r"\n\s*\n|[.;]\s", before)
+    if _RETURNED.search(clauses[-1]):
         return False
-    return _RETURNED.search(re.split(r"\n\s*\n|\.\s", before)[-1]) is None
+    if re.search(r"\S\s*\n\s*\n", before):
+        return True
+    # "The surface is S = 4 pi r^2" stands behind a first sentence about the volume
+    return len(clauses) > 1 and _ITS_OWN.search(clauses[-1]) is not None

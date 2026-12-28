@@ -35,6 +35,7 @@ from ykn.reading.function import LENGTHS, Reading, read
 from ykn.reading.interpreter import Interpreter
 from ykn.reading.meanings import Scope, asked_for
 from ykn.reading.names import Names, Thing
+from ykn.reading.points import constant
 from ykn.reading.prose import (
     Written,
     described_in,
@@ -538,6 +539,7 @@ def _checked(
         for text in texts
         for own in _read(text, _Known(known, calls))
         if own[0].left is not None and own[0].left.kind == "name"
+        if not _an_example(Said(text, own))
     }
     returned = returned_by(docstring)
     # what the docstring says itself goes before what others mean
@@ -567,8 +569,8 @@ def _checked(
         for one in found
         if not says_nothing(one.own[0])
         # K = K_1 = 3*f says no more than K = 3*f, and x = 0 something if there is also x = 1
-        or one.own[0].case
-        or (one.own[0].text not in more and times[one.own[0].name] > 1)
+        or (one.own[0].case and not _an_example(one))
+        or (one.own[0].text not in more and times[one.own[0].name] > 1 and not _an_example(one))
     ]
     if all(says_nothing(one.own[0]) for one in found):
         place = reading.symbol, reading.path, reading.line
@@ -578,6 +580,14 @@ def _checked(
     checked = judged(reading, found, first_line, returned, defaults, shared)
     every = sorted([*checked.equations, *unread], key=lambda equation: equation.line)
     return replace(checked, equations=tuple(every))
+
+
+def _an_example(one: Said) -> bool:
+    """Whether a sentence only mentions a value: "exact for the case of s = 1 (a diamond)".
+
+    "For style 0, N = 149" says something.
+    """
+    return one.text.mentioned and constant(one.own[0].right) is not None
 
 
 def _put_together(found: Sequence[Said], known: Callable[[str], bool]) -> list[Said]:

@@ -31,6 +31,8 @@ __all__ = ["RANK", "Documented", "Equation", "Said", "judged", "says_nothing"]
 
 #: What is said of one of several formulas for a quantity, where another one holds.
 _ANOTHER: Final = "the code computes another one of the equations for"
+#: The same for a formula that has another name on its left.
+_ANOTHER_ONE: Final = "the code computes another one of the equations"
 #: What can be said of a function; of two answers the later one counts.
 RANK: Final = ("open", "differs", "partly", "units", "near", "same")
 
@@ -431,6 +433,8 @@ class _Judge:
         """
         right = {self.found[k].left for k in holding}
         chains = {(self.found[k].left, id(self.found[k].text)) for k in holding}
+        # A = a*b is what the code gives on every way, and P = 2*(a + b) stands beside it
+        settled = self.firm and self.covered + self.blank == self.met
         for k, own in self.out.items():
             one = self.found[k]
             sure = one.case and k in self.asked - self.named
@@ -438,10 +442,22 @@ class _Judge:
             if own.verdict == "differs" and one.left and one.left in right and not sure:
                 note = f"{_ANOTHER} {one.left}"
                 self.out[k] = Equation(own.text, own.line, "aside", note, own.when)
+            elif own.verdict == "differs" and settled and (name := self._of_its_own(k, holding)):
+                note = f"{_ANOTHER_ONE}, and nothing says that {name} is the same"
+                self.out[k] = Equation(own.text, own.line, "aside", note, own.when)
             elif own.verdict in ("open", "aside", "differs") and k in self.explains:
                 # where it differs the code has the name for something else, and gets the same
                 line = self.out[self.explains[k]].line
                 self.out[k] = replace(own, verdict="aside", note="", used_in=line)
+
+    def _of_its_own(self, k: int, holding: Collection[int]) -> str:
+        """The name on its left, if neither the code nor what holds gives it to what is returned."""
+        checker = self._ways[k][0]
+        names = checker.calls_it(k)
+        others = {name for j in holding for name in self._ways[j][0].calls_it(j)}
+        if k not in self.asked - self.named or names & others or checker.names_the_result(k):
+            return ""
+        return min(names, default="")
 
     def _leave_open(self, shared: Shared) -> None:
         """Equations that explain a letter of another one which is not compared.

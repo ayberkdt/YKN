@@ -39,8 +39,8 @@ _APPLIED: Final = frozenset(
     | {"reciprocal", "square", "squared", "twice"}
 )
 _PARTS: Final = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+")
-#: How code writes a difference: ``dP``, ``delta_p``. ``dp`` is the diameter of a particle.
-_CHANGE: Final = re.compile(r"[Dd]elta_?(?=[A-Za-z])|d(?=[A-Z])")
+#: How code writes a difference: ``dP``, ``delta_p``, ``dt``. ``dp`` is the diameter of a particle.
+_CHANGE: Final = re.compile(r"[Dd]elta_?(?=[A-Za-z])|d(?=[A-Z]|[tvxyz](?![a-z]))")
 
 
 def _forms(name: str) -> tuple[str, str, str, str]:

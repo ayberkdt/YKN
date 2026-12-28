@@ -41,6 +41,16 @@ _MOST_STRANGE: Final = 5
 _MOST_ALIKE: Final = 8
 #: How many inputs may be worked out to find what is wrong with an equation.
 _FOR_A_HINT: Final = 2000
+#: What Greek letters stand for in most books, as far as there is one such thing.
+_STANDS_FOR: Final = {
+    "rho": ("density",),
+    "mu": ("viscosity",),
+    "nu": ("viscosity",),
+    "sigma": ("stress", "std"),
+    "lambda": ("wavelength",),
+    "eta": ("efficiency",),
+    "omega": ("angular",),
+}
 #: What an argument is given in that the docstring counts in hundredths.
 PERCENT: Final = "percent"
 #: What a strange name can stand for besides the quantities of the code.
@@ -478,13 +488,20 @@ class Checker(Against):
     def _initials(
         self, k: int, names: Sequence[str]
     ) -> Iterator[tuple[dict[str, tuple[Thing, Fraction]], dict[str, str]]]:
-        """``R`` and ``h`` as ``radius`` and ``height``, if no other argument begins like them."""
+        """``R`` and ``h`` as ``radius`` and ``height``, if no other argument begins like them.
+
+        ``rho`` is a density in the same way, and ``mu`` a viscosity.
+        """
         mentioned = {own for n in self._mentioned(k) for own in self.scope.inputs.find(n)}
         inputs = [own for own in self.scope.inputs.things if own not in mentioned]
         pairs: dict[str, str] = {}
-        for name in names:
-            own = [own for own in inputs if own[0].lower() == name[0].lower()]
-            if len(name) > 1 or len(own) != 1:
+        for name in sorted(names, key=lambda name: name not in _STANDS_FOR):
+            left = [own for own in inputs if own not in pairs.values()]
+            words = _STANDS_FOR.get(name, ())
+            own = [own for own in left if any(word in own.lower() for word in words)]
+            if len(name) == 1:
+                own = [own for own in left if own[0].lower() == name.lower()]
+            if len(own) != 1:
                 return
             pairs[name] = own[0]
         if len({*pairs.values()}) == len(names):

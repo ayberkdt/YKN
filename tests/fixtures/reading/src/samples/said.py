@@ -1215,3 +1215,279 @@ def windows(d, margin=None):
     last = first + d
     L = last + 1 + margin
     return first, last, L
+
+
+def plate(a, b):
+    """The area of a plate is `A = a b`; its perimeter would be `P = 2 (a + b)`."""
+    return a * b
+
+
+def plate_with_a_slip(a, b):
+    """The area of a plate is `A = a b`; its perimeter would be `P = 2 (a + b)`."""
+    return a * b / 2
+
+
+def speed_of(energy, mass):
+    """Speed of a body with a kinetic energy: v = sqrt(2 E / m) (Newton's mechanics)."""
+    return math.sqrt(2 * energy / mass)
+
+
+def speed_with_a_slip(E, m):
+    """Speed of a body with a kinetic energy: v = sqrt(2 E / m)."""
+    return math.sqrt(E / m)
+
+
+def halo(R, z, r0, rcut, rho0, q):
+    """rho(R,z) = rho0(1+r'/r0)^-2 exp(-[r'/rcut]^2)
+    r' = sqrt(R^2+z^2/q^2)"""
+    far = math.sqrt(R**2 + (z / q) ** 2)
+    return rho0 / (1 + far / r0) ** 2 * math.exp(-((far / rcut) ** 2))
+
+
+def expected(p, x):
+    """The expected value, E[X] = p x, at a chance of p."""
+    return p * x
+
+
+def push(m, a):
+    """The force F = m a where a is the acceleration of a body in m/s^2."""
+    return m * a
+
+
+def push_with_a_slip(m, a):
+    """The force F = m a where a is the acceleration of a body in m/s^2."""
+    return m + a
+
+
+def push_that_moves(m, a):
+    """The force F = m a that moves a body - no friction here."""
+    return m + a
+
+
+def push_in_newtons(m, a):
+    """F = m a [N]"""
+    return m / a
+
+
+def push_by_a_law(m, a):
+    """Newton's second law: F = m*a"""
+    return m / a
+
+
+def push_of_some(m, a):
+    """The force F = m a for a body whose mass stays the same."""
+    return m + a
+
+
+def speed_on_an_orbit(r, a, mu):
+    """Speed on an orbit, from v² = GM(2/r − 1/a)."""
+    return math.sqrt(mu * (2 / r - 1 / a))
+
+
+def speed_on_an_orbit_with_a_slip(r, a, mu):
+    """Speed on an orbit, from v² = GM(2/r − 1/a)."""
+    return math.sqrt(mu * (2 / r + 1 / a))
+
+
+def drift_of_the_node(a, e, i, re, j2, mu):
+    """How fast the node of an orbit moves because the Earth is flat.
+
+    dΩ/dt = -3/2 n J2 (Re/p)² cos(i), with n = sqrt(mu/a³) and p = a(1 − e²).
+    """
+    n = math.sqrt(mu / a**3)
+    p = a * (1 - e**2)
+    return -1.5 * n * j2 * (re / p) ** 2 * math.cos(i)
+
+
+def drift_of_the_node_with_a_slip(a, e, i, re, j2, mu):
+    """How fast the node of an orbit moves because the Earth is flat.
+
+    dΩ/dt = -3/2 n J2 (Re/p)² cos(i), with n = sqrt(mu/a³) and p = a(1 − e²).
+    """
+    n = math.sqrt(mu / a**3)
+    p = a * (1 - e**2)
+    return -1.5 * n * j2 * (re / p) * math.cos(i)
+
+
+def transfer(r1, r2, mu):
+    """Both burns of a transfer between two circles.
+
+    Δv1 = √(μ/r1) (√(2 r2/(r1 + r2)) − 1)
+    Δv2 = √(μ/r2) (1 − √(2 r1/(r1 + r2)))
+    """
+    dv1 = math.sqrt(mu / r1) * (math.sqrt(2 * r2 / (r1 + r2)) - 1)
+    dv2 = math.sqrt(mu / r2) * (1 - math.sqrt(2 * r1 / (r1 + r2)))
+    return abs(dv1) + abs(dv2)
+
+
+def true_anomaly(E, e):
+    """tan(ν/2) = sqrt((1+e)/(1-e)) tan(E/2)"""
+    return 2 * math.atan(math.sqrt((1 + e) / (1 - e)) * math.tan(E / 2))
+
+
+def reynolds_number(density, velocity, length, viscosity):
+    """The Reynolds number of a flow.
+
+    Re = rho * V * L / mu
+    """
+    return density * velocity * length / viscosity
+
+
+def energy_of_an_orbit(semi_major_axis, mu):
+    """Specific energy of an orbit, E = -mu / (2a).
+
+    Args:
+        semi_major_axis: a in km.
+        mu: Gravitational parameter.
+    """
+    return -mu / (2 * semi_major_axis)
+
+
+def energy_of_an_orbit_with_a_slip(semi_major_axis, mu):
+    """Specific energy of an orbit, E = -mu / (2a).
+
+    Args:
+        semi_major_axis: a in km.
+        mu: Gravitational parameter.
+    """
+    return -mu / semi_major_axis
+
+
+def third_law(a, mu):
+    """How long an orbit takes, by Kepler's third law.
+
+    It has been known since 1619. Here T = 2 pi sqrt(a^3/mu).
+
+    Returns
+    -------
+    T : float
+        The time
+    """
+    return 2 * math.pi * math.sqrt(a**2 / mu)
+
+
+def temperature_of_a_gas(P, V, n, R):
+    """Ideal gas. Solves PV = nRT for the temperature."""
+    return P * V / (n * R)
+
+
+def kinetic_with_a_slip(m, v):
+    """Energy of a body that moves.
+
+    Formula: E_k = 0.5 * m * v**2
+    """
+    return 0.5 * m * v
+
+
+def lost_in_a_resistor(V, R):
+    """Electrical power that a resistor takes (P = V^2/R)."""
+    return V**2 / R
+
+
+def lost_in_a_resistor_with_a_slip(V, R):
+    """Electrical power that a resistor takes (P = V^2/R)."""
+    return V * R**2
+
+
+def stagnation_ratio(M, gamma):
+    """Isentropic flow: T0/T = 1 + (γ-1)/2 M²."""
+    return 1 + (gamma - 1) / 2 * M**2
+
+
+def emptied(t, tau, V0):
+    """Voltage of a capacitor that empties, V(t) = V0 e^(-t/τ)."""
+    return V0 * math.exp(-t / tau)
+
+
+def emptied_with_a_slip(t, tau, V0):
+    """Voltage of a capacitor that empties, V(t) = V0 e^(-t/τ)."""
+    return V0 * math.exp(-t * tau)
+
+
+def stiffness(F, A, L, dL):
+    """Young's modulus E = σ/ε = (F/A)/(ΔL/L)."""
+    return (F / A) / (dL / L)
+
+
+def stiffness_with_a_slip(F, A, L, dL):
+    """Young's modulus E = σ/ε = (F/A)/(ΔL/L)."""
+    return (F / A) * (dL / L)
+
+
+def decayed(N0, lam, t):
+    """What is left after a time: N = N₀·exp(−λt)."""
+    return N0 * math.exp(-lam * t)
+
+
+def decayed_with_a_slip(N0, lam, t):
+    """What is left after a time: N = N₀·exp(−λt)."""
+    return N0 * math.exp(lam * t)
+
+
+def grown(y, m, f):
+    """One step of a solver for y' = m y + f."""
+    return y + 0.1 * (m * y + f)
+
+
+def next_variance(omega, alpha, beta, eps_prev, var_prev):
+    """sigma_t^2 = omega + alpha eps_{t-1}^2 + beta sigma_{t-1}^2."""
+    return omega + alpha * eps_prev**2 + beta * var_prev
+
+
+def area_of_a_superellipse(width, height, shape):
+    """The area that a superellipse has nearly.
+
+    With u = 1/s it is::
+
+        area = width * height * exp(-u^2 / (6/pi^2 + 0.83 * u^0.97))
+
+    That is exact for the case of s = 1 (a diamond), and for the case of s = 2 (a circle).
+    """
+    s = shape
+    u = 1 / s
+    return width * height * math.exp(-(u**2) / (6 / math.pi**2 + 0.83 * u**0.97))
+
+
+def valve(fd, style=0):
+    r"""Loss in a valve of one of two kinds.
+
+    .. math::
+        K = N\cdot f_d
+
+    For style 0 (weir), N = 149; for style 1 (straight through), N = 39.
+    """
+    return (149 if style == 0 else 39) * fd
+
+
+def friction_for_two_cases(Re, eD):
+    r"""Words before the last formula say when it is meant, and the inputs below do not go there.
+
+    .. math::
+        A = 0.11(\frac{68}{Re} + eD)^{0.25}
+
+    if :math:`A >= 0.018` then `fd = A`;
+
+    if :math:`A < 0.018` then :math:`fd = 0.0028 + 0.85 A`.
+
+    Returns
+    -------
+    fd : float
+        Friction factor
+    """
+    A = 0.11 * (68 / Re + eD) ** 0.25
+    if A >= 0.018:
+        return A
+    return 0.0028 + 0.85 * A
+
+
+def schmidt(D, mu=None, nu=None, rho=None):
+    r"""Two ways to say it, and one of them speaks of an argument that is not given.
+
+    .. math::
+        Sc = \frac{\mu}{D\rho} = \frac{\nu}{D}
+    """
+    if rho and mu:
+        return mu / (rho * D)
+    if nu:
+        return nu / D
+    raise ValueError("either nu, or mu and rho")

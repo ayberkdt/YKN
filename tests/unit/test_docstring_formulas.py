@@ -83,11 +83,87 @@ def test_latex(text: str, known: str, expected: str) -> None:
         ("E = m c^2 for v < 100", "m c", "m*c^2 for v < 100"),
         ("s = sum_(i=1)^n a_i", "a n", "sum_i(a_i)"),
         ("r = x[0] + y[i]", "", "x[0] + y[i]"),
+        ("b = 10_000 x / 2", "x", "10000*x/2"),
+        ("v = GM(2/r - 1/a)", "r a", "GM*(2/r - 1/a)"),
+        ("b = beta log10(e)", "beta", "beta*log10(exp(1))"),
+        ("K = exp(\u0394G/RT)", "", "exp(DeltaG/RT)"),
+        ("T = 243.5 log(e/6.112)", "", "243.5*log(e/6.112)"),
+        ("c = u.v / u.w", "u v", "u*v/u.w"),
+        ("N = N\u2080 exp(-\u03bbt)", "", "N_0*exp(-lambda*t)"),
+        ("p = \u03c1gh", "", "rho*(g*h)"),
+        ("P V = nRT", "P V n R", "n*(R*T)"),
     ],
 )
 def test_plain_text(text: str, known: str, expected: str) -> None:
     (formula,) = read(text, known)
     assert said(formula) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # letters that the code does not have, and no words around them
+        ("Density of air: rho = P/(R T).", "P/(R*T)"),
+        ("The speed is v = sqrt(2 E / m).", "sqrt(2*E/m)"),
+        ("The power P = rho g Q H of a dam", "rho*g*Q*H"),
+        ("Drag, F = 1/2 rho v^2 C_d A.", "1/2*rho*v^2*C_d*A"),
+        ("The force F = m a where a is given", "m*a"),
+        ("It is q = h (T_s - T_inf) A for a wall", "h*(T_s - T_inf)*A"),
+        ("Then F1 = 2 PR / (P + R) of both", "2*PR/(P + R)"),
+        ("with v^2 = 2 g h in the end", "2*g*h"),
+        # a word, an article and a unit are none
+        ("so r = b c is known", "b*c"),
+        ("where C = 3 I think", "3"),
+        ("the sum x = 2 a number of times", "2"),
+        ("a length of L = 2 m between them", "2"),
+        ("at p = 14.7 psi on the ground", "14.7"),
+        ("while R = 287.05 J/(kg K) is a constant", "287.05"),
+        ("where R = 8.314 J/(mol K) (the gas constant)", "8.314"),
+        ("nu = 1.004e-06 m^2/s -- White, Fluid Mechanics", "1.004e-06"),
+        ("(at a speed of v = 3 m/s)", "3"),
+        ("so y = 2 m (v + w) follows", "2*m*(v + w)"),
+        # nor is a remark in brackets a factor
+        ("the period T = 2 pi sqrt(q^3/mu) (Kepler's third law)", "2*pi*sqrt(q^3/mu)"),
+        ("P = C - S + K exp(-r T) (put-call parity)", "C - S + K*exp(-r*T)"),
+        ("q = h (T_s - T_inf) A (in W/m^2)", "h*(T_s - T_inf)*A"),
+        ("the work W = F (d - 1) of it", "F*(d - 1)"),
+        # a word with a sign behind it belongs to the formula
+        ("the sum F = m accel + drag of both", "m*accel + drag"),
+        ("the rest F = m accel - 2 D of both", "m*accel - 2*D"),
+        ("the force F = m g friction - see below", "m*g"),
+    ],
+)
+def test_a_formula_between_words(text: str, expected: str) -> None:
+    """The code has none of the letters."""
+    (written,) = written_in(text)
+    assert written.prose
+    ((usual, *_),) = readings(written.text, latex=written.latex, prose=True)
+    assert in_plain(usual.right) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "unclear"),
+    [
+        ("The force F = m a where a is the acceleration.", False),
+        ("The force F = m a, with a in m/s^2.", False),
+        ("The force F = m a for a body that slides.", True),
+        ("The force F = m a, valid at low speed.", True),
+        ("The sum x = 3 y times 2.", True),
+        ("The force F = m a. For others see below.", False),
+    ],
+)
+def test_words_that_say_when_a_formula_is_meant(text: str, unclear: bool) -> None:
+    (written,) = written_in(text)
+    ((usual, *_),) = readings(written.text, latex=written.latex, prose=True)
+    assert usual.unclear is unclear
+
+
+def test_e_and_p_are_quantities_unless_a_bracket_stands_behind_them() -> None:
+    assert [said(own) for own in read("P = 2*E/t", "t")] == ["2*E/t"]
+    for text in ("y = E[X]", "y = 1 - P(A)"):
+        with pytest.raises(NotRead, match="is not read"):
+            read(text)
+    assert said(read("E = 2 k", "k")[0]) == "2*k"
 
 
 @pytest.mark.parametrize(
@@ -249,6 +325,15 @@ def test_where_a_docstring_has_formulas() -> None:
     assert by["q"].text == "q = a * (1 - e) for e < 1"
     # "The mean anomaly is" does not say that it is returned; what stands by itself says nothing
     assert (by["T"].beside, by["M"].beside, by["n"].beside) == (False, True, None)
+    beside = [written_in(text)[0].beside for text in (
+        "F = m a, in newtons.",
+        "Newton's second law: F = m a.",
+        "The force on a body is F = m a.",
+        "The force.\n\nF = m a",
+        "The force.\n\nIts law:\n    F = m a",
+        "The force.\n\nThe other one is F = m a.",
+    )]  # fmt: skip
+    assert beside == [None, None, False, None, None, True]
     assert returned_by(DOCSTRING) == ["T", "v", "M"]
     assert described_in(DOCSTRING) == {"a_0": "a", "e": "ecc"}
 
@@ -270,6 +355,38 @@ CODE = """
     if not (a < 1 or x < 2):
         K = 5*a
 """
+
+
+def test_the_names_of_what_is_returned() -> None:
+    google = """What it does.
+
+    Returns:
+        beta: The most likely one.
+        T (float): A period.
+        float: A number.
+        Tensor: Some numbers.
+
+    beta: is none of them here.
+    """
+    assert returned_by(google) == ["beta", "T"]
+    assert returned_by("Returns:\n    The product of both: a number.\n") == []
+    assert returned_by("Returns the product: y = a b.") == []
+
+
+def test_a_formula_that_goes_on_in_the_next_line() -> None:
+    text = """The moment.
+
+    N = m a + d r
+        - k (r - s)
+
+    It has a list:
+
+    F = m a
+    - and other things
+    """
+    first, second = written_in(text)
+    assert first.text == "N = m a + d r - k (r - s)"
+    assert second.text == "F = m a"
 
 
 def test_code_with_conditions() -> None:

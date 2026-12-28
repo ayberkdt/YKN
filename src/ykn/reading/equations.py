@@ -242,6 +242,20 @@ class Against:
         """Whether the code has a quantity by the name that stands on the left of an equation."""
         return bool(self.scope.find(self._left_name(k))) or self.scope.is_result(self._left_name(k))
 
+    def calls_it(self, k: int) -> set[str]:
+        """What an equation calls the quantity that it gives, where the code has no such name."""
+        formula = self.equations[k][0]
+        names = {_of_what(formula.name)} if formula.left is None else formula.left.names()
+        return {name for name in names if self._new(name)}
+
+    def names_the_result(self, k: int) -> bool:
+        """Whether one of these names is known to be that of what is returned."""
+        own_name = Names({self.scope.reading.symbol.rpartition(".")[2]: 0})
+        return any(
+            self.scope.is_result(name) or self.returned.find(name) or own_name.find(name)
+            for name in self.calls_it(k)
+        )
+
     def kept_as(self, k: int, tried: Tried) -> str:
         """The name that the code has for what an equation gives, where its own name is another's.
 
@@ -384,6 +398,12 @@ class Against:
         if self.scope.inputs.find(self._left_name(k)) and not formula.right.parts:
             return "it says for which inputs something is meant"  # h = R, with h an argument
         own = sorted(self._own[k])
+        base = self._left_name(k).removesuffix("_prime")
+        if base != self._left_name(k) and base in own:  # y' = m*y + f does not say what y' is
+            return f"{base}' can be the derivative of {base}"
+        away = [n for n in own if self.scope.left_out.find(n) and not self.scope.find(n)]
+        if away and formula.middle:  # nu/D, where Sc = mu/(D*rho) = nu/D
+            return f"{away[0]} is not given in this call"
         if strange := [n for n in own if self.doubtful.intersection(self.scope.find(n))]:
             what = f"what {in_words(strange)} {'is' if len(strange) == 1 else 'are'} in the code"
             return f"{what} is not what is said about it, or not compared"
@@ -423,11 +443,15 @@ class Against:
         own_name = self.scope.reading.symbol.rpartition(".")[2]
         if name and (self.scope.is_result(name) or Names({own_name: 0}).find(name)):
             return ""
+        if name and name in self.returned.things:
+            return ""
         if name and Names(dict.fromkeys(self.shared.functions, 0)).find(name):
             return f"{name} is a function inside of it"
         if name and formula.middle and not self.returned.find(name):
             return f"{name} is no name of the code"  # w is what w = 1 - a = z/(1 + z) is about
-        if self.shared.beside[k] is not None and (self.shared.beside[k] or not out.comparable):
+        beside = self.shared.beside[k]
+        likely = out.comparable or (self._alone(k) and self._speaks_of_all(k, taken))
+        if beside is not None and (beside or not likely):
             return "nothing says that it is about what is returned"
         if self.returned.things:
             base, *labels = name.removesuffix(VECTOR).split("_")
@@ -518,9 +542,12 @@ class Against:
         return bool(needed) and needed <= {*self.scope.needed(said)}
 
     def _alone(self, k: int) -> bool:
-        """Whether no other equation of the docstring can be the one about the result."""
-        asking = [j for j in range(len(self.equations)) if self.asks_for_result(j)]
-        return asking == [k]
+        """Whether no other equation of the docstring can be the one about the result.
+
+        ``E = s/e = (F/A)/(dL/L)`` says one thing three times.
+        """
+        asking = {j for j in range(len(self.equations)) if self.asks_for_result(j)}
+        return k in asking and len({self.equations[j][0].text for j in asking}) == 1
 
     def inner(self, out: Tried) -> set[int]:
         """The quantities in an equation that the code works out, without what is returned."""

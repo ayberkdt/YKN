@@ -157,6 +157,8 @@ _WORDS_NOT_READ: Final = frozenset(
     "det tr trace diag rank kron vec argmin argmax sup inf lim floor ceil round mod Cov Var E P "
     "cov var".split()
 )
+#: Of these the ones that are an energy or a pressure where no bracket stands behind them.
+_ONLY_OF_SOMETHING: Final = frozenset({"E", "P"})
 #: Signs that Unicode puts above the letter before them.
 _ABOVE: Final = {
     "\u0304": "bar",
@@ -169,6 +171,15 @@ _ABOVE: Final = {
 _CASE: Final = frozenset(
     "for if when while where with as is and in valid only provided otherwise else at from".split()
 )
+#: Words behind a formula in a sentence that say for which inputs it is meant.
+_WHEN: Final = frozenset(
+    "for if when while unless until once only valid provided otherwise else assuming during at or "
+    "except below above less greater larger smaller exceeds under beyond small large low high "
+    "laminar turbulent limit steady transient regime case cases becomes tends approaches goes "
+    "approximately about "
+    # and those that go on with the formula: "x = 3 y times 2"
+    "times plus minus over divided multiplied squared cubed per".split()
+)
 #: Words that no name of a program can be. ``lambda`` is a letter in a formula.
 _PYTHON: Final = frozenset(keyword.kwlist) - {"lambda"}
 #: A unit behind a number, with the letter for a power of ten before it.
@@ -177,6 +188,17 @@ _UNIT: Final = re.compile(
     r"(?:m|g|s|A|K|mol|cd|N|Pa|J|W|V|C|F|H|S|T|Hz|Wb|rad|sr|eV|bar|cal|l|L|Ω|Ohm|ohm)"
     r"|min|h|hr|day|yr|deg|arcsec|atm|psi|ft|lb|lbf|gal|mi|au|AU|pc|kpc|Mpc|ly|kmol"
 )
+#: A Greek letter and what is written right behind it. A delta before a letter is its change.
+_GREEK_FIRST: Final = re.compile(
+    "((?!delta)(?:" + "|".join(_GREEK) + "))([A-Za-z]{1,3})", re.IGNORECASE
+)
+#: Small letters and digits below a name: ``N₀``.
+_LOWERED: Final = str.maketrans("₀₁₂₃₄₅₆₇₈₉ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ", "0123456789aehijklmnoprstuvx")
+_BELOW: Final = re.compile("[" + "".join(map(chr, _LOWERED)) + "]+")
+#: The same in a plain text: ``dT/dt``, unless the code has a ``dT`` and a ``dt``.
+_RATE: Final = re.compile(r"(d[A-Za-z]\w*)\s*/\s*(d[A-Za-z]\w*)")
+#: A short name with something below it or a number behind it, as no word has: ``C_d``, ``T1``.
+_LIKE_A_NAME: Final = re.compile(r"[A-Za-z]{1,3}(?:_\w+|\d+)")
 #: Commands before which some put two backslashes, although the text is raw.
 _TWICE: Final = re.compile(
     r"\\\\(?=(?:frac|sqrt|hat|bar|dot|ddot|vec|tilde|cdot|left|right|sum|sigma|Delta)(?![A-Za-z]))"
@@ -213,7 +235,8 @@ _TEX: Final = re.compile(
     r"|(?P<sign>\*\*|<=|>=|!=|[-+*/=<>()\[\]{}^_,;:|!'.]|[−–·×÷≤≥≠≈±∓√‖])"
 )
 _PLAIN: Final = re.compile(
-    r"(?P<number>(?:\d+(?:\.(?!\.)\d*)?|\.\d+)(?:[eE][+-]?\d+(?![A-Za-z]))?)"
+    r"(?P<number>\d{1,3}(?:_\d{3})+(?![\d_])"  # 10_000
+    r"|(?:\d+(?:\.(?!\.)\d*)?|\.\d+)(?:[eE][+-]?\d+(?![A-Za-z]))?)"
     r"|(?P<dots>\.\.\.|…)"
     r"|(?P<letters>(?:[A-Za-z]|[" + "".join(GREEK_LETTERS) + r"])"
     r"(?:[^\W⁰¹²³⁴⁵⁶⁷⁸⁹]|[" + "".join(GREEK_LETTERS) + r"])*(?:\.[A-Za-z_]\w*)*)"
@@ -377,6 +400,19 @@ def readings(
 
 
 # --- the text as tokens --------------------------------------------------------------------------
+
+
+def _in_letters(text: str) -> str:
+    """A name with the Greek letters in it as words, and what stands below it: ``dOmega_0``."""
+    for letter, name in GREEK_LETTERS.items():
+        text = text.replace(letter, name)
+    return _BELOW.sub(lambda own: "_" + own[0].translate(_LOWERED), text)
+
+
+def _a_name(text: str) -> bool:
+    """Whether a name is no word of a sentence: ``v``, ``rho``, ``C_d``. ``a`` can be one."""
+    short = len(text) == 1 and text not in "aAI"
+    return short or text.lower() in _GREEK or _LIKE_A_NAME.fullmatch(text) is not None
 
 
 def _bare(text: str) -> str:
@@ -620,6 +656,8 @@ def _sign_of_text(text: str, place: int, out: list[_Token], apart: bool) -> int:
     elif kind == "number" and own.endswith(".") and (place == len(text) or text[place].isspace()):
         # it ends a sentence
         out += [_Token("number", own[:-1], apart), _Token("sign", ".", start=place - 1)]
+    elif kind == "number":
+        out.append(_Token("number", own.replace("_", ""), apart))
     else:
         out.append(_Token(kind, _SAME_SIGN.get(own, own), apart))
     return place
@@ -628,8 +666,7 @@ def _sign_of_text(text: str, place: int, out: list[_Token], apart: bool) -> int:
 def _word(own: str, out: list[_Token], apart: bool) -> None:
     """A name of a plain text; ``sum_i`` is a sum and its index."""
     greek = own.startswith("Σ")  # it is a sum more often than a quantity
-    for letter, name in GREEK_LETTERS.items():
-        own = own.replace(letter, name)
+    own = _in_letters(own)
     head, _, tail = own.partition("_")
     if (head in ("sum", "prod", "product", "Sum") or (greek and head == "Sigma")) and len(tail) < 3:
         word = "product" if head.startswith("prod") else "Sigma" if greek else "sum"
@@ -860,6 +897,10 @@ class _Reader:
             order = found["order"] or ""
             above, below = (re.sub(r"\W", "", found[k]) for k in ("above", "below"))
             return f"d{order}{above}_d{below}{order}", None
+        rate = None if self.latex else _RATE.fullmatch(_in_letters(text))
+        if rate is not None and not (self.known(rate[1]) and self.known(rate[2])):
+            self.at = stop
+            return f"{rate[1]}_{rate[2]}", None
         if any(self._of_something(k, stop) for k in range(start, stop)):
             # q(d) names what is on the right, and so does H(T) - H_0
             own = self._known_before(start)
@@ -888,6 +929,8 @@ class _Reader:
             if self.tokens[k].kind == "sign" and self.tokens[k].text not in ("_", "{", "}", "^"):
                 return False
             k += 1
+        if self.tokens[k - 1].text in ("^", "**"):  # v^(2), which is what v² is
+            return False
         inside = []
         while k + 1 < stop and self.tokens[k + 1].text not in (")", "]"):
             k += 1
@@ -917,6 +960,8 @@ class _Reader:
         """What is said about the inputs behind a formula: ``, h < a`` or ``for Re < 2000``."""
         said: list[tuple[Node, str, Node]] = []
         unclear = False
+        if self.prose and not self._says_when():
+            return (), False
         while (token := self.next()).kind not in ("end", "break", "cases"):
             if token.kind == "sign" and token.text in (",", ";", ":", "("):
                 if self._equation_follows():
@@ -952,6 +997,22 @@ class _Reader:
                 for a, relation, b in zip(sides, relations, sides[1:], strict=False)
             ]
         return tuple(said), unclear
+
+    def _says_when(self) -> bool:
+        """Whether the rest of a sentence says for which inputs the formula is.
+
+        "where a is the acceleration" and "in newtons" do not, "for laminar flow" does.
+        """
+        k = 0
+        while (token := self.next(k)).kind not in ("end", "break"):
+            if token.kind == "sign" and token.text == "." and self.next(k + 1).apart:
+                return False
+            if token.text in _RELATIONS and token.text != "=":
+                return True
+            if token.kind in ("letters", "words") and token.text.lower() in _WHEN:
+                return True
+            k += 1
+        return False
 
     def _skip(self) -> None:
         """Pass over words up to the next line or comma."""
@@ -1003,12 +1064,22 @@ class _Reader:
         out = self.product()
         if minus:
             out = Node("negate", (out,))
-        while found := self.sign("+", "-", "±", "∓"):
+        while not self._dash() and (found := self.sign("+", "-", "±", "∓")):
             if found in "±∓":
                 found = "-" if self.choose(2) else "+"
             out = Node("add" if found == "+" else "subtract", (out, self.product()))
         self.depth -= 1
         return out
+
+    def _dash(self) -> bool:
+        """Whether a sentence goes on behind a dash: ``m*a - no friction``."""
+        if not self.prose or self.next().text != "-" or not self.next(1).apart:
+            return False
+        first, second = self.next(1), self.next(2)
+        if first.text == "-" or first.kind != "letters":
+            return first.text == "-"
+        word = not (self.known(first.text) or _a_name(first.text))
+        return word and (second.kind == "letters" and not _a_name(second.text))
 
     def product(self) -> Node:
         out = self.factor()
@@ -1038,23 +1109,40 @@ class _Reader:
 
         ``2 g h`` is none: several letters are one only with a power or a quotient among them.
         """
-        k = words = 0
+        k = words = opened = 0
         put_together = False
         while True:
             token = self.next(k)
             if token.kind in ("letters", "name") and _UNIT.fullmatch(token.text):
                 words, k = words + 1, k + 1
                 if self.next(k).text in ("^", "**"):
-                    k, put_together = k + 1, True
-                    while self.next(k).text in ("{", "}", "-", "(", ")") or (
-                        self.next(k).kind == "number" and self.next(k - 1).kind != "number"
-                    ):
-                        k += 1
-            elif words and token.kind == "sign" and token.text in ("/", "*", "·"):
+                    k, put_together = self._behind_power(k + 1), True
+            elif words and token.text in ("/", "*", "·"):
                 k, put_together = k + 1, put_together or token.text == "/"
+                if self.next(k).text == "(":  # J/(kg K)
+                    k, opened = k + 1, opened + 1
+            elif opened and token.text == ")":
+                k, opened = k + 1, opened - 1
             else:
                 ends = token.kind in ("end", "break", "words") or token.text in (",", ";", ".", "=")
-                return k if ends and (words == 1 or put_together) else 0
+                ends |= self.prose and self._words_go_on(k)
+                return k if ends and not opened and (words == 1 or put_together) else 0
+
+    def _words_go_on(self, k: int) -> bool:
+        """Whether a sentence goes on ``k`` tokens from here, and no formula."""
+        token = self.next(k)
+        if token.kind == "letters":
+            return not _a_name(token.text)
+        dash = token.text == "-" == self.next(k + 1).text
+        return dash or token.text == ")" or (token.text in ("(", "[") and self._remark(k))
+
+    def _behind_power(self, k: int) -> int:
+        """The place behind the power of a unit that begins ``k`` tokens from here."""
+        closing = {"(": ")", "{": "}"}.get(self.next(k).text, "")
+        k += bool(closing)
+        k += self.next(k).text == "-"
+        k += self.next(k).kind == "number"
+        return k + (bool(closing) and self.next(k).text == closing)
 
     def _cross_as_letter(self) -> bool:
         token, behind = self.next(), self.next(1)
@@ -1082,12 +1170,63 @@ class _Reader:
                 not self.latex and token.text in _PYTHON
             ):
                 return False
-            return not self.prose or self._pieces(token.text) is not None
+            known = not self.prose or self._pieces(token.text) is not None
+            return known or self._no_word() or self._pieces_but_one(token.text) is not None
         if token.kind == "sign":
             if token.text in ("(", "[", "{"):
-                return True
+                return not (self.prose and token.apart and self._remark(0))
             return token.text in ("|", "‖") and not self.bars
         return False
+
+    def _remark(self, at: int) -> bool:
+        """Whether words stand in a bracket ``at`` tokens from here: ``(see below)``, ``(in K)``."""
+
+        if self._only_a_unit(at):
+            return True
+
+        def word(k: int) -> bool:
+            token = self.next(at + k)
+            return (
+                token.kind == "letters" and not self.known(token.text) and not _a_name(token.text)
+            )
+
+        if not word(1):
+            return False
+        k = 1
+        while self.next(at + k).kind != "end" and self.next(at + k).text not in (")", "]"):
+            if word(k) and word(k + 1):
+                return True
+            k += 1
+        first, second = self.next(at + 1).text.lower(), self.next(at + 2).text
+        return k == 2 or first in _CASE or second in (",", "'", ":")
+
+    def _only_a_unit(self, at: int) -> bool:
+        """Whether a bracket ``at`` tokens from here has a unit in it: ``[N]`` or ``(km/s)``."""
+        k, size = at + 1, 0
+        while (token := self.next(k)).kind != "end" and token.text not in (")", "]"):
+            unit = token.kind in ("letters", "name") and _UNIT.fullmatch(token.text)
+            if not (unit or token.kind == "number" or token.text in ("/", "*", "·", "^", "-")):
+                return False
+            if unit and self.known(token.text) and self.next(at).text == "(":
+                return False
+            size += bool(unit)
+            k += 1
+        behind = self.next(k + 1)
+        ends = behind.kind in ("end", "break") or behind.text in (".", ",", ";", ":", ")")
+        return size > 0 and (ends or (behind.kind == "letters" and not _a_name(behind.text)))
+
+    def _no_word(self) -> bool:
+        """Whether what the code does not know is a quantity all the same, and no word around it."""
+        behind = self.next(1)
+        if self.depth == 1 and self.tokens[self.at - 1].kind == "number" and self._unit():
+            return False  # 288.15 K at the ground
+        if _a_name(self.next().text) or behind.text in ("+", "/", "*", "·", "×", "^", "**", "_"):
+            return True
+        if behind.text == "-" and behind.apart:  # what stands behind a dash is a word
+            after = self.next(2)
+            return after.kind != "letters" or self.known(after.text) or _a_name(after.text)
+        word = behind.kind == "letters" and behind.text.lower() not in _CASE
+        return self.next().text in ("a", "A", "I") and not (word and not _a_name(behind.text))
 
     # --- factors --------------------------------------------------------------------------------
 
@@ -1409,7 +1548,8 @@ class _Reader:
             if first:
                 return (f"Delta_{first[0]}", *first[1:]), inner
             return (), Node("name", text=f"Delta_{self._text_of(inner)}")
-        if text in _WORDS_NOT_READ and not self.latex and not self.known(text):
+        of_something = text not in _ONLY_OF_SOMETHING or self.next().text in ("(", "[")
+        if text in _WORDS_NOT_READ and of_something and not self.latex and not self.known(text):
             raise NotRead(f"{text} is not read")
         first, last = self._taken_apart(text) if token.kind == "letters" else ((), text)
         out: Node = Node("name", text=last)
@@ -1436,10 +1576,13 @@ class _Reader:
                     return first, out
             elif self.latex and not self.on_left and out.text not in {*FUNCTIONS, *_BY_LETTERS}:
                 raise NotRead(f"{out.text}(...) is not known")
+        if "." in text and (dotted := self._dotted(text)):
+            return first, dotted
         if self.next().text == "(" and out.kind == "name" and not self.known(out.text):
             if self.latex and out.text in _BY_LETTERS:
                 return first, self._called(out.text)
-            if not self.latex and not self.next().apart:
+            product = len(out.text) <= 2 and not self._only_names()  # GM(2/r - 1/a), and no f(x)
+            if not self.latex and not self.next().apart and not product:
                 return first, self._called(out.text)
         if out == Node("name", text="e"):
             # the base of the logarithm where a power stands behind it, a quantity elsewhere
@@ -1447,11 +1590,18 @@ class _Reader:
             if self.known("e"):  # e^2 is that of the code, and e^{-x} need not be
                 square = "number" in (self.next(1).kind, self.next(2).kind)
                 other = raised and not square and self.choose(2)
+            elif self._in_a_logarithm():
+                other = True
             else:
                 other = raised != bool(self.choose(2))
             if other:
                 out = Node("call", (_ONE,), "exp")
         return first, out
+
+    def _in_a_logarithm(self) -> bool:
+        """Whether the last ``e`` is all that a logarithm is taken of, as in ``log10(e)``."""
+        around = [token.text for token in self.tokens[max(self.at - 3, 0) : self.at + 1]]
+        return around[1:] == ["(", "e", ")"] and around[0] in ("log", "log10", "lg", "log2")
 
     def _is_a_quantity(self, name: str) -> bool:
         """Whether a name before a bracket is something at a place, and not a function: ``f(x)``.
@@ -1524,13 +1674,35 @@ class _Reader:
 
     def _taken_apart(self, text: str) -> tuple[tuple[str, ...], str]:
         """``mgh`` as ``m``, ``g`` and ``h``, if the code has these and no ``mgh``."""
-        found = self._pieces(text)
+        found = self._pieces(text) or self._pieces_but_one(text) or self._behind_greek(text)
         several = self.latex and 1 < len(text) < 5 and not self.on_left
         if found is None and several and self.choose(2):  # zRT, and the code has none of them
             return tuple(text[:-1]), text[-1]
         if found is None or len(found) == 1:
             return (), text
         return found[:-1], found[-1]
+
+    def _pieces_but_one(self, text: str) -> tuple[str, ...] | None:
+        """``nRT`` as ``n``, ``R`` and ``T``, where the code has all of these letters but one."""
+        letters = not self.latex and 2 < len(text) < 5 and text.isalpha() and len({*text}) > 2
+        if not letters or sum(map(self.known, text)) != len(text) - 1:
+            return None
+        return tuple(text)
+
+    def _behind_greek(self, text: str) -> tuple[str, ...] | None:
+        """A Greek letter with others right behind it, one by one, as no name of the code is so."""
+        found = None if self.latex else _GREEK_FIRST.fullmatch(text)
+        return None if found is None else (found[1], *found[2])
+
+    def _dotted(self, text: str) -> Node | None:
+        """``u.v`` as a product, where the code has a ``u`` and a ``v``, and no ``u.v``."""
+        parts = text.split(".")
+        if self.latex or self.known(text) or not all(map(self.known, parts)):
+            return None
+        out = Node("name", text=parts[0])
+        for part in parts[1:]:
+            out = Node("times", (out, Node("name", text=part)), "dot")
+        return out
 
     def _pieces(self, text: str) -> tuple[str, ...] | None:
         """The names of which a word is made, or ``None`` if it is no name and made of none.
